@@ -527,6 +527,12 @@ func (s *Store) RenamePhoto(ctx context.Context, id, relPath, videoPath string) 
 	return err
 }
 
+// DeletePhoto takes one item out of the index. The files are not touched.
+func (s *Store) DeletePhoto(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM photos WHERE id = ?`, id)
+	return err
+}
+
 // Dirs returns the sub-folders of an attached folder that the index has items in, slash-separated and relative to it.
 func (s *Store) Dirs(ctx context.Context, folderID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT `+visibility.DirSQL+` FROM photos WHERE folder_id = ?`, folderID)

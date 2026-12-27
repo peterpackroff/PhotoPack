@@ -120,3 +120,11 @@ The owner's choices:
 - **Left column:** holding a button opens the editor: the functions at the top, then a line with "Albums" in the middle, then the albums. Holding one and dragging it into the column adds it (up to five buttons); dragging a button out takes it away. A pinned album shows the `photo_album` symbol with the album's first photo in it.
 
 Placeholders that the owner has not decided: the corner radius is 28 dp (the dialog of Material 3), the blur is 20 dp (Android before version 12 cannot blur and shows the screen sharp), and the sizes inside the editor (72 dp cells, 16 dp between things).
+
+## Upload, setup and its questions (2026-12-27)
+
+- Setup at the first login: a full screen on cream with one question at a time. "Set up later" is plain brown text at the bottom left (the owner's choice); the pill "Next" or "Done" is at the bottom right.
+- The choices are the checkbox of the login, the number fields of the login, and for one of several the two pills of the footer buttons (blue when chosen, framed when not). The same are under Settings.
+- A taken name: a full screen with the two pictures side by side in frames in the edge colour, date and place under each, "Do the same for all", and the pills "Keep both", "Replace the one on the NAS" and "Skip".
+- Deleted on the phone: a full screen with up to twelve of the pictures and the pills "Delete on the NAS too" and "Keep on the NAS".
+- Nothing new in colour, size, shape or icon. All of it is a placeholder until the owner decides.

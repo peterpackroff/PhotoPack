@@ -1,0 +1,69 @@
+package io.github.vandmollevej.photopack.ui
+
+import android.Manifest
+import android.app.Activity
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import io.github.vandmollevej.photopack.sync.AndroidPhotoLibrary
+import io.github.vandmollevej.photopack.sync.PhotoLibrary
+import io.github.vandmollevej.photopack.sync.dataFolderOf
+import kotlinx.coroutines.CompletableDeferred
+
+@Composable
+actual fun rememberPhotoLibrary(): PhotoLibrary {
+    val context = LocalContext.current.applicationContext
+    val library = remember(context) { AndroidPhotoLibrary(context) }
+    var waiting by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        waiting?.complete(result.resultCode == Activity.RESULT_OK)
+        waiting = null
+    }
+    DisposableEffect(library, launcher) {
+        library.confirm = { request, answer ->
+            waiting = answer
+            runCatching { launcher.launch(IntentSenderRequest.Builder(request.intentSender).build()) }
+                .onFailure { answer.complete(false) }
+        }
+        onDispose {
+            library.confirm = null
+            waiting?.complete(false)
+        }
+    }
+    return library
+}
+
+@Composable
+actual fun rememberDataFolder(): String {
+    val context = LocalContext.current
+    return remember(context) { dataFolderOf(context) }
+}
+
+private fun permissions(): Array<String> = buildList {
+    if (Build.VERSION.SDK_INT >= 33) {
+        add(Manifest.permission.READ_MEDIA_IMAGES)
+        add(Manifest.permission.READ_MEDIA_VIDEO)
+        if (Build.VERSION.SDK_INT >= 34) add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    } else {
+        add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        if (Build.VERSION.SDK_INT < 30) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+    if (Build.VERSION.SDK_INT >= 29) add(Manifest.permission.ACCESS_MEDIA_LOCATION)
+}.toTypedArray()
+
+@Composable
+actual fun rememberPhotoAccess(library: PhotoLibrary): PhotoAccessRequest {
+    var answered by remember { mutableStateOf(0) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answered++ }
+    // Read again after every answer.
+    val access = remember(answered) { library.access() }
+    return PhotoAccessRequest(access) { launcher.launch(permissions()) }
+}

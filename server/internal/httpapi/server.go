@@ -47,6 +47,7 @@ type Deps struct {
 	Faces     FaceJob          // the background job that reads the photos for faces; may be nil
 	Models    ModelFetcher     // gets the face models when face recognition is switched on; may be nil (the models are then taken to be there)
 	Rename    *rename.Service  // may be nil: files cannot then be renamed (503)
+	Trash     Trash            // may be nil: nothing can then be deleted
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -117,6 +118,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/photos/{id}/original", s.withUser(s.original))
 	mux.HandleFunc("GET /api/v1/photos/{id}/live", s.withUser(s.live))
 	s.albumRoutes(mux)
+	s.uploadRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
 	s.renameRoutes(mux)

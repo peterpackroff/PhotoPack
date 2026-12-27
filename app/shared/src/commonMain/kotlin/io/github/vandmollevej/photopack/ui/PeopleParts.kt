@@ -120,6 +120,22 @@ internal fun QuietPill(label: StringResource, onClick: () -> Unit, modifier: Mod
     }
 }
 
+/** [QuietPill] with a text that is not a fixed one, such as the name of a folder. */
+@Composable
+internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Box(
+        modifier
+            .height(CircleSize)
+            .clip(CircleShape)
+            .background(PhotoPackColors.Cream)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = PhotoPackColors.Brown, maxLines = 1)
+    }
+}
+
 /**
  * What the screens of People and Face training say while face recognition waits for its models. The server downloads them once,
  * the first time an administrator switches face recognition on (the package is too small to carry them): everybody sees how

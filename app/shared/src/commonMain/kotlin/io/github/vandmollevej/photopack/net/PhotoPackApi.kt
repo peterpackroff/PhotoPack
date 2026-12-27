@@ -8,6 +8,9 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -312,9 +315,33 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         null
     }
 
+    /** Sends the file at [path] as the body of a PUT, a piece at a time, so that a long video is never held in memory. */
+    internal suspend fun putFile(path: String, query: List<Pair<String, String>>, file: String, size: Long): Pair<Int, ByteArray>? = try {
+        val response = http.put(base + path) {
+            header(HttpHeaders.Cookie, "id=${session.sid}")
+            session.synoToken?.let { header("X-SYNO-TOKEN", it) }
+            query.forEach { (name, value) -> parameter(name, value) }
+            // A big video takes longer than any other request.
+            timeout {
+                requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                socketTimeoutMillis = UPLOAD_SILENCE_MILLIS
+            }
+            setBody(FileBody(file, size))
+        }
+        response.status.value to response.body<ByteArray>()
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        null
+    } catch (e: Exception) {
+        null
+    }
+
     companion object {
         /** The most the server gives in one page. */
         const val PAGE_SIZE = 500
+
+        /** How long an upload may stand still before it is given up. */
+        private const val UPLOAD_SILENCE_MILLIS = 120_000L
     }
 }
 

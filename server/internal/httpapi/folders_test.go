@@ -25,6 +25,7 @@ type attachFixture struct {
 	grants  map[string]map[access.FolderID]access.Rights
 	root    string // the allowed place, like /volume1
 	outside string
+	server  *Server
 }
 
 func newAttach(t *testing.T) attachFixture {
@@ -65,7 +66,7 @@ func newAttach(t *testing.T) attachFixture {
 	sc := scan.New(ctx, st)
 
 	grants := map[string]map[access.FolderID]access.Rights{"parent": {}, "guest": {}, "admin": {}}
-	h := New(config.Config{DataDir: filepath.Join(tmp, "data"), AllowedRoots: []string{root}}, Deps{
+	server := New(config.Config{DataDir: filepath.Join(tmp, "data"), AllowedRoots: []string{root}}, Deps{
 		Store:   st,
 		Scanner: sc,
 		Access:  access.Fake{Grants: grants},
@@ -74,8 +75,8 @@ func newAttach(t *testing.T) attachFixture {
 			"guest":  {ID: "guest", Name: "guest"},
 			"admin":  {ID: "admin", Name: "admin", Admin: true},
 		},
-	}).Handler()
-	return attachFixture{handler: h, scanner: sc, grants: grants, root: root, outside: outside}
+	})
+	return attachFixture{server: server, handler: server.Handler(), scanner: sc, grants: grants, root: root, outside: outside}
 }
 
 func post(h http.Handler, target, user, body string) *httptest.ResponseRecorder {

@@ -8,5 +8,17 @@
 	<!-- iOS asks the user before an app talks to a device on the home network, and shows this sentence. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>PhotoPack connects to your NAS on the home network.</string>
+	<!-- The upload while the app is closed, when iOS gives time for it. -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>io.github.vandmollevej.photopack.sync</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>processing</string>
+	</array>
+	<!-- PhotoPack asks for the photos itself; iOS must not ask again at every start when only some are chosen. -->
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 </dict>
 </plist>

@@ -1,0 +1,182 @@
+package io.github.vandmollevej.photopack.sync
+
+import android.Manifest
+import android.app.PendingIntent
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.ExifInterface
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Size
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+private const val WORK = "photopack.sync"
+
+/**
+ * The photos of an Android phone (MediaStore). [confirm] shows the phone's own question about deleting and says whether
+ * the user agreed; it is null when no screen is open (the sync in the background removes nothing).
+ */
+class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
+    var confirm: ((PendingIntent, CompletableDeferred<Boolean>) -> Unit)? = null
+
+    private val resolver get() = context.contentResolver
+
+    private fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    override fun access(): PhotoAccess = when {
+        Build.VERSION.SDK_INT >= 33 && granted(Manifest.permission.READ_MEDIA_IMAGES) && granted(Manifest.permission.READ_MEDIA_VIDEO) ->
+            PhotoAccess.Full
+        Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> PhotoAccess.Limited
+        Build.VERSION.SDK_INT < 33 && granted(Manifest.permission.READ_EXTERNAL_STORAGE) -> PhotoAccess.Full
+        else -> PhotoAccess.None
+    }
+
+    private val collection: Uri get() = MediaStore.Files.getContentUri("external")
+
+    private fun uri(id: String): Uri {
+        val number = id.drop(2).toLong()
+        val base = if (id.startsWith("v:")) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        return ContentUris.withAppendedId(base, number)
+    }
+
+    override suspend fun assets(): List<LocalAsset> = withContext(Dispatchers.IO) {
+        val columns = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            "datetaken",
+            MediaStore.Files.FileColumns.DATE_MODIFIED,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.MEDIA_TYPE,
+        )
+        val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+        val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+        val format = SimpleDateFormat("yyyy-MM-dd_HH.mm.ss", Locale.US)
+        val out = mutableListOf<LocalAsset>()
+        resolver.query(collection, columns, "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN ($image, $video)", null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(1) ?: continue
+                val taken = c.getLong(2).takeIf { it > 0 } ?: (c.getLong(3) * 1000)
+                val prefix = if (c.getInt(5) == video) "v:" else "i:"
+                out += LocalAsset(prefix + c.getLong(0), name, taken, c.getLong(4), format.format(Date(taken)))
+            }
+        }
+        out
+    }
+
+    /** The file as it is stored, with the place it was taken still in it. */
+    private fun original(id: String): Uri {
+        val uri = uri(id)
+        return if (Build.VERSION.SDK_INT >= 29 && granted(Manifest.permission.ACCESS_MEDIA_LOCATION)) {
+            MediaStore.setRequireOriginal(uri)
+        } else {
+            uri
+        }
+    }
+
+    override suspend fun export(id: String, livePart: Boolean): ExportedFile? = withContext(Dispatchers.IO) {
+        // Android keeps the movement of a motion photo inside the picture file, so there is no part of its own.
+        if (livePart) return@withContext null
+        val folder = File(context.cacheDir, "upload").apply { mkdirs() }
+        val file = File(folder, UUID.randomUUID().toString())
+        runCatching {
+            val extension = resolver.query(uri(id), arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0).substringAfterLast('.', "") else ""
+            }.orEmpty()
+            resolver.openInputStream(original(id))!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            ExportedFile(file.absolutePath, file.length(), extension)
+        }.getOrElse {
+            file.delete()
+            null
+        }
+    }
+
+    override fun release(file: ExportedFile) {
+        File(file.path).delete()
+    }
+
+    override suspend fun location(id: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
+        if (id.startsWith("v:")) return@withContext null
+        runCatching {
+            resolver.openInputStream(original(id))?.use { input ->
+                val position = FloatArray(2)
+                @Suppress("DEPRECATION")
+                if (ExifInterface(input).getLatLong(position)) position[0].toDouble() to position[1].toDouble() else null
+            }
+        }.getOrNull()
+    }
+
+    override suspend fun thumbnail(id: String): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bitmap = if (Build.VERSION.SDK_INT >= 29) {
+                resolver.loadThumbnail(uri(id), Size(600, 600), null)
+            } else {
+                val options = BitmapFactory.Options().apply { inSampleSize = 4 }
+                resolver.openInputStream(uri(id))!!.use { BitmapFactory.decodeStream(it, null, options)!! }
+            }
+            ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        }.getOrNull()
+    }
+
+    override suspend fun delete(ids: List<String>): Boolean {
+        val ask = confirm ?: return false
+        if (Build.VERSION.SDK_INT >= 30) {
+            val answer = CompletableDeferred<Boolean>()
+            // A request holds at most some thousands of photos; the rest go at the next round.
+            val request = MediaStore.createDeleteRequest(resolver, ids.take(500).map(::uri))
+            ask(request, answer)
+            return answer.await() && ids.size <= 500
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching { ids.forEach { resolver.delete(uri(it), null, null) } }.isSuccess
+        }
+    }
+
+    override fun onWifi(): Boolean =
+        !(context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
+
+    override fun schedule(enabled: Boolean, mobileData: Boolean) {
+        val work = WorkManager.getInstance(context)
+        if (!enabled) {
+            work.cancelUniqueWork(WORK)
+            return
+        }
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(if (mobileData) NetworkType.CONNECTED else NetworkType.UNMETERED)
+                    .build(),
+            )
+            .build()
+        work.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+
+    override fun canDeleteWithoutAsking(): Boolean = Build.VERSION.SDK_INT >= 31 && !MediaStore.canManageMedia(context)
+
+    override fun askToDeleteWithoutAsking() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val intent = Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}"))
+            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+}

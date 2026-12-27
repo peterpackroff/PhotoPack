@@ -553,7 +553,10 @@ paths:
   /photos/delete:
     post:
       tags: [photos]
-      summary: Delete photos, or only their Live part. Uses the shared folder's native DSM recycle bin.
+      summary: Move photos (with the video of a Live Photo) to the native DSM recycle bin of the shared folder
+      description: |
+        Takes the Delete right in the folder of each photo; DSM deletes as the user. Nothing is deleted in a shared folder
+        that has no recycle bin. A photo that is not in the index counts as deleted.
       requestBody:
         required: true
         content:
@@ -562,43 +565,56 @@ paths:
               type: object
               required: [photo_ids]
               properties:
-                photo_ids:
-                  type: array
-                  items: { type: string }
-                live_only: { type: boolean, default: false }
+                photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
       responses:
-        "200":
-          description: Result per photo
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/BatchResult"
-  /sync/check:
+        "200": { description: "deleted (a number) and failed [{photo_id, error}]" }
+  /folders/{folderId}/uploads/check:
     post:
       tags: [sync]
-      summary: Which of these files does the server already have? Drives the sync status per photo.
+      summary: Which of these file names are taken in the folder, and what is there
+      parameters:
+        - $ref: "#/components/parameters/FolderId"
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [sha256]
+              required: [items]
               properties:
-                sha256:
+                items:
                   type: array
-                  items: { type: string }
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name: { type: string }
+                      latitude: { type: number, description: Where the picture of the phone was taken. }
+                      longitude: { type: number }
       responses:
-        "200":
-          description: Checksums the server already has
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  known:
-                    type: array
-                    items: { type: string }
+        "200": { description: "items [{name, exists, size, sha256, photo, country, place}]; country and place are of the position that was sent" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /folders/{folderId}/files:
+    put:
+      tags: [sync]
+      summary: Upload one photo or video. No file is ever written over.
+      parameters:
+        - $ref: "#/components/parameters/FolderId"
+        - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: taken_at, in: query, schema: { type: string, format: date-time }, description: Becomes the time of the file. }
+        - { name: on_conflict, in: query, schema: { type: string, enum: [fail, keep_both, replace] }, description: "replace moves the old file to the recycle bin and takes the Delete right" }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200": { description: "The same bytes were there already: name, size, sha256, photo_id" }
+        "201": { description: "Stored: name, size, sha256, photo_id. The video of a Live Photo is sent as a .mov with the same name." }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: Another file has the name }
   /shares:
     get:
       tags: [shares]

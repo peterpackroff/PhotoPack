@@ -7,6 +7,7 @@ import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.PhotoPackApi
 import io.github.vandmollevej.photopack.net.SecureStore
+import io.github.vandmollevej.photopack.sync.SyncController
 
 /**
  * What the screens that the burger menu opens get from the app: the PhotoPack server of the logged-in user ([api]), the
@@ -23,4 +24,6 @@ class AppServices(
     val store: SecureStore,
     /** The pictures kept on the phone, and what the user has chosen for them. */
     val cache: CacheController,
+    /** The upload from the phone and what the user has chosen for it. */
+    val sync: SyncController,
 )

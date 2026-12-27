@@ -1,0 +1,61 @@
+package io.github.vandmollevej.photopack.sync
+
+import io.github.vandmollevej.photopack.net.SecureStore
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How often the phone is looked at for new photos while the app is open. */
+private const val ROUND_MILLIS = 60_000L
+
+/** The choices of the user for the upload, and the rounds of the sync while the app is open. */
+class SyncController(
+    private val store: SecureStore,
+    val library: PhotoLibrary,
+    private val ledger: Ledger,
+    engineOf: (settings: () -> SyncSettings) -> SyncEngine,
+) {
+    private val mutableSettings = MutableStateFlow(SyncSettings.load(store))
+    val settings: StateFlow<SyncSettings> = mutableSettings.asStateFlow()
+    val engine = engineOf { mutableSettings.value }
+
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    /** Settings is open: nothing is removed from the phone while the limits are being typed. */
+    var editing = false
+        set(value) {
+            field = value
+            if (!value) wake.trySend(Unit)
+        }
+
+    fun photoIdOf(assetId: String): String? = ledger[assetId]?.photoId?.takeIf { it.isNotEmpty() }
+
+    /** Saves a choice and lets the sync follow it. */
+    fun choose(next: SyncSettings) {
+        val before = mutableSettings.value
+        next.save(store)
+        mutableSettings.value = next
+        if (before.enabled != next.enabled || before.mobileData != next.mobileData) {
+            library.schedule(next.enabled, next.mobileData)
+        }
+        wake.trySend(Unit)
+    }
+
+    /** Runs a round now, and again after a while, for as long as the caller lasts. */
+    suspend fun rounds() {
+        while (true) {
+            engine.run(mayRemove = !editing)
+            withTimeoutOrNull(ROUND_MILLIS) { wake.receive() }
+        }
+    }
+
+    /** Another user must not get what this one has chosen and sent. */
+    fun forget() {
+        library.schedule(enabled = false, mobileData = false)
+        SyncSettings().save(store)
+        mutableSettings.value = SyncSettings()
+        ledger.clear()
+    }
+}
