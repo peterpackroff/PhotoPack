@@ -37,7 +37,6 @@ import io.github.vandmollevej.photopack.people.PeopleState
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu_people
-import io.github.vandmollevej.photopack.resources.people_loading
 import io.github.vandmollevej.photopack.resources.people_none_yet
 import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
@@ -106,7 +105,7 @@ private fun PeopleContent(
 ) {
     val centred = Modifier.fillMaxSize().padding(EdgePadding)
     when {
-        state.phase == PeoplePhase.Loading -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_loading) }
+        state.phase == PeoplePhase.Loading -> ShowLoading()
         state.phase == PeoplePhase.NotSetUp -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_not_set_up) }
         state.phase == PeoplePhase.Off -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_off) }
         state.phase == PeoplePhase.Failed && state.people.isEmpty() ->

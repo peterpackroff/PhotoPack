@@ -84,7 +84,8 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
                 Alignment.CenterHorizontally,
             ) {
                 when (state.phase) {
-                    TrainingPhase.Loading, TrainingPhase.Asking -> Text(stringResource(Res.string.people_loading), color = PhotoPackColors.Brown)
+                    TrainingPhase.Loading -> ShowLoading()
+                    TrainingPhase.Asking -> Text(stringResource(Res.string.people_loading), color = PhotoPackColors.Brown)
                     TrainingPhase.Finished -> Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.Off -> Text(stringResource(Res.string.people_off), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     // Face recognition is getting ready on the NAS. That is nothing the user has to know about.

@@ -72,7 +72,6 @@ import io.github.vandmollevej.photopack.resources.geotags_on_map
 import io.github.vandmollevej.photopack.resources.geotags_search
 import io.github.vandmollevej.photopack.resources.geotags_sort_date
 import io.github.vandmollevej.photopack.resources.geotags_sort_name
-import io.github.vandmollevej.photopack.resources.geotags_loading_photos
 import io.github.vandmollevej.photopack.resources.geotags_marked
 import io.github.vandmollevej.photopack.resources.geotags_no_place
 import io.github.vandmollevej.photopack.resources.geotags_not_changed
@@ -256,7 +255,7 @@ private fun PlacesList(
     when {
         summary == null && state.phase == GeotagsPhase.Failed ->
             Message((state.problem ?: Problem.Unexpected).sentence(), onRetry)
-        summary == null -> Message(Res.string.geotags_loading)
+        summary == null -> ShowLoading()
         summary.countries.isEmpty() && summary.noPlace == null -> Message(Res.string.geotags_nothing)
         else -> Column(Modifier.fillMaxSize()) {
             // A reading that fails after the list has come is said above it, and the list stays.
@@ -427,6 +426,8 @@ private fun PlaceOfPhotos(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            // The first photos are here and the rest is on its way.
+            if (state.photos.isNotEmpty() && !state.photosComplete && state.photosPhase != GeotagsPhase.Failed) ShowLoading()
             when {
                 state.photos.isNotEmpty() -> PhotoOverview(
                     photos = state.photos,
@@ -439,7 +440,7 @@ private fun PlaceOfPhotos(
                 )
                 state.photosPhase == GeotagsPhase.Failed ->
                     Message((state.photosProblem ?: Problem.Unexpected).sentence(), onRetry)
-                state.photosPhase == GeotagsPhase.Loading || !state.photosComplete -> Message(Res.string.geotags_loading_photos)
+                state.photosPhase == GeotagsPhase.Loading || !state.photosComplete -> ShowLoading()
                 else -> Message(Res.string.geotags_nothing)
             }
         }

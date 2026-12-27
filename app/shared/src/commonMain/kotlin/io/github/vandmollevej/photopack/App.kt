@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack
 
+import io.github.vandmollevej.photopack.ui.LoadFrame
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -92,16 +93,18 @@ fun App(secureStore: SecureStore) {
             val services = remember(api, library, thumbnails, albums, sync) {
                 AppServices(api, library, thumbnails, albums, secureStore, cache, sync, places)
             }
-            AppShell(
-                services = services,
-                onLogout = {
-                    // What one person has seen is not left on the phone for the next.
-                    scope.launch { cache.clear() }
-                    places.clear()
-                    sync.forget()
-                    controller.logout()
-                },
-            )
+            LoadFrame {
+                AppShell(
+                    services = services,
+                    onLogout = {
+                        // What one person has seen is not left on the phone for the next.
+                        scope.launch { cache.clear() }
+                        places.clear()
+                        sync.forget()
+                        controller.logout()
+                    },
+                )
+            }
         } else {
             LoginScreen(state, onChange = controller::update, onSubmit = controller::submit)
         }
