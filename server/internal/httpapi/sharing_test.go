@@ -314,6 +314,27 @@ func TestStoppingExpiryAndOneDownload(t *testing.T) {
 	f.status(f.visit(page), 410, "the page afterwards")
 }
 
+func TestLinkThatOnlyShows(t *testing.T) {
+	f := newSharing(t)
+	sh, page := f.share("owner", `{"kind":"link","folder_id":"lib","allow_download":false}`)
+	rec := f.visit(page)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "/download") || strings.Contains(rec.Body.String(), "/file") {
+		t.Fatalf("view only page: %d %s", rec.Code, rec.Body)
+	}
+	f.status(f.visit(page+"/items/a/thumb"), 200, "looking")
+	for _, target := range []string{"/items/a/file", "/items/a/file?part=video", "/download"} {
+		f.status(f.visit(page+target), 403, "view only "+target)
+	}
+	f.status(f.api("PATCH", "/api/v1/shares/"+sh.ID, "owner", `{"one_time_download":true}`), 400, "one-time without download")
+	f.status(f.api("PATCH", "/api/v1/shares/"+sh.ID, "owner", `{"allow_download":true}`), 200, "allow")
+	f.status(f.visit(page+"/items/a/file"), 200, "allowed")
+	if body := f.visit(page).Body.String(); !strings.Contains(body, `class="banner"`) {
+		t.Errorf("no banner: %s", body)
+	}
+	f.status(f.api("POST", "/api/v1/shares", "owner",
+		`{"kind":"link","folder_id":"lib","allow_download":false,"one_time_download":true}`), 400, "both")
+}
+
 func TestPasswordAndRateLimits(t *testing.T) {
 	f := newSharing(t)
 	sh, page := f.share("owner", `{"kind":"link","folder_id":"lib","password":"open sesame"}`)
