@@ -109,7 +109,8 @@ class GeotagsControllerTest {
         val c = controller(server)
         assertEquals(GeotagsPhase.Loading, c.state.value.phase)
         c.start()
-        val state = listed(c)
+        listed(c)
+        val state = until(c) { it.points != null }
         assertNull(state.problem)
         assertEquals(listOf("DK"), state.summary?.countries?.map { it.code })
         assertEquals(2, state.summary?.noPlace?.count)
