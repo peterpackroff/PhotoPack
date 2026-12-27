@@ -223,6 +223,7 @@ paths:
           schema:
             type: string
             enum: [photo, live, video, screenshot]
+        - { name: tag, in: query, schema: { type: string }, description: Only photos that have this tag. }
         - { name: cursor, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
       responses:
@@ -273,6 +274,17 @@ paths:
                 $ref: "#/components/schemas/Photo"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /tags:
+    get:
+      tags: [photos]
+      summary: List the tags in the files of the photos the user may see
+      responses:
+        "200": { description: "items: [{name, count}]" }
+    post:
+      tags: [photos]
+      summary: Write tags into the files of photos (XMP, and IPTC keywords in a JPEG that has them). Body {photo_ids, tags}
+      responses:
+        "200": { description: "{tagged, failed: [{photo_id, error}]}" }
   /albums:
     get:
       tags: [photos]

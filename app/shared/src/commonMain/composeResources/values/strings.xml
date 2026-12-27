@@ -250,4 +250,21 @@
     <string name="shared_new_password">New password</string>
     <string name="shared_set_password">Set password</string>
     <string name="shared_remove_password">Remove password</string>
+    <string name="search_all">Search</string>
+    <string name="search_people">Search people</string>
+    <string name="search_places">Search places</string>
+    <string name="search_albums">Search albums</string>
+    <string name="search_tags">Search tags</string>
+    <string name="search_group_places">Places</string>
+    <string name="search_group_albums">Albums</string>
+    <string name="search_group_tags">Tags</string>
+    <string name="search_filter">Filter</string>
+    <string name="search_nothing">Nothing found.</string>
+    <string name="search_results">Search</string>
+    <string name="search_failed">The photos could not be loaded.</string>
+    <string name="tag_new">New tag</string>
+    <string name="tag_save">Save</string>
+    <string name="tag_saved">%1$d files tagged.</string>
+    <string name="tag_not_saved">%1$d files could not be tagged.</string>
+    <string name="tag_no_write">PhotoPack may not change files in this folder. Give it write access on the NAS.</string>
 </resources>

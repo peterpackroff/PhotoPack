@@ -40,6 +40,19 @@ import io.github.vandmollevej.photopack.resources.album_none
 import io.github.vandmollevej.photopack.resources.album_not_moved
 import io.github.vandmollevej.photopack.resources.back
 import io.github.vandmollevej.photopack.resources.share_big
+import io.github.vandmollevej.photopack.resources.tag_no_write
+import io.github.vandmollevej.photopack.resources.tag_not_saved
+import io.github.vandmollevej.photopack.resources.tag_saved
+import io.github.vandmollevej.photopack.net.Person
+import io.github.vandmollevej.photopack.net.PhotoFilter
+import io.github.vandmollevej.photopack.net.TagChange
+import io.github.vandmollevej.photopack.net.addTags
+import io.github.vandmollevej.photopack.people.ApiPeopleSource
+import io.github.vandmollevej.photopack.people.FaceImageLoader
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -100,10 +113,6 @@ import io.github.vandmollevej.photopack.resources.library_no_folders
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu
 import io.github.vandmollevej.photopack.resources.plus
-import io.github.vandmollevej.photopack.resources.view_actual_size
-import io.github.vandmollevej.photopack.resources.view_adapted
-import io.github.vandmollevej.photopack.resources.view_detail
-import io.github.vandmollevej.photopack.resources.view_squares
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -140,6 +149,26 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
+    // The search at the top of Photos: what is typed, what is searched among, and what of the found is open.
+    var searchText by remember { mutableStateOf("") }
+    var searchKind by remember { mutableStateOf<SearchKind?>(null) }
+    var filterOpen by remember { mutableStateOf(false) }
+    var foundPerson by remember { mutableStateOf<Person?>(null) }
+    var foundPhotos by remember { mutableStateOf<Pair<String, PhotoFilter>?>(null) }
+    var tagMessage by remember { mutableStateOf<String?>(null) }
+    var tagChange by remember { mutableStateOf<TagChange?>(null) }
+    val searching = searchText.isNotBlank() || searchKind != null
+    val searchable = rememberSearchable(services, searching)
+    val scope = rememberCoroutineScope()
+    val peopleSource = remember(services.api) { ApiPeopleSource(services.api) }
+    val faces = remember(peopleSource) { FaceImageLoader<ImageBitmap>(peopleSource, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes) }
+    LaunchedEffect(tagChange, tagMessage) {
+        if (tagChange != null || tagMessage != null) {
+            delay(8000)
+            tagChange = null
+            tagMessage = null
+        }
+    }
     var cameraMessage by remember { mutableStateOf<StringResource?>(null) }
     val openCamera = rememberCameraLauncher { result ->
         cameraMessage = when (result) {
@@ -232,7 +261,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    val boxOpen = menuState.isOpen || plusBox != null
+    val boxOpen = menuState.isOpen || plusBox != null || filterOpen
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + EdgePadding * 2
@@ -269,24 +298,54 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                 val album = openAlbum
                 if (tab == FooterTool.Photos) {
-                    if (state.photos.isNotEmpty()) {
-                        PhotoOverview(
-                            photos = state.photos,
+                    Column(Modifier.fillMaxSize()) {
+                        SearchBar(
+                            text = searchText,
+                            onText = {
+                                searchText = it
+                                selection = Selection()
+                            },
+                            kind = searchKind,
+                            onFilter = { filterOpen = true },
                             mode = mode,
-                            selection = selection,
-                            onSelectionChange = { selection = it },
-                            thumbnails = thumbnails,
-                            onOpen = { viewing = it },
-                            bottomPadding = footerHeight,
-                            modifier = Modifier.padding(top = 64.dp),
+                            onMode = { mode = mode.next() },
                         )
-                        ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
-                        // The photos that came before a failure stay, and the failure is said above them.
-                        if (state.phase == LibraryPhase.Failed) {
-                            LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.TopStart).padding(EdgePadding).padding(end = 150.dp))
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            if (searching) {
+                                SearchResults(
+                                    text = searchText,
+                                    kind = searchKind,
+                                    all = searchable,
+                                    albums = albumsState.albums,
+                                    thumbnails = thumbnails,
+                                    faces = faces,
+                                    bottomPadding = footerHeight,
+                                    onPerson = { foundPerson = it },
+                                    onPlace = { foundPhotos = it.title to PhotoFilter(country = it.country, place = it.place) },
+                                    onAlbum = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
+                                    onTag = { foundPhotos = it.name to PhotoFilter(tag = it.name) },
+                                )
+                            } else if (state.photos.isNotEmpty()) {
+                                Column(Modifier.fillMaxSize()) {
+                                    // The photos that came before a failure stay, and the failure is said above them.
+                                    if (state.phase == LibraryPhase.Failed) {
+                                        LibraryMessage(state, onRetry = library::retry, modifier = Modifier.padding(EdgePadding))
+                                    }
+                                    PhotoOverview(
+                                        photos = state.photos,
+                                        mode = mode,
+                                        selection = selection,
+                                        onSelectionChange = { selection = it },
+                                        thumbnails = thumbnails,
+                                        onOpen = { viewing = it },
+                                        bottomPadding = footerHeight,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            } else {
+                                LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
+                            }
                         }
-                    } else {
-                        LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
                     }
                 } else if (tab == FooterTool.Albums && album != null) {
                     val inside = albumsState.albums.inside(album.folderId, album.path).sortedFor(albumSort)
@@ -390,6 +449,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     moved != null && moved.failed > 0 && moved.reason == "no write access" -> stringResource(Res.string.album_no_write)
                     moved != null && moved.failed > 0 -> stringResource(Res.string.album_not_moved, moved.failed)
                     moved != null -> stringResource(Res.string.album_moved, moved.moved)
+                    tagMessage != null -> tagMessage
+                    tagChange?.reason == "no write access" -> stringResource(Res.string.tag_no_write)
+                    tagChange?.let { it.failed > 0 } == true -> stringResource(Res.string.tag_not_saved, tagChange!!.failed)
+                    tagChange != null -> stringResource(Res.string.tag_saved, tagChange!!.tagged)
                     else -> cameraMessage?.let { stringResource(it) }
                 }
                 message?.let {
@@ -524,6 +587,22 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 },
                 onAdd = { plusBox = PlusBox.PickAlbum },
                 onNew = { plusBox = PlusBox.NewAlbum },
+                onTags = { plusBox = PlusBox.Tags },
+            )
+            PlusBox.Tags -> TagBox(
+                api = services.api,
+                onDismiss = { plusBox = null },
+                onSave = { tags ->
+                    val ids = selection.ids.toList()
+                    selection = Selection()
+                    plusBox = null
+                    scope.launch {
+                        when (val result = services.api.addTags(ids, tags)) {
+                            is ApiResult.Ok -> tagChange = result.value
+                            is ApiResult.Failed -> tagMessage = getString(result.problem.sentence())
+                        }
+                    }
+                },
             )
             PlusBox.PickAlbum -> PickAlbum(
                 albumsState.albums,
@@ -547,6 +626,20 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 },
             )
             null -> Unit
+        }
+
+        if (filterOpen) {
+            FilterBox(searchKind, onDismiss = { filterOpen = false }, onChoose = {
+                searchKind = it
+                selection = Selection()
+                filterOpen = false
+            })
+        }
+
+        // What was opened from the search covers the app.
+        foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
+        foundPhotos?.let { (title, filter) ->
+            FoundPhotos(services, title, filter, mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
         }
 
         viewing?.let { PhotoViewer(it, thumbnails, onBack = { viewing = null }) }
@@ -607,27 +700,11 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
     }
 }
 
+/** The icon that steps through the views (requirement R71). */
 @Composable
 private fun ViewModeButton(mode: ViewMode, onClick: () -> Unit, modifier: Modifier) {
-    val label = stringResource(
-        when (mode) {
-            ViewMode.Squares -> Res.string.view_squares
-            ViewMode.ActualSize -> Res.string.view_actual_size
-            ViewMode.Adapted -> Res.string.view_adapted
-            ViewMode.Detail -> Res.string.view_detail
-        },
-    )
-    Box(
-        modifier
-            .height(40.dp)
-            .clip(CircleShape)
-            .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = PhotoPackColors.Brown)
-    }
+    val (icon, label) = viewIcon(mode)
+    CircleButton(icon, stringResource(label), onClick, modifier)
 }
 
 /** The big plus in the middle of the Shared tab, with "Del" under it: a new share. As big and as blue as the camera button. */

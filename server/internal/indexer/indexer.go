@@ -239,14 +239,17 @@ func (s *streamer) items(items []media.Item) error {
 		p.TakenAt = p.ModTime
 		s.ids[p.ID] = struct{}{}
 		s.p.Items++
-		if k, ok := s.known[p.RelPath]; ok && k.Size == p.Size && k.ModTime.Equal(p.ModTime) && k.Media == p.Media && k.VideoPath == p.VideoPath {
+		if k, ok := s.known[p.RelPath]; ok && k.Size == p.Size && k.ModTime.Equal(p.ModTime) && k.Media == p.Media && k.VideoPath == p.VideoPath && k.KeywordsRead {
 			p.TakenAt, p.Width, p.Height, p.Dated = k.TakenAt, k.Width, k.Height, k.Dated
+			p.KeywordsRead = true
+			p.KeepKeywords()
 			s.p.Reused++
 			if s.opt.All {
 				s.batch = append(s.batch, p)
 			}
 		} else {
 			s.p.Read++
+			p.KeywordsRead = true
 			if p.Media == "video" {
 				readVideoDetails(s.root, &p)
 			} else {
@@ -323,6 +326,7 @@ func readPhotoDetails(root string, p *store.Photo) {
 	ext := strings.ToLower(path.Ext(p.RelPath))
 	if exifExt[ext] {
 		if info, err := f.Stat(); err == nil {
+			p.Keywords = strings.Join(exif.ReadKeywords(f, info.Size()), "\n")
 			if x, ok := exif.Read(f, info.Size()); ok {
 				if !x.TakenAt.IsZero() {
 					p.TakenAt, p.Dated = x.TakenAt, true

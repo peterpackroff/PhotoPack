@@ -119,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/photos/{id}/original", s.withUser(s.original))
 	mux.HandleFunc("GET /api/v1/photos/{id}/live", s.withUser(s.live))
 	s.albumRoutes(mux)
+	s.tagRoutes(mux)
 	s.uploadRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
@@ -225,9 +226,16 @@ func (s *Server) photosJSON(ctx context.Context, items []store.Photo) ([]photoJS
 	if err != nil {
 		return nil, err
 	}
+	tags, err := s.deps.Store.TagsOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]photoJSON, 0, len(items))
 	for _, p := range items {
 		j := toPhotoJSON(p)
+		if t := tags[p.ID]; t != nil {
+			j.Tags = t
+		}
 		if place, ok := places[p.ID]; ok {
 			j.Country, j.Place = place.Country, place.Place
 			if place.HasPosition {
@@ -358,7 +366,7 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 		}
 	}
 
-	query := store.Query{FolderIDs: ids, Cursor: q.Get("cursor")}
+	query := store.Query{FolderIDs: ids, Cursor: q.Get("cursor"), Tag: q.Get("tag")}
 	switch m := q.Get("media"); m {
 	case "", "photo", "live", "video":
 		query.Media = m
