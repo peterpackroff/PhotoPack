@@ -19,6 +19,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -82,12 +83,23 @@ func Restore(dir, rel string, back Backup, lat, lon float64) error {
 	})
 }
 
-func rewrite(dir, rel string, change func(old []byte) ([]byte, error)) (err error) {
+// AddKeywords writes tags into the JPEG, HEIC or PNG file rel inside dir, next to the tags it has.
+func AddKeywords(dir, rel string, tags []string) error {
+	return rewrite(dir, rel, func(old []byte) ([]byte, error) {
+		out, err := exif.AddKeywords(old, tags)
+		if errors.Is(err, exif.ErrNotJPEG) {
+			return nil, ErrNotSupported
+		}
+		return out, err
+	}, ".heic", ".heif", ".png")
+}
+
+func rewrite(dir, rel string, change func(old []byte) ([]byte, error), also ...string) (err error) {
 	if !fs.ValidPath(rel) || rel == "." || strings.ContainsRune(rel, 0) {
 		return errors.New("path is outside the attached folder")
 	}
 	ext := strings.ToLower(path.Ext(rel))
-	if ext != ".jpg" && ext != ".jpeg" {
+	if ext != ".jpg" && ext != ".jpeg" && !slices.Contains(also, ext) {
 		return ErrNotSupported
 	}
 	root, err := openRoot(dir)

@@ -97,6 +97,7 @@ data class PhotoFilter(
     val from: String? = null,
     val to: String? = null,
     val area: MapArea? = null,
+    val tag: String? = null,
 ) {
     internal fun query(): List<Pair<String, String>> = listOfNotNull(
         country?.let { "country" to it },
@@ -105,6 +106,7 @@ data class PhotoFilter(
         from?.let { "from" to it },
         to?.let { "to" to it },
         area?.let { "bbox" to it.wire },
+        tag?.let { "tag" to it },
     )
 }
 

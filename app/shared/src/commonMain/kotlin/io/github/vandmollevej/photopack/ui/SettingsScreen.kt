@@ -120,7 +120,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */
 @Composable
-private fun SectionHeading(title: StringResource) {
+internal fun SectionHeading(title: StringResource) {
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

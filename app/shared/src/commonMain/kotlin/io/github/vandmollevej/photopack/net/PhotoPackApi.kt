@@ -241,7 +241,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
      * Posts a JSON text and reads the JSON answer. [onStatus] may turn a status that is not a success into a result of its
      * own (a change that has been undone already is not a failure).
      */
-    private suspend fun <T> postJson(
+    internal suspend fun <T> postJson(
         path: String,
         body: String,
         onStatus: (Int) -> T? = { null },
@@ -270,7 +270,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
      * not PhotoPack's own answer says "not there"; for the other calls PhotoPack has been seen to answer already, so
      * the same thing says that the app and the package do not fit together.
      */
-    private suspend fun <T> getJson(
+    internal suspend fun <T> getJson(
         path: String,
         query: List<Pair<String, String>> = emptyList(),
         probe: Boolean = false,

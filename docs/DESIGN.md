@@ -136,3 +136,13 @@ Placeholders that the owner has not decided: the corner radius is 28 dp (the dia
 - Deleted on the phone: a full screen with up to twelve of the pictures and the pills "Delete on the NAS too" and "Keep on the NAS".
 - Screenshots (requirement R60): one step of the setup, also under Settings, with the checkbox "folder of their own" (on to begin with), the text field of the login for its name ("Screenshots") and the checkbox to move those already on the NAS (on to begin with).
 - Nothing new in colour, size, shape or icon. All of it is a placeholder until the owner decides.
+
+## Search, filter and tags (2026-12-27)
+
+The owner's choices:
+
+- Photos has a free row at the top with nothing but the search field, the filter icon inside it (Material Symbols `filter_list`), and beside it the icon that changes the view (the pill with the name of the view is gone). The view icon shows the view: `grid_view` (Squares), `photo` (Actual size), `crop_free` (Adapted), `view_agenda` (Detail).
+- The filter chooses People, Places, Albums or Tags. With nothing chosen the search looks among all four. The results are grouped by kind, each under a heading with a line out to each side (as in Settings).
+- The plus on marked photos has Tags (`sell`). Tags are written into the files (XMP; IPTC keywords too in a JPEG that has them).
+
+Placeholders: the search field is the platform's text field with the colours of the login, in the shape of a pill; the filter box and the tag box are the boxes of the plus; a place or a tag is a brown line with its count and a line in the edge colour under it.

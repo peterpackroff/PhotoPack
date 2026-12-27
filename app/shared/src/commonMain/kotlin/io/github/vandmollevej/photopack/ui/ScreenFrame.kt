@@ -34,6 +34,8 @@ internal fun ScreenFrame(
     title: StringResource,
     onBack: () -> Unit,
     action: (@Composable () -> Unit)? = null,
+    // A name from the photos (a place, a tag) that is shown in place of [title].
+    name: String? = null,
     content: @Composable () -> Unit = {},
 ) {
     SystemBack(onBack)
@@ -51,7 +53,7 @@ internal fun ScreenFrame(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack)
-            Text(stringResource(title), color = PhotoPackColors.Brown)
+            Text(name ?: stringResource(title), color = PhotoPackColors.Brown)
             if (action != null) {
                 Spacer(Modifier.weight(1f))
                 action()

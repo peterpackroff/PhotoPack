@@ -198,13 +198,13 @@ private fun MenuItem.title(): StringResource = when (this) {
 
 /** A round icon button with its name in small brown text below it, no background. */
 @Composable
-internal fun IconCell(icon: ImageVector, title: String, onClick: () -> Unit) {
+internal fun IconCell(icon: ImageVector, title: String, selected: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.width(MenuButtonSize).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        CircleButton(icon, title, onClick = onClick, size = MenuButtonSize, iconSize = MenuIconSize)
+        CircleButton(icon, title, onClick = onClick, selected = selected, size = MenuButtonSize, iconSize = MenuIconSize)
         Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }

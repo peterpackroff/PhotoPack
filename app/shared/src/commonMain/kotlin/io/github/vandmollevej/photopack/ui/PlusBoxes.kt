@@ -20,17 +20,20 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.stringResource
 
 /** Which box of the plus is open (requirement R44). */
-internal enum class PlusBox { Actions, PickAlbum, NewAlbum }
+internal enum class PlusBox { Actions, PickAlbum, NewAlbum, Tags }
 
-/** What the plus offers for the marked photos: share them, put them in an album, or make a new album of them. */
+/** What the plus offers for the marked photos: share them, put them in an album, make a new album of them, or tag them. */
 @Composable
-internal fun PlusActions(onDismiss: () -> Unit, onShare: () -> Unit, onAdd: () -> Unit, onNew: () -> Unit) {
+internal fun PlusActions(onDismiss: () -> Unit, onShare: () -> Unit, onAdd: () -> Unit, onNew: () -> Unit, onTags: () -> Unit) {
     BoxOverlay(onDismiss) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconCell(Symbols.Share, stringResource(Res.string.share_create), onShare)
-            IconCell(Symbols.PhotoAlbum, stringResource(Res.string.album_add_to), onAdd)
+            IconCell(Symbols.Share, stringResource(Res.string.share_create), onClick = onShare)
+            IconCell(Symbols.PhotoAlbum, stringResource(Res.string.album_add_to), onClick = onAdd)
         }
-        IconCell(Symbols.Add, stringResource(Res.string.album_new), onNew)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconCell(Symbols.Add, stringResource(Res.string.album_new), onClick = onNew)
+            IconCell(SearchSymbols.Tag, stringResource(Res.string.search_group_tags), onClick = onTags)
+        }
     }
 }
 

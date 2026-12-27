@@ -53,6 +53,10 @@ type Photo struct {
 	// columns of the photo: SavePositions stores them, ReplaceFolderPhotos does not.
 	HasPosition         bool
 	Latitude, Longitude float64
+
+	// Keywords are the tags in the file, one on each line. KeywordsRead says that the file has been read for them.
+	Keywords     string
+	KeywordsRead bool
 }
 
 // Query selects photos, newest first.
@@ -71,6 +75,9 @@ type Query struct {
 
 	// Only the photos that were taken inside this area.
 	Area *Area
+
+	// Only the photos that have this tag.
+	Tag string
 
 	// With InAlbum, only the items that lie directly in the folder Album below the attached folder.
 	InAlbum bool
@@ -128,6 +135,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateGeo(db) },
 		func() error { return migrateDated(db) },
 		func() error { return migrateRootID(db) },
+		func() error { return migrateTags(db) },
 		func() error { _, err := db.Exec(geoView); return err },
 	}
 	for _, step := range steps {
@@ -255,12 +263,12 @@ func (s *Store) Folder(ctx context.Context, id string) (Folder, error) {
 }
 
 const upsertPhoto = `
-INSERT INTO photos(id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime, dated)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO photos(id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime, dated, tagged)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   rel_path = excluded.rel_path, video_path = excluded.video_path, media = excluded.media,
   taken_at = excluded.taken_at, width = excluded.width, height = excluded.height,
-  size = excluded.size, mtime = excluded.mtime, dated = excluded.dated`
+  size = excluded.size, mtime = excluded.mtime, dated = excluded.dated, tagged = excluded.tagged`
 
 // saveInTx adds or updates items. Each goes in the folder that folderID names, or, when that is empty, in the one that
 // the item itself says.
@@ -279,8 +287,14 @@ func saveInTx(ctx context.Context, tx *sql.Tx, folderID string, items []Photo) e
 		if fid == "" {
 			fid = p.FolderID
 		}
-		if _, err := stmt.ExecContext(ctx, p.ID, fid, p.RelPath, video, p.Media, p.TakenAt.Unix(), p.Width, p.Height, p.Size, p.ModTime.Unix(), p.Dated); err != nil {
+		if _, err := stmt.ExecContext(ctx, p.ID, fid, p.RelPath, video, p.Media, p.TakenAt.Unix(), p.Width, p.Height, p.Size, p.ModTime.Unix(), p.Dated, p.KeywordsRead); err != nil {
 			return err
+		}
+		// An item that is saved again without its file having been read keeps the tags it has.
+		if p.KeywordsRead && p.Keywords != keptKeywords {
+			if err := setTags(ctx, tx, p.ID, strings.Split(p.Keywords, "\n")); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -369,13 +383,13 @@ func (s *Store) ReplaceFolderPhotos(ctx context.Context, folderID string, items 
 	return tx.Commit()
 }
 
-const photoColumns = `id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime, dated`
+const photoColumns = `id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime, dated, tagged`
 
 func scanPhoto(sc interface{ Scan(...any) error }) (Photo, error) {
 	var p Photo
 	var video sql.NullString
 	var taken, mtime int64
-	if err := sc.Scan(&p.ID, &p.FolderID, &p.RelPath, &video, &p.Media, &taken, &p.Width, &p.Height, &p.Size, &mtime, &p.Dated); err != nil {
+	if err := sc.Scan(&p.ID, &p.FolderID, &p.RelPath, &video, &p.Media, &taken, &p.Width, &p.Height, &p.Size, &mtime, &p.Dated, &p.KeywordsRead); err != nil {
 		return Photo{}, err
 	}
 	p.VideoPath = video.String
@@ -425,6 +439,10 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		n := len([]rune(prefix))
 		where = append(where, "substr(rel_path, 1, ?) = ? AND instr(substr(rel_path, ?), '/') = 0")
 		args = append(args, n, prefix, n+1)
+	}
+	if q.Tag != "" {
+		where = append(where, "photos.id IN (SELECT photo_id FROM photo_tags WHERE tag = ?)")
+		args = append(args, q.Tag)
 	}
 	from := "photos"
 	if q.Country != "" || q.NoPlace || q.Area != nil {
