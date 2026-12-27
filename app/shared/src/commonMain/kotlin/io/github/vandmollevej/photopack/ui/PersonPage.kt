@@ -46,7 +46,6 @@ import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.people_cancel
 import io.github.vandmollevej.photopack.resources.people_faces_hint
-import io.github.vandmollevej.photopack.resources.people_loading
 import io.github.vandmollevej.photopack.resources.people_photos_count
 import io.github.vandmollevej.photopack.resources.people_rename
 import io.github.vandmollevej.photopack.resources.people_show_faces
@@ -157,7 +156,7 @@ private fun ColumnScope.PhotosView(services: AppServices, person: Person, state:
             PillButton(Res.string.library_retry, photos::retry, Modifier.fillMaxWidth())
         }
     } else if (state.loading && state.photos.isEmpty()) {
-        Text(stringResource(Res.string.people_loading), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
+        ShowLoading()
     } else {
         Text(
             stringResource(Res.string.people_photos_count, person.photos),
@@ -215,7 +214,7 @@ private fun ColumnScope.FacesView(
             }
         }
     } else if (state.loading && state.faces.isEmpty()) {
-        Text(stringResource(Res.string.people_loading), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
+        ShowLoading()
     } else {
         Text(stringResource(Res.string.people_faces_hint), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
     }

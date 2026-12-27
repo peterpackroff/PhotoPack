@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.inside
@@ -88,7 +89,6 @@ import io.github.vandmollevej.photopack.resources.album_new
 import io.github.vandmollevej.photopack.resources.camera
 import io.github.vandmollevej.photopack.resources.empty_screen
 import io.github.vandmollevej.photopack.resources.library_empty
-import io.github.vandmollevej.photopack.resources.library_loading
 import io.github.vandmollevej.photopack.resources.library_no_folders
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu
@@ -149,6 +149,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     }
     val state by library.state.collectAsState()
     val albumsState by albums.state.collectAsState()
+    // The load bar. How many photos there are comes from the count by place; until it is here the bar only runs.
+    val fetching = state.phase == LibraryPhase.Loading || (state.phase == LibraryPhase.Ready && !state.complete)
+    var total by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(fetching) {
+        if (fetching) {
+            val places = services.api.places()
+            if (places is ApiResult.Ok) total = places.value.countries.sumOf { it.count } + (places.value.noPlace?.count ?: 0)
+        }
+    }
+    if (fetching) {
+        val come = if (state.phase == LibraryPhase.Loading) 0 else state.photos.size
+        ShowLoading(total?.takeIf { it > 0 }?.let { (come.toFloat() / it).coerceAtMost(1f) })
+    }
     // The plus of an open album: the Upload button beside it, and where the plus is, so that the button can be put there.
     var uploadOpen by remember { mutableStateOf(false) }
     var plusAt by remember { mutableStateOf(Offset.Zero) }
@@ -283,17 +296,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown)
                 }
                 ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
-                if (albumsState.photos.isEmpty() && inside.isEmpty()) {
+                if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
+                    ShowLoading()
+                } else if (albumsState.photos.isEmpty() && inside.isEmpty()) {
                     Text(
-                        stringResource(if (albumsState.photosLoading) Res.string.library_loading else Res.string.album_empty),
+                        stringResource(Res.string.album_empty),
                         color = PhotoPackColors.Brown,
                         modifier = Modifier.align(Alignment.Center).padding(EdgePadding),
                     )
                 }
             } else if (tab == FooterTool.Albums) {
-                if (albumsState.albums.isEmpty()) {
+                if (albumsState.albums.isEmpty() && albumsState.loading) {
+                    ShowLoading()
+                } else if (albumsState.albums.isEmpty()) {
                     Text(
-                        stringResource(if (albumsState.loading) Res.string.album_loading else Res.string.album_none),
+                        stringResource(Res.string.album_none),
                         color = PhotoPackColors.Brown,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -542,11 +559,11 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
     ) {
         val text = when {
             state.phase == LibraryPhase.Failed -> (state.problem ?: Problem.Unexpected).sentence()
-            state.phase == LibraryPhase.Loading || !state.complete -> Res.string.library_loading
+            state.phase == LibraryPhase.Loading || !state.complete -> null // The load bar says it.
             state.folders.isEmpty() -> Res.string.library_no_folders
             else -> Res.string.library_empty
         }
-        Text(stringResource(text), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
+        text?.let { Text(stringResource(it), color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
         if (state.phase == LibraryPhase.Failed) {
             PillButton(Res.string.library_retry, onRetry, Modifier.width(ButtonWidth * 2))
         }
