@@ -41,6 +41,11 @@ class IconTests(unittest.TestCase):
         self.assertNotIn(b"tRNS", data)
         self.assertEqual(first_pixel(data, color), (0xF9, 0xF2, 0xE6))
 
+    def test_iphone_dark_icon_is_transparent(self):
+        data, w, h, depth, color = header(ROOT / "app/iosApp/PhotoPack/Assets.xcassets/AppIcon.appiconset/AppIcon-dark.png")
+        self.assertEqual((w, h, depth, color), (1024, 1024, 8, 6))
+        self.assertEqual(first_pixel(data, color)[3], 0)
+
     def test_package_icons(self):
         self.assert_size("spk/package/spk/PACKAGE_ICON.PNG", 72)
         self.assert_size("spk/package/spk/PACKAGE_ICON_256.PNG", 256)
