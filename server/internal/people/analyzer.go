@@ -211,16 +211,24 @@ func (a *Analyzer) cycle(ctx context.Context) {
 	if on, err := a.svc.Enabled(ctx); err != nil || !on {
 		return
 	}
+	folders, err := a.lib.Folders(ctx)
+	if err != nil {
+		a.opt.Logf("faces: could not list the folders: %v", err)
+		return
+	}
+	ids := make([]string, len(folders))
+	for i, f := range folders {
+		ids[i] = f.ID
+	}
+	if err := a.svc.DefaultFolderModes(ctx, ids); err != nil {
+		a.opt.Logf("faces: could not switch the folders on: %v", err)
+		return
+	}
 	if a.engine() == nil {
 		return // the models are not here yet; SetEngine and Kick bring the job back
 	}
 	modes, err := a.svc.db.FolderModes(ctx)
 	if err != nil || len(modes) == 0 {
-		return
-	}
-	folders, err := a.lib.Folders(ctx)
-	if err != nil {
-		a.opt.Logf("faces: could not list the folders: %v", err)
 		return
 	}
 	for _, folder := range folders {

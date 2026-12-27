@@ -41,8 +41,6 @@ internal class FakeSource : PeopleSource {
     var peopleReply: (String?) -> PeopleResult<PeoplePage> = { PeopleResult.Ok(PeoplePage(emptyList(), null)) }
     var photosReply: (String, String?) -> PeopleResult<PhotoPage> = { _, _ -> PeopleResult.Ok(PhotoPage(emptyList(), null)) }
     var facesReply: (String, String?) -> PeopleResult<FacePage> = { _, _ -> PeopleResult.Ok(FacePage(emptyList(), null)) }
-    var switchOnReply: () -> PeopleResult<Unit> = { PeopleResult.Ok(Unit) }
-    var retryModelsReply: () -> PeopleResult<Unit> = { PeopleResult.Ok(Unit) }
     var nameReply: (String, String) -> PeopleResult<NameResult> = { id, _ -> PeopleResult.Ok(NameResult(id, null)) }
     var answerReply: () -> PeopleResult<Unit> = { PeopleResult.Ok(Unit) }
     var cropReply: (String) -> ThumbnailResult = { ThumbnailResult.Bytes(it.encodeToByteArray()) }
@@ -121,16 +119,6 @@ internal class FakeSource : PeopleSource {
         val reply = answerReply()
         if (reply is PeopleResult.Ok) queue.removeAll { faceId in it.faceIds }
         return reply
-    }
-
-    override suspend fun switchOn(): PeopleResult<Unit> {
-        calls += "switchOn"
-        return switchOnReply()
-    }
-
-    override suspend fun retryModels(): PeopleResult<Unit> {
-        calls += "retryModels"
-        return retryModelsReply()
     }
 
     override suspend fun faceCrop(faceId: String): ThumbnailResult {

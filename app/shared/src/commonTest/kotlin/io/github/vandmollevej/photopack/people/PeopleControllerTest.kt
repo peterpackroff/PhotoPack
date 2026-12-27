@@ -44,28 +44,14 @@ class PeopleControllerTest {
     }
 
     @Test
-    fun whenFaceRecognitionIsOffAnAdministratorCanSwitchItOn() = runTest {
+    fun whenAnAdministratorHasSwitchedFaceRecognitionOffNothingElseIsAsked() = runTest {
         val source = FakeSource()
-        var on = false
-        source.statusReply = { PeopleResult.Ok(statusOf(enabled = on, canSetUp = true)) }
-        source.switchOnReply = {
-            on = true
-            PeopleResult.Ok(Unit)
-        }
-        source.peopleReply = { PeopleResult.Ok(PeoplePage(listOf(person("a", "Anna")), null)) }
+        source.statusReply = { PeopleResult.Ok(statusOf(enabled = false)) }
         val controller = PeopleController(source, this)
         controller.start()
         runCurrent()
         assertEquals(PeoplePhase.Off, controller.state.value.phase)
-        assertTrue(controller.state.value.status?.canSetUp == true)
-        assertTrue(controller.state.value.people.isEmpty())
-
-        controller.switchOn()
-        runCurrent()
-        assertTrue("switchOn" in source.calls)
-        assertEquals(PeoplePhase.Ready, controller.state.value.phase)
-        assertFalse(controller.state.value.switchingOn)
-        assertEquals(listOf("a"), controller.state.value.people.map { it.id })
+        assertEquals(listOf("status"), source.calls)
         controller.stop()
     }
 
@@ -144,100 +130,18 @@ class PeopleControllerTest {
     }
 
     @Test
-    fun whileTheModelsAreDownloadedTheProgressIsAskedForOftenAndStopsWhenTheyAreHere() = runTest {
+    fun whileTheServerGetsReadyItIsAskedAgain() = runTest {
         val source = FakeSource()
-        var round = 0
-        source.statusReply = {
-            round++
-            PeopleResult.Ok(
-                if (round < 4) {
-                    statusOf(state = "preparing", canSetUp = true, models = modelsOf("downloading", doneMb = round * 10))
-                } else {
-                    statusOf(state = "working", total = 100, done = 1, faces = 1)
-                },
-            )
-        }
-        val controller = PeopleController(source, this, pollMillis = 10_000, downloadPollMillis = 2_000)
+        var ready = false
+        source.statusReply = { PeopleResult.Ok(statusOf(state = if (ready) "idle" else "preparing")) }
+        val controller = PeopleController(source, this, pollMillis = 10_000)
         controller.start()
         runCurrent()
-        assertEquals(PeoplePhase.Ready, controller.state.value.phase)
-        assertEquals(10_000_000, controller.state.value.status?.models?.doneBytes)
-        advanceTimeBy(2_001)
+        assertEquals("preparing", controller.state.value.status?.state)
+        ready = true
+        advanceTimeBy(10_001)
         runCurrent()
-        assertEquals(20_000_000, controller.state.value.status?.models?.doneBytes)
-        advanceTimeBy(2_001)
-        runCurrent()
-        assertEquals(30_000_000, controller.state.value.status?.models?.doneBytes)
-        // The models are here: the photos are being read, and the server is asked at the slower pace.
-        advanceTimeBy(2_001)
-        runCurrent()
-        assertEquals("working", controller.state.value.status?.state)
-        val asked = source.calls.count { it == "status" }
-        advanceTimeBy(5_000)
-        runCurrent()
-        assertEquals(asked, source.calls.count { it == "status" })
-        advanceTimeBy(5_001)
-        runCurrent()
-        assertEquals(asked + 1, source.calls.count { it == "status" })
-        controller.stop()
-    }
-
-    @Test
-    fun aFailedDownloadIsAskedForNowAndThenAndAnAdministratorCanTryAgain() = runTest {
-        val source = FakeSource()
-        var models = modelsOf("failed", error = "the download address cannot be reached")
-        source.statusReply = {
-            PeopleResult.Ok(statusOf(state = if (models.state == "ready") "idle" else "preparing", canSetUp = true, models = models))
-        }
-        source.retryModelsReply = {
-            models = modelsOf("downloading", doneMb = 1)
-            PeopleResult.Ok(Unit)
-        }
-        val controller = PeopleController(source, this, pollMillis = 10_000, downloadPollMillis = 2_000)
-        controller.start()
-        runCurrent()
-        assertEquals("failed", controller.state.value.status?.models?.state)
-        assertEquals("the download address cannot be reached", controller.state.value.status?.models?.error)
-        // A failure is not asked about every two seconds.
-        val asked = source.calls.count { it == "status" }
-        advanceTimeBy(2_001)
-        runCurrent()
-        assertEquals(asked, source.calls.count { it == "status" })
-
-        controller.retryModels()
-        runCurrent()
-        assertTrue("retryModels" in source.calls)
-        assertFalse(controller.state.value.switchingOn)
-        assertEquals("downloading", controller.state.value.status?.models?.state)
-        controller.stop()
-    }
-
-    @Test
-    fun tryingTheDownloadAgainIsNotSentTwiceAtOnce() = runTest {
-        val source = FakeSource()
-        source.statusReply = { PeopleResult.Ok(statusOf(state = "preparing", canSetUp = true, models = modelsOf("failed"))) }
-        val controller = PeopleController(source, this)
-        controller.start()
-        runCurrent()
-        controller.retryModels()
-        controller.retryModels()
-        runCurrent()
-        assertEquals(1, source.calls.count { it == "retryModels" })
-        controller.stop()
-    }
-
-    @Test
-    fun aFailureWhenTryingTheDownloadAgainIsSaid() = runTest {
-        val source = FakeSource()
-        source.statusReply = { PeopleResult.Ok(statusOf(state = "preparing", canSetUp = true, models = modelsOf("failed"))) }
-        source.retryModelsReply = { PeopleResult.Failed(Problem.Unreachable) }
-        val controller = PeopleController(source, this)
-        controller.start()
-        runCurrent()
-        controller.retryModels()
-        runCurrent()
-        assertEquals(PeoplePhase.Failed, controller.state.value.phase)
-        assertEquals(Problem.Unreachable, controller.state.value.problem)
+        assertEquals("idle", controller.state.value.status?.state)
         controller.stop()
     }
 

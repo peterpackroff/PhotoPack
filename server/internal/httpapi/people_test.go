@@ -502,12 +502,12 @@ func TestOnlyAnAdministratorSetsFaceRecognitionUp(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	if on, _ := env.svc.Enabled(ctx); on {
-		t.Fatal("it must be off until an administrator switches it on")
+	if on, _ := env.svc.Enabled(ctx); !on {
+		t.Fatal("it must be on without anybody switching it on")
 	}
 	var st adminPeopleJSON
 	rec := peopleCall(env.h, http.MethodGet, "/api/v1/admin/people", "admin", "")
-	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || rec.Code != 200 || st.Enabled || len(st.Folders) != 2 || st.Folders[0].Mode != "off" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || rec.Code != 200 || !st.Enabled || len(st.Folders) != 2 || st.Folders[0].Mode != "off" {
 		t.Fatalf("settings at the start: %d %s", rec.Code, rec.Body.String())
 	}
 	for _, bad := range []string{`{"all_folders":"everything"}`, `{"folders":[{"folder_id":"` + famID + `","mode":"x"}]}`, `{"folders":[{"folder_id":"nope","mode":"global"}]}`, `{"surprise":1}`} {

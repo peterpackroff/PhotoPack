@@ -899,7 +899,7 @@ paths:
     get:
       tags: [people]
       summary: Whether face recognition is on, and how far the reading of the photos has come
-      description: "The numbers are about the folders that the user may read, and nothing else. `models` says how far the two face models are: the package does not carry them (it must stay under 10 MB), the server fetches them the first time an administrator switches face recognition on, and every user may see how far it is. While they are not ready `state` is `preparing` and no photo is read."
+      description: "The numbers are about the folders that the user may read, and nothing else. `models` says how far the two face models are: the package does not carry them (it must stay under 10 MB), the server fetches them by itself unless an administrator has switched face recognition off. While they are not ready `state` is `preparing` and no photo is read."
       responses:
         "200":
           description: OK
@@ -1129,7 +1129,7 @@ paths:
     get:
       tags: [people]
       summary: Face recognition settings (administrators only)
-      description: Face recognition is off until an administrator switches it on, because faces are biometric data. Folders that are off are not read for faces.
+      description: Face recognition is on, for every folder, until an administrator switches it off. Folders that are off are not read for faces.
       responses:
         "200":
           description: OK
@@ -1267,7 +1267,7 @@ components:
         models: { $ref: "#/components/schemas/FaceModels" }
     FaceModels:
       type: object
-      description: How far the two face models are. They are fetched once, the first time face recognition is switched on, from a fixed public address, and their SHA-256 is checked.
+      description: How far the two face models are. They are fetched once, by the server itself, from a fixed public address, and their SHA-256 is checked.
       required: [state, done, total]
       properties:
         state:
