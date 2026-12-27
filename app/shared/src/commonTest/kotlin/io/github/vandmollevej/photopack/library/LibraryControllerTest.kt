@@ -326,7 +326,9 @@ class LibraryControllerTest {
         var ended = 0
         val c = controller(server) { ended++ }
         c.start()
-        val state = settled(c)
+        runCurrent()
+        val state = c.state.first { it.problem != null }
+        assertEquals(LibraryPhase.Loading, state.phase)
         assertEquals(Problem.SessionEnded, state.problem)
         assertEquals(1, ended)
     }

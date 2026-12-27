@@ -40,7 +40,7 @@ fun App(secureStore: SecureStore) {
         if (state.phase == LoginPhase.LoggedIn && session != null) {
             // A new login (the first, or after DSM has ended the old one) is a new session, and so a new library.
             val api = remember(session) { PhotoPackApi(http, session) }
-            val library = remember(api) { LibraryController(api, scope, onSessionEnded = controller::start) }
+            val library = remember(api) { LibraryController(api, scope, onSessionEnded = controller::sessionEnded) }
             val thumbnails = remember(api) {
                 ThumbnailLoader<ImageBitmap>(api, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes)
             }
