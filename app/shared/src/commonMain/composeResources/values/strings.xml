@@ -158,6 +158,7 @@
     <string name="share_30_days">30 days</string>
     <string name="share_1_year">1 year</string>
     <string name="share_password">Password (optional, at least 6 characters)</string>
+    <string name="share_allow_download">Allow download</string>
     <string name="share_one_time">One-time download</string>
     <string name="share_recipients">Who is it for? (name, email or phone)</string>
     <string name="share_users">User names, separated by commas</string>

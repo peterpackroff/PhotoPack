@@ -61,6 +61,7 @@ type Share struct {
 	Title      string
 	FolderID   string // set when a whole folder is shared; otherwise the share lists photos
 	OneTime    bool
+	NoDownload bool // the link only shows the photos: no files may be fetched
 	CreatedAt  time.Time
 	ExpiresAt  time.Time
 	RevokedAt  time.Time // zero while it is not stopped
@@ -123,6 +124,7 @@ CREATE TABLE IF NOT EXISTS shares(
   token_hash BLOB,
   password_hash TEXT NOT NULL DEFAULT '',
   one_time INTEGER NOT NULL DEFAULT 0,
+  no_download INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   revoked_at INTEGER NOT NULL DEFAULT 0,
@@ -165,6 +167,16 @@ func New(db *sql.DB, o Options) (*Service, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("create share tables: %w", err)
 	}
+	// A database from before the choice to allow downloads gets the column; its links keep allowing them.
+	var has int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('shares') WHERE name = 'no_download'`).Scan(&has); err != nil {
+		return nil, fmt.Errorf("read share tables: %w", err)
+	}
+	if has == 0 {
+		if _, err := db.Exec(`ALTER TABLE shares ADD COLUMN no_download INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return nil, fmt.Errorf("update share tables: %w", err)
+		}
+	}
 	return &Service{db: db, opt: o}, nil
 }
 
@@ -178,6 +190,7 @@ type Draft struct {
 	PhotoIDs           []string
 	Password           string
 	OneTime            bool
+	NoDownload         bool
 	ExpiresAt          time.Time
 	Invited            []string
 	Users              []string
@@ -230,9 +243,9 @@ func (s *Service) Create(ctx context.Context, d Draft) (Share, string, error) {
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO shares(id, owner_id, owner_name, owner_local, kind, title, folder_id,
-		token_selector, token_hash, password_hash, one_time, created_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		token_selector, token_hash, password_hash, one_time, no_download, created_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		id, d.OwnerID, d.OwnerName, d.OwnerLocal, d.Kind, d.Title, d.FolderID, selector, hash, password, d.OneTime,
-		now.Unix(), d.ExpiresAt.Unix()); err != nil {
+		d.NoDownload, now.Unix(), d.ExpiresAt.Unix()); err != nil {
 		return Share{}, "", err
 	}
 	for _, p := range d.PhotoIDs {
@@ -272,7 +285,7 @@ func setPeople(ctx context.Context, tx *sql.Tx, id, kind string, names []string)
 	return nil
 }
 
-const columns = `id, owner_id, owner_name, owner_local, kind, title, folder_id, password_hash, one_time, created_at,
+const columns = `id, owner_id, owner_name, owner_local, kind, title, folder_id, password_hash, one_time, no_download, created_at,
 	expires_at, revoked_at, revoked_reason, used_at, downloads, opened_at`
 
 func timeOf(unix int64) time.Time {
@@ -286,7 +299,7 @@ func scanShare(sc interface{ Scan(...any) error }, extra ...any) (Share, error) 
 	var sh Share
 	var created, expires, revoked, used, opened int64
 	dst := []any{&sh.ID, &sh.OwnerID, &sh.OwnerName, &sh.OwnerLocal, &sh.Kind, &sh.Title, &sh.FolderID, &sh.PasswordHash,
-		&sh.OneTime, &created, &expires, &revoked, &sh.Revoked, &used, &sh.Downloads, &opened}
+		&sh.OneTime, &sh.NoDownload, &created, &expires, &revoked, &sh.Revoked, &used, &sh.Downloads, &opened}
 	if err := sc.Scan(append(dst, extra...)...); err != nil {
 		return Share{}, err
 	}
@@ -448,12 +461,13 @@ func (s *Service) Count(ctx context.Context, sh Share) (int, error) {
 
 // Change holds what is to be changed of a working share; a nil field stays as it is.
 type Change struct {
-	ExpiresAt *time.Time
-	Password  *string // "" takes the password away
-	OneTime   *bool
-	Invited   *[]string
-	Users     *[]string
-	Groups    *[]string
+	ExpiresAt  *time.Time
+	Password   *string // "" takes the password away
+	OneTime    *bool
+	NoDownload *bool
+	Invited    *[]string
+	Users      *[]string
+	Groups     *[]string
 }
 
 // Update changes a working share. A share that has ended stays ended.
@@ -480,8 +494,9 @@ func (s *Service) Update(ctx context.Context, id string, c Change) (Share, error
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE shares SET expires_at = COALESCE(?, expires_at),
-		password_hash = COALESCE(?, password_hash), one_time = COALESCE(?, one_time) WHERE id = ? AND `+live,
-		expires, password, c.OneTime, id, s.opt.Now().Unix())
+		password_hash = COALESCE(?, password_hash), one_time = COALESCE(?, one_time),
+		no_download = COALESCE(?, no_download) WHERE id = ? AND `+live,
+		expires, password, c.OneTime, c.NoDownload, id, s.opt.Now().Unix())
 	if err != nil {
 		return Share{}, err
 	}

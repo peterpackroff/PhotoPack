@@ -35,6 +35,7 @@ data class NewShare(
     val expiresInHours: Int,
     val password: String = "",
     val oneTime: Boolean = false,
+    val allowDownload: Boolean = true,
     val recipients: List<String> = emptyList(),
     val userIds: List<String> = emptyList(),
     val group: String? = null,
@@ -116,6 +117,7 @@ suspend fun PhotoPackApi.createShare(new: NewShare): SharingResult<Share> {
         if (new.kind == "link") {
             if (new.password.isNotEmpty()) put("password", JsonPrimitive(new.password))
             if (new.oneTime) put("one_time_download", JsonPrimitive(true))
+            if (!new.allowDownload) put("allow_download", JsonPrimitive(false))
             if (new.recipients.isNotEmpty()) put("recipients", names(new.recipients))
         }
         if (new.kind == "users") put("user_ids", names(new.userIds))

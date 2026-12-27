@@ -156,6 +156,7 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
     var hours by remember { mutableStateOf(168) }
     var password by remember { mutableStateOf("") }
     var oneTime by remember { mutableStateOf(false) }
+    var allowDownload by remember { mutableStateOf(true) }
     var recipients by remember { mutableStateOf("") }
     var users by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<String?>(null) }
@@ -265,22 +266,9 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
 
                 if (kind == "link") {
                     ShareField(password, { password = it }, Res.string.share_password, hidden = true)
-                    Row(
-                        Modifier.fillMaxWidth().toggleable(oneTime, role = Role.Checkbox) { oneTime = it },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Checkbox(
-                            checked = oneTime,
-                            onCheckedChange = null,
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = PhotoPackColors.RoyalBlue,
-                                uncheckedColor = PhotoPackColors.Edge,
-                                checkmarkColor = PhotoPackColors.Cream,
-                            ),
-                        )
-                        Line(stringResource(Res.string.share_one_time))
-                    }
+                    CheckLine(Res.string.share_allow_download, allowDownload) { allowDownload = it }
+                    // A one-time download is a download, so it is only offered when download is allowed.
+                    if (allowDownload) CheckLine(Res.string.share_one_time, oneTime) { oneTime = it }
                     ShareField(recipients, { recipients = it }, Res.string.share_recipients)
                 }
 
@@ -304,7 +292,8 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
                                     photoIds = if (photos) selection.ids.toList() else emptyList(),
                                     expiresInHours = hours,
                                     password = password,
-                                    oneTime = oneTime,
+                                    oneTime = oneTime && allowDownload,
+                                    allowDownload = allowDownload,
                                     recipients = splitNames(recipients),
                                     userIds = splitNames(users),
                                     group = group,
@@ -328,6 +317,27 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
                 }
             }
         }
+    }
+}
+
+/** A check box with its text; the whole line is the switch. */
+@Composable
+private fun CheckLine(label: StringResource, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            colors = CheckboxDefaults.colors(
+                checkedColor = PhotoPackColors.RoyalBlue,
+                uncheckedColor = PhotoPackColors.Edge,
+                checkmarkColor = PhotoPackColors.Cream,
+            ),
+        )
+        Line(stringResource(label))
     }
 }
 

@@ -64,6 +64,7 @@ type pageData struct {
 	Token      string
 	Count      int
 	OneTime    bool
+	Download   bool // the link lets files be fetched
 	Items      []pageItem
 	NextCursor string
 }
@@ -294,7 +295,7 @@ func (s *Server) sharePageView(w http.ResponseWriter, r *http.Request, sh shares
 		return
 	}
 	_ = s.deps.Shares.Opened(r.Context(), sh.ID)
-	d := pageData{Title: sh.Title, Token: token, Count: count, OneTime: sh.OneTime, NextCursor: next}
+	d := pageData{Title: sh.Title, Token: token, Count: count, OneTime: sh.OneTime, Download: !sh.NoDownload, NextCursor: next}
 	for _, p := range items {
 		// Only the name of the file, never where it lies.
 		d.Items = append(d.Items, pageItem{
@@ -355,10 +356,18 @@ func attachment(w http.ResponseWriter, name string) {
 	w.Header().Set("Content-Disposition", cd)
 }
 
+// downloadAllowed refuses a file of a link that only shows the photos.
+func (s *Server) downloadAllowed(w http.ResponseWriter, sh shares.Share) bool {
+	if sh.NoDownload {
+		s.renderPage(w, http.StatusForbidden, pageData{Message: "Download is not allowed for this link."})
+	}
+	return !sh.NoDownload
+}
+
 // publicFile sends one original file, read only. part=video is the video of a Live Photo.
 func (s *Server) publicFile(w http.ResponseWriter, r *http.Request, sh shares.Share) {
 	p, folder, ok := s.publicPhoto(w, r, sh)
-	if !ok {
+	if !ok || !s.downloadAllowed(w, sh) {
 		return
 	}
 	rel := p.RelPath
@@ -415,6 +424,9 @@ func zipName(rel string, used map[string]bool) string {
 func (s *Server) publicDownloadAll(w http.ResponseWriter, r *http.Request, sh shares.Share) {
 	if !s.unlocked(r, sh) {
 		s.renderPage(w, http.StatusForbidden, pageData{Message: "Open the link and give the password first."})
+		return
+	}
+	if !s.downloadAllowed(w, sh) {
 		return
 	}
 	select {
