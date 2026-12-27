@@ -46,7 +46,7 @@ class SyncController(
     /** Runs a round now, and again after a while, for as long as the caller lasts. */
     suspend fun rounds() {
         while (true) {
-            engine.run(mayRemove = !editing)
+            engine.run(mayRemove = !editing, holdScreenshots = editing)
             withTimeoutOrNull(ROUND_MILLIS) { wake.receive() }
         }
     }

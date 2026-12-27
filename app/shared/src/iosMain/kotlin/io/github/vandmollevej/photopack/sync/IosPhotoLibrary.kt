@@ -31,6 +31,7 @@ import platform.Photos.PHAccessLevelReadWrite
 import platform.Photos.PHAsset
 import platform.Photos.PHAssetChangeRequest
 import platform.Photos.PHAssetMediaSubtypePhotoLive
+import platform.Photos.PHAssetMediaSubtypePhotoScreenshot
 import platform.Photos.PHAssetMediaTypeImage
 import platform.Photos.PHAssetMediaTypeVideo
 import platform.Photos.PHAssetResource
@@ -110,6 +111,7 @@ class IosPhotoLibrary : PhotoLibrary {
                 size = size,
                 stamp = format.stringFromDate(date),
                 isLive = (asset.mediaSubtypes and PHAssetMediaSubtypePhotoLive) != 0uL,
+                isScreenshot = (asset.mediaSubtypes and PHAssetMediaSubtypePhotoScreenshot) != 0uL,
             )
         }
         out

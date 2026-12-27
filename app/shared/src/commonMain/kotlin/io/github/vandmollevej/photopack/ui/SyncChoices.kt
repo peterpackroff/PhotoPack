@@ -29,6 +29,7 @@ import io.github.vandmollevej.photopack.resources.sync_max_count
 import io.github.vandmollevej.photopack.resources.sync_max_days
 import io.github.vandmollevej.photopack.resources.sync_max_gigabytes
 import io.github.vandmollevej.photopack.resources.sync_mobile_data
+import io.github.vandmollevej.photopack.resources.sync_move_screenshots
 import io.github.vandmollevej.photopack.resources.sync_no_folder
 import io.github.vandmollevej.photopack.resources.sync_only_new
 import io.github.vandmollevej.photopack.resources.sync_remove
@@ -37,6 +38,8 @@ import io.github.vandmollevej.photopack.resources.sync_remove_limits
 import io.github.vandmollevej.photopack.resources.sync_remove_live
 import io.github.vandmollevej.photopack.resources.sync_remove_scope
 import io.github.vandmollevej.photopack.resources.sync_scope
+import io.github.vandmollevej.photopack.resources.sync_screenshot_folder
+import io.github.vandmollevej.photopack.resources.sync_screenshots
 import io.github.vandmollevej.photopack.sync.PhotoAccess
 import io.github.vandmollevej.photopack.sync.PhotoLibrary
 import io.github.vandmollevej.photopack.sync.SyncSettings
@@ -89,6 +92,25 @@ internal fun UploadChoice(access: PhotoAccess, onAskAccess: () -> Unit, settings
     CheckRow(Res.string.sync_enabled, settings.enabled, enabled = access != PhotoAccess.None) { choose(settings.copy(enabled = it)) }
     AllOrNew(Res.string.sync_scope, settings.onlyNew) { choose(settings.copy(onlyNew = it)) }
     AllOrNew(Res.string.sync_delete_scope, settings.deleteOnlyNew) { choose(settings.copy(deleteOnlyNew = it)) }
+}
+
+/** Whether screenshots have a folder of their own, its name, and whether those on the NAS are moved there (requirement R60). */
+@Composable
+internal fun ScreenshotChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
+    CheckRow(Res.string.sync_screenshots, settings.screenshotsApart) { choose(settings.copy(screenshotsApart = it)) }
+    if (!settings.screenshotsApart) return
+    var name by remember { mutableStateOf(settings.screenshotFolder) }
+    LoginField(
+        value = name,
+        onValueChange = {
+            name = it
+            choose(settings.copy(screenshotFolder = it))
+        },
+        label = Res.string.sync_screenshot_folder,
+        enabled = true,
+        keyboardType = KeyboardType.Text,
+    )
+    CheckRow(Res.string.sync_move_screenshots, settings.moveScreenshots) { choose(settings.copy(moveScreenshots = it)) }
 }
 
 @Composable

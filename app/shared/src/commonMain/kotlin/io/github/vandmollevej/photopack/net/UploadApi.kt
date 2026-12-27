@@ -12,7 +12,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** A name to look up, with where the picture of the phone was taken, so that the server can name the place. */
-data class NameQuery(val name: String, val latitude: Double?, val longitude: Double?)
+data class NameQuery(val name: String, val latitude: Double?, val longitude: Double?, val album: String = "")
 
 /** What the server has under a name. [photo] is null for a file that is not in the index yet. */
 data class ExistingFile(
@@ -49,8 +49,8 @@ private fun messageOf(bytes: ByteArray): String? = try {
 private fun placeOf(o: JsonObject): String =
     listOfNotNull(o["place"].asText(), o["country"].asText()).filter { it.isNotEmpty() }.joinToString(", ")
 
-/** Which of the names are taken in the folder, by name. At most 200 at a time. Null when the server could not be asked. */
-suspend fun PhotoPackApi.checkUploads(folderId: String, names: List<NameQuery>): Map<String, ExistingFile>? {
+/** Which of the names are taken in the folder, by album ("" is the folder itself) and name. At most 200 at a time. Null when the server could not be asked. */
+suspend fun PhotoPackApi.checkUploads(folderId: String, names: List<NameQuery>): Map<Pair<String, String>, ExistingFile>? {
     val body = buildJsonObject {
         put(
             "items",
@@ -58,6 +58,7 @@ suspend fun PhotoPackApi.checkUploads(folderId: String, names: List<NameQuery>):
                 names.map { q ->
                     buildJsonObject {
                         put("name", q.name)
+                        if (q.album.isNotEmpty()) put("album", q.album)
                         if (q.latitude != null && q.longitude != null) {
                             put("latitude", q.latitude)
                             put("longitude", q.longitude)
@@ -84,7 +85,7 @@ suspend fun PhotoPackApi.checkUploads(folderId: String, names: List<NameQuery>):
             val lon = (it["longitude"] as? JsonPrimitive)?.doubleOrNull
             if (lat != null && lon != null) "$lat, $lon" else ""
         }.orEmpty()
-        name to ExistingFile(
+        (o["album"].asText().orEmpty() to name) to ExistingFile(
             sha256 = o["sha256"].asText().orEmpty(),
             size = (o["size"] as? JsonPrimitive)?.longOrNull ?: 0,
             photo = photo?.let(::parsePhoto),
@@ -102,8 +103,14 @@ suspend fun PhotoPackApi.upload(
     onConflict: OnConflict,
     path: String,
     size: Long,
+    album: String = "",
 ): UploadResult {
-    val query = listOf("name" to name, "taken_at" to takenAt, "on_conflict" to onConflict.wire)
+    val query = listOfNotNull(
+        "name" to name,
+        "taken_at" to takenAt,
+        "on_conflict" to onConflict.wire,
+        ("album" to album).takeIf { album.isNotEmpty() },
+    )
     val (status, bytes) = putFile("/folders/$folderId/files", query, path, size) ?: return UploadResult.Failed(Problem.Unreachable)
     if (status == 409 && onConflict == OnConflict.Fail) return UploadResult.Conflict
     if (status !in 200..299) return UploadResult.Failed(problemForStatus(status) ?: Problem.Unexpected, messageOf(bytes))
@@ -144,4 +151,34 @@ suspend fun PhotoPackApi.deletePhotos(photoIds: List<String>): DeleteResult? {
         reason = reason ?: failed.firstOrNull()?.get("error").asText()
     }
     return DeleteResult(done, reason)
+}
+
+/** What a move of screenshots did: the new ids by the old ones, and the photos to try again. */
+data class MoveScreenshotsResult(val ids: Map<String, String>, val again: Set<String>)
+
+/**
+ * Moves photos that lie directly in the folder into its folder [album], which is made when it is not there. At most 500 at
+ * a time. Null when the server could not be asked or would not.
+ */
+suspend fun PhotoPackApi.moveScreenshots(folderId: String, album: String, photoIds: List<String>): MoveScreenshotsResult? {
+    val body = buildJsonObject {
+        put("folder_id", folderId)
+        put("path", album)
+        put("create", true)
+        put("unsorted_only", true)
+        put("photo_ids", JsonArray(photoIds.map { JsonPrimitive(it) }))
+    }
+    val (status, bytes) = send(HttpMethod.Post, "/albums/move", body = body.toString()) ?: return null
+    if (status !in 200..299) return null
+    val o = try {
+        Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject
+    } catch (e: IllegalArgumentException) {
+        null
+    } ?: return null
+    val ids = (o["ids"] as? JsonObject).orEmpty().mapNotNull { (old, new) -> new.asText()?.let { old to it } }.toMap()
+    val again = (o["failed"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        .filter { it["error"].asText() in setOf("could not move", "no write access") }
+        .mapNotNull { it["photo_id"].asText() }
+        .toSet()
+    return MoveScreenshotsResult(ids, again)
 }

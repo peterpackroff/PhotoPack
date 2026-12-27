@@ -10,6 +10,7 @@ data class LocalAsset(
     /** When it was taken, by the clock of the phone, as 2026-12-27_14.05.09: what a name with the date begins with. */
     val stamp: String,
     val isLive: Boolean = false,
+    val isScreenshot: Boolean = false,
 )
 
 /** A file of an asset, copied to the app so that it can be sent. [release] removes the copy. */

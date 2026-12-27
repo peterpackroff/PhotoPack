@@ -52,6 +52,17 @@ class SyncTest {
     }
 
     @Test
+    fun screenshotsHaveAFolderOfTheirOwnUnlessSetUpBefore() {
+        assertEquals("Screenshots", SyncSettings().screenshotAlbum)
+        assertEquals("Screenshots", SyncSettings(screenshotFolder = " ").screenshotAlbum)
+        assertEquals("a_b", SyncSettings(screenshotFolder = "a/b").screenshotAlbum)
+        assertEquals("", SyncSettings(screenshotsApart = false).screenshotAlbum)
+        val store = MemorySecureStore()
+        store.write("settings.sync", """{"setupSeen":true}""")
+        assertEquals(false, SyncSettings.load(store).screenshotsApart)
+    }
+
+    @Test
     fun timesAreWrittenAsTheServerReadsThem() {
         assertEquals("1970-01-01T00:00:00Z", rfc3339(0))
         assertEquals("2024-02-29T13:05:09Z", rfc3339(1_709_211_909_000))

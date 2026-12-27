@@ -8,6 +8,7 @@ import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.net.UploadResult
 import io.github.vandmollevej.photopack.net.checkUploads
 import io.github.vandmollevej.photopack.net.deletePhotos
+import io.github.vandmollevej.photopack.net.moveScreenshots
 import io.github.vandmollevej.photopack.net.upload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,7 @@ data class SyncState(
 private const val DAY = 24L * 60 * 60 * 1000
 private const val GIGABYTE = 1024L * 1024 * 1024
 private const val CHECK_AT_A_TIME = 100
+private const val MOVE_AT_A_TIME = 500
 
 /** One round at a time, in the app and in the background. */
 private val lock = Mutex()
@@ -66,9 +68,10 @@ class SyncEngine(
 
     /**
      * One round: finds what has been deleted on the phone, sends what is new, and with [mayRemove] (the app is open, so
-     * the phone can ask the user) removes what the limits say.
+     * the phone can ask the user) removes what the limits say. With [holdScreenshots] (the name of their folder may be half
+     * typed) screenshots wait.
      */
-    suspend fun run(mayRemove: Boolean) = lock.withLock {
+    suspend fun run(mayRemove: Boolean, holdScreenshots: Boolean = false) = lock.withLock {
         val chosen = settings()
         // Nothing moves before the setup is done with: its answers decide how.
         if (!chosen.setupSeen || !chosen.enabled || chosen.folderId.isEmpty()) return@withLock
@@ -80,7 +83,9 @@ class SyncEngine(
             if (ledger.old == null) ledger.old = assets.mapTo(HashSet()) { it.id }
             findDeleted(assets, access, chosen)
             if (!chosen.mobileData && !library.onWifi()) return@withLock
-            send(assets, chosen)
+            val held = holdScreenshots && chosen.screenshotsApart
+            if (!held) moveScreenshots(assets, chosen)
+            send(if (held) assets.filterNot { it.isScreenshot } else assets, chosen)
             if (mayRemove && chosen.remove) removeFromPhone(assets, chosen)
         } finally {
             ledger.save()
@@ -103,6 +108,27 @@ class SyncEngine(
         mutableState.update { it.copy(deleted = asked) }
     }
 
+    /** The folder below the chosen one that the asset belongs in, or "". */
+    private fun albumOf(asset: LocalAsset, chosen: SyncSettings): String = if (asset.isScreenshot) chosen.screenshotAlbum else ""
+
+    /** Moves the screenshots that are on the server already into their folder, when the user has chosen that. */
+    private suspend fun moveScreenshots(assets: List<LocalAsset>, chosen: SyncSettings) {
+        if (!chosen.screenshotsApart || !chosen.moveScreenshots) return
+        val waiting = assets.filter { it.isScreenshot }
+            .mapNotNull { a -> ledger[a.id]?.takeIf { !it.apart && it.photoId.isNotEmpty() }?.let { a.id to it } }
+        for (group in waiting.chunked(MOVE_AT_A_TIME)) {
+            val result = api.moveScreenshots(chosen.folderId, chosen.screenshotAlbum, group.map { it.second.photoId })
+                ?: return fail(Problem.Unreachable, null)
+            group.forEach { (id, e) ->
+                val newId = result.ids[e.photoId]
+                // What could not be written now is tried again at the next round.
+                if (e.photoId !in result.again) ledger[id] = e.copy(photoId = newId ?: e.photoId, apart = true)
+            }
+            ledger.save()
+            if (result.ids.isNotEmpty()) onChanged()
+        }
+    }
+
     private suspend fun send(assets: List<LocalAsset>, chosen: SyncSettings) {
         val conflicting = state.value.conflicts.mapTo(HashSet()) { it.asset.id }
         val todo = assets
@@ -115,11 +141,11 @@ class SyncEngine(
             for (group in todo.chunked(CHECK_AT_A_TIME)) {
                 if (!chosen.mobileData && !library.onWifi()) return
                 val names = group.associateWith { nameFor(it, it.name, chosen) }
-                val existing = api.checkUploads(chosen.folderId, group.map { NameQuery(names.getValue(it), library.location(it.id)?.first, library.location(it.id)?.second) })
+                val existing = api.checkUploads(chosen.folderId, group.map { NameQuery(names.getValue(it), library.location(it.id)?.first, library.location(it.id)?.second, albumOf(it, chosen)) })
                     ?: return fail(Problem.Unreachable, null)
                 for (asset in group) {
                     val name = names.getValue(asset)
-                    val there = existing[name]
+                    val there = existing[albumOf(asset, chosen) to name]
                     val ok = sendOne(asset, name, there, chosen)
                     if (!ok) return
                     sent++
@@ -165,7 +191,7 @@ class SyncEngine(
         onConflict: OnConflict,
         chosen: SyncSettings,
     ): Boolean {
-        when (val result = api.upload(chosen.folderId, name, rfc3339(asset.takenAtEpochMillis), onConflict, file.path, file.size)) {
+        when (val result = api.upload(chosen.folderId, name, rfc3339(asset.takenAtEpochMillis), onConflict, file.path, file.size, albumOf(asset, chosen))) {
             is UploadResult.Ok -> {
                 // Only a file that is on the NAS byte for byte counts as uploaded.
                 if (result.file.sha256 != hash || result.file.size != file.size) {
@@ -173,7 +199,7 @@ class SyncEngine(
                     return false
                 }
                 if (asset.isLive && chosen.keepLive && !sendLivePart(asset, result.file.name, chosen)) return false
-                ledger[asset.id] = LedgerEntry(result.file.photoId)
+                ledger[asset.id] = LedgerEntry(result.file.photoId, apart = albumOf(asset, chosen).isNotEmpty())
             }
             // The name was taken since the check: the user is asked at the next round.
             UploadResult.Conflict -> Unit
@@ -190,7 +216,7 @@ class SyncEngine(
         val video = library.export(asset.id, livePart = true) ?: return false
         try {
             val name = withExtension(pictureName, video.extension)
-            val result = api.upload(chosen.folderId, name, rfc3339(asset.takenAtEpochMillis), OnConflict.Fail, video.path, video.size)
+            val result = api.upload(chosen.folderId, name, rfc3339(asset.takenAtEpochMillis), OnConflict.Fail, video.path, video.size, albumOf(asset, chosen))
             if (result is UploadResult.Failed) {
                 fail(result.problem, result.message)
                 return false
@@ -205,7 +231,7 @@ class SyncEngine(
     /** The photo is on the server already, byte for byte: the video of a Live Photo is sent if it is missing. */
     private suspend fun confirm(asset: LocalAsset, photoId: String, name: String, chosen: SyncSettings) {
         if (asset.isLive && chosen.keepLive && !sendLivePart(asset, name, chosen)) return
-        ledger[asset.id] = LedgerEntry(photoId)
+        ledger[asset.id] = LedgerEntry(photoId, apart = albumOf(asset, chosen).isNotEmpty())
     }
 
     private suspend fun resolve(asset: LocalAsset, name: String, choice: ConflictChoice, chosen: SyncSettings): Boolean {

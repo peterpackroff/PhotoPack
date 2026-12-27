@@ -310,8 +310,10 @@ paths:
                 folder_id: { type: string }
                 path: { type: string }
                 photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
+                create: { type: boolean, description: Make the album first when it is not there. }
+                unsorted_only: { type: boolean, description: Leave photos that are not directly in the folder where they are. }
       responses:
-        "200": { description: "moved (a number) and failed [{photo_id, error}]. A moved photo gets a new id." }
+        "200": { description: "moved (a number) and failed [{photo_id, error}]. A moved photo gets a new id, given in ids {old: new}." }
         "403": { $ref: "#/components/responses/Forbidden" }
   /places:
     get:
@@ -591,6 +593,7 @@ paths:
                     required: [name]
                     properties:
                       name: { type: string }
+                      album: { type: string, description: A folder directly in the folder. Echoed in the answer. }
                       latitude: { type: number, description: Where the picture of the phone was taken. }
                       longitude: { type: number }
       responses:
@@ -603,6 +606,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/FolderId"
         - { name: name, in: query, required: true, schema: { type: string } }
+        - { name: album, in: query, schema: { type: string }, description: "A folder directly in the folder, made when it is not there." }
         - { name: taken_at, in: query, schema: { type: string, format: date-time }, description: Becomes the time of the file. }
         - { name: on_conflict, in: query, schema: { type: string, enum: [fail, keep_both, replace] }, description: "replace moves the old file to the recycle bin and takes the Delete right" }
       requestBody:

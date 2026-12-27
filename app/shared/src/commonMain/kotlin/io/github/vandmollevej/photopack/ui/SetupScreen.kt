@@ -36,7 +36,7 @@ import org.jetbrains.compose.resources.stringResource
 // UNSPECIFIED: no look has been given for the setup. It is a full screen with one question at a time, made of what the app
 // has (see docs/DESIGN.md). "Set up later" is plain text at the bottom left, as the owner chose.
 
-private enum class Step { Folder, Upload, Network, Name, Live, Remove }
+private enum class Step { Folder, Upload, Screenshots, Network, Name, Live, Remove }
 
 /** The setup at the first login (requirement R69): every answer is kept at once, so that it goes on where it was left. */
 @Composable
@@ -73,6 +73,7 @@ internal fun SetupScreen(services: AppServices) {
                 when (steps[at]) {
                     Step.Folder -> FolderChoice(library.folders, settings, sync::choose)
                     Step.Upload -> UploadChoice(photos.access, photos.ask, settings, sync::choose)
+                    Step.Screenshots -> ScreenshotChoice(settings, sync::choose)
                     Step.Network -> NetworkChoice(settings, sync::choose)
                     Step.Name -> NameChoice(settings, sync::choose)
                     Step.Live -> LiveChoice(settings, sync::choose)

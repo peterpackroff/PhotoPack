@@ -18,6 +18,8 @@ data class LedgerEntry(
     val skipped: Boolean = false,
     /** It is gone from the phone and the user chose to keep it on the server, or the app removed it after the upload. */
     val gone: Boolean = false,
+    /** A screenshot that is in the folder for screenshots, or that the move there is done with. */
+    val apart: Boolean = false,
 ) {
     /** The server has said that it holds this very file. */
     val confirmed: Boolean get() = !skipped
@@ -47,6 +49,7 @@ class Ledger(private val files: FileStore) {
                 photoId = (e["photo"] as? JsonPrimitive)?.content.orEmpty(),
                 skipped = (e["skipped"] as? JsonPrimitive)?.booleanOrNull == true,
                 gone = (e["gone"] as? JsonPrimitive)?.booleanOrNull == true,
+                apart = (e["apart"] as? JsonPrimitive)?.booleanOrNull == true,
             )
         }
     }
@@ -81,6 +84,7 @@ class Ledger(private val files: FileStore) {
                         put("photo", e.photoId)
                         if (e.skipped) put("skipped", true)
                         if (e.gone) put("gone", true)
+                        if (e.apart) put("apart", true)
                     },
                 )
             }

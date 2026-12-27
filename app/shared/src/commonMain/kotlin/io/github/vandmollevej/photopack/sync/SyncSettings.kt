@@ -32,12 +32,26 @@ data class SyncSettings(
     val maxDays: Int = 0,
     val maxCount: Int = 0,
     val maxGigabytes: Int = 0,
+    /** Screenshots go to a folder of their own below the chosen folder (requirement R60). */
+    val screenshotsApart: Boolean = true,
+    val screenshotFolder: String = SCREENSHOTS,
+    /** With [screenshotsApart]: the screenshots that are on the server already are moved there too. */
+    val moveScreenshots: Boolean = true,
     /** The setup is done, or was put off with "Set up later". */
     val setupSeen: Boolean = false,
     /** The step the setup was left at, so that it goes on from there. */
     val setupStep: Int = 0,
 ) {
     val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxGigabytes > 0
+
+    /** The folder below the chosen one that screenshots go to, or "" for none. */
+    val screenshotAlbum: String
+        get() = if (!screenshotsApart) {
+            ""
+        } else {
+            screenshotFolder.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("")
+                .trimStart('.', '@', '#').trim().take(100).trim().ifEmpty { SCREENSHOTS }
+        }
 
     fun save(store: SecureStore) {
         val json = buildJsonObject {
@@ -53,6 +67,9 @@ data class SyncSettings(
             put("maxDays", maxDays)
             put("maxCount", maxCount)
             put("maxGigabytes", maxGigabytes)
+            put("screenshotsApart", screenshotsApart)
+            put("screenshotFolder", screenshotFolder)
+            put("moveScreenshots", moveScreenshots)
             put("setupSeen", setupSeen)
             put("setupStep", setupStep)
         }
@@ -60,6 +77,7 @@ data class SyncSettings(
     }
 
     companion object {
+        const val SCREENSHOTS = "Screenshots"
         private const val KEY = "settings.sync"
 
         fun load(store: SecureStore): SyncSettings {
@@ -84,6 +102,10 @@ data class SyncSettings(
                 maxDays = number("maxDays"),
                 maxCount = number("maxCount"),
                 maxGigabytes = number("maxGigabytes"),
+                // Somebody who set the upload up before this choice was there has not been asked: nothing moves.
+                screenshotsApart = flag("screenshotsApart", !flag("setupSeen", false)),
+                screenshotFolder = (o["screenshotFolder"] as? JsonPrimitive)?.content ?: d.screenshotFolder,
+                moveScreenshots = flag("moveScreenshots", d.moveScreenshots),
                 setupSeen = flag("setupSeen", d.setupSeen),
                 setupStep = number("setupStep"),
             )

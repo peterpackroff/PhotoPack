@@ -60,6 +60,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
             syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown) }
             FolderChoice(library.folders, chosen, sync::choose)
             UploadChoice(photos.access, photos.ask, chosen, sync::choose)
+            ScreenshotChoice(chosen, sync::choose)
             NetworkChoice(chosen, sync::choose)
             NameChoice(chosen, sync::choose)
             if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
