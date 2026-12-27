@@ -127,4 +127,5 @@ Placeholders that the owner has not decided: the corner radius is 28 dp (the dia
 - The choices are the checkbox of the login, the number fields of the login, and for one of several the two pills of the footer buttons (blue when chosen, framed when not). The same are under Settings.
 - A taken name: a full screen with the two pictures side by side in frames in the edge colour, date and place under each, "Do the same for all", and the pills "Keep both", "Replace the one on the NAS" and "Skip".
 - Deleted on the phone: a full screen with up to twelve of the pictures and the pills "Delete on the NAS too" and "Keep on the NAS".
+- Screenshots (requirement R60): one step of the setup, also under Settings, with the checkbox "folder of their own" (on to begin with), the text field of the login for its name ("Screenshots") and the checkbox to move those already on the NAS (on to begin with).
 - Nothing new in colour, size, shape or icon. All of it is a placeholder until the owner decides.

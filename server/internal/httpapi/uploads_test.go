@@ -109,3 +109,50 @@ func TestUploadAndDelete(t *testing.T) {
 		t.Fatalf("the file is still there: %v", err)
 	}
 }
+
+func TestUploadIntoAlbumAndMove(t *testing.T) {
+	f := newAttach(t)
+	rec := post(f.handler, "/api/v1/folders", "admin", `{"name":"Photos","path":"`+filepath.ToSlash(filepath.Join(f.root, "photo"))+`"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("attach: %d %s", rec.Code, rec.Body)
+	}
+	var folder folderJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &folder); err != nil {
+		t.Fatal(err)
+	}
+	f.grants["parent"][access.FolderID(folder.ID)] = access.Rights{Read: true, Upload: true}
+	f.scanner.Wait()
+
+	send := func(name, album, body string) uploadedJSON {
+		q := url.Values{"name": {name}, "album": {album}}
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/folders/"+folder.ID+"/files?"+q.Encode(), strings.NewReader(body))
+		req.Header.Set("X-Test-User", "parent")
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, req)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("upload %s into %q: %d %s", name, album, w.Code, w.Body)
+		}
+		var out uploadedJSON
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	there := func(rel string) {
+		t.Helper()
+		if _, err := os.Stat(filepath.Join(f.root, "photo", rel)); err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+	}
+
+	if got := send("a.png", "Screenshots", "one"); got.Name != "a.png" || got.PhotoID == "" {
+		t.Fatalf("into the album: %+v", got)
+	}
+	there("Screenshots/a.png")
+	old := send("b.png", "", "two")
+	rec = post(f.handler, "/api/v1/albums/move", "parent",
+		`{"folder_id":"`+folder.ID+`","path":"Screenshots","create":true,"unsorted_only":true,"photo_ids":["`+old.PhotoID+`"]}`)
+	var moved moveResultJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &moved); err != nil || moved.Moved != 1 || moved.IDs[old.PhotoID] == "" {
+		t.Fatalf("move: %d %s", rec.Code, rec.Body)
+	}
+	there("Screenshots/b.png")
+}

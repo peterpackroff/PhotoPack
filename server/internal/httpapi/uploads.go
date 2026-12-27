@@ -22,6 +22,7 @@ import (
 	"unicode"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/albums"
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/indexer"
 	"github.com/Vandmollevej/PhotoPack/server/internal/media"
@@ -63,7 +64,9 @@ func validFileName(name string) bool {
 }
 
 type checkItem struct {
-	Name      string   `json:"name"`
+	Name string `json:"name"`
+	// Album is a folder directly in the folder, such as the one for screenshots; empty is the folder itself.
+	Album     string   `json:"album,omitempty"`
 	Latitude  *float64 `json:"latitude,omitempty"`
 	Longitude *float64 `json:"longitude,omitempty"`
 }
@@ -74,6 +77,7 @@ type checkRequest struct {
 
 type checkedJSON struct {
 	Name   string     `json:"name"`
+	Album  string     `json:"album,omitempty"`
 	Exists bool       `json:"exists"`
 	Size   int64      `json:"size,omitempty"`
 	SHA256 string     `json:"sha256,omitempty"`
@@ -101,21 +105,22 @@ func (s *Server) checkUploads(w http.ResponseWriter, r *http.Request, u access.U
 	defer root.Close()
 	out := make([]checkedJSON, 0, len(req.Items))
 	for _, it := range req.Items {
-		c := checkedJSON{Name: it.Name}
-		if validFileName(it.Name) {
-			readable, err := s.mayReadFile(r.Context(), u, store.Photo{FolderID: folder.ID, RelPath: it.Name})
+		c := checkedJSON{Name: it.Name, Album: it.Album}
+		if validFileName(it.Name) && (it.Album == "" || albums.ValidName(it.Album)) {
+			rel := path.Join(it.Album, it.Name)
+			readable, err := s.mayReadFile(r.Context(), u, store.Photo{FolderID: folder.ID, RelPath: rel})
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "could not check the rights")
 				return
 			}
 			if !readable {
 				// DSM denies the user this file: only that the name is taken is said.
-				if _, err := root.Lstat(it.Name); err == nil {
+				if _, err := root.Lstat(rel); err == nil {
 					c.Exists = true
 				}
-			} else if size, sum, err := hashFile(root, it.Name); err == nil {
+			} else if size, sum, err := hashFile(root, rel); err == nil {
 				c.Exists, c.Size, c.SHA256 = true, size, sum
-				c.Photo = s.photoAt(r.Context(), folder, it.Name)
+				c.Photo = s.photoAt(r.Context(), folder, rel)
 				if it.Latitude != nil && it.Longitude != nil {
 					if lookup, err := geo.Default(); err == nil {
 						p := lookup.Find(*it.Latitude, *it.Longitude)
@@ -156,7 +161,7 @@ func (s *Server) openFolder(w http.ResponseWriter, r *http.Request) (store.Folde
 	return folder, root, true
 }
 
-// hashFile is the size and the SHA-256 of a regular file directly in root.
+// hashFile is the size and the SHA-256 of a regular file in root.
 func hashFile(root *os.Root, name string) (int64, string, error) {
 	info, err := root.Lstat(name)
 	if err != nil {
@@ -185,8 +190,8 @@ type uploadedJSON struct {
 	PhotoID string `json:"photo_id,omitempty"`
 }
 
-// upload stores the body as a file in the folder. The query says its name, when it was taken (which becomes the time of
-// the file) and what to do when another file has the name: fail (the default), keep both, or replace, which moves the old
+// upload stores the body as a file in the folder, or with album in that folder directly below it, which is made when it
+// is not there. The query says its name, when it was taken (which becomes the time of the file) and what to do when another file has the name: fail (the default), keep both, or replace, which moves the old
 // file to the recycle bin and takes the Delete right too.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	folderID := r.PathValue("id")
@@ -197,6 +202,11 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	name := q.Get("name")
 	if !validFileName(name) {
 		writeError(w, http.StatusBadRequest, "name must be the name of a photo or a video")
+		return
+	}
+	album := q.Get("album")
+	if album != "" && !albums.ValidName(album) {
+		writeError(w, http.StatusBadRequest, "album must be the name of a folder")
 		return
 	}
 	conflict := q.Get("on_conflict")
@@ -229,6 +239,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 		return
 	}
 	defer root.Close()
+	if album != "" && !s.openAlbum(w, r, u, folder, album) {
+		return
+	}
 
 	var random [12]byte
 	if _, err := rand.Read(random[:]); err != nil {
@@ -260,8 +273,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	s.moveMu.Lock()
 	defer s.moveMu.Unlock()
 	ctx := context.WithoutCancel(r.Context())
-	final, existing := name, false
-	switch oldSize, oldSum, err := hashFile(root, name); {
+	target := path.Join(album, name)
+	final, existing := target, false
+	switch oldSize, oldSum, err := hashFile(root, target); {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "could not store the file")
@@ -269,13 +283,13 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	case oldSize == size && oldSum == sum:
 		existing = true // sent before: the phone did not hear the answer
 	case conflict == "keep_both":
-		final, existing, err = freeName(root, name, size, sum)
+		final, existing, err = freeName(root, target, size, sum)
 		if err != nil {
 			writeError(w, http.StatusConflict, "there are too many files with that name")
 			return
 		}
 	case conflict == "replace":
-		if err := s.trashFile(ctx, u, folder, name); err != nil {
+		if err := s.trashFile(ctx, u, folder, target); err != nil {
 			writeTrashError(w, err)
 			return
 		}
@@ -294,7 +308,37 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	if existing {
 		status = http.StatusOK
 	}
-	writeJSON(w, status, uploadedJSON{Name: final, Size: size, SHA256: sum, PhotoID: id})
+	writeJSON(w, status, uploadedJSON{Name: path.Base(final), Size: size, SHA256: sum, PhotoID: id})
+}
+
+// openAlbum makes the folder of an upload when it is not there, and answers the request itself when the user may not use
+// it: DSM can deny a user a folder below one that the user may write in.
+func (s *Server) openAlbum(w http.ResponseWriter, r *http.Request, u access.User, f store.Folder, album string) bool {
+	switch err := albums.Create(f.RootPath, album); {
+	case errors.Is(err, albums.ErrName):
+		writeError(w, http.StatusBadRequest, "album must be the name of a folder")
+		return false
+	case errors.Is(err, albums.ErrNoAccess):
+		writeError(w, http.StatusForbidden, noWriteMessage)
+		return false
+	case err != nil && !errors.Is(err, albums.ErrExists):
+		writeError(w, http.StatusInternalServerError, "could not make the album")
+		return false
+	}
+	if !albums.IsAlbum(f.RootPath, album) {
+		writeError(w, http.StatusConflict, "a file has the name of the album")
+		return false
+	}
+	denied, err := access.Denied(r.Context(), s.deps.Access, u, access.FolderID(f.ID), []string{album}, true)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return false
+	}
+	if len(denied) > 0 {
+		writeError(w, http.StatusForbidden, "you may not change this folder")
+		return false
+	}
+	return true
 }
 
 // receive writes body into the new file name, and returns its size and SHA-256.

@@ -142,11 +142,18 @@ type moveRequest struct {
 	FolderID string   `json:"folder_id"`
 	Path     string   `json:"path"`
 	PhotoIDs []string `json:"photo_ids"`
+	// Create makes the album first when it is not there.
+	Create bool `json:"create,omitempty"`
+	// UnsortedOnly leaves every photo that is not directly in the folder where it is: one that is in an album has been
+	// put there by someone.
+	UnsortedOnly bool `json:"unsorted_only,omitempty"`
 }
 
 type moveResultJSON struct {
 	Moved  int          `json:"moved"`
 	Failed []failedJSON `json:"failed"`
+	// IDs are the new ids of the moved photos, by the old ones.
+	IDs map[string]string `json:"ids"`
 }
 
 // moveToAlbum moves the files of photos into an album. It takes the right to write both where a photo is and where it goes.
@@ -163,6 +170,9 @@ func (s *Server) moveToAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 		return
 	}
 	target, err := s.deps.Store.Folder(r.Context(), req.FolderID)
+	if err == nil && req.Create && !s.openAlbum(w, r, u, target, req.Path) {
+		return
+	}
 	if err != nil || !albums.IsAlbum(target.RootPath, req.Path) {
 		writeError(w, http.StatusNotFound, "there is no such album")
 		return
@@ -178,49 +188,56 @@ func (s *Server) moveToAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 	// A request that is cut off must not leave a moved file that the index does not know of.
 	ctx := context.WithoutCancel(r.Context())
 	check := &changeCheck{s: s, r: r, u: u, byFolder: map[string]error{}}
-	result := moveResultJSON{Failed: []failedJSON{}}
+	result := moveResultJSON{Failed: []failedJSON{}, IDs: map[string]string{}}
 	seen := make(map[string]bool, len(req.PhotoIDs))
 	for _, id := range req.PhotoIDs {
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
+		if req.UnsortedOnly {
+			if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && (p.FolderID != target.ID || path.Dir(p.RelPath) != ".") {
+				continue
+			}
+		}
 		why, err := check.check(id)
 		if err != nil {
 			why = "could not move"
 		}
+		var newID string
 		if why == "" {
-			why = s.moveOne(ctx, id, target.ID, target.RootPath, req.Path)
+			newID, why = s.moveOne(ctx, id, target.ID, target.RootPath, req.Path)
 		}
 		if why != "" {
 			result.Failed = append(result.Failed, failedJSON{PhotoID: id, Error: why})
 			continue
 		}
 		result.Moved++
+		result.IDs[id] = newID
 	}
 	writeJSON(w, http.StatusOK, result)
 }
 
-// moveOne moves one photo and tells in a word why it could not, or "".
-func (s *Server) moveOne(ctx context.Context, id, targetID, targetRoot, dir string) string {
+// moveOne moves one photo and gives its new id, or tells in a word why it could not.
+func (s *Server) moveOne(ctx context.Context, id, targetID, targetRoot, dir string) (string, string) {
 	p, err := s.deps.Store.PhotoByID(ctx, id)
 	if err != nil {
-		return "not found"
+		return "", "not found"
 	}
 	source, err := s.deps.Store.Folder(ctx, p.FolderID)
 	if err != nil {
-		return "not found"
+		return "", "not found"
 	}
 	m := albums.Move{SourceRoot: source.RootPath, File: p.RelPath, Video: p.VideoPath, TargetRoot: targetRoot, Dir: dir}
 	moved, err := albums.Run(m)
 	switch {
 	case errors.Is(err, albums.ErrNoAccess):
-		return "no write access"
+		return "", "no write access"
 	case errors.Is(err, albums.ErrNotFound):
-		return "not found"
+		return "", "not found"
 	case err != nil:
 		log.Printf("albums: could not move a photo: %v", err)
-		return "could not move"
+		return "", "could not move"
 	}
 	oldID, sameFolder := p.ID, p.FolderID == targetID
 	newID := indexer.ID(targetID, moved.File)
@@ -232,12 +249,12 @@ func (s *Server) moveOne(ctx context.Context, id, targetID, targetRoot, dir stri
 	if err := s.deps.Store.MovePhoto(ctx, oldID, p); err != nil {
 		// The file is in the album; the next reading of the folder finds it there.
 		log.Printf("albums: the index did not follow a moved photo: %v", err)
-		return ""
+		return p.ID, ""
 	}
 	if s.deps.People != nil {
 		if err := s.deps.People.MovePhoto(ctx, oldID, p.ID, sameFolder); err != nil {
 			log.Printf("albums: the faces did not follow a moved photo: %v", err)
 		}
 	}
-	return ""
+	return p.ID, ""
 }

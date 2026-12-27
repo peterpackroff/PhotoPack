@@ -92,6 +92,9 @@
     <string name="sync_delete_scope">When you delete a photo on the phone, you are asked about the NAS. For which photos?</string>
     <string name="sync_all">All photos</string>
     <string name="sync_only_new">Only new ones</string>
+    <string name="sync_screenshots">Put screenshots in a folder of their own</string>
+    <string name="sync_screenshot_folder">Name of the folder</string>
+    <string name="sync_move_screenshots">Also move screenshots that are already on the NAS</string>
     <string name="sync_mobile_data">Also upload on mobile data</string>
     <string name="sync_date_in_name">Put the date in the file name</string>
     <string name="sync_keep_live">Also save the video of Live Photos</string>

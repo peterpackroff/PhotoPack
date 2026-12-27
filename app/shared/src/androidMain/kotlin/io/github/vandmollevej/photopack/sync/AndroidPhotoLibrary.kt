@@ -68,6 +68,8 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
             MediaStore.Files.FileColumns.DATE_MODIFIED,
             MediaStore.Files.FileColumns.SIZE,
             MediaStore.Files.FileColumns.MEDIA_TYPE,
+            // The name of the folder of the phone: Android has no mark on a screenshot, only the folder Screenshots.
+            "bucket_display_name",
         )
         val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
         val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
@@ -78,7 +80,8 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
                 val name = c.getString(1) ?: continue
                 val taken = c.getLong(2).takeIf { it > 0 } ?: (c.getLong(3) * 1000)
                 val prefix = if (c.getInt(5) == video) "v:" else "i:"
-                out += LocalAsset(prefix + c.getLong(0), name, taken, c.getLong(4), format.format(Date(taken)))
+                val screenshot = c.getInt(5) == image && c.getString(6)?.equals("Screenshots", ignoreCase = true) == true
+                out += LocalAsset(prefix + c.getLong(0), name, taken, c.getLong(4), format.format(Date(taken)), isScreenshot = screenshot)
             }
         }
         out
