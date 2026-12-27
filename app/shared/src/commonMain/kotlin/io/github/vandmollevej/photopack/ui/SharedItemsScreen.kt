@@ -50,11 +50,19 @@ internal fun shortUtc(time: String): String =
  */
 @Composable
 fun SharedItemsScreen(services: AppServices, onBack: () -> Unit) {
+    var open by remember { mutableStateOf<Share?>(null) }
+    ScreenFrame(title = Res.string.menu_shared_items, onBack = { if (open == null) onBack() else open = null }) {
+        SharedItemsList(services, open, { open = it }, chooser = true)
+    }
+}
+
+/** What the user shares (and, with [chooser], what others share with the user), live and dead. The Sharing screen shows the same list. */
+@Composable
+internal fun SharedItemsList(services: AppServices, open: Share?, onOpen: (Share?) -> Unit, chooser: Boolean) {
     var withMe by remember { mutableStateOf(false) }
     var list by remember { mutableStateOf<List<Share>?>(null) }
     var failure by remember { mutableStateOf<SharingResult.Failed?>(null) }
     var changing by remember { mutableStateOf<String?>(null) }
-    var open by remember { mutableStateOf<Share?>(null) }
     var round by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
@@ -81,14 +89,14 @@ fun SharedItemsScreen(services: AppServices, onBack: () -> Unit) {
         }
     }
 
-    ScreenFrame(title = Res.string.menu_shared_items, onBack = { if (open == null) onBack() else open = null }) {
+    run {
         val shown = open
         if (shown != null) {
             SharedPhotos(services, shown)
-            return@ScreenFrame
+            return@run
         }
         Scrolling {
-            Choices {
+            if (chooser) Choices {
                 Choice(stringResource(Res.string.shared_by_me), !withMe) { show(false) }
                 Choice(stringResource(Res.string.shared_with_me), withMe) { show(true) }
             }
@@ -102,7 +110,7 @@ fun SharedItemsScreen(services: AppServices, onBack: () -> Unit) {
                         Line(state(share))
                         if (withMe) {
                             Line(stringResource(Res.string.shared_from, share.ownerName))
-                            PillButton(Res.string.share_photos, { open = share }, Modifier.fillMaxWidth())
+                            PillButton(Res.string.share_photos, { onOpen(share) }, Modifier.fillMaxWidth())
                         } else {
                             val who = share.recipients + share.userIds + share.groups
                             if (who.isNotEmpty()) Line(who.joinToString(", "))

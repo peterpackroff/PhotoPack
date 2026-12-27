@@ -89,5 +89,12 @@ The owner has said what these two screens are for (requirement R47: people as fa
 
 ## Plus at the top (2026-12-27)
 
-- The Albums tab has a round 44 dp ring button with the Material Symbols `add` at the top right, inside the safe area, also while the tab says "Nothing here yet". It is where a new album is made; nothing makes one yet, so it has no action.
+- The Albums tab has a round 44 dp ring button with the Material Symbols `add` at the top of the left column, above the burger button, also while the tab says "Nothing here yet". It is where a new album is made; nothing makes one yet, so it has no action. On Photos the same button appears there while photos are marked (R44; no action yet).
 - The Sharing screen has the same button at the right end of its top row (next to the title). It starts a new share: back to an empty form.
+
+## Marking, opening, camera, sharing list (2026-12-27)
+
+- Nothing is marked to begin with. A tap on a photo opens it (large picture over the whole app, a back button at the top left). Holding a finger on a photo starts marking: every photo then shows a 24 dp circle at its top left (a cream ring; blue with a cream Material Symbols `check` when marked), a tap marks or unmarks, and unmarking the last photo ends the marking. Screens that pick photos (Sharing, Geotags) always show the circles.
+- The left column of buttons and the ground round it (its 16 dp padding) take every touch, so none reaches the photos below. The same for the camera button.
+- Camera button: opens the system camera. The photo is kept in the app's own folder `camera` (not the gallery). One plain brown line above the button says if it was saved, if the camera is refused (allow it in the phone's Settings) or cannot be opened; it goes away after 6 seconds.
+- Sharing: the screen lists the shares that exist (the same list as Shared items, only "by me"); the form for a new share shows only after the plus.

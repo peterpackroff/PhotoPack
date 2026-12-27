@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -20,7 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,7 +47,9 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 /**
  * The overview of all photos, newest first, in one section per day (requirements R7, R39, R40, R43 and R71).
- * Holding a finger on a photo marks it; a tap marks or unmarks once something is marked.
+ * Nothing is marked to begin with, and a tap opens the photo through [onOpen]. Holding a finger on a photo starts marking: every
+ * photo then shows a circle at its top left, a tap marks or unmarks, and unmarking the last one ends the marking. With
+ * [tapSelects] the circles are always there and a tap always marks (for screens that pick photos).
  * Each photo is an empty frame in its real shape until its thumbnail has come from the server, and stays one when the
  * server has none (a video, a format it cannot read).
  */
@@ -53,6 +60,8 @@ fun PhotoOverview(
     selection: Selection,
     onSelectionChange: (Selection) -> Unit,
     thumbnails: ThumbnailLoader<ImageBitmap>? = null,
+    onOpen: ((Photo) -> Unit)? = null,
+    tapSelects: Boolean = false,
     bottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -79,8 +88,11 @@ fun PhotoOverview(
                     photo = photo,
                     mode = mode,
                     selected = photo.id in selection.ids,
+                    selecting = tapSelects || selection.isSelecting,
                     thumbnails = thumbnails,
-                    onTap = { if (selection.isSelecting) onSelectionChange(selection.toggle(photo.id)) },
+                    onTap = {
+                        if (tapSelects || selection.isSelecting) onSelectionChange(selection.toggle(photo.id)) else onOpen?.invoke(photo)
+                    },
                     onLongPress = { onSelectionChange(selection.toggle(photo.id)) },
                 )
             }
@@ -93,6 +105,7 @@ private fun PhotoCell(
     photo: Photo,
     mode: ViewMode,
     selected: Boolean,
+    selecting: Boolean,
     thumbnails: ThumbnailLoader<ImageBitmap>?,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
@@ -110,17 +123,21 @@ private fun PhotoCell(
     val image by produceState<ImageBitmap?>(initialValue = null, photo.id, fit, size, thumbnails) {
         value = thumbnails?.load(photo.id, size, fit)
     }
+    // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
+    val tap by rememberUpdatedState(onTap)
+    val longPress by rememberUpdatedState(onLongPress)
     val frame = Modifier
         .fillMaxWidth()
         .aspectRatio(ratio)
         .background(PhotoPackColors.Edge)
-        .let { if (selected) it.border(3.dp, PhotoPackColors.RoyalBlue) else it }
         .pointerInput(photo.id) {
-            detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() })
+            detectTapGestures(onTap = { tap() }, onLongPress = { longPress() })
         }
     Column {
         Box(frame) {
             image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            // While marking, each photo has a round circle at the top left: a cream ring, or blue with a cream tick when marked.
+            if (selecting) MarkCircle(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
         }
         if (mode == ViewMode.Detail) {
             val kind = when (photo.kind) {
@@ -129,6 +146,21 @@ private fun PhotoCell(
                 MediaKind.Video -> "Video"
             }
             Text("$kind, ${photo.width} x ${photo.height}", color = PhotoPackColors.Brown, modifier = Modifier.padding(vertical = 4.dp))
+        }
+    }
+}
+
+/** The marking circle of a photo (see [PhotoOverview]): a cream ring, or blue with a cream Material Symbols tick when marked. */
+@Composable
+private fun MarkCircle(marked: Boolean, modifier: Modifier) {
+    val look = if (marked) {
+        Modifier.background(PhotoPackColors.RoyalBlue, CircleShape)
+    } else {
+        Modifier.border(2.dp, PhotoPackColors.Cream, CircleShape)
+    }
+    Box(modifier.size(24.dp).then(look), contentAlignment = Alignment.Center) {
+        if (marked) {
+            Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
         }
     }
 }
