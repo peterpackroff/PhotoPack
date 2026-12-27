@@ -123,7 +123,7 @@ Placeholders that the owner has not decided: the corner radius is 28 dp (the dia
 
 ## Upload, setup and its questions (2026-12-27)
 
-- Setup at the first login: a full screen on cream with one question at a time. "Set up later" is plain brown text at the bottom left (the owner's choice); the pill "Next" or "Done" is at the bottom right.
+- Setup at the first login: a full screen on cream. In the middle, a block of half the screen's height without background: the page number ("1/4", bold) at its top left in the same place on every page, the intro line in bold, and the questions, everything centred (the owner's layout, 2026-12-27). Four pages with one or two questions each. "Set up later" is plain brown text at the bottom left (the owner's choice); the pill "Next" or "Done" is at the bottom right.
 - The choices are the checkbox of the login, the number fields of the login, and for one of several the two pills of the footer buttons (blue when chosen, framed when not). The same are under Settings.
 - A taken name: a full screen with the two pictures side by side in frames in the edge colour, date and place under each, "Do the same for all", and the pills "Keep both", "Replace the one on the NAS" and "Skip".
 - Deleted on the phone: a full screen with up to twelve of the pictures and the pills "Delete on the NAS too" and "Keep on the NAS".
