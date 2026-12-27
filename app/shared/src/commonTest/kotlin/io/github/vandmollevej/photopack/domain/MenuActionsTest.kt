@@ -9,7 +9,7 @@ class MenuActionsTest {
     private val actions = MenuActions(onOpen = { opened += it }, onLogOut = { loggedOut++ })
 
     @Test
-    fun theMenuHasTheSixItemsInTheOrderOfRequirementR65() {
+    fun theMenuHasTheItemsInTheOrderOfRequirementR65() {
         assertEquals(
             listOf(
                 MenuItem.Sharing,
@@ -18,6 +18,7 @@ class MenuActionsTest {
                 MenuItem.People,
                 MenuItem.FaceTraining,
                 MenuItem.LogOut,
+                MenuItem.Settings,
             ),
             MenuItem.entries.toList(),
         )

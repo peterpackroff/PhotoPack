@@ -19,6 +19,7 @@ class SymbolsTest {
         Symbols.Face,
         Symbols.Logout,
         Symbols.ArrowBack,
+        Symbols.Settings,
     )
 
     @Test

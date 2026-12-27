@@ -58,6 +58,24 @@ type Scanner struct {
 
 	places        Places // makes the country and the city of a position; nil means that no place is made
 	placesVersion int    // the version of the data that places is made from
+
+	after func(folderID string, added []store.Photo) // told about new files after a reading; may be nil
+}
+
+// SetAfter gives the function that is told, after a finished reading, which files are new since the reading before.
+// It runs while no folder is being read. Set it before Run.
+func (s *Scanner) SetAfter(f func(folderID string, added []store.Photo)) { s.after = f }
+
+// Exclusive runs f while no folder is being read, and waits for that. It is for whoever changes the files of a folder.
+func (s *Scanner) Exclusive(ctx context.Context, f func()) error {
+	select {
+	case s.sem <- struct{}{}:
+		defer func() { <-s.sem }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	f()
+	return nil
 }
 
 type job struct {
@@ -195,17 +213,35 @@ func (s *Scanner) scanOnce(folderID string) {
 	// What an earlier scan found is only trusted if it was made by this version of the scanner.
 	version := strconv.Itoa(indexer.Version)
 	var known map[string]store.Photo
-	if stored, err := s.store.Meta(s.ctx, versionKey(folderID)); err == nil && stored == version {
-		known, _ = s.store.FolderPhotos(s.ctx, folderID)
+	indexed, err := s.store.FolderPhotos(s.ctx, folderID)
+	if err != nil {
+		s.logf("scan: %q: the index could not be read: %v", folder.Name, err)
+		s.fail(folderID, started, "the index could not be read: "+err.Error())
+		return
 	}
+	if stored, err := s.store.Meta(s.ctx, versionKey(folderID)); err == nil && stored == version {
+		known = indexed
+	}
+	var added []store.Photo
 
 	// What the reading finds is saved as it goes, a few items at a time, so that photos can be listed while a big folder
 	// is still being read. Only new and changed items are written: an unchanged folder costs no writes at all.
 	opt := s.opt
 	opt.All = false // a batch must hold only photos that were read from their files: the positions are saved from it
+	opt.IDs = make(map[string]string, len(indexed))
+	for rel, p := range indexed {
+		opt.IDs[rel] = p.ID
+	}
 	found, err := indexer.ScanStream(s.ctx, folder.ID, folder.RootPath, known, opt, func(batch []store.Photo, p indexer.Progress) error {
 		if err := s.store.SavePhotos(s.ctx, batch); err != nil {
 			return err
+		}
+		if len(known) > 0 { // a folder that is read for the first time, or all over, has no "new" files
+			for _, p := range batch {
+				if _, old := known[p.RelPath]; !old {
+					added = append(added, p)
+				}
+			}
 		}
 		// Where each photo was taken comes from its file. A photo that has no position loses any it had, because its file
 		// has changed. If the positions cannot be saved, the index must not be trusted next time (the photos of this batch
@@ -262,6 +298,9 @@ func (s *Scanner) scanOnce(folderID string) {
 		s.logf("scan: could not note the version of %q: %v", folder.Name, err)
 	}
 	s.lookUpPlaces(folder.Name)
+	if s.after != nil {
+		s.after(folder.ID, added)
+	}
 	took := time.Since(started)
 	s.update(folderID, func(st *Status) {
 		st.State, st.Items, st.Read, st.Reused, st.Unreadable = Done, found.Items, found.Read, found.Reused, found.Unreadable

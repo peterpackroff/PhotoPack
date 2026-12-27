@@ -70,6 +70,13 @@
     <string name="training_take_out_hint">Tap a face that is not the same person to take it out of the group.</string>
     <string name="menu_settings">Settings</string>
     <string name="menu_log_out">Log out</string>
+    <string name="settings_cache_size">Maximum cache size</string>
+    <string name="settings_newest">Newest photos kept ready</string>
+    <string name="settings_megabytes">%1$d MB</string>
+    <string name="settings_gigabytes">%1$d GB</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_used">Used now: %1$d MB</string>
+    <string name="settings_clear">Clear cache</string>
     <string name="empty_screen">Nothing here yet</string>
     <string name="view_squares">Squares</string>
     <string name="view_actual_size">Actual size</string>

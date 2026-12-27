@@ -1,0 +1,54 @@
+<main>
+<h1>Batch rename</h1>
+<p id="message" role="status"></p>
+
+<form id="login">
+<div class="row"><input type="text" id="account" aria-label="DSM user name" placeholder="DSM user name" autocomplete="username" required></div>
+<div class="row"><input type="password" id="password" aria-label="Password" placeholder="Password" autocomplete="current-password" required></div>
+<div class="row" id="coderow" hidden><input type="text" id="code" aria-label="Verification code" placeholder="Verification code" inputmode="numeric" autocomplete="one-time-code"></div>
+<div class="row"><button class="button" type="submit">Log in</button></div>
+</form>
+
+<div id="app" hidden>
+<div class="row"><button class="quiet" id="logout" type="button">Log out</button></div>
+<p id="none" hidden>You may not rename in any folder. An administrator can give you this permission, and you need write access to the folder in DSM.</p>
+
+<div id="work" hidden>
+<div class="row"><label for="folder">Folder</label><select id="folder"></select></div>
+<div class="row"><label for="subfolder">Only this subfolder</label><input type="text" id="subfolder" class="wide" placeholder="All of the folder"></div>
+<div class="row"><label for="template">New name</label><input type="text" id="template" class="wide"></div>
+<div class="row" id="fields"></div>
+<div class="row"><input type="text" id="find" aria-label="Find" placeholder="Find"><input type="text" id="replace" aria-label="Replace with" placeholder="Replace with"><label><input type="checkbox" id="regex"> Regular expression</label></div>
+<div class="row"><label for="start">Number starts at</label><input type="number" id="start" min="0" value="1"><label for="digits">Digits</label><input type="number" id="digits" min="0" max="10" value="3"></div>
+<p>The file extension, the date taken and all other information inside the files stay as they are.</p>
+<div class="row"><button class="quiet" id="preview" type="button">Preview</button></div>
+
+<div id="previewbox" hidden>
+<p id="summary"></p>
+<table><tbody id="changes"></tbody></table>
+<p>Which files should get new names?</p>
+<div class="row"><label><input type="radio" name="scope" value="new"> Only new files, from now on</label></div>
+<div class="row"><label><input type="radio" name="scope" value="all"> All files: the ones there now and new ones</label></div>
+<p>Synology Photos may treat a renamed file as a new one, so its albums and shared links can lose it. Try a small subfolder first.</p>
+<div class="row"><button class="button" id="apply" type="button" disabled>Rename</button></div>
+</div>
+
+<h2>New files</h2>
+<p id="norules">No folder renames new files automatically.</p>
+<table><tbody id="rules"></tbody></table>
+
+<h2>Log</h2>
+<p id="nolog">Nothing has been renamed yet.</p>
+<table><tbody id="runs"></tbody></table>
+<table><tbody id="items"></tbody></table>
+</div>
+
+<div id="permissions" hidden>
+<h2>Permissions</h2>
+<p>Administrators may always rename. Others also need write access to the folder in DSM.</p>
+<div class="row"><label for="users">Users</label><input type="text" id="users" class="wide" placeholder="Names, separated by commas"></div>
+<div class="row"><label for="groups">Groups</label><input type="text" id="groups" class="wide" placeholder="Names, separated by commas"></div>
+<div class="row"><button class="button" id="save" type="button">Save permissions</button></div>
+</div>
+</div>
+</main>

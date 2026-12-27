@@ -206,7 +206,12 @@ func (s *Server) moveOne(ctx context.Context, id, targetID, targetRoot, dir stri
 		return "could not move"
 	}
 	oldID, sameFolder := p.ID, p.FolderID == targetID
-	p.ID, p.FolderID, p.RelPath, p.VideoPath = indexer.ID(targetID, moved.File), targetID, moved.File, moved.Video
+	newID := indexer.ID(targetID, moved.File)
+	// A photo that has been renamed keeps the id of its old name: a file that is moved to that name must not take it over.
+	if other, err := s.deps.Store.PhotoByID(ctx, newID); err == nil && other.ID != oldID && (other.FolderID != targetID || other.RelPath != moved.File) {
+		newID = indexer.ID(targetID, moved.File+"\x00"+oldID)
+	}
+	p.ID, p.FolderID, p.RelPath, p.VideoPath = newID, targetID, moved.File, moved.Video
 	if err := s.deps.Store.MovePhoto(ctx, oldID, p); err != nil {
 		// The file is in the album; the next reading of the folder finds it there.
 		log.Printf("albums: the index did not follow a moved photo: %v", err)

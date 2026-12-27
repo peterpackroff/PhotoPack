@@ -42,6 +42,8 @@ type Photo struct {
 	Height    int
 	Size      int64
 	ModTime   time.Time
+	// Dated says that TakenAt comes from the file itself. Without it TakenAt is only when the file was last changed.
+	Dated bool
 
 	// HasPosition says that the file tells where it was taken (GPS in its EXIF data), and Latitude and Longitude are
 	// then in degrees (north and east are positive). The scanner fills them in. They are kept apart from the other
@@ -92,6 +94,7 @@ CREATE TABLE IF NOT EXISTS photos(
   height INTEGER NOT NULL DEFAULT 0,
   size INTEGER NOT NULL DEFAULT 0,
   mtime INTEGER NOT NULL DEFAULT 0,
+  dated INTEGER NOT NULL DEFAULT 0,
   UNIQUE(folder_id, rel_path)
 );
 CREATE INDEX IF NOT EXISTS photos_taken ON photos(taken_at DESC, id DESC);
@@ -116,6 +119,7 @@ func Open(path string) (*Store, error) {
 		func() error { _, err := db.Exec(schema); return err },
 		func() error { _, err := db.Exec(geoSchema); return err },
 		func() error { return migrateGeo(db) },
+		func() error { return migrateDated(db) },
 		func() error { _, err := db.Exec(geoView); return err },
 	}
 	for _, step := range steps {
@@ -226,12 +230,12 @@ func (s *Store) Folder(ctx context.Context, id string) (Folder, error) {
 }
 
 const upsertPhoto = `
-INSERT INTO photos(id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO photos(id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime, dated)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   rel_path = excluded.rel_path, video_path = excluded.video_path, media = excluded.media,
   taken_at = excluded.taken_at, width = excluded.width, height = excluded.height,
-  size = excluded.size, mtime = excluded.mtime`
+  size = excluded.size, mtime = excluded.mtime, dated = excluded.dated`
 
 // saveInTx adds or updates items. Each goes in the folder that folderID names, or, when that is empty, in the one that
 // the item itself says.
@@ -250,7 +254,7 @@ func saveInTx(ctx context.Context, tx *sql.Tx, folderID string, items []Photo) e
 		if fid == "" {
 			fid = p.FolderID
 		}
-		if _, err := stmt.ExecContext(ctx, p.ID, fid, p.RelPath, video, p.Media, p.TakenAt.Unix(), p.Width, p.Height, p.Size, p.ModTime.Unix()); err != nil {
+		if _, err := stmt.ExecContext(ctx, p.ID, fid, p.RelPath, video, p.Media, p.TakenAt.Unix(), p.Width, p.Height, p.Size, p.ModTime.Unix(), p.Dated); err != nil {
 			return err
 		}
 	}
@@ -340,13 +344,13 @@ func (s *Store) ReplaceFolderPhotos(ctx context.Context, folderID string, items 
 	return tx.Commit()
 }
 
-const photoColumns = `id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime`
+const photoColumns = `id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime, dated`
 
 func scanPhoto(sc interface{ Scan(...any) error }) (Photo, error) {
 	var p Photo
 	var video sql.NullString
 	var taken, mtime int64
-	if err := sc.Scan(&p.ID, &p.FolderID, &p.RelPath, &video, &p.Media, &taken, &p.Width, &p.Height, &p.Size, &mtime); err != nil {
+	if err := sc.Scan(&p.ID, &p.FolderID, &p.RelPath, &video, &p.Media, &taken, &p.Width, &p.Height, &p.Size, &mtime, &p.Dated); err != nil {
 		return Photo{}, err
 	}
 	p.VideoPath = video.String
@@ -475,4 +479,27 @@ func (s *Store) CountPhotos(ctx context.Context, folderID string) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM photos WHERE folder_id = ?`, folderID).Scan(&n)
 	return n, err
+}
+
+// migrateDated adds the column "dated" to an index from before it. The scanner reads every file again after that.
+func migrateDated(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('photos') WHERE name = 'dated'`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := db.Exec(`ALTER TABLE photos ADD COLUMN dated INTEGER NOT NULL DEFAULT 0`)
+	return err
+}
+
+// RenamePhoto notes that the files of a photo have new names. The photo keeps its id.
+func (s *Store) RenamePhoto(ctx context.Context, id, relPath, videoPath string) error {
+	var video any
+	if videoPath != "" {
+		video = videoPath
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE photos SET rel_path = ?, video_path = ? WHERE id = ?`, relPath, video, id)
+	return err
 }

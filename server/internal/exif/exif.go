@@ -56,6 +56,8 @@ func findTIFF(r io.ReaderAt, size int64) ([]byte, bool) {
 			return nil, false
 		}
 		return buf, true
+	case n >= 8 && string(head[:8]) == pngMagic:
+		return pngTIFF(r, size)
 	case n >= 12 && string(head[4:8]) == "ftyp":
 		return bmffTIFF(r, size)
 	}

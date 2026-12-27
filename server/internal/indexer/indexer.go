@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,7 +29,8 @@ import (
 //
 //	1  the date and the orientation of JPEG files
 //	2  the position (GPS) of JPEG, HEIC and TIFF files, and the date and orientation of HEIC and TIFF files too
-const Version = 2
+//	3  the date of videos and of PNG files, and whether the date of an item comes from the file itself
+const Version = 3
 
 // Scan walks root and returns the photos in it, grouped so a Live Photo is one item.
 // Hidden folders and Synology's system folders (@eaDir, #recycle and so on) are skipped, and symlinks are
@@ -79,6 +81,9 @@ type Options struct {
 	BatchSize int           // how many items to hand over at a time (default 100)
 	Every     time.Duration // and how long to wait at most before handing over, or saying how far it has come (default 2 seconds)
 	All       bool          // hand over the unchanged items too, and not only the new and changed ones
+	// IDs holds the id that each path already has in the index. An item keeps it, so that a file that PhotoPack has
+	// renamed stays the same photo (in shares, faces and places).
+	IDs map[string]string
 }
 
 // Progress is how far a scan has come.
@@ -119,6 +124,10 @@ func ScanStream(ctx context.Context, folderID, root string, known map[string]sto
 		opt.Every = 2 * time.Second
 	}
 	s := &streamer{ctx: ctx, folderID: folderID, root: root, known: known, opt: opt, emit: emit, ids: map[string]struct{}{}, last: time.Now()}
+	s.taken = make(map[string]string, len(opt.IDs))
+	for rel, id := range opt.IDs {
+		s.taken[id] = rel
+	}
 	if err := s.walk(""); err != nil {
 		return Found{}, err
 	}
@@ -140,6 +149,23 @@ type streamer struct {
 	batch    []store.Photo
 	last     time.Time // when something was last handed over
 	n        int       // items looked at, so the context is looked at now and then
+	taken    map[string]string // the ids that are in use, and by which path
+}
+
+// itemID is the id the path already has, or one made from the path. A new file at the old name of a renamed photo must
+// not take over the id of that photo.
+func (s *streamer) itemID(rel string) string {
+	if have, ok := s.opt.IDs[rel]; ok {
+		return have
+	}
+	made := ID(s.folderID, rel)
+	for i := 1; ; i++ {
+		if owner, used := s.taken[made]; !used || owner == rel {
+			s.taken[made] = rel
+			return made
+		}
+		made = ID(s.folderID, rel+"\x00"+strconv.Itoa(i))
+	}
 }
 
 // walk reads the folder rel (slash-separated, "" for the root): its own files first, then each sub-folder.
@@ -186,7 +212,7 @@ func (s *streamer) items(items []media.Item) error {
 				return err
 			}
 		}
-		p := store.Photo{ID: ID(s.folderID, primary(it)), FolderID: s.folderID, RelPath: primary(it)}
+		p := store.Photo{ID: s.itemID(primary(it)), FolderID: s.folderID, RelPath: primary(it)}
 		switch {
 		case it.Kind == media.Video:
 			p.Media = "video"
@@ -206,14 +232,16 @@ func (s *streamer) items(items []media.Item) error {
 		s.ids[p.ID] = struct{}{}
 		s.p.Items++
 		if k, ok := s.known[p.RelPath]; ok && k.Size == p.Size && k.ModTime.Equal(p.ModTime) && k.Media == p.Media && k.VideoPath == p.VideoPath {
-			p.TakenAt, p.Width, p.Height = k.TakenAt, k.Width, k.Height
+			p.TakenAt, p.Width, p.Height, p.Dated = k.TakenAt, k.Width, k.Height, k.Dated
 			s.p.Reused++
 			if s.opt.All {
 				s.batch = append(s.batch, p)
 			}
 		} else {
 			s.p.Read++
-			if p.Media != "video" {
+			if p.Media == "video" {
+				readVideoDetails(s.root, &p)
+			} else {
 				readPhotoDetails(s.root, &p)
 			}
 			s.batch = append(s.batch, p)
@@ -254,7 +282,23 @@ func skipDir(name string) bool {
 
 // exifExt are the kinds of file whose EXIF data is read (see package exif).
 var exifExt = map[string]bool{
-	".jpg": true, ".jpeg": true, ".heic": true, ".heif": true, ".tif": true, ".tiff": true, ".dng": true,
+	".jpg": true, ".jpeg": true, ".heic": true, ".heif": true, ".tif": true, ".tiff": true, ".dng": true, ".png": true,
+}
+
+// readVideoDetails fills in the moment a video was recorded, when the file tells.
+func readVideoDetails(root string, p *store.Photo) {
+	f, err := pathsafe.Open(root, p.RelPath)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return
+	}
+	if t, ok := exif.VideoTakenAt(f, info.Size(), time.Local); ok {
+		p.TakenAt, p.Dated = t, true
+	}
 }
 
 // readPhotoDetails fills in the size of the picture, the moment it was taken and where, when the file tells.
@@ -272,7 +316,7 @@ func readPhotoDetails(root string, p *store.Photo) {
 		if info, err := f.Stat(); err == nil {
 			if x, ok := exif.Read(f, info.Size()); ok {
 				if !x.TakenAt.IsZero() {
-					p.TakenAt = x.TakenAt
+					p.TakenAt, p.Dated = x.TakenAt, true
 				}
 				if x.HasPosition {
 					p.HasPosition, p.Latitude, p.Longitude = true, x.Latitude, x.Longitude

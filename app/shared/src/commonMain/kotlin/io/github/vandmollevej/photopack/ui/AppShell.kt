@@ -387,6 +387,7 @@ private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String
         Route.Geotags -> GeotagsScreen(services, onBack)
         Route.People -> PeopleScreen(services, onBack)
         Route.FaceTraining -> FaceTrainingScreen(services, onBack)
+        Route.Settings -> SettingsScreen(services, onBack)
     }
 }
 
