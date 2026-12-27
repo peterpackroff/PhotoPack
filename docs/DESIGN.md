@@ -65,6 +65,7 @@ The first version of the shell uses simple placeholders. Replace them when the o
 ## Page of a link placeholders
 
 - The four colours only, the system font, three columns with 4 px between (as the photo overview), pill buttons 44 px high (as the footer buttons), at most 1000 px wide (the large thumbnail). No logo, icons or scripts.
+- "Download all" is a banner at the top: the pill button across the whole width, on cream, staying in sight while the page scrolls. It is not there when the link does not allow download. In the app, "Allow download" (on to begin with) is the same check box as "One-time download", above it; the one-time box is only offered when download is allowed.
 
 ## Geotags screen placeholders (requirements R61 and R66)
 
