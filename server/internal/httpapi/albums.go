@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/albums"
@@ -24,7 +25,9 @@ func (s *Server) albumRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/albums/move", s.withUser(s.moveToAlbum))
 }
 
-// albumJSON is an album: a folder below an attached folder (requirement R68). Covers are the ids of its newest four photos.
+// albumJSON is an album: a folder below an attached folder (requirement R68). Count and Covers (the ids of the newest four
+// photos) take in the folders below it. Created is when the folder was made; where the system cannot tell, when its oldest
+// photo was taken.
 type albumJSON struct {
 	FolderID string   `json:"folder_id"`
 	Path     string   `json:"path"`
@@ -32,6 +35,9 @@ type albumJSON struct {
 	Count    int      `json:"count"`
 	Covers   []string `json:"covers"`
 	Writable bool     `json:"writable"`
+	Created  string   `json:"created,omitempty"`
+	// Day is set ("2006-01-02") when all the photos of the album were taken on that one day.
+	Day string `json:"day,omitempty"`
 }
 
 // listAlbums lists, in every folder the user may read, the folders that hold photos and the empty ones (new albums).
@@ -53,11 +59,6 @@ func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, u access.Use
 			log.Printf("albums: could not list the folder %s: %v", v.ID, err)
 			continue // the other folders are still shown
 		}
-		stats, err := s.deps.Store.AlbumStatsOf(r.Context(), v.ID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not count the photos")
-			return
-		}
 		paths := make([]string, len(dirs))
 		for i, d := range dirs {
 			paths[i] = d.Path
@@ -67,13 +68,43 @@ func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, u access.Use
 			writeError(w, http.StatusInternalServerError, "could not check the rights")
 			return
 		}
+		skip := map[string]bool{}
+		for _, p := range denied {
+			skip[p] = true
+		}
+		stats, err := s.deps.Store.AlbumStatsOf(r.Context(), v.ID, skip)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not count the photos")
+			return
+		}
+		// A folder is an album when it, or one below it, holds photos or is a new, empty one.
+		shown := map[string]bool{}
 		for _, d := range dirs {
-			if slices.Contains(denied, d.Path) {
+			if skip[d.Path] || (stats[d.Path].Count == 0 && !d.Empty) {
+				continue
+			}
+			for p := d.Path; p != "."; p = path.Dir(p) {
+				shown[p] = true
+			}
+		}
+		for _, d := range dirs {
+			if skip[d.Path] || !shown[d.Path] {
 				continue
 			}
 			a := stats[d.Path]
-			if a.Count == 0 && !d.Empty {
-				continue
+			created := d.Created
+			if created.IsZero() && a.Count > 0 {
+				created = time.Unix(a.Oldest, 0)
+			}
+			if created.IsZero() {
+				created = d.Modified
+			}
+			day := ""
+			if a.Count > 0 {
+				first, last := time.Unix(a.Oldest, 0).UTC().Format(time.DateOnly), time.Unix(a.Newest, 0).UTC().Format(time.DateOnly)
+				if first == last {
+					day = first
+				}
 			}
 			covers := a.Covers
 			if covers == nil {
@@ -81,6 +112,7 @@ func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, u access.Use
 			}
 			out = append(out, albumJSON{
 				FolderID: v.ID, Path: d.Path, Name: path.Base(d.Path), Count: a.Count, Covers: covers, Writable: v.Rights.Upload,
+				Created: created.UTC().Format(time.RFC3339), Day: day,
 			})
 		}
 	}

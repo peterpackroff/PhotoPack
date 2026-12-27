@@ -13,8 +13,10 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unicode"
 )
 
@@ -51,6 +53,8 @@ func ValidName(name string) bool {
 type Dir struct {
 	Path  string // relative and slash-separated
 	Empty bool   // it holds neither a file nor a folder that counts
+	// Created is when the folder was made, zero where the system cannot tell; Modified is when it last changed.
+	Created, Modified time.Time
 }
 
 // Dirs lists every folder below root, however deep. A sub-folder that cannot be read is listed, but not looked into.
@@ -79,7 +83,11 @@ func Dirs(root string) ([]Dir, error) {
 			}
 			child := path.Join(rel, name)
 			at := len(out)
-			out = append(out, Dir{Path: child})
+			d := Dir{Path: child, Created: created(filepath.Join(root, filepath.FromSlash(child)))}
+			if info, err := e.Info(); err == nil {
+				d.Modified = info.ModTime()
+			}
+			out = append(out, d)
 			if childEmpty, err := walk(child); err == nil {
 				out[at].Empty = childEmpty
 			}

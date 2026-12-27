@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.domain.inside
+import io.github.vandmollevej.photopack.domain.sortedFor
+import io.github.vandmollevej.photopack.domain.topLevel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,6 +92,7 @@ private val ButtonWidth = 96.dp
 
 /** Where the left column is kept on the phone. */
 private const val FooterKey = "photopack.footer"
+private const val AlbumSortKey = "album-sort"
 
 /**
  * The shell of the app: a burger button and the buttons of the left column at the bottom left (Photos, Albums and Delte to
@@ -109,6 +115,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var route by remember { mutableStateOf<Route?>(null) }
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var mode by remember { mutableStateOf(ViewMode.Squares) }
+    var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var cameraMessage by remember { mutableStateOf<StringResource?>(null) }
@@ -152,6 +159,15 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         selection = Selection()
         albums.open(album.folderId, album.path)
     }
+    fun sortAlbums(next: AlbumSort) {
+        albumSort = next
+        services.store.write(AlbumSortKey, next.name)
+    }
+    // Back goes one folder up, and from a folder at the top to the list of albums.
+    fun closeAlbum(album: FooterItem.Pinned) {
+        val parent = albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path.substringBeforeLast('/', "") }
+        if (parent == null) show(FooterTool.Albums) else openPinned(FooterItem.Pinned(parent.folderId, parent.path, parent.name, parent.covers.firstOrNull()))
+    }
     fun drop(reach: Float) {
         val next = drag.dropped(footer, reach)
         if (next != footer) {
@@ -190,7 +206,32 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
                 }
             } else if (tab == FooterTool.Albums && album != null) {
-                PhotoOverview(
+                val inside = albumsState.albums.inside(album.folderId, album.path).sortedFor(albumSort)
+                // An album with folders in it shows those, and under them the photos that lie in the album itself.
+                if (inside.isNotEmpty()) {
+                    Column(Modifier.fillMaxSize().padding(top = 76.dp)) {
+                        AlbumSortRow(albumSort, ::sortAlbums, Modifier.padding(start = EdgePadding, bottom = 12.dp))
+                        AlbumGrid(
+                            inside,
+                            thumbnails,
+                            onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = if (albumsState.photos.isEmpty()) footerHeight else 16.dp),
+                        )
+                        if (albumsState.photos.isNotEmpty()) {
+                            PhotoOverview(
+                                photos = albumsState.photos,
+                                mode = mode,
+                                selection = selection,
+                                onSelectionChange = { selection = it },
+                                thumbnails = thumbnails,
+                                onOpen = { viewing = it },
+                                bottomPadding = footerHeight,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                } else PhotoOverview(
                     photos = albumsState.photos,
                     mode = mode,
                     selection = selection,
@@ -205,11 +246,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { show(FooterTool.Albums) })
-                    Text(album.name, color = PhotoPackColors.Brown)
+                    CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
+                    Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown)
                 }
                 ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
-                if (albumsState.photos.isEmpty()) {
+                if (albumsState.photos.isEmpty() && inside.isEmpty()) {
                     Text(
                         stringResource(if (albumsState.photosLoading) Res.string.library_loading else Res.string.album_empty),
                         color = PhotoPackColors.Brown,
@@ -224,11 +265,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         modifier = Modifier.align(Alignment.Center),
                     )
                 } else {
+                    AlbumSortRow(albumSort, ::sortAlbums, Modifier.align(Alignment.TopStart).padding(EdgePadding))
                     AlbumGrid(
-                        albumsState.albums,
+                        albumsState.albums.topLevel().sortedFor(albumSort),
                         thumbnails,
                         onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
-                        modifier = Modifier.fillMaxSize().padding(top = 64.dp),
+                        modifier = Modifier.fillMaxSize().padding(top = 76.dp),
                         contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
                     )
                 }
