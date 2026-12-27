@@ -112,7 +112,7 @@ fun LoginScreen(state: LoginUiState, onChange: (LoginForm) -> Unit, onSubmit: ()
                     onDone = onSubmit,
                 )
             }
-            RememberBox(
+            CheckRow(Res.string.login_remember, 
                 checked = form.remember,
                 enabled = editable,
                 onCheckedChange = { onChange(form.copy(remember = it)) },
@@ -127,7 +127,7 @@ fun LoginScreen(state: LoginUiState, onChange: (LoginForm) -> Unit, onSubmit: ()
 }
 
 @Composable
-private fun LoginField(
+internal fun LoginField(
     value: String,
     onValueChange: (String) -> Unit,
     label: StringResource,
@@ -179,7 +179,7 @@ private fun LoginField(
  * touch target, which is also the space between it and the label (the same as a checkbox that handles its own taps).
  */
 @Composable
-private fun RememberBox(checked: Boolean, enabled: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -200,7 +200,7 @@ private fun RememberBox(checked: Boolean, enabled: Boolean, onCheckedChange: (Bo
                 disabledIndeterminateColor = PhotoPackColors.RoyalBlue,
             ),
         )
-        Text(stringResource(Res.string.login_remember), color = PhotoPackColors.Brown)
+        Text(stringResource(label), color = PhotoPackColors.Brown)
     }
 }
 

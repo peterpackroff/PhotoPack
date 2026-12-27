@@ -4,8 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,6 +26,7 @@ import io.github.vandmollevej.photopack.resources.settings_megabytes
 import io.github.vandmollevej.photopack.resources.settings_newest
 import io.github.vandmollevej.photopack.resources.settings_off
 import io.github.vandmollevej.photopack.resources.settings_used
+import io.github.vandmollevej.photopack.resources.sync_status
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -29,7 +34,7 @@ import org.jetbrains.compose.resources.stringResource
 // UNSPECIFIED: no look has been given for Settings. It is the frame of the menu's screens, the framed pill that changes a
 // value on each tap (as on Geotags) and the quiet pill (see docs/DESIGN.md).
 
-/** Settings: how much room the pictures kept on the phone may take, and how many of the newest photos are kept ready. */
+/** Settings: the upload from the phone, how much room the pictures kept on the phone may take, and how many of the newest photos are kept ready. */
 @Composable
 internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     val cache = services.cache
@@ -37,8 +42,29 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     val used by cache.cache.used.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(cache) { cache.cache.open() }
+    val sync = services.sync
+    val chosen by sync.settings.collectAsState()
+    val syncState by sync.engine.state.collectAsState()
+    val library by services.library.state.collectAsState()
+    val photos = rememberPhotoAccess(sync.library)
+    DisposableEffect(sync) {
+        sync.editing = true
+        onDispose { sync.editing = false }
+    }
     ScreenFrame(Res.string.menu_settings, onBack) {
-        Column(Modifier.fillMaxWidth().padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown)
+            syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+            FolderChoice(library.folders, chosen, sync::choose)
+            UploadChoice(photos.access, photos.ask, chosen, sync::choose)
+            NetworkChoice(chosen, sync::choose)
+            NameChoice(chosen, sync::choose)
+            if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
+            RemoveChoice(sync.library, chosen, sync::choose)
+
             Text(stringResource(Res.string.settings_cache_size), color = PhotoPackColors.Brown)
             val size = settings.maxMegabytes
             TextPill(

@@ -21,7 +21,13 @@ import io.github.vandmollevej.photopack.net.ThumbSize
 import kotlinx.coroutines.launch
 import io.github.vandmollevej.photopack.net.SecureStore
 import io.github.vandmollevej.photopack.net.createHttpClient
+import io.github.vandmollevej.photopack.sync.ledgerIn
+import io.github.vandmollevej.photopack.sync.SyncController
+import io.github.vandmollevej.photopack.sync.SyncEngine
+import io.github.vandmollevej.photopack.sync.nowMillis
 import io.github.vandmollevej.photopack.theme.PhotoPackTheme
+import io.github.vandmollevej.photopack.ui.rememberDataFolder
+import io.github.vandmollevej.photopack.ui.rememberPhotoLibrary
 import io.github.vandmollevej.photopack.ui.AppServices
 import io.github.vandmollevej.photopack.ui.AppShell
 import io.github.vandmollevej.photopack.ui.LoginScreen
@@ -43,6 +49,9 @@ fun App(secureStore: SecureStore) {
         val folder = rememberCacheFolder()
         val cache = remember(secureStore, folder) { CacheController(secureStore, FolderFileStore(folder)) }
         val state by controller.state.collectAsState()
+        val photoLibrary = rememberPhotoLibrary()
+        val dataFolder = rememberDataFolder()
+        val ledger = remember(dataFolder) { ledgerIn(dataFolder) }
 
         val session = state.session
         if (state.phase == LoginPhase.LoggedIn && session != null) {
@@ -66,14 +75,25 @@ fun App(secureStore: SecureStore) {
                 onDispose { library.stop() }
             }
             val albums = remember(library) { AlbumsController(api, scope, onMoved = library::reload) }
-            val services = remember(api, library, thumbnails, albums) {
-                AppServices(api, library, thumbnails, albums, secureStore, cache)
+            val sync = remember(api) {
+                SyncController(
+                    store = secureStore,
+                    library = photoLibrary,
+                    ledger = ledger,
+                    engineOf = { settings -> SyncEngine(api, photoLibrary, ledger, settings, ::nowMillis, onChanged = library::reload) },
+                )
+            }
+            // The rounds run while the app is open and somebody is logged in.
+            LaunchedEffect(sync) { sync.rounds() }
+            val services = remember(api, library, thumbnails, albums, sync) {
+                AppServices(api, library, thumbnails, albums, secureStore, cache, sync)
             }
             AppShell(
                 services = services,
                 onLogout = {
                     // What one person has seen is not left on the phone for the next.
                     scope.launch { cache.clear() }
+                    sync.forget()
                     controller.logout()
                 },
             )

@@ -75,6 +75,8 @@ var (
 	// ErrAuthUnavailable is returned when it cannot be found out who the caller is, because DSM cannot be asked. It is
 	// not the caller's fault, and it is not the same as not being logged in.
 	ErrAuthUnavailable = errors.New("authentication is not available")
+	// ErrNoRecycleBin is returned when a shared folder has no recycle bin, so that nothing is deleted there.
+	ErrNoRecycleBin = errors.New("the shared folder has no recycle bin")
 )
 
 // Provider tells what a user may do in a folder. The DSM implementation asks DSM; tests use Fake.

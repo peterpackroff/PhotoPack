@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"path"
@@ -33,6 +34,8 @@ type FileStationOptions struct {
 	Client *http.Client
 	// Now is the clock (default time.Now).
 	Now func() time.Time
+	// Stat looks up the recycle bin of a shared folder (default os.Lstat).
+	Stat func(string) (fs.FileInfo, error)
 }
 
 type rightsAnswer struct {

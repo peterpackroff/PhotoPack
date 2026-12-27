@@ -503,3 +503,9 @@ func (s *Store) RenamePhoto(ctx context.Context, id, relPath, videoPath string) 
 	_, err := s.db.ExecContext(ctx, `UPDATE photos SET rel_path = ?, video_path = ? WHERE id = ?`, relPath, video, id)
 	return err
 }
+
+// DeletePhoto takes one item out of the index. The files are not touched.
+func (s *Store) DeletePhoto(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM photos WHERE id = ?`, id)
+	return err
+}

@@ -368,6 +368,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         viewing?.let { PhotoViewer(it, thumbnails, onBack = { viewing = null }) }
 
+        // The sync's questions cover the photos, but not a screen that is open.
+        val syncSettings by services.sync.settings.collectAsState()
+        if (syncSettings.setupSeen) SyncPrompts(services)
+
         // Last, so that it covers everything, the footer included.
         route?.let {
             RouteScreen(it, services, sharing, onBack = {
@@ -375,6 +379,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 sharing = emptySet()
             })
         }
+
+        // At the first login, over everything (requirement R69).
+        if (!syncSettings.setupSeen) SetupScreen(services)
     }
 }
 

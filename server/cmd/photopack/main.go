@@ -80,7 +80,9 @@ func main() {
 	deps := httpapi.Deps{Store: st, Scanner: scanner, Shares: share, Directory: dsm.Directory{}, Rename: renaming}
 	if _, err := os.Stat(cfg.AuthCGI); err == nil {
 		deps.Auth = dsm.NewAuthenticator(dsm.CGIRunner{Path: cfg.AuthCGI}, dsm.OSGroups, dsm.Options{AdminGroup: cfg.AdminGroup})
-		deps.Access = shares.WithShareRight(dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{}), share)
+		station := dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{})
+		deps.Access = shares.WithShareRight(station, share)
+		deps.Trash = station
 		log.Printf("DSM login: on (%s, rights from %s)", cfg.AuthCGI, cfg.DSMURL)
 	} else {
 		log.Printf("DSM login: off, because %s is not on this machine, so the API stays closed", cfg.AuthCGI)

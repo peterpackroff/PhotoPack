@@ -1,0 +1,316 @@
+package io.github.vandmollevej.photopack.sync
+
+import io.github.vandmollevej.photopack.net.ExistingFile
+import io.github.vandmollevej.photopack.net.NameQuery
+import io.github.vandmollevej.photopack.net.OnConflict
+import io.github.vandmollevej.photopack.net.PhotoPackApi
+import io.github.vandmollevej.photopack.net.Problem
+import io.github.vandmollevej.photopack.net.UploadResult
+import io.github.vandmollevej.photopack.net.checkUploads
+import io.github.vandmollevej.photopack.net.deletePhotos
+import io.github.vandmollevej.photopack.net.upload
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** A photo of the phone whose name is taken on the server by another file. The user chooses what to do. */
+data class Conflict(val asset: LocalAsset, val name: String, val server: ExistingFile)
+
+enum class ConflictChoice { KeepBoth, Replace, Skip }
+
+data class SyncState(
+    val running: Boolean = false,
+    /** How many photos of the phone are confirmed on the server. */
+    val uploaded: Int = 0,
+    /** How many are waiting to be sent. */
+    val waiting: Int = 0,
+    val conflicts: List<Conflict> = emptyList(),
+    /** Photos deleted on the phone that are still on the server: the user is asked every time. */
+    val deleted: List<String> = emptyList(),
+    val problem: Problem? = null,
+    /** What the server said was wrong, such as that it may not write in the folder. */
+    val message: String? = null,
+)
+
+private const val DAY = 24L * 60 * 60 * 1000
+private const val GIGABYTE = 1024L * 1024 * 1024
+private const val CHECK_AT_A_TIME = 100
+
+/** One round at a time, in the app and in the background. */
+private val lock = Mutex()
+
+/**
+ * Sends the photos of the phone to the server, and removes from the phone what the user has chosen. Nothing is removed
+ * from either side without the user's choice, and nothing from the phone that the server has not confirmed.
+ */
+class SyncEngine(
+    private val api: PhotoPackApi,
+    private val library: PhotoLibrary,
+    private val ledger: Ledger,
+    private val settings: () -> SyncSettings,
+    private val now: () -> Long,
+    /** Called when the server has new or fewer photos, so that the overview reads them. */
+    private val onChanged: () -> Unit = {},
+) {
+    private val mutableState = MutableStateFlow(SyncState(uploaded = ledger.uploaded))
+    val state: StateFlow<SyncState> = mutableState.asStateFlow()
+
+    /** A choice that the user made for every conflict. */
+    private var forAll: ConflictChoice? = null
+
+    /** The phone would not delete: it is not asked again until the app is opened anew. */
+    private var removalRefused = false
+
+    /**
+     * One round: finds what has been deleted on the phone, sends what is new, and with [mayRemove] (the app is open, so
+     * the phone can ask the user) removes what the limits say.
+     */
+    suspend fun run(mayRemove: Boolean) = lock.withLock {
+        val chosen = settings()
+        // Nothing moves before the setup is done with: its answers decide how.
+        if (!chosen.setupSeen || !chosen.enabled || chosen.folderId.isEmpty()) return@withLock
+        val access = library.access()
+        if (access == PhotoAccess.None) return@withLock
+        mutableState.update { it.copy(running = true, problem = null, message = null) }
+        try {
+            val assets = library.assets()
+            if (ledger.old == null) ledger.old = assets.mapTo(HashSet()) { it.id }
+            findDeleted(assets, access, chosen)
+            if (!chosen.mobileData && !library.onWifi()) return@withLock
+            send(assets, chosen)
+            if (mayRemove && chosen.remove) removeFromPhone(assets, chosen)
+        } finally {
+            ledger.save()
+            mutableState.update { it.copy(running = false, uploaded = ledger.uploaded) }
+        }
+    }
+
+    /**
+     * A photo that was uploaded and is not on the phone any more has been deleted there. With only part of the photos
+     * visible (iPhone's limited access) a missing photo says nothing, and neither does a library that looks empty.
+     */
+    private fun findDeleted(assets: List<LocalAsset>, access: PhotoAccess, chosen: SyncSettings) {
+        if (access != PhotoAccess.Full || assets.isEmpty()) return
+        val present = assets.mapTo(HashSet()) { it.id }
+        val missing = ledger.all().filter { (id, e) -> e.confirmed && !e.gone && id !in present }
+        val old = ledger.old.orEmpty()
+        val asked = missing.filter { (id, e) -> e.photoId.isNotEmpty() && (!chosen.deleteOnlyNew || id !in old) }.keys.toList()
+        // The others are not asked about; they are only noted as gone.
+        (missing.keys - asked.toSet()).forEach { id -> ledger[id]?.let { ledger[id] = it.copy(gone = true) } }
+        mutableState.update { it.copy(deleted = asked) }
+    }
+
+    private suspend fun send(assets: List<LocalAsset>, chosen: SyncSettings) {
+        val conflicting = state.value.conflicts.mapTo(HashSet()) { it.asset.id }
+        val todo = assets
+            .filter { ledger[it.id] == null && it.id !in conflicting && (!chosen.onlyNew || it.id !in ledger.old.orEmpty()) }
+            .sortedByDescending { it.takenAtEpochMillis }
+        mutableState.update { it.copy(waiting = todo.size + conflicting.size) }
+        var sent = 0
+        val before = ledger.uploaded
+        try {
+            for (group in todo.chunked(CHECK_AT_A_TIME)) {
+                if (!chosen.mobileData && !library.onWifi()) return
+                val names = group.associateWith { nameFor(it, it.name, chosen) }
+                val existing = api.checkUploads(chosen.folderId, group.map { NameQuery(names.getValue(it), library.location(it.id)?.first, library.location(it.id)?.second) })
+                    ?: return fail(Problem.Unreachable, null)
+                for (asset in group) {
+                    val name = names.getValue(asset)
+                    val there = existing[name]
+                    val ok = sendOne(asset, name, there, chosen)
+                    if (!ok) return
+                    sent++
+                    mutableState.update { it.copy(waiting = todo.size - sent + conflicting.size, uploaded = ledger.uploaded) }
+                }
+                ledger.save()
+            }
+        } finally {
+            // Once, at the end: the overview reads the whole list again.
+            if (ledger.uploaded != before) onChanged()
+        }
+    }
+
+    /** False when the round has to stop. */
+    private suspend fun sendOne(asset: LocalAsset, name: String, there: ExistingFile?, chosen: SyncSettings): Boolean {
+        val file = library.export(asset.id) ?: return true // gone, or in the cloud and not to be had now
+        try {
+            val fullName = withExtension(name, file.extension)
+            val hash = hashOf(file.path) ?: return true
+            if (there != null && there.sha256 == hash) {
+                confirm(asset, there.photo?.id ?: "", fullName, chosen)
+                return true
+            }
+            if (there != null) {
+                val choice = forAll
+                if (choice == null) {
+                    mutableState.update { it.copy(conflicts = it.conflicts + Conflict(asset, fullName, there)) }
+                    return true
+                }
+                return resolve(asset, fullName, choice, chosen)
+            }
+            return put(asset, fullName, file, hash, OnConflict.Fail, chosen)
+        } finally {
+            library.release(file)
+        }
+    }
+
+    private suspend fun put(
+        asset: LocalAsset,
+        name: String,
+        file: ExportedFile,
+        hash: String,
+        onConflict: OnConflict,
+        chosen: SyncSettings,
+    ): Boolean {
+        when (val result = api.upload(chosen.folderId, name, rfc3339(asset.takenAtEpochMillis), onConflict, file.path, file.size)) {
+            is UploadResult.Ok -> {
+                // Only a file that is on the NAS byte for byte counts as uploaded.
+                if (result.file.sha256 != hash || result.file.size != file.size) {
+                    fail(Problem.Unexpected, null)
+                    return false
+                }
+                if (asset.isLive && chosen.keepLive && !sendLivePart(asset, result.file.name, chosen)) return false
+                ledger[asset.id] = LedgerEntry(result.file.photoId)
+            }
+            // The name was taken since the check: the user is asked at the next round.
+            UploadResult.Conflict -> Unit
+            is UploadResult.Failed -> {
+                fail(result.problem, result.message)
+                return false
+            }
+        }
+        return true
+    }
+
+    /** The video of a Live Photo, under the name of the picture, which is how the server pairs the two. */
+    private suspend fun sendLivePart(asset: LocalAsset, pictureName: String, chosen: SyncSettings): Boolean {
+        val video = library.export(asset.id, livePart = true) ?: return false
+        try {
+            val name = withExtension(pictureName, video.extension)
+            val result = api.upload(chosen.folderId, name, rfc3339(asset.takenAtEpochMillis), OnConflict.Fail, video.path, video.size)
+            if (result is UploadResult.Failed) {
+                fail(result.problem, result.message)
+                return false
+            }
+            // Another video of that name is left as it is: the picture then goes without its video, and stays on the phone.
+            return result is UploadResult.Ok && result.file.sha256 == hashOf(video.path)
+        } finally {
+            library.release(video)
+        }
+    }
+
+    /** The photo is on the server already, byte for byte: the video of a Live Photo is sent if it is missing. */
+    private suspend fun confirm(asset: LocalAsset, photoId: String, name: String, chosen: SyncSettings) {
+        if (asset.isLive && chosen.keepLive && !sendLivePart(asset, name, chosen)) return
+        ledger[asset.id] = LedgerEntry(photoId)
+    }
+
+    private suspend fun resolve(asset: LocalAsset, name: String, choice: ConflictChoice, chosen: SyncSettings): Boolean {
+        if (choice == ConflictChoice.Skip) {
+            ledger[asset.id] = LedgerEntry("", skipped = true)
+            return true
+        }
+        val file = library.export(asset.id) ?: return true
+        try {
+            val hash = hashOf(file.path) ?: return true
+            val mode = if (choice == ConflictChoice.Replace) OnConflict.Replace else OnConflict.KeepBoth
+            return put(asset, name, file, hash, mode, chosen)
+        } finally {
+            library.release(file)
+        }
+    }
+
+    /** The user's choice for one conflict, or with [all] for every one, now and in the rounds to come. */
+    suspend fun choose(conflict: Conflict, choice: ConflictChoice, all: Boolean) = lock.withLock {
+        if (all) forAll = choice
+        val chosen = settings()
+        val these = if (all) state.value.conflicts else listOf(conflict)
+        mutableState.update { it.copy(running = true, conflicts = it.conflicts - these.toSet(), problem = null, message = null) }
+        try {
+            for (c in these) if (!resolve(c.asset, c.name, choice, chosen)) break
+        } finally {
+            ledger.save()
+            mutableState.update {
+                it.copy(running = false, uploaded = ledger.uploaded, waiting = maxOf(0, it.waiting - these.size))
+            }
+            onChanged()
+        }
+    }
+
+    /** What the user answered about photos deleted on the phone. */
+    suspend fun answerDeleted(ids: List<String>, alsoOnServer: Boolean) = lock.withLock {
+        val entries = ids.mapNotNull { id -> ledger[id]?.let { id to it } }
+        if (alsoOnServer) {
+            val result = api.deletePhotos(entries.map { it.second.photoId })
+            if (result == null) {
+                fail(Problem.Unreachable, null)
+                return@withLock
+            }
+            entries.filter { it.second.photoId in result.deleted }.forEach { ledger.remove(it.first) }
+            if (result.reason != null) fail(Problem.Unexpected, result.reason)
+            onChanged()
+        }
+        // What is kept, and what could not be deleted, is not asked about again.
+        entries.forEach { (id, _) -> ledger[id]?.let { ledger[id] = it.copy(gone = true) } }
+        ledger.save()
+        mutableState.update { it.copy(deleted = it.deleted - ids.toSet(), uploaded = ledger.uploaded) }
+    }
+
+    private suspend fun removeFromPhone(assets: List<LocalAsset>, chosen: SyncSettings) {
+        if (removalRefused) return
+        val old = ledger.old.orEmpty()
+        val ids = removable(assets, chosen, now(), isNew = { it !in old }) { ledger[it]?.confirmed == true }
+        if (ids.isEmpty()) return
+        // Marked before the phone deletes, so that they are not taken for photos the user deleted.
+        val before = ids.mapNotNull { id -> ledger[id]?.let { id to it } }
+        before.forEach { (id, e) -> ledger[id] = e.copy(gone = true) }
+        ledger.save()
+        if (!library.delete(ids)) {
+            removalRefused = true
+            before.forEach { (id, e) -> ledger[id] = e }
+        }
+    }
+
+    private fun fail(problem: Problem, message: String?) {
+        mutableState.update { it.copy(problem = problem, message = message) }
+    }
+
+    private fun nameFor(asset: LocalAsset, name: String, chosen: SyncSettings): String {
+        val clean = name.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("").trimStart('.', '@', '#').trim()
+        return if (chosen.dateInName) "${asset.stamp} $clean" else clean
+    }
+}
+
+/**
+ * The photos to remove from the phone: confirmed on the server, in the scope the user chose, and past a limit. A photo
+ * goes when one limit is passed: it is older than the days, or it is not among the newest ones, counted in number or in
+ * room. With no limit, every confirmed photo goes.
+ */
+fun removable(
+    assets: List<LocalAsset>,
+    chosen: SyncSettings,
+    now: Long,
+    isNew: (String) -> Boolean = { true },
+    confirmed: (String) -> Boolean,
+): List<String> {
+    var room = 0L
+    return assets.sortedByDescending { it.takenAtEpochMillis }.mapIndexedNotNull { index, asset ->
+        room += asset.size
+        val past = !chosen.hasLimit ||
+            (chosen.maxDays > 0 && asset.takenAtEpochMillis < now - chosen.maxDays * DAY) ||
+            (chosen.maxCount > 0 && index >= chosen.maxCount) ||
+            (chosen.maxGigabytes > 0 && room > chosen.maxGigabytes * GIGABYTE)
+        val inScope = !chosen.removeOnlyNew || isNew(asset.id)
+        asset.id.takeIf { past && inScope && confirmed(asset.id) }
+    }
+}
+
+/** The name with the extension of the file that is really sent, in case the phone gave another one. */
+internal fun withExtension(name: String, extension: String): String {
+    val stem = name.substringBeforeLast('.', name)
+    val old = name.substringAfterLast('.', "")
+    return if (extension.isEmpty() || old.equals(extension, ignoreCase = true)) name else "$stem.$extension"
+}
