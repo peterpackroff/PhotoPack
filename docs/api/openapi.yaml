@@ -646,6 +646,7 @@ paths:
                 expires_in_hours: { type: integer, minimum: 1, maximum: 8760 }
                 password: { type: string, description: An empty string removes it. }
                 one_time_download: { type: boolean }
+                allow_download: { type: boolean }
                 recipients: { type: array, items: { type: string } }
                 user_ids: { type: array, items: { type: string } }
                 group: { type: string }
@@ -1408,6 +1409,7 @@ components:
         expires_in_hours: { type: integer, minimum: 1, maximum: 8760, default: 168 }
         password: { type: string, format: password, minLength: 6, maxLength: 128, description: Links only. }
         one_time_download: { type: boolean, description: Links only. }
+        allow_download: { type: boolean, default: true, description: "Links only. When false the page only shows the photos. Cannot be false together with one_time_download." }
         recipients: { type: array, maxItems: 20, items: { type: string }, description: "Links only: names, mail addresses or phone numbers noted by the owner." }
         user_ids: { type: array, maxItems: 50, items: { type: string }, description: "Kind users: members of one of your groups." }
         group: { type: string, description: "Kind group: one of your own groups." }
@@ -1426,6 +1428,7 @@ components:
         state: { type: string, enum: [live, dead] }
         dead_reason: { type: string, enum: [expired, stopped, used, lost_access] }
         one_time_download: { type: boolean }
+        allow_download: { type: boolean }
         password_protected: { type: boolean }
         recipients: { type: array, items: { type: string } }
         user_ids: { type: array, items: { type: string } }

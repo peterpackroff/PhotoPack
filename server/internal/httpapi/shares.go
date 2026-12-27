@@ -93,6 +93,7 @@ type shareRequest struct {
 	ExpiresInHours  *int        `json:"expires_in_hours"`
 	Password        string      `json:"password"`
 	OneTimeDownload bool        `json:"one_time_download"`
+	AllowDownload   *bool       `json:"allow_download"` // links only; left out means yes
 	Recipients      []string    `json:"recipients"`
 	UserIDs         []string    `json:"user_ids"`
 	Group           string      `json:"group"`
@@ -115,6 +116,7 @@ type shareJSON struct {
 	State      string         `json:"state"`
 	DeadReason shares.Reason  `json:"dead_reason,omitempty"`
 	OneTime    bool           `json:"one_time_download"`
+	Download   bool           `json:"allow_download"`
 	Protected  bool           `json:"password_protected"`
 	Recipients []string       `json:"recipients"`
 	UserIDs    []string       `json:"user_ids"`
@@ -141,7 +143,7 @@ func (s *Server) toShareJSON(ctx context.Context, sh shares.Share, u access.User
 	out := shareJSON{
 		ID: sh.ID, Kind: sh.Kind, Title: sh.Title, ItemCount: n, State: "live",
 		CreatedAt: sh.CreatedAt.Format(time.RFC3339), ExpiresAt: sh.ExpiresAt.Format(time.RFC3339),
-		OneTime: sh.OneTime, Protected: sh.PasswordHash != "",
+		OneTime: sh.OneTime, Download: !sh.NoDownload, Protected: sh.PasswordHash != "",
 		Recipients: []string{}, UserIDs: []string{}, Groups: []string{},
 		Owner: shareOwnerJSON{ID: sh.OwnerID, Name: sh.OwnerName}, Mine: sh.OwnerID == u.ID,
 	}
@@ -333,10 +335,15 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 			bad("name at most 20 recipients of at most 100 characters")
 			return
 		}
+		d.NoDownload = req.AllowDownload != nil && !*req.AllowDownload
+		if d.NoDownload && req.OneTimeDownload {
+			bad("a one-time download needs download to be allowed")
+			return
+		}
 		d.Password, d.OneTime, d.Invited = req.Password, req.OneTimeDownload, invited
 	case shares.KindUsers, shares.KindGroup:
-		if req.Password != "" || req.OneTimeDownload || len(req.Recipients) > 0 {
-			bad("a password, a one-time download and recipients belong to a link")
+		if req.Password != "" || req.OneTimeDownload || req.AllowDownload != nil || len(req.Recipients) > 0 {
+			bad("a password, the download choices and recipients belong to a link")
 			return
 		}
 		if (req.Kind == shares.KindUsers) != (req.Group == "") || (req.Kind == shares.KindGroup && len(req.UserIDs) > 0) {
@@ -478,6 +485,7 @@ type changeRequest struct {
 	ExpiresInHours  *int      `json:"expires_in_hours"`
 	Password        *string   `json:"password"`
 	OneTimeDownload *bool     `json:"one_time_download"`
+	AllowDownload   *bool     `json:"allow_download"`
 	Recipients      *[]string `json:"recipients"`
 	UserIDs         *[]string `json:"user_ids"`
 	Group           *string   `json:"group"`
@@ -494,12 +502,28 @@ func (s *Server) changeShare(w http.ResponseWriter, r *http.Request, u access.Us
 	}
 	bad := func(msg string) { writeError(w, http.StatusBadRequest, msg) }
 	link := sh.Kind == shares.KindLink
-	if (!link && (req.Password != nil || req.OneTimeDownload != nil || req.Recipients != nil)) ||
+	if (!link && (req.Password != nil || req.OneTimeDownload != nil ||
+		req.AllowDownload != nil || req.Recipients != nil)) ||
 		(sh.Kind != shares.KindUsers && req.UserIDs != nil) || (sh.Kind != shares.KindGroup && req.Group != nil) {
 		bad("this cannot be changed for this kind of share")
 		return
 	}
 	c := shares.Change{OneTime: req.OneTimeDownload}
+	if req.AllowDownload != nil {
+		no := !*req.AllowDownload
+		c.NoDownload = &no
+	}
+	noDownload, oneTime := sh.NoDownload, sh.OneTime
+	if c.NoDownload != nil {
+		noDownload = *c.NoDownload
+	}
+	if c.OneTime != nil {
+		oneTime = *c.OneTime
+	}
+	if noDownload && oneTime {
+		bad("a one-time download needs download to be allowed")
+		return
+	}
 	if req.ExpiresInHours != nil {
 		if *req.ExpiresInHours < 1 || *req.ExpiresInHours > maxLifetime {
 			bad("expires_in_hours must be 1 to 8760")
