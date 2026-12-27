@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,7 +30,12 @@ import org.jetbrains.compose.resources.stringResource
  * on it never reaches what is behind it.
  */
 @Composable
-internal fun ScreenFrame(title: StringResource, onBack: () -> Unit, content: @Composable () -> Unit = {}) {
+internal fun ScreenFrame(
+    title: StringResource,
+    onBack: () -> Unit,
+    action: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit = {},
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -44,6 +50,10 @@ internal fun ScreenFrame(title: StringResource, onBack: () -> Unit, content: @Co
         ) {
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack)
             Text(stringResource(title), color = PhotoPackColors.Brown)
+            if (action != null) {
+                Spacer(Modifier.weight(1f))
+                action()
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }

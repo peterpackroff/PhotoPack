@@ -164,7 +164,22 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit) {
     val folders = library.folders.filter { it.rights.share }
     val photos = folderId == null
 
-    ScreenFrame(title = Res.string.menu_sharing, onBack = { if (page == Page.Form) onBack() else page = Page.Form }) {
+    ScreenFrame(
+        title = Res.string.menu_sharing,
+        onBack = { if (page == Page.Form) onBack() else page = Page.Form },
+        // A new share: back to an empty form, whatever the screen shows now.
+        action = {
+            CircleButton(
+                Symbols.Add,
+                stringResource(Res.string.share_new),
+                onClick = {
+                    made = null
+                    failure = null
+                    page = Page.Form
+                },
+            )
+        },
+    ) {
         val done = made
         when {
             page == Page.Who -> WhoMayShare(services)
