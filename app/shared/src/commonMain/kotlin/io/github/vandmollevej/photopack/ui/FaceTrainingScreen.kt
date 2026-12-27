@@ -40,6 +40,7 @@ import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu_face_training
 import io.github.vandmollevej.photopack.resources.people_loading
+import io.github.vandmollevej.photopack.resources.people_none_yet
 import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
 import io.github.vandmollevej.photopack.resources.people_photos_count
@@ -86,16 +87,8 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
                     TrainingPhase.Loading, TrainingPhase.Asking -> Text(stringResource(Res.string.people_loading), color = PhotoPackColors.Brown)
                     TrainingPhase.Finished -> Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.Off -> Text(stringResource(Res.string.people_off), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
-                    TrainingPhase.Preparing -> state.status?.let {
-                        ModelsNotice(
-                            it.models,
-                            canSetUp = it.canSetUp,
-                            busy = state.retrying,
-                            onRetry = controller::retryModels,
-                            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-                            centred = true,
-                        )
-                    }
+                    // Face recognition is getting ready on the NAS. That is nothing the user has to know about.
+                    TrainingPhase.Preparing -> Text(stringResource(Res.string.people_none_yet), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.NotSetUp -> Text(stringResource(Res.string.people_not_set_up), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.Failed -> {
                         Text(

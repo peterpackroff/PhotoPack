@@ -28,11 +28,11 @@ func (s *Service) removeCrops(faceIDs ...string) {
 	}
 }
 
-// Enabled tells whether an administrator has switched face recognition on. It is off until then, because faces are
-// biometric data.
+// Enabled tells whether face recognition is on. It is on unless an administrator has switched it off: nobody has to set
+// it up.
 func (s *Service) Enabled(ctx context.Context) (bool, error) {
 	v, err := s.db.Setting(ctx, keyEnabled)
-	return v == "1", err
+	return v != "0", err
 }
 
 // SetEnabled switches face recognition on or off. Switching it off keeps what was found (use Wipe to remove it).
@@ -56,6 +56,19 @@ func boolText(b bool) string {
 		return "1"
 	}
 	return "0"
+}
+
+// DefaultFolderModes puts every folder that nobody has chosen a mode for in ModeGlobal. A folder that an administrator
+// has switched off stays off.
+func (s *Service) DefaultFolderModes(ctx context.Context, folderIDs []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range folderIDs {
+		if err := s.db.DefaultFolderMode(ctx, id, ModeGlobal); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // FolderModes returns the mode of every folder that is on, by folder id.

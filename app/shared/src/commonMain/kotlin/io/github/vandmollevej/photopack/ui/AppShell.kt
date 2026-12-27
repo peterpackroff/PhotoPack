@@ -1,11 +1,31 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.domain.inside
+import io.github.vandmollevej.photopack.domain.sortedFor
+import io.github.vandmollevej.photopack.domain.topLevel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import io.github.vandmollevej.photopack.library.UploadFile
+import io.github.vandmollevej.photopack.sync.rfc3339
+import io.github.vandmollevej.photopack.resources.album_upload
+import io.github.vandmollevej.photopack.resources.album_upload_failed
+import io.github.vandmollevej.photopack.resources.album_uploaded
+import io.github.vandmollevej.photopack.resources.album_uploading
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import io.github.vandmollevej.photopack.domain.Footer
 import io.github.vandmollevej.photopack.domain.FooterItem
@@ -86,6 +106,7 @@ private val ButtonWidth = 96.dp
 
 /** Where the left column is kept on the phone. */
 private const val FooterKey = "photopack.footer"
+private const val AlbumSortKey = "album-sort"
 
 /**
  * The shell of the app: a burger button and the buttons of the left column at the bottom left (Photos, Albums and Delte to
@@ -108,6 +129,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var route by remember { mutableStateOf<Route?>(null) }
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var mode by remember { mutableStateOf(ViewMode.Squares) }
+    var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var cameraMessage by remember { mutableStateOf<StringResource?>(null) }
@@ -127,8 +149,23 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     }
     val state by library.state.collectAsState()
     val albumsState by albums.state.collectAsState()
-    LaunchedEffect(albumsState.moved, albumsState.failure) {
-        if (albumsState.moved != null || albumsState.failure != null) {
+    // The plus of an open album: the Upload button beside it, and where the plus is, so that the button can be put there.
+    var uploadOpen by remember { mutableStateOf(false) }
+    var plusAt by remember { mutableStateOf(Offset.Zero) }
+    var shellAt by remember { mutableStateOf(Offset.Zero) }
+    var uploadTo by remember { mutableStateOf<FooterItem.Pinned?>(null) }
+    val openPicker = rememberPhotoPicker { picked ->
+        uploadTo?.let { target ->
+            albums.upload(
+                target.folderId,
+                target.path,
+                picked.map { UploadFile(it.path, it.name, it.size, rfc3339(it.takenAtEpochMillis)) },
+                release = { SystemFileSystem.delete(Path(it.path), mustExist = false) },
+            )
+        }
+    }
+    LaunchedEffect(albumsState.moved, albumsState.failure, albumsState.uploaded) {
+        if (albumsState.moved != null || albumsState.failure != null || albumsState.uploaded != null) {
             delay(8000)
             albums.clearMessage()
         }
@@ -142,14 +179,25 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     fun show(next: FooterTool) {
         tab = next
         openAlbum = null
+        uploadOpen = false
         albums.close()
         selection = Selection()
     }
     fun openPinned(album: FooterItem.Pinned) {
         tab = FooterTool.Albums
         openAlbum = album
+        uploadOpen = false
         selection = Selection()
         albums.open(album.folderId, album.path)
+    }
+    fun sortAlbums(next: AlbumSort) {
+        albumSort = next
+        services.store.write(AlbumSortKey, next.name)
+    }
+    // Back goes one folder up, and from a folder at the top to the list of albums.
+    fun closeAlbum(album: FooterItem.Pinned) {
+        val parent = albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path.substringBeforeLast('/', "") }
+        if (parent == null) show(FooterTool.Albums) else openPinned(FooterItem.Pinned(parent.folderId, parent.path, parent.name, parent.covers.firstOrNull()))
     }
     fun keep(next: Footer) {
         if (next != footer) {
@@ -166,7 +214,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + EdgePadding * 2
 
-    Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream)) {
+    Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream).onGloballyPositioned { shellAt = it.boundsInRoot().topLeft }) {
         // Everything behind a box is blurred while it is open.
         Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier)) {
             val album = openAlbum
@@ -191,7 +239,32 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
                 }
             } else if (tab == FooterTool.Albums && album != null) {
-                PhotoOverview(
+                val inside = albumsState.albums.inside(album.folderId, album.path).sortedFor(albumSort)
+                // An album with folders in it shows those, and under them the photos that lie in the album itself.
+                if (inside.isNotEmpty()) {
+                    Column(Modifier.fillMaxSize().padding(top = 76.dp)) {
+                        AlbumSortRow(albumSort, ::sortAlbums, Modifier.padding(start = EdgePadding, bottom = 12.dp))
+                        AlbumGrid(
+                            inside,
+                            thumbnails,
+                            onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = if (albumsState.photos.isEmpty()) footerHeight else 16.dp),
+                        )
+                        if (albumsState.photos.isNotEmpty()) {
+                            PhotoOverview(
+                                photos = albumsState.photos,
+                                mode = mode,
+                                selection = selection,
+                                onSelectionChange = { selection = it },
+                                thumbnails = thumbnails,
+                                onOpen = { viewing = it },
+                                bottomPadding = footerHeight,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                } else PhotoOverview(
                     photos = albumsState.photos,
                     mode = mode,
                     selection = selection,
@@ -206,11 +279,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { show(FooterTool.Albums) })
-                    Text(album.name, color = PhotoPackColors.Brown)
+                    CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
+                    Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown)
                 }
                 ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
-                if (albumsState.photos.isEmpty()) {
+                if (albumsState.photos.isEmpty() && inside.isEmpty()) {
                     Text(
                         stringResource(if (albumsState.photosLoading) Res.string.library_loading else Res.string.album_empty),
                         color = PhotoPackColors.Brown,
@@ -225,11 +298,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         modifier = Modifier.align(Alignment.Center),
                     )
                 } else {
+                    AlbumSortRow(albumSort, ::sortAlbums, Modifier.align(Alignment.TopStart).padding(EdgePadding))
                     AlbumGrid(
-                        albumsState.albums,
+                        albumsState.albums.topLevel().sortedFor(albumSort),
                         thumbnails,
                         onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
-                        modifier = Modifier.fillMaxSize().padding(top = 64.dp),
+                        modifier = Modifier.fillMaxSize().padding(top = 76.dp),
                         contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
                     )
                 }
@@ -247,6 +321,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 editing -> null
                 selection.isSelecting && tab != FooterTool.Shared -> Res.string.plus to PlusBox.Actions
                 tab == FooterTool.Albums && openAlbum == null -> Res.string.album_new to PlusBox.NewAlbum
+                // In an open album that may be written to, the plus offers Upload beside it.
+                tab == FooterTool.Albums && albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable } ->
+                    Res.string.plus to null
                 else -> null
             }
             // A pinned album shows the first photo it has now: photos get new ids when they are moved.
@@ -274,7 +351,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     plus?.let { (label, box) ->
-                        CircleButton(Symbols.Add, stringResource(label), onClick = { plusBox = box }, size = size, iconSize = IconSize * shrunk)
+                        CircleButton(
+                            Symbols.Add,
+                            stringResource(label),
+                            onClick = { if (box == null) uploadOpen = true else plusBox = box },
+                            modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
+                            size = size,
+                            iconSize = IconSize * shrunk,
+                        )
                     }
                     CircleButton(
                         Symbols.Menu,
@@ -318,6 +402,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 val failure = albumsState.failure
                 val message = when {
                     failure != null -> failure.message ?: stringResource(failure.problem.sentence())
+                    albumsState.uploading > 0 -> stringResource(Res.string.album_uploading, albumsState.uploading)
+                    albumsState.uploaded?.let { it.failed > 0 } == true ->
+                        stringResource(Res.string.album_upload_failed, albumsState.uploaded!!.sent, albumsState.uploaded!!.failed)
+                    albumsState.uploaded != null -> stringResource(Res.string.album_uploaded, albumsState.uploaded!!.sent)
                     moved != null && moved.failed > 0 && moved.reason == "no write access" -> stringResource(Res.string.album_no_write)
                     moved != null && moved.failed > 0 -> stringResource(Res.string.album_not_moved, moved.failed)
                     moved != null -> stringResource(Res.string.album_moved, moved.moved)
@@ -337,6 +425,30 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         }
 
         DraggedButton(drag, thumbnails)
+
+        // The plus of an open album: an invisible layer over everything, the plus included, so that any touch outside the
+        // Upload button only closes it.
+        val uploadAlbum = openAlbum
+        if (uploadOpen && uploadAlbum != null) {
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { uploadOpen = false },
+                ),
+            )
+            PillButton(
+                Res.string.album_upload,
+                onClick = {
+                    uploadOpen = false
+                    uploadTo = uploadAlbum
+                    openPicker()
+                },
+                modifier = Modifier
+                    .offset { IntOffset((plusAt.x - shellAt.x + (CircleSize + 12.dp).toPx()).roundToInt(), (plusAt.y - shellAt.y).roundToInt()) }
+                    .width(ButtonWidth),
+            )
+        }
 
         // Above the footer and the camera button, so that a touch anywhere outside a box only closes it.
         if (menuState.isOpen) {

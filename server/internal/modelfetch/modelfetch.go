@@ -1,6 +1,6 @@
 // Package modelfetch fetches the files that the program does not carry with it: the two face models. They are 39 MB, and
 // the package of PhotoPack has to stay small (the tool that puts packages on a NAS takes about 10 MB), so the server
-// fetches them once, when an administrator switches face recognition on, from a fixed public address.
+// fetches them once, by itself, from a fixed public address.
 //
 // Nothing about a photo, a face or a person is sent: it is a plain GET of a public file, over HTTPS. A file that is not
 // exactly the one that was meant (its size and its SHA-256 are checked) is never kept.

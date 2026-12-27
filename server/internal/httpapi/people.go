@@ -575,7 +575,9 @@ func (s *Server) adminPeoplePut(w http.ResponseWriter, r *http.Request, u access
 			return
 		}
 		for _, f := range folders {
-			if current[f.ID] != mode { // a folder that already has the mode keeps what was found in it
+			// A folder that already has the mode keeps what was found in it. Off is always written: a folder that
+			// nobody has chosen for would otherwise be switched on by itself.
+			if mode == "" || current[f.ID] != mode {
 				changes = append(changes, change{f.ID, mode})
 			}
 		}

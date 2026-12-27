@@ -31,6 +31,8 @@ const (
 	ModeGlobal = "global"
 	// ModeFolder keeps the people of the folder to the folder: they are never matched with those of another folder.
 	ModeFolder = "folder"
+	// modeOff is how a folder that an administrator has switched off is stored.
+	modeOff = "off"
 )
 
 // The state of a face.
@@ -220,7 +222,7 @@ func (d *DB) SetSetting(ctx context.Context, key, value string) error {
 
 // FolderModes returns the mode of every folder that is not off, by folder id.
 func (d *DB) FolderModes(ctx context.Context) (map[string]string, error) {
-	rows, err := d.db.QueryContext(ctx, `SELECT folder_id, mode FROM folder_modes`)
+	rows, err := d.db.QueryContext(ctx, `SELECT folder_id, mode FROM folder_modes WHERE mode != 'off'`)
 	if err != nil {
 		return nil, err
 	}
@@ -262,14 +264,14 @@ func (d *DB) SetFolderMode(ctx context.Context, folderID, mode string) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
+	// Off is stored too, so that the folder is not taken for one that nobody has chosen for.
+	if mode == "" {
+		mode = modeOff
+	}
 	if old == mode {
 		return nil
 	}
-	if mode == "" {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM folder_modes WHERE folder_id = ?`, folderID); err != nil {
-			return err
-		}
-	} else if _, err := tx.ExecContext(ctx,
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO folder_modes(folder_id, mode) VALUES(?, ?) ON CONFLICT(folder_id) DO UPDATE SET mode = excluded.mode`, folderID, mode); err != nil {
 		return err
 	}
@@ -278,6 +280,13 @@ func (d *DB) SetFolderMode(ctx context.Context, folderID, mode string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// DefaultFolderMode gives a folder a mode when it has none, not even off.
+func (d *DB) DefaultFolderMode(ctx context.Context, folderID, mode string) error {
+	_, err := d.db.ExecContext(ctx,
+		`INSERT INTO folder_modes(folder_id, mode) VALUES(?, ?) ON CONFLICT(folder_id) DO NOTHING`, folderID, mode)
+	return err
 }
 
 // deleteFolderFaces removes the faces of a folder, the record of what was read, and the people that are left empty.
