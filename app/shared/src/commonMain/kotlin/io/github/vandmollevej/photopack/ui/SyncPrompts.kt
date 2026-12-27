@@ -88,6 +88,9 @@ private fun ConflictScreen(services: AppServices, conflict: Conflict) {
         value = services.sync.library.thumbnail(conflict.asset.id)?.let { runCatching { decodeImage(it) }.getOrNull() }
     }
     val server = conflict.server
+    val position by produceState("", conflict.asset.id) {
+        value = services.sync.library.location(conflict.asset.id)?.let { "${it.first}, ${it.second}" }.orEmpty()
+    }
     val remote by produceState<ImageBitmap?>(null, server.photo?.id) {
         value = server.photo?.let { services.thumbnails.load(it.id, ThumbSize.Medium, ThumbFit.Original) }
     }
@@ -103,9 +106,7 @@ private fun ConflictScreen(services: AppServices, conflict: Conflict) {
                 stringResource(Res.string.conflict_on_phone),
                 local,
                 date = stamp.take(10) + " " + stamp.drop(11).take(5).replace('.', ':'),
-                place = server.phonePlace.ifEmpty {
-                    listOfNotNull(conflict.asset.latitude, conflict.asset.longitude).joinToString(", ")
-                },
+                place = server.phonePlace.ifEmpty { position },
             )
             Side(
                 stringResource(Res.string.conflict_on_server),
