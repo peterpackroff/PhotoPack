@@ -123,6 +123,15 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     /** Where the photos are: how many in each country and each place of it, and from when to when (requirement R61). */
     suspend fun places(): ApiResult<PlacesSummary> = getJson("/places") { parsePlaces(it) }
 
+    /** [places] with the server's own text too, which the app keeps to show the list at once the next time. */
+    internal suspend fun placesWithText(): ApiResult<Pair<PlacesSummary, String>> =
+        getJson("/places") { element -> parsePlaces(element)?.let { it to element.toString() } }
+
+    /** Where the pins of the map go (requirement R61), with the server's own text to keep. */
+    internal suspend fun mapPoints(): ApiResult<Pair<List<MapPoint>, String>> = getJson("/places/map") { element ->
+        (element as? JsonArray)?.let { list -> list.mapNotNull(::parseMapPoint) to element.toString() }
+    }
+
     /**
      * Cities found by the beginning of their name, with where they are (requirement R66), the biggest first. The text is looked
      * up on the NAS, in data inside PhotoPack, and goes nowhere else.

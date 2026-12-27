@@ -49,6 +49,13 @@ func placeFilter(q url.Values, query *store.Query) string {
 		}
 		query.Place = place
 	}
+	if v := q.Get("bbox"); v != "" {
+		area, ok := parseArea(v)
+		if !ok {
+			return "bbox must be south,west,north,east in degrees"
+		}
+		query.Area = area
+	}
 	if query.NoPlace && query.Country != "" {
 		return "no_place cannot be used with country"
 	}

@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.vandmollevej.photopack.library.AlbumsController
 import io.github.vandmollevej.photopack.library.CacheController
+import io.github.vandmollevej.photopack.library.PlacesCache
 import io.github.vandmollevej.photopack.library.FolderFileStore
 import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
@@ -85,14 +86,18 @@ fun App(secureStore: SecureStore) {
             }
             // The rounds run while the app is open and somebody is logged in.
             LaunchedEffect(sync) { sync.rounds() }
+            val places = remember(session, dataFolder) {
+                PlacesCache(FolderFileStore(dataFolder), "${session.account}@${session.baseUrl}")
+            }
             val services = remember(api, library, thumbnails, albums, sync) {
-                AppServices(api, library, thumbnails, albums, secureStore, cache, sync)
+                AppServices(api, library, thumbnails, albums, secureStore, cache, sync, places)
             }
             AppShell(
                 services = services,
                 onLogout = {
                     // What one person has seen is not left on the phone for the next.
                     scope.launch { cache.clear() }
+                    places.clear()
                     sync.forget()
                     controller.logout()
                 },
