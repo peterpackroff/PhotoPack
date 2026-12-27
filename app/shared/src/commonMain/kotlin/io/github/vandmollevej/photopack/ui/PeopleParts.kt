@@ -80,7 +80,7 @@ internal fun FaceCircle(faceId: String?, loader: FaceImageLoader<ImageBitmap>, m
 internal fun QuestionBadge(modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(CircleSize)
+            .size(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue),
         contentAlignment = Alignment.Center,
@@ -94,7 +94,7 @@ internal fun QuestionBadge(modifier: Modifier = Modifier) {
 internal fun TextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier
-            .height(CircleSize)
+            .height(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
@@ -109,7 +109,7 @@ internal fun TextPill(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 internal fun QuietPill(label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier
-            .height(CircleSize)
+            .height(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
@@ -125,7 +125,7 @@ internal fun QuietPill(label: StringResource, onClick: () -> Unit, modifier: Mod
 internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier
-            .height(CircleSize)
+            .height(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)

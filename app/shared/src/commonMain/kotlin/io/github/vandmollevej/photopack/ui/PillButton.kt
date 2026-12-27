@@ -17,7 +17,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 // UNSPECIFIED: no look has been given for buttons yet (see docs/DESIGN.md). This is the pill of the footer buttons.
-private val PillHeight = 44.dp
+internal val PillHeight = 44.dp
 
 /** The same pill as the footer buttons: blue with cream text. The caller sets its width. */
 @Composable

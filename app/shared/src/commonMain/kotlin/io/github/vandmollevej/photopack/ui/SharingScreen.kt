@@ -78,7 +78,7 @@ internal fun Choice(label: String, chosen: Boolean, onClick: () -> Unit) {
         Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
     Box(
-        Modifier.height(CircleSize).clip(CircleShape).then(look)
+        Modifier.height(PillHeight).clip(CircleShape).then(look)
             .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = EdgePadding),
         contentAlignment = Alignment.Center,

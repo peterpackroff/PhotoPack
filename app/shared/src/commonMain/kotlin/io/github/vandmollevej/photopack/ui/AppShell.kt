@@ -228,7 +228,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     thumbnails = thumbnails,
                     onOpen = { viewing = it },
                     bottomPadding = footerHeight,
-                    modifier = Modifier.padding(top = 76.dp),
+                    modifier = Modifier.padding(top = CircleSize + EdgePadding * 2),
                 )
                 Row(
                     Modifier.align(Alignment.TopStart).padding(EdgePadding),
