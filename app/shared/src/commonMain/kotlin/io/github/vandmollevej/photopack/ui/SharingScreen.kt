@@ -144,12 +144,12 @@ private enum class Page { Form, Pick, Who }
  * a group. An administrator also names here who may share, and the public address of links.
  */
 @Composable
-fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String> = emptySet()) {
+fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String> = emptySet(), newShare: Boolean = false) {
     val library by services.library.state.collectAsState()
     var page by remember { mutableStateOf(Page.Form) }
     // The form is only for a new share, after the plus; otherwise the screen lists the shares that exist.
     // With [marked] photos (from the plus on the photos) the screen starts on the form, with them as what is shared.
-    var adding by remember { mutableStateOf(marked.isNotEmpty()) }
+    var adding by remember { mutableStateOf(newShare || marked.isNotEmpty()) }
     var selection by remember { mutableStateOf(Selection(marked)) }
     var folderId by remember { mutableStateOf<String?>(null) }
     var kind by remember { mutableStateOf("link") }

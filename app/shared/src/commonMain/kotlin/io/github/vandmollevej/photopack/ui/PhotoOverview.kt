@@ -23,6 +23,10 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
@@ -70,41 +74,47 @@ fun PhotoOverview(
     // The photos change page by page while they are read, and marking a photo does not change them: group them only then.
     val sections = remember(photos) { groupTimeline(photos, Zoom.Day) }
     val columns = if (mode == ViewMode.Detail) 1 else 3
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(columns),
-        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding),
-        modifier = modifier.fillMaxSize(),
-        verticalItemSpacing = 4.dp,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        sections.forEach { section ->
-            item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) {
-                Text(
-                    section.key,
-                    color = PhotoPackColors.Brown,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
-                )
+    // The rows fill from the right, away from the buttons at the left (the owner's choice); each cell is still left to right.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(columns),
+            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding),
+            modifier = modifier.fillMaxSize(),
+            verticalItemSpacing = 4.dp,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            sections.forEach { section ->
+                item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) {
+                    Text(
+                        section.key,
+                        color = PhotoPackColors.Brown,
+                        textAlign = TextAlign.Right,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
+                    )
+                }
+                items(section.photos, key = { it.id }) { photo ->
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        PhotoCell(
+                            photo = photo,
+                            mode = mode,
+                            selected = photo.id in selection.ids,
+                            selecting = tapSelects || selection.isSelecting,
+                            thumbnails = thumbnails,
+                            onTap = {
+                                if (tapSelects || selection.isSelecting) onSelectionChange(selection.toggle(photo.id)) else onOpen?.invoke(photo)
+                            },
+                            onLongPress = { onSelectionChange(selection.toggle(photo.id)) },
+                        )
+                    }
+                }
             }
-            items(section.photos, key = { it.id }) { photo ->
-                PhotoCell(
-                    photo = photo,
-                    mode = mode,
-                    selected = photo.id in selection.ids,
-                    selecting = tapSelects || selection.isSelecting,
-                    thumbnails = thumbnails,
-                    onTap = {
-                        if (tapSelects || selection.isSelecting) onSelectionChange(selection.toggle(photo.id)) else onOpen?.invoke(photo)
-                    },
-                    onLongPress = { onSelectionChange(selection.toggle(photo.id)) },
-                )
-            }
-        }
-        // A short line under the last photo shows that this is the bottom.
-        if (sections.isNotEmpty()) {
-            item(key = "end", span = StaggeredGridItemSpan.FullLine) {
-                Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(width = 44.dp, height = 2.dp).background(PhotoPackColors.Brown))
+            // A short line under the last photo shows that this is the bottom.
+            if (sections.isNotEmpty()) {
+                item(key = "end", span = StaggeredGridItemSpan.FullLine) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 44.dp, height = 2.dp).background(PhotoPackColors.Brown))
+                    }
                 }
             }
         }

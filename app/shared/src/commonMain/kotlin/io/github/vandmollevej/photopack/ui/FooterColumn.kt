@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -66,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -362,8 +362,8 @@ internal fun FooterStack(
 }
 
 /**
- * Editing the left column (requirement R46): the functions at the top, then the albums under a line with its heading in the
- * middle. A tap on one puts it in the first free
+ * Editing the left column (requirement R46): the functions at the top, then a line with "Albums" in the middle, a search
+ * field and the albums, which alone scroll, with "Done" at the bottom. A tap on one puts it in the first free
  * place; holding it drags it to a place of its own choosing. The column is to the left of this.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -376,48 +376,46 @@ internal fun FooterEditor(
     onDrop: () -> Unit,
     onDone: () -> Unit,
 ) {
+    var search by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
     Column(
         Modifier
             .fillMaxSize()
             .background(PhotoPackColors.Cream)
             .safeDrawingPadding()
-            .padding(start = EdgePadding * 2 + CircleSize, end = EdgePadding, top = EdgePadding),
+            .padding(start = EdgePadding * 2 + CircleSize, end = EdgePadding, top = EdgePadding, bottom = EdgePadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        PillButton(Res.string.footer_done, onDone, Modifier.fillMaxWidth())
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FooterTool.entries.forEach { tool ->
+                val item = FooterItem.Tool(tool)
+                val title = stringResource(tool.title())
+                Column(
+                    Modifier.width(72.dp)
+                        .semantics { contentDescription = title }
+                        .draggedAs(item, drag, afterHold = true, onDrop)
+                        .clickable(role = Role.Button) { onAdd(item) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FooterFace(item, false, thumbnails)
+                    Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
+            Text(stringResource(Res.string.tab_albums), color = PhotoPackColors.Brown)
+            HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
+        }
+        NameField(search, { search = it }, Res.string.footer_search_albums, enabled = true, onDone = { focus.clearFocus() })
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FooterTool.entries.forEach { tool ->
-                        val item = FooterItem.Tool(tool)
-                        val title = stringResource(tool.title())
-                        Column(
-                            Modifier.width(72.dp)
-                                .semantics { contentDescription = title }
-                                .draggedAs(item, drag, afterHold = true, onDrop)
-                                .clickable(role = Role.Button) { onAdd(item) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            FooterFace(item, false, thumbnails)
-                            Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                        }
-                    }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
-                    Text(stringResource(Res.string.tab_albums), color = PhotoPackColors.Brown)
-                    HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
-                }
-            }
-            items(albums, key = { it.key }) { album ->
+            items(albums.filter { it.name.contains(search.trim(), ignoreCase = true) }, key = { it.key }) { album ->
                 val item = FooterItem.Pinned(album.folderId, album.path, album.name, album.covers.firstOrNull())
                 AlbumTile(
                     album,
@@ -426,6 +424,7 @@ internal fun FooterEditor(
                 )
             }
         }
+        PillButton(Res.string.footer_done, onDone, Modifier.fillMaxWidth())
     }
 }
 

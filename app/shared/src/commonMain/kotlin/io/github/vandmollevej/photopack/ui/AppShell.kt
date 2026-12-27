@@ -39,6 +39,7 @@ import io.github.vandmollevej.photopack.resources.album_no_write
 import io.github.vandmollevej.photopack.resources.album_none
 import io.github.vandmollevej.photopack.resources.album_not_moved
 import io.github.vandmollevej.photopack.resources.back
+import io.github.vandmollevej.photopack.resources.share_big
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -134,6 +135,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var plusBox by remember { mutableStateOf<PlusBox?>(null) }
     var route by remember { mutableStateOf<Route?>(null) }
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var newShare by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(ViewMode.Squares) }
     var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
     var selection by remember { mutableStateOf(Selection()) }
@@ -359,6 +361,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
                         )
                     }
+                } else if (tab == FooterTool.Shared) {
+                    ShareButton(
+                        Modifier.align(Alignment.Center),
+                        onClick = {
+                            newShare = true
+                            route = Route.Sharing
+                        },
+                    )
                 } else {
                     Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown, modifier = Modifier.align(Alignment.Center))
                 }
@@ -547,8 +557,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         // Last, so that it covers everything, the footer included.
         route?.let {
-            RouteScreen(it, services, sharing, onBack = {
+            RouteScreen(it, services, sharing, newShare, onBack = {
                 route = null
+                newShare = false
                 sharing = emptySet()
             })
         }
@@ -560,9 +571,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
 /** The screen of a [Route]. Each is in its own file, and gets [services] and the way back. */
 @Composable
-private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String>, onBack: () -> Unit) {
+private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String>, newShare: Boolean, onBack: () -> Unit) {
     when (route) {
-        Route.Sharing -> SharingScreen(services, onBack, sharing)
+        Route.Sharing -> SharingScreen(services, onBack, sharing, newShare)
         Route.SharedItems -> SharedItemsScreen(services, onBack)
         Route.Geotags -> GeotagsScreen(services, onBack)
         Route.People -> PeopleScreen(services, onBack)
@@ -616,6 +627,21 @@ private fun ViewModeButton(mode: ViewMode, onClick: () -> Unit, modifier: Modifi
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = PhotoPackColors.Brown)
+    }
+}
+
+/** The big plus in the middle of the Shared tab, with "Del" under it: a new share. As big and as blue as the camera button. */
+@Composable
+private fun ShareButton(modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size(CircleSize).clip(CircleShape).background(PhotoPackColors.RoyalBlue), contentAlignment = Alignment.Center) {
+            Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(IconSize))
+        }
+        Text(stringResource(Res.string.share_big), color = PhotoPackColors.Brown)
     }
 }
 

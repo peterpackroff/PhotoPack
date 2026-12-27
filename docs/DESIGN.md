@@ -41,7 +41,8 @@ The first version of the shell uses simple placeholders. Replace them when the o
 ## Photo overview placeholders
 
 - Each photo keeps its real shape but draws nothing (the cream ground shows) until its thumbnail has come from the server, and stays blank when the server has none (a video, a format it cannot read); while marking, a blank one is framed in the edge colour (the owner's choice, 2026-12-27). The thumbnail fills the frame (cropped to fit). A marked photo gets a 3 dp blue border.
-- Sections are one per day, with the date as brown text in the platform's title size (`titleLarge`, also the title of an open album). A short brown line (44 x 2 dp) under the last photo marks the bottom (the owner's choice, 2026-12-27). Three columns, 4 dp between the frames; one column in the detail view.
+- Sections are one per day, with the date at the right as brown text in the platform's title size (`titleLarge`, also the title of an open album). A short brown line (44 x 2 dp) under the last photo marks the bottom (the owner's choice, 2026-12-27). Three columns, 4 dp between the frames; one column in the detail view.
+- The rows fill from the right, and the dates stand at the right, away from the buttons at the left (the owner's choice, 2026-12-27).
 - The view button at the top right is a pill with the name of the current view (Squares, Actual size, Adapted, Detail). No icon design exists yet.
 - The plus above the footer buttons is a bare blue "+" without background, as wide and high as a footer button. It has no action yet.
 - Holding a finger on a photo marks it. A tap marks or unmarks once something is marked.
@@ -114,13 +115,15 @@ The owner has said what these two screens are for (requirement R47: people as fa
 
 ## Plus, albums and the left column (2026-12-27)
 
+- **Shared tab:** a big plus in the middle (the size and blue of the camera button, cream plus) with "Del" under it (the owner's word). It opens the form for a new share.
+
 The owner's choices:
 
 - **Boxes** (burger menu and the plus): rounded corners, the screen behind blurred, round icon buttons twice as big as before (128 dp circle, 56 dp icon) with small text below (Material 3 `bodySmall`). The owner will draw his own icons later.
 - **Burger menu** (the owner, 2026-12-27): no circles round the icons (56 dp, names below), three in a row, in a box as wide as the screen less 16 dp on each side. Settings is plain brown text in its bottom left corner and Log out in its bottom right, without icons. It lies above the left column, which stays sharp and usable; the burger button closes the menu again.
 - **Plus on marked photos:** a box with Share (`share`), Add to album (`photo_album`) and New album (`add`).
 - **Albums** are the folders below the attached folders. Two columns; each shows four photos of the album with its name in small text below. Moving photos into an album moves the files.
-- **Left column** (R46): up to five functions and, always below them, up to five albums; an album never takes the place of a function. Holding a button opens the editor: the functions at the top, then a line with "Albums" in the middle, then the albums. A tap on one adds it; holding and dragging puts it in a chosen place. While editing (the button editor of See You Cal): the buttons shake (±1.4°, 80 ms each way), each has a 20 dp brown circle with a cream `close` (13 dp) at the top right, and the free places are dashed edge-coloured circles, so the column moves up by the album places. A button dragged between two others makes them move apart round a blue dashed circle; dragged on top of one, that one shrinks (to 60 %) inside a blue dashed circle. Dragging out of the column or the cross takes a button away; the last function stays. A column taller than the screen is made smaller to fit.
+- **Left column** (R46): up to five functions and, always below them, up to five albums; an album never takes the place of a function. Holding a button opens the editor: the functions at the top, then a line with "Albums" in the middle, a search field (the text field of the login) and the albums, which alone scroll; "Done" is at the bottom. A tap on one adds it; holding and dragging puts it in a chosen place. While editing (the button editor of See You Cal): the buttons shake (±1.4°, 80 ms each way), each has a 20 dp brown circle with a cream `close` (13 dp) at the top right, and the free places are dashed edge-coloured circles, so the column moves up by the album places. A button dragged between two others makes them move apart round a blue dashed circle; dragged on top of one, that one shrinks (to 60 %) inside a blue dashed circle. Dragging out of the column or the cross takes a button away; the last function stays. A column taller than the screen is made smaller to fit.
 
 Placeholders that the owner has not decided: the corner radius is 28 dp (the dialog of Material 3), the blur is 20 dp (Android before version 12 cannot blur and shows the screen sharp), and the sizes inside the editor (72 dp cells, 16 dp between things).
 
