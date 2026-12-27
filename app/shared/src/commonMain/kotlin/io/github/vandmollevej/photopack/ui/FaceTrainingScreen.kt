@@ -135,7 +135,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
                         id,
                         faces,
                         Modifier
-                            .size(CircleSize)
+                            .size(PillHeight)
                             .semantics { contentDescription = takeOutLabel }
                             .clickable(enabled = canAnswer, role = Role.Button) { controller.takeOut(id) },
                     )

@@ -20,11 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
-// UNSPECIFIED: no sizes have been given yet (see docs/DESIGN.md). A round button is as big as the burger button was, and the
-// icon in it is the 24 dp that Material Symbols are drawn for.
-internal val CircleSize = 44.dp
+// The owner's choice (2026-12-27): every round button is as big as the camera button (64 dp, with a 28 dp icon).
+internal val CircleSize = 64.dp
 internal val EdgePadding = 16.dp
-private val IconSize = 24.dp
+internal val IconSize = 28.dp
 
 /**
  * A round button with only an icon, as the burger button and the footer buttons are (requirements R38 and R65). [selected]
