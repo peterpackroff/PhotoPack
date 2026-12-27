@@ -17,8 +17,8 @@ Checked on 2026-12-25 against the Mailpack logo itself (1254 x 1254 pixels, meas
 
 The logo is the owner's own picture, `assets/logo/photopack-logo.png` (1254 x 1254, transparent background), used unchanged and only scaled:
 
-- iPhone app icon: flattened on cream (`#F9F2E6`, no alpha channel, as App Store Connect demands), centred, at 76 % of the icon so the whole logo stays inside the rounded mask of iOS. No shadow and no effect.
-- Android: adaptive icon with the logo inside the 66 dp safe circle of the 108 dp canvas on a cream background; the older PNG icons show the central 72 dp of the same picture.
+- The owner wants the icon transparent everywhere. iPhone app icon: the dark appearance (`AppIcon-dark.png`) is transparent. The default appearance has to be opaque (Apple refuses an alpha channel there), so it stays flattened on cream (`#F9F2E6`), centred, at 76 % of the icon. No shadow and no effect.
+- Android: adaptive icon with the logo inside the 66 dp safe circle of the 108 dp canvas on a transparent background; the older PNG icons show the central 72 dp of the same picture, transparent too.
 - Synology package: `PACKAGE_ICON.PNG` (72 px) and `PACKAGE_ICON_256.PNG` (256 px), transparent.
 - Login screen: at the top, 96 dp wide (the width of a footer button, the smallest existing size where the lettering can be read).
 - Web: `server/web/static/` holds `logo.png`, `favicon.ico` and `apple-touch-icon.png` for the pages the server will serve.
