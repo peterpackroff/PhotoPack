@@ -12,6 +12,8 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -38,7 +40,12 @@ class GeotagsControllerTest {
         var down = false
         val status = mutableMapOf<String, Int>() // "GET /places", "POST /geotags", ... -> status
         var changeAnswer = """{"batch_id":"b1","changed":2,"failed":[]}"""
-        val requests = mutableListOf<String>()
+        // The requests come on several threads at once: a plain list would now and then lose one.
+        private val log = MutableStateFlow(emptyList<String>())
+        val requests: List<String> get() = log.value
+        fun forget() {
+            log.value = emptyList()
+        }
         val bodies = mutableListOf<JsonObject>()
 
         private fun photo(id: String, day: Int) =
@@ -53,7 +60,7 @@ class GeotagsControllerTest {
                     p[name]?.let { append(' ').append(name).append('=').append(it) }
                 }
             }
-            requests += label
+            log.update { it + label }
             (request.body as? TextContent)?.let { bodies += Json.parseToJsonElement(it.text) as JsonObject }
             if (down) throw RuntimeException("Failed to connect to nas.example.net")
             val forced = status["${request.method.value} $path"]
@@ -477,7 +484,7 @@ class GeotagsControllerTest {
         listed(c)
         c.open(noPlace)
         photosOf(c)
-        server.requests.clear()
+        server.forget()
         c.choosePlace("Copenhagen")
         runCurrent()
         assertNull(c.state.value.open?.place)
