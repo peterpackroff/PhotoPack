@@ -193,6 +193,7 @@
     <string name="problem_still_reading">PhotoPack is still reading your photo folders for the first time. More photos will come, so try again in a few minutes.</string>
     <string name="problem_dsm_error">DSM answered with an error.</string>
     <string name="problem_unexpected">Something unexpected happened. Try again.</string>
+    <string name="photo_not_shown">This photo cannot be shown.</string>
     <string name="library_loading">Loading photos…</string>
     <string name="library_no_folders">PhotoPack has no folders that you may see yet.</string>
     <string name="library_empty">There are no photos in your folders yet.</string>

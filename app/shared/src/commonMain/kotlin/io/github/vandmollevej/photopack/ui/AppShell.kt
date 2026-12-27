@@ -253,7 +253,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     )
     Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream).onGloballyPositioned { shellAt = it.boundsInRoot().topLeft }) {
         // Everything behind a box is blurred while it is open.
-        Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier)) {
+        val back = openAlbum?.takeIf { tab == FooterTool.Albums }
+        if (back != null) SystemBack { closeAlbum(back) }
+        val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
+        Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
             val album = openAlbum
             if (tab == FooterTool.Photos) {
                 if (state.photos.isNotEmpty()) {

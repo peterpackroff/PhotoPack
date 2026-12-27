@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,6 +133,10 @@ private fun PhotoCell(
         .background(PhotoPackColors.Edge)
         .pointerInput(photo.id) {
             detectTapGestures(onTap = { tap() }, onLongPress = { longPress() })
+        }
+        // A finger swiping sideways over a photo is not a tap on it: taking the movement cancels the tap above.
+        .pointerInput(photo.id) {
+            detectHorizontalDragGestures { change, _ -> change.consume() }
         }
     Column {
         Box(frame) {
