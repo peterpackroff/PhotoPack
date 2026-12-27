@@ -104,6 +104,7 @@ func main() {
 		defer warmed.Done()
 		api.WarmThumbnails(ctx)
 	}()
+	go api.TrimThumbnails(ctx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           api.Handler(),

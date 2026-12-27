@@ -1,8 +1,7 @@
 package io.github.vandmollevej.photopack.net
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.request.prepareGet
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -87,8 +86,9 @@ class ServerLocator(
             // virtual and would run the limit out before an answer from another thread arrives.
             withContext(Dispatchers.Default) {
                 withTimeoutOrNull(probeTimeoutMillis) {
-                    val response = http.get("$baseUrl/webman/pingpong.cgi?action=cors&quickconnect=true")
-                    response.status.isSuccess() to response.bodyAsText()
+                    http.prepareGet("$baseUrl/webman/pingpong.cgi?action=cors&quickconnect=true").execute { response ->
+                        response.status.isSuccess() to response.boundedText()
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -100,7 +100,7 @@ class ServerLocator(
             return e.toProblem()
         } ?: return Problem.Unreachable
         val (success, body) = answer
-        if (!success) return Problem.NotDsm
+        if (!success || body == null || !isShallowJson(body)) return Problem.NotDsm
         val json = try {
             Json.parseToJsonElement(body) as? JsonObject
         } catch (e: CancellationException) {

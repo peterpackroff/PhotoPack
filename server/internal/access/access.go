@@ -7,6 +7,7 @@ package access
 import (
 	"context"
 	"errors"
+	"slices"
 )
 
 // Right is one of the four rights.
@@ -118,9 +119,39 @@ func Visible(ctx context.Context, p Provider, u User, folders []FolderID) ([]Fol
 // Fake is a Provider for tests: the rights are listed per user ID and folder. Admin gives nothing.
 type Fake struct {
 	Grants map[string]map[FolderID]Rights
+	// Deny lists, per user ID and folder, the sub-folders and files that the user may not read.
+	Deny map[string]map[FolderID][]string
+}
+
+// Denied implements PathProvider.
+func (f Fake) Denied(_ context.Context, u User, folder FolderID, paths []string, _ bool) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		if slices.Contains(f.Deny[u.ID][folder], p) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // Rights implements Provider.
 func (f Fake) Rights(_ context.Context, u User, folder FolderID) (Rights, error) {
 	return f.Grants[u.ID][folder], nil
+}
+
+// PathProvider is a Provider that also knows the rights inside a folder: DSM can deny a sub-folder or a file that lies
+// in a folder the user may read.
+type PathProvider interface {
+	// Denied returns those of paths (slash-separated, relative to the folder) that the user may not read. dirs says that
+	// the paths are folders, and not files.
+	Denied(ctx context.Context, u User, f FolderID, paths []string, dirs bool) ([]string, error)
+}
+
+// Denied asks p which of paths the user may not read. A Provider that knows no rights inside a folder denies none.
+func Denied(ctx context.Context, p Provider, u User, f FolderID, paths []string, dirs bool) ([]string, error) {
+	pp, ok := p.(PathProvider)
+	if !ok || len(paths) == 0 {
+		return nil, nil
+	}
+	return pp.Denied(ctx, u, f, paths, dirs)
 }

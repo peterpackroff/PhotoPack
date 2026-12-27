@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/shares"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // Directory tells who exists on the NAS.
@@ -201,7 +203,12 @@ func (s *Server) listShares(w http.ResponseWriter, r *http.Request, u access.Use
 				continue
 			}
 		}
-		j, err := s.toShareJSON(r.Context(), sh, u)
+		ctx, _, err := s.shareContext(r.Context(), sh)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list the shares")
+			return
+		}
+		j, err := s.toShareJSON(ctx, sh, u)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not list the shares")
 			return
@@ -226,7 +233,11 @@ func (s *Server) recheckOwner(ctx context.Context, u access.User, found []shares
 		}
 		for _, f := range folders {
 			rights, err := s.deps.Access.Rights(ctx, u, access.FolderID(f))
-			if err != nil || (rights.Read && rights.Share) {
+			if err != nil {
+				continue
+			}
+			if rights.Read && rights.Share {
+				_ = s.confirmDirs(ctx, u, sh.ID, f) // a DSM that cannot be asked changes nothing
 				continue
 			}
 			if s.deps.Shares.Stop(ctx, sh.ID, shares.LostAccess) == nil {
@@ -235,6 +246,76 @@ func (s *Server) recheckOwner(ctx context.Context, u access.User, found []shares
 			break
 		}
 	}
+}
+
+// confirmDirs notes what of a folder the owner may read now.
+func (s *Server) confirmDirs(ctx context.Context, u access.User, shareID, folderID string) error {
+	all, err := s.deps.Store.Dirs(ctx, folderID)
+	if err != nil {
+		return err
+	}
+	denied, err := access.Denied(ctx, s.deps.Access, u, access.FolderID(folderID), all, true)
+	if err != nil {
+		return err
+	}
+	all = slices.DeleteFunc(all, func(d string) bool { return slices.Contains(denied, d) })
+	return s.deps.Shares.SetDirs(ctx, shareID, folderID, all)
+}
+
+// shareContext limits the queries for a share to what its owner has been confirmed to read. It is false when a folder of
+// the share has never been confirmed: then nothing is shown until the owner has opened the app.
+func (s *Server) shareContext(ctx context.Context, sh shares.Share) (context.Context, bool, error) {
+	folders, err := s.deps.Shares.Folders(ctx, sh)
+	if err != nil {
+		return ctx, false, err
+	}
+	hidden := visibility.Hidden{}
+	for _, f := range folders {
+		allowed, confirmed, err := s.deps.Shares.Dirs(ctx, sh.ID, f)
+		if err != nil || !confirmed {
+			return ctx, false, err
+		}
+		all, err := s.deps.Store.Dirs(ctx, f)
+		if err != nil {
+			return ctx, false, err
+		}
+		for _, d := range all {
+			if !slices.Contains(allowed, d) {
+				hidden[f] = append(hidden[f], d)
+			}
+		}
+	}
+	return visibility.With(ctx, hidden), true, nil
+}
+
+// confirmShare asks DSM, with the owner's session, about every folder of a share. It answers itself when the owner may
+// no longer share what is in it, or when DSM cannot be asked.
+func (s *Server) confirmShare(w http.ResponseWriter, r *http.Request, u access.User, sh shares.Share) bool {
+	folders, err := s.deps.Shares.Folders(r.Context(), sh)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the share")
+		return false
+	}
+	for _, f := range folders {
+		rights, err := s.deps.Access.Rights(r.Context(), u, access.FolderID(f))
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "could not check the rights")
+			return false
+		}
+		if !rights.Read || !rights.Share {
+			if err := s.deps.Shares.Stop(r.Context(), sh.ID, shares.LostAccess); err != nil {
+				writeError(w, http.StatusInternalServerError, "could not stop the share")
+				return false
+			}
+			writeError(w, http.StatusConflict, "this share has ended, make a new one")
+			return false
+		}
+		if err := s.confirmDirs(r.Context(), u, sh.ID, f); err != nil {
+			writeError(w, http.StatusServiceUnavailable, "could not check the rights")
+			return false
+		}
+	}
+	return true
 }
 
 func cleanNames(in []string, max int) ([]string, bool) {
@@ -376,6 +457,10 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 		return
 	}
 
+	if _, err := s.visibleFolders(r, u); err != nil { // leaves out, below, what the owner may not read
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	}
 	switch {
 	case (req.FolderID == "") == (len(req.PhotoIDs) == 0):
 		bad("give either folder_id or photo_ids")
@@ -422,6 +507,10 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 				}
 				checked[p.FolderID] = true
 			}
+			if ok, err := s.mayReadFile(r.Context(), u, p); err != nil || !ok {
+				writeError(w, http.StatusNotFound, "not found")
+				return
+			}
 			d.PhotoIDs = append(d.PhotoIDs, p.ID)
 		}
 		if title == "" {
@@ -438,11 +527,27 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 	}
 
 	sh, token, err := s.deps.Shares.Create(r.Context(), d)
+	if errors.Is(err, shares.ErrBusy) {
+		tooMany(w, time.Second)
+		writeError(w, http.StatusTooManyRequests, "the server is busy, try again in a moment")
+		return
+	}
 	if errors.Is(err, shares.ErrTooMany) {
 		writeError(w, http.StatusConflict, "you have too many shares, stop some first")
 		return
 	}
 	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not make the share")
+		return
+	}
+	shared, err := s.deps.Shares.Folders(r.Context(), sh)
+	for _, f := range shared {
+		if err == nil {
+			err = s.confirmDirs(r.Context(), u, sh.ID, f)
+		}
+	}
+	if err != nil {
+		_ = s.deps.Shares.Delete(r.Context(), sh.ID)
 		writeError(w, http.StatusInternalServerError, "could not make the share")
 		return
 	}
@@ -500,6 +605,9 @@ func (s *Server) changeShare(w http.ResponseWriter, r *http.Request, u access.Us
 	if !decodeShareJSON(w, r, &req) {
 		return
 	}
+	if sh.Ended(s.now()) == "" && !s.confirmShare(w, r, u, sh) {
+		return
+	}
 	bad := func(msg string) { writeError(w, http.StatusBadRequest, msg) }
 	link := sh.Kind == shares.KindLink
 	if (!link && (req.Password != nil || req.OneTimeDownload != nil ||
@@ -537,6 +645,11 @@ func (s *Server) changeShare(w http.ResponseWriter, r *http.Request, u access.Us
 			bad("the password must be 6 to 128 characters")
 			return
 		}
+		if ok, wait := s.changeLimit.Allow(u.ID); !ok {
+			tooMany(w, wait)
+			writeError(w, http.StatusTooManyRequests, "too many changes, try again in a moment")
+			return
+		}
 		c.Password = req.Password
 	}
 	if req.Recipients != nil {
@@ -562,6 +675,11 @@ func (s *Server) changeShare(w http.ResponseWriter, r *http.Request, u access.Us
 		c.Groups = &groups
 	}
 	changed, err := s.deps.Shares.Update(r.Context(), sh.ID, c)
+	if errors.Is(err, shares.ErrBusy) {
+		tooMany(w, time.Second)
+		writeError(w, http.StatusTooManyRequests, "the server is busy, try again in a moment")
+		return
+	}
 	if errors.Is(err, shares.ErrEnded) {
 		writeError(w, http.StatusConflict, "this share has ended, make a new one")
 		return
@@ -612,6 +730,14 @@ func (s *Server) visibleShare(w http.ResponseWriter, r *http.Request, u access.U
 		writeError(w, http.StatusInternalServerError, "could not read the share")
 		return shares.Share{}, false
 	}
+	if ok {
+		var ctx context.Context
+		if ctx, ok, err = s.shareContext(r.Context(), sh); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the share")
+			return shares.Share{}, false
+		}
+		*r = *r.WithContext(ctx)
+	}
 	if !ok {
 		writeError(w, http.StatusNotFound, "not found")
 		return shares.Share{}, false
@@ -628,6 +754,9 @@ func (s *Server) sharedPhoto(ctx context.Context, sh shares.Share, photoID strin
 	in, err := s.deps.Shares.Contains(ctx, sh, p.ID, p.FolderID)
 	if err != nil {
 		return store.Photo{}, store.Folder{}, err
+	}
+	if in {
+		in = !slices.Contains(visibility.From(ctx)[p.FolderID], path.Dir(p.RelPath))
 	}
 	if !in {
 		return store.Photo{}, store.Folder{}, store.ErrNotFound

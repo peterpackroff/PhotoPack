@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -25,9 +26,21 @@ const (
 // hashSlots lets only a few passwords be hashed at once: each one uses a lot of memory.
 var hashSlots = make(chan struct{}, 2)
 
+// maxHashWaiting is how many may wait for their turn; after that the answer is ErrBusy.
+const maxHashWaiting = 16
+
+var hashWaiting atomic.Int32
+
+// ErrBusy is returned when too many passwords are waiting to be hashed.
+var ErrBusy = errors.New("too many passwords at once")
+
 var errBadHash = errors.New("the stored password hash cannot be read")
 
 func takeHashSlot(ctx context.Context) (func(), error) {
+	defer hashWaiting.Add(-1)
+	if hashWaiting.Add(1) > maxHashWaiting {
+		return nil, ErrBusy
+	}
 	select {
 	case hashSlots <- struct{}{}:
 		return func() { <-hashSlots }, nil

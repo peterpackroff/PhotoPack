@@ -114,6 +114,15 @@ func (c *changeCheck) check(photoID string) (string, error) {
 		ferr = access.Authorize(c.r.Context(), c.s.deps.Access, c.u, access.FolderID(p.FolderID), access.Upload)
 		c.byFolder[p.FolderID] = ferr
 	}
+	if ferr == nil {
+		ok, err := c.s.mayReadFile(c.r.Context(), c.u, p)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "not found", nil
+		}
+	}
 	switch {
 	case ferr == nil:
 		return "", nil

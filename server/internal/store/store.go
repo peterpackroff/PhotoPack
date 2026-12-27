@@ -14,6 +14,9 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite" // the SQLite driver
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // ErrNotFound is returned when a row does not exist.
@@ -100,6 +103,7 @@ CREATE TABLE IF NOT EXISTS photos(
 CREATE INDEX IF NOT EXISTS photos_taken ON photos(taken_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS photos_folder ON photos(folder_id, taken_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS folders_root ON folders(root_path);
+CREATE INDEX IF NOT EXISTS photos_dir ON photos(folder_id, rtrim(rel_path, replace(rel_path, '/', '')));
 CREATE TABLE IF NOT EXISTS meta(
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -120,6 +124,7 @@ func Open(path string) (*Store, error) {
 		func() error { _, err := db.Exec(geoSchema); return err },
 		func() error { return migrateGeo(db) },
 		func() error { return migrateDated(db) },
+		func() error { return migrateRootID(db) },
 		func() error { _, err := db.Exec(geoView); return err },
 	}
 	for _, step := range steps {
@@ -148,11 +153,22 @@ func (s *Store) AddFolder(ctx context.Context, f Folder) error {
 	if f.CreatedAt.IsZero() {
 		f.CreatedAt = time.Now()
 	}
+	identity := pathsafe.Identity(f.RootPath)
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO folders(id, name, root_path, created_at) VALUES(?, ?, ?, ?)`,
-		f.ID, f.Name, f.RootPath, f.CreatedAt.Unix())
+		`INSERT INTO folders(id, name, root_path, created_at, root_id) VALUES(?, ?, ?, ?, ?)`,
+		f.ID, f.Name, f.RootPath, f.CreatedAt.Unix(), int64(identity))
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: folders.root_path") {
+		// Attaching a folder again is the administrator saying anew that this, what is at the path now, is the folder.
+		if _, err := s.db.ExecContext(ctx, `UPDATE folders SET root_id = ? WHERE root_path = ? AND ? <> 0`, int64(identity), f.RootPath, int64(identity)); err != nil {
+			return err
+		}
+		if identity != 0 {
+			pathsafe.Pin(f.RootPath, identity)
+		}
 		return ErrExists
+	}
+	if err == nil {
+		pathsafe.Pin(f.RootPath, identity)
 	}
 	return err
 }
@@ -195,7 +211,7 @@ func (s *Store) SetMeta(ctx context.Context, key, value string) error {
 
 // Folders lists the attached folders by name.
 func (s *Store) Folders(ctx context.Context) ([]Folder, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, root_path, created_at FROM folders ORDER BY name, id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, root_path, created_at, root_id FROM folders ORDER BY name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -203,9 +219,12 @@ func (s *Store) Folders(ctx context.Context) ([]Folder, error) {
 	var out []Folder
 	for rows.Next() {
 		var f Folder
-		var created int64
-		if err := rows.Scan(&f.ID, &f.Name, &f.RootPath, &created); err != nil {
+		var created, identity int64
+		if err := rows.Scan(&f.ID, &f.Name, &f.RootPath, &created, &identity); err != nil {
 			return nil, err
+		}
+		if identity != 0 {
+			pathsafe.Pin(f.RootPath, uint64(identity))
 		}
 		f.CreatedAt = time.Unix(created, 0).UTC()
 		out = append(out, f)
@@ -216,14 +235,17 @@ func (s *Store) Folders(ctx context.Context) ([]Folder, error) {
 // Folder returns one attached folder.
 func (s *Store) Folder(ctx context.Context, id string) (Folder, error) {
 	var f Folder
-	var created int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, name, root_path, created_at FROM folders WHERE id = ?`, id).
-		Scan(&f.ID, &f.Name, &f.RootPath, &created)
+	var created, identity int64
+	err := s.db.QueryRowContext(ctx, `SELECT id, name, root_path, created_at, root_id FROM folders WHERE id = ?`, id).
+		Scan(&f.ID, &f.Name, &f.RootPath, &created, &identity)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Folder{}, ErrNotFound
 	}
 	if err != nil {
 		return Folder{}, err
+	}
+	if identity != 0 {
+		pathsafe.Pin(f.RootPath, uint64(identity))
 	}
 	f.CreatedAt = time.Unix(created, 0).UTC()
 	return f, nil
@@ -423,10 +445,11 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		where = append(where, "(taken_at < ? OR (taken_at = ? AND id < ?))")
 		args = append(args, at, at, id)
 	}
-	args = append(args, limit+1)
+	hidden, hiddenArgs := visibility.Clause(ctx, "photos.id")
+	args = append(append(args, hiddenArgs...), limit+1)
 
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+photoColumns+` FROM `+from+` WHERE `+strings.Join(where, " AND ")+` ORDER BY taken_at DESC, id DESC LIMIT ?`, args...)
+		`SELECT `+photoColumns+` FROM `+from+` WHERE `+strings.Join(where, " AND ")+hidden+` ORDER BY taken_at DESC, id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -507,5 +530,56 @@ func (s *Store) RenamePhoto(ctx context.Context, id, relPath, videoPath string) 
 // DeletePhoto takes one item out of the index. The files are not touched.
 func (s *Store) DeletePhoto(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM photos WHERE id = ?`, id)
+	return err
+}
+
+// Dirs returns the sub-folders of an attached folder that the index has items in, slash-separated and relative to it.
+func (s *Store) Dirs(ctx context.Context, folderID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT `+visibility.DirSQL+` FROM photos WHERE folder_id = ?`, folderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		if d != "" {
+			out = append(out, strings.TrimSuffix(d, "/"))
+		}
+	}
+	return out, rows.Err()
+}
+
+// PinFolder notes which folder on disk an attached folder is, when that is not known yet (a folder that was attached by
+// an earlier version). It says whether it was known already.
+func (s *Store) PinFolder(ctx context.Context, f Folder) (bool, error) {
+	var have int64
+	if err := s.db.QueryRowContext(ctx, `SELECT root_id FROM folders WHERE id = ?`, f.ID).Scan(&have); err != nil {
+		return false, err
+	}
+	if have != 0 {
+		return true, nil
+	}
+	identity := pathsafe.Identity(f.RootPath)
+	if _, err := s.db.ExecContext(ctx, `UPDATE folders SET root_id = ? WHERE id = ?`, int64(identity), f.ID); err != nil {
+		return false, err
+	}
+	pathsafe.Pin(f.RootPath, identity)
+	return false, nil
+}
+
+// migrateRootID adds the column "root_id" to an index from before it.
+func migrateRootID(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('folders') WHERE name = 'root_id'`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := db.Exec(`ALTER TABLE folders ADD COLUMN root_id INTEGER NOT NULL DEFAULT 0`)
 	return err
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/indexer"
 	"github.com/Vandmollevej/PhotoPack/server/internal/media"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
@@ -102,7 +103,17 @@ func (s *Server) checkUploads(w http.ResponseWriter, r *http.Request, u access.U
 	for _, it := range req.Items {
 		c := checkedJSON{Name: it.Name}
 		if validFileName(it.Name) {
-			if size, sum, err := hashFile(root, it.Name); err == nil {
+			readable, err := s.mayReadFile(r.Context(), u, store.Photo{FolderID: folder.ID, RelPath: it.Name})
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "could not check the rights")
+				return
+			}
+			if !readable {
+				// DSM denies the user this file: only that the name is taken is said.
+				if _, err := root.Lstat(it.Name); err == nil {
+					c.Exists = true
+				}
+			} else if size, sum, err := hashFile(root, it.Name); err == nil {
 				c.Exists, c.Size, c.SHA256 = true, size, sum
 				c.Photo = s.photoAt(r.Context(), folder, it.Name)
 				if it.Latitude != nil && it.Longitude != nil {
@@ -137,7 +148,7 @@ func (s *Server) openFolder(w http.ResponseWriter, r *http.Request) (store.Folde
 		writeError(w, http.StatusNotFound, "not found")
 		return store.Folder{}, nil, false
 	}
-	root, err := os.OpenRoot(folder.RootPath)
+	root, err := pathsafe.OpenRoot(folder.RootPath)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not open the folder")
 		return store.Folder{}, nil, false
@@ -438,6 +449,12 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 		return "not allowed"
 	case err != nil:
 		return "could not delete"
+	}
+	switch ok, err := s.mayReadFile(ctx, u, p); {
+	case err != nil:
+		return "could not delete"
+	case !ok:
+		return "not found"
 	}
 	f, err := s.deps.Store.Folder(ctx, p.FolderID)
 	if err != nil {

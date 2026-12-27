@@ -13,6 +13,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"io"
 	"io/fs"
 	"os"
@@ -49,7 +50,7 @@ type Backup struct {
 // the old file at that moment.
 var afterCheck func()
 
-func openRoot(dir string) (*os.Root, error) { return os.OpenRoot(dir) }
+func openRoot(dir string) (*os.Root, error) { return pathsafe.OpenRoot(dir) }
 
 // SetPosition writes the position (in degrees: north and east are positive) into the EXIF data of the JPEG file rel (a
 // relative, slash-separated path) inside dir. It returns what the file had, so that [Restore] can take the change back.

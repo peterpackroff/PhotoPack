@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // DB is the database of the index, for the packages that keep their own tables next to it (package shares).
@@ -18,8 +20,10 @@ func (s *Store) PhotosByIDs(ctx context.Context, ids []string) ([]Photo, error) 
 	for i, id := range ids {
 		args[i] = id
 	}
+	hidden, hiddenArgs := visibility.Clause(ctx, "id")
+	args = append(args, hiddenArgs...)
 	rows, err := s.db.QueryContext(ctx, `SELECT `+photoColumns+` FROM photos WHERE id IN (`+
-		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`) ORDER BY taken_at DESC, id DESC`, args...)
+		strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`+hidden+` ORDER BY taken_at DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -41,6 +41,7 @@ type madeUpDSM struct {
 	rights map[string]map[string]bool // session -> File Station path -> may read and write and delete
 	real   map[string]string
 	down   bool
+	denied map[string]bool // sub-folders and files that are denied to everyone
 }
 
 func (d *madeUpDSM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,13 +57,23 @@ func (d *madeUpDSM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var paths []string
 	_ = json.Unmarshal([]byte(r.PostForm.Get("path")), &paths)
-	if len(paths) != 1 || !d.rights[c.Value][paths[0]] {
-		_, _ = w.Write([]byte(`{"success":true,"data":{"files":[{"code":408}]}}`))
-		return
+	// A share that the session has, and everything below it that is not denied, is answered with its rights.
+	var files []string
+	for _, p := range paths {
+		real := ""
+		for share, at := range d.real {
+			if rest, ok := strings.CutPrefix(p, share); ok && (rest == "" || rest[0] == '/') && d.rights[c.Value][share] && !d.denied[p] {
+				real = at + rest
+			}
+		}
+		if real == "" {
+			files = append(files, `{"code":408}`)
+			continue
+		}
+		files = append(files, `{"additional":{"real_path":"`+real+
+			`","perm":{"acl":{"append":true,"del":true,"exec":true,"read":true,"write":true}}}}`)
 	}
-	out := `{"success":true,"data":{"files":[{"additional":{"real_path":"` + d.real[paths[0]] +
-		`","perm":{"acl":{"append":true,"del":true,"exec":true,"read":true,"write":true}}}}]}}`
-	_, _ = w.Write([]byte(out))
+	_, _ = w.Write([]byte(`{"success":true,"data":{"files":[` + strings.Join(files, ",") + `]}}`))
 }
 
 func newDSMLibrary(t *testing.T, runner dsmRunner, dsmServer *madeUpDSM) (http.Handler, *httptest.Server) {
@@ -273,5 +284,14 @@ func TestMeSaysWhoIsLoggedInAndNeverHandsBackTheSession(t *testing.T) {
 	}
 	if rec := dsmGet(h, "/api/v1/me", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("without a login: %d", rec.Code)
+	}
+}
+
+func TestASubFolderThatDsmDeniesIsNotShown(t *testing.T) {
+	runner, d := theDSM()
+	h, _ := newDSMLibrary(t, runner, d)
+	d.denied = map[string]bool{"/photo/public-photos/" + pubPic + ".jpg": true}
+	if rec := dsmGet(h, "/api/v1/photos/"+pubPic, "id=SESSION-GUEST"); rec.Code != http.StatusNotFound {
+		t.Fatalf("a denied file: %d", rec.Code)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 func newID() string {
@@ -402,7 +403,9 @@ func (s *Service) listPeople(ctx context.Context, readable []string, one string,
 		return nil, nil
 	}
 	in, args := inList(readable)
-	where := `f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'`
+	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
+	where := `f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'` + hidden
+	args = append(args, hiddenArgs...)
 	if one != "" {
 		where += ` AND p.id = ?`
 		args = append(args, one)
@@ -427,11 +430,13 @@ func (s *Service) listPeople(ctx context.Context, readable []string, one string,
 		limit = 100
 	}
 	coverIn, coverArgs := inList(readable)
+	coverHidden, coverHiddenArgs := visibility.Clause(ctx, "c.photo_id")
+	coverArgs = append(coverArgs, coverHiddenArgs...)
 	all := append(append([]any{}, coverArgs...), args...)
 	all = append(all, limit, max(0, q.Offset))
 	query := `
 SELECT p.id, COALESCE(p.name, ''), p.scope, COUNT(*), COUNT(DISTINCT f.photo_id),
-  (SELECT c.id FROM faces c WHERE c.person_id = p.id AND c.folder_id IN ` + coverIn + ` AND c.state != '` + StateIgnored + `'
+  (SELECT c.id FROM faces c WHERE c.person_id = p.id AND c.folder_id IN ` + coverIn + ` AND c.state != '` + StateIgnored + `'` + coverHidden + `
    ORDER BY (c.state = '` + StateConfirmed + `') DESC, c.score * MIN(c.size_px, 400.0) DESC, c.id LIMIT 1)
 FROM people p JOIN faces f ON f.person_id = p.id
 WHERE ` + where + `
@@ -491,6 +496,9 @@ func (s *Service) PersonPhotos(ctx context.Context, readable []string, id, curso
 	in, args := inList(readable)
 	args = append([]any{id}, args...)
 	where := `person_id = ? AND folder_id IN ` + in + ` AND state != '` + StateIgnored + `'`
+	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
+	where += hidden
+	args = append(args, hiddenArgs...)
 	having := ""
 	if cursor != "" {
 		raw, err := base64.RawURLEncoding.DecodeString(cursor)
@@ -552,9 +560,10 @@ func (s *Service) PersonFaces(ctx context.Context, readable []string, id string,
 	}
 	in, args := inList(readable)
 	args = append([]any{id}, args...)
-	args = append(args, limit, max(0, offset))
+	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
+	args = append(append(args, hiddenArgs...), limit, max(0, offset))
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT id, photo_id, state FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'
+SELECT id, photo_id, state FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'`+hidden+`
 ORDER BY (state = '`+StateConfirmed+`') DESC, score * MIN(size_px, 400.0) DESC, id LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
@@ -588,10 +597,21 @@ func (s *Service) VisibleFace(ctx context.Context, readable []string, id string)
 	if err != nil {
 		return Face{}, err
 	}
-	if !inReadable(readable, f.FolderID) || f.State == StateIgnored {
+	if !inReadable(readable, f.FolderID) || f.State == StateIgnored || s.hiddenPhoto(ctx, f.PhotoID) {
 		return Face{}, ErrNotFound
 	}
 	return f, nil
+}
+
+// hiddenPhoto says whether the photo lies in a sub-folder that the caller may not see. It fails closed.
+func (s *Service) hiddenPhoto(ctx context.Context, photoID string) bool {
+	hidden, args := visibility.Clause(ctx, "?")
+	if hidden == "" {
+		return false
+	}
+	var ok int
+	err := s.db.db.QueryRowContext(ctx, `SELECT 1 WHERE 1`+hidden, append([]any{photoID}, args...)...).Scan(&ok)
+	return err != nil
 }
 
 // ---- Face training -----------------------------------------------------------------------------------------------
@@ -620,9 +640,10 @@ const skipFor = 24 * time.Hour
 func (s *Service) sampleOf(ctx context.Context, readable []string, personID string, n int) ([]string, error) {
 	in, args := inList(readable)
 	args = append([]any{personID}, args...)
-	args = append(args, n)
+	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
+	args = append(append(args, hiddenArgs...), n)
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'
+SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'`+hidden+`
 ORDER BY (state = '`+StateConfirmed+`') DESC, score * MIN(size_px, 400.0) DESC, id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
@@ -649,11 +670,12 @@ func (s *Service) Training(ctx context.Context, readable []string, limit int) ([
 		limit = 5
 	}
 	in, args := inList(readable)
-	args = append(args, s.now().Add(-skipFor).Unix(), limit)
+	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
+	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix(), limit)
 	rows, err := s.db.db.QueryContext(ctx, `
 SELECT p.id, COUNT(*), COUNT(DISTINCT f.photo_id)
 FROM people p JOIN faces f ON f.person_id = p.id
-WHERE p.name IS NULL AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`' AND p.skipped_at < ?
+WHERE p.name IS NULL AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+` AND p.skipped_at < ?
 GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
@@ -690,8 +712,9 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 		visible = func(pid string) bool {
 			var n int
 			in2, args2 := inList(readable)
-			args2 = append([]any{pid}, args2...)
-			err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces WHERE person_id = ? AND folder_id IN `+in2+` AND state != '`+StateIgnored+`'`, args2...).Scan(&n)
+			hidden2, hiddenArgs2 := visibility.Clause(ctx, "photo_id")
+			args2 = append(append([]any{pid}, args2...), hiddenArgs2...)
+			err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces WHERE person_id = ? AND folder_id IN `+in2+` AND state != '`+StateIgnored+`'`+hidden2, args2...).Scan(&n)
 			if err != nil || n == 0 {
 				return false
 			}
@@ -781,11 +804,12 @@ func (s *Service) Name(ctx context.Context, readable []string, user, personID, n
 
 	// Is there a person with this name that the user can see, in the same scope?
 	in, args := inList(readable)
-	args = append([]any{p.Scope, strings.ToLower(clean), personID}, args...)
+	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
+	args = append(append([]any{p.Scope, strings.ToLower(clean), personID}, args...), hiddenArgs...)
 	var other string
 	err = s.db.db.QueryRowContext(ctx, `
 SELECT p.id FROM people p WHERE p.scope = ? AND LOWER(p.name) = ? AND p.id != ?
-  AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`')
+  AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+`)
 ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&other)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return NameResult{}, err
@@ -865,15 +889,17 @@ func (s *Service) Merge(ctx context.Context, readable []string, user, from, into
 
 // Reject says that a group of faces is not a named person: none of its faces will be placed in that person again.
 func (s *Service) Reject(ctx context.Context, readable []string, user, groupID, personID string) error {
-	if _, err := s.visiblePerson(ctx, readable, groupID); err != nil {
+	group, err := s.visiblePerson(ctx, readable, groupID)
+	if err != nil {
 		return err
 	}
-	var exists int
-	if err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM people WHERE id = ?`, personID).Scan(&exists); err != nil {
+	// The other person must be one the user can see too: a hidden person looks exactly like one that does not exist.
+	other, err := s.visiblePerson(ctx, readable, personID)
+	if err != nil {
 		return err
 	}
-	if exists == 0 {
-		return ErrNotFound
+	if group.Scope != other.Scope {
+		return ErrOtherScope
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

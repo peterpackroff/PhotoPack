@@ -20,6 +20,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/shares"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 	"github.com/Vandmollevej/PhotoPack/server/internal/version"
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // Authenticator finds out who is calling. The DSM implementation checks the caller's DSM session.
@@ -60,12 +61,13 @@ type Server struct {
 	warmPace   float64             // how long the warmer rests after a job, as a part of how long the job took
 	warmFailed map[string]struct{} // the thumbnails that could not be made (only the warmer looks at it)
 	now        func() time.Time
+	thumbKeys  keyLock
 	zipSem     chan struct{} // limits how many zip files are sent at the same time
 	moveMu     sync.Mutex    // one move of photos at a time, so that two of them cannot take the same name
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
 	// Limits on what can be tried (see package ratelimit).
-	visitLimit, missLimit, passwordLimit, passwordIPLimit, createLimit *ratelimit.Limiter
+	visitLimit, missLimit, passwordLimit, passwordIPLimit, createLimit, changeLimit *ratelimit.Limiter
 }
 
 // maxThumbJobs is how many pictures may be decoded at once: decoding a large photo uses a lot of memory.
@@ -90,6 +92,7 @@ func New(cfg config.Config, deps Deps) *Server {
 	s.passwordLimit = ratelimit.New(5, 3*time.Minute, s.now)
 	s.passwordIPLimit = ratelimit.New(10, time.Minute, s.now)
 	s.createLimit = ratelimit.New(20, 10*time.Second, s.now)
+	s.changeLimit = ratelimit.New(10, 30*time.Second, s.now)
 	return s
 }
 
@@ -259,6 +262,7 @@ func (s *Server) visibleFolders(r *http.Request, u access.User) ([]folderJSON, e
 		return nil, err
 	}
 	out := []folderJSON{}
+	hidden := visibility.Hidden{}
 	for _, f := range all {
 		rights, err := s.deps.Access.Rights(r.Context(), u, access.FolderID(f.ID))
 		if err != nil {
@@ -267,12 +271,50 @@ func (s *Server) visibleFolders(r *http.Request, u access.User) ([]folderJSON, e
 		if !rights.Read {
 			continue // a folder the user may not read does not exist for the user
 		}
+		dirs, err := s.hiddenDirs(r.Context(), u, f.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(dirs) > 0 {
+			hidden[f.ID] = dirs
+		}
 		out = append(out, folderJSON{
 			ID: f.ID, Name: f.Name, Kind: "shared",
 			Rights: rightsJSON{Read: rights.Read, Upload: rights.Upload, Delete: rights.Delete, Share: rights.Share},
 		})
 	}
+	// From here on every query of the index for this request leaves out what lies in a sub-folder that DSM denies the user.
+	*r = *r.WithContext(visibility.With(r.Context(), hidden))
 	return out, nil
+}
+
+// hiddenDirs returns the sub-folders of an attached folder, among those that have items, that the user may not read.
+func (s *Server) hiddenDirs(ctx context.Context, u access.User, folderID string) ([]string, error) {
+	if _, ok := s.deps.Access.(access.PathProvider); !ok {
+		return nil, nil
+	}
+	dirs, err := s.deps.Store.Dirs(ctx, folderID)
+	if err != nil {
+		return nil, err
+	}
+	return access.Denied(ctx, s.deps.Access, u, access.FolderID(folderID), dirs, true)
+}
+
+// mayReadFile says whether DSM lets the user read the files of this photo, and the folder that they lie in.
+func (s *Server) mayReadFile(ctx context.Context, u access.User, p store.Photo) (bool, error) {
+	files := []string{p.RelPath}
+	if p.VideoPath != "" {
+		files = append(files, p.VideoPath)
+	}
+	id := access.FolderID(p.FolderID)
+	if dir := path.Dir(p.RelPath); dir != "." {
+		denied, err := access.Denied(ctx, s.deps.Access, u, id, []string{dir}, true)
+		if err != nil || len(denied) > 0 {
+			return false, err
+		}
+	}
+	denied, err := access.Denied(ctx, s.deps.Access, u, id, files, false)
+	return err == nil && len(denied) == 0, err
 }
 
 func (s *Server) folders(w http.ResponseWriter, r *http.Request, u access.User) {
@@ -282,6 +324,12 @@ func (s *Server) folders(w http.ResponseWriter, r *http.Request, u access.User) 
 		return
 	}
 	s.markReading(r.Context(), out)
+	if s.deps.Shares != nil {
+		// The app is open: what the user's links and shares may show is confirmed with DSM again.
+		if owned, err := s.deps.Shares.Owned(r.Context(), u.ID); err == nil {
+			s.recheckOwner(r.Context(), u, owned)
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -400,6 +448,13 @@ func (s *Server) readable(w http.ResponseWriter, r *http.Request, u access.User)
 		return store.Photo{}, store.Folder{}, false
 	default:
 		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return store.Photo{}, store.Folder{}, false
+	}
+	if ok, err := s.mayReadFile(r.Context(), u, p); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return store.Photo{}, store.Folder{}, false
+	} else if !ok {
+		writeError(w, http.StatusNotFound, "not found")
 		return store.Photo{}, store.Folder{}, false
 	}
 	folder, err := s.deps.Store.Folder(r.Context(), p.FolderID)

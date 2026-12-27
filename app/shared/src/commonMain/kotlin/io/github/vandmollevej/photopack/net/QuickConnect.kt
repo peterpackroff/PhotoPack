@@ -1,9 +1,8 @@
 package io.github.vandmollevej.photopack.net
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -76,6 +75,7 @@ private val lenientJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
 /** Reads the answer of `get_server_info`. It is an array of two objects: the HTTPS question and the HTTP question. */
 fun parseQuickConnectAnswer(body: String, askedId: String): ResolveResult {
+    if (!isShallowJson(body)) return ResolveResult.Unavailable(Problem.Unexpected)
     val root: JsonElement = try {
         lenientJson.parseToJsonElement(body)
     } catch (e: CancellationException) {
@@ -127,17 +127,19 @@ class QuickConnectResolver(
                 )
             }
         }.toString()
-        val response = try {
-            http.post(endpoint) {
+        val (success, body) = try {
+            http.preparePost(endpoint) {
                 contentType(ContentType.Application.Json)
                 setBody(question)
+            }.execute { response ->
+                response.status.isSuccess() to if (response.status.isSuccess()) response.boundedText() else null
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return ResolveResult.Unavailable(e.toProblem())
         }
-        if (!response.status.isSuccess()) return ResolveResult.Unavailable(Problem.Unreachable)
-        return parseQuickConnectAnswer(response.bodyAsText(), id)
+        if (!success) return ResolveResult.Unavailable(Problem.Unreachable)
+        return if (body == null) ResolveResult.Unavailable(Problem.Unexpected) else parseQuickConnectAnswer(body, id)
     }
 }

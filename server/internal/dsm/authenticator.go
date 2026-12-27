@@ -8,10 +8,12 @@ import (
 	"os/user"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/ratelimit"
 )
 
 // ErrNotLoggedIn means the request has no DSM session, or DSM does not accept the one it has.
@@ -103,13 +105,22 @@ type answer struct {
 
 // Authenticator finds out who a request is from, by asking DSM. It implements httpapi.Authenticator.
 type Authenticator struct {
-	run    Runner
-	groups GroupLookup
-	opt    Options
-	slots  chan struct{}
-	mu     sync.Mutex
-	cache  map[string]answer
+	run     Runner
+	groups  GroupLookup
+	opt     Options
+	slots   chan struct{}
+	mu      sync.Mutex
+	cache   map[string]answer
+	waiting atomic.Int32       // requests that are waiting for DSM's program, or running it
+	refused *ratelimit.Limiter // sessions that DSM refused, by the address they came from
 }
+
+const (
+	maxWaiting    = 64               // how many requests may wait for DSM's program
+	authDeadline  = 10 * time.Second // the longest a request waits and asks, together
+	refusedBurst  = 30
+	refusedRefill = 2 * time.Second
+)
 
 const maxCached = 2048
 
@@ -130,7 +141,8 @@ func NewAuthenticator(run Runner, groups GroupLookup, o Options) *Authenticator 
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Authenticator{run: run, groups: groups, opt: o, slots: make(chan struct{}, o.MaxRunning), cache: map[string]answer{}}
+	return &Authenticator{run: run, groups: groups, opt: o, slots: make(chan struct{}, o.MaxRunning), cache: map[string]answer{},
+		refused: ratelimit.New(refusedBurst, refusedRefill, o.Now)}
 }
 
 // Authenticate implements httpapi.Authenticator. A request without a session that looks like DSM's is refused without
@@ -145,13 +157,25 @@ func (a *Authenticator) Authenticate(r *http.Request) (access.User, error) {
 		return hit.user, hit.err
 	}
 
+	if blocked, _ := a.refused.Blocked(creds.Address); blocked {
+		return access.User{}, access.ErrAuthUnavailable
+	}
+	defer a.waiting.Add(-1)
+	if a.waiting.Add(1) > maxWaiting {
+		return access.User{}, access.ErrAuthUnavailable
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), authDeadline)
+	defer cancel()
 	select {
 	case a.slots <- struct{}{}:
 		defer func() { <-a.slots }()
-	case <-r.Context().Done():
-		return access.User{}, r.Context().Err()
+	case <-ctx.Done():
+		if r.Context().Err() != nil {
+			return access.User{}, r.Context().Err()
+		}
+		return access.User{}, access.ErrAuthUnavailable
 	}
-	out, err := a.run.Run(r.Context(), cgiEnv(creds))
+	out, err := a.run.Run(ctx, cgiEnv(creds))
 	if err != nil {
 		if r.Context().Err() != nil {
 			return access.User{}, r.Context().Err()
@@ -160,6 +184,7 @@ func (a *Authenticator) Authenticate(r *http.Request) (access.User, error) {
 	}
 	name := strings.TrimSpace(strings.SplitN(strings.TrimSpace(out), "\n", 2)[0])
 	if !validUserName(name) {
+		a.refused.Allow(creds.Address)
 		a.remember(key, answer{err: ErrNotLoggedIn}, a.opt.RefusedLifetime)
 		return access.User{}, ErrNotLoggedIn
 	}

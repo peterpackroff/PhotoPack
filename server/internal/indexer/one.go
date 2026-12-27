@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/media"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
@@ -13,7 +14,12 @@ import (
 // once without reading the whole folder again.
 func Files(folderID, root string, rels []string) ([]store.Photo, error) {
 	var out []store.Photo
-	s := &streamer{
+	handle, err := pathsafe.OpenRoot(root)
+	if err != nil {
+		return nil, err
+	}
+	defer handle.Close()
+	s := &streamer{handle: handle,
 		ctx: context.Background(), folderID: folderID, root: root, opt: Options{All: true, BatchSize: 100, Every: time.Hour},
 		ids: map[string]struct{}{}, last: time.Now(), taken: map[string]string{},
 		emit: func(batch []store.Photo, _ Progress) error {
