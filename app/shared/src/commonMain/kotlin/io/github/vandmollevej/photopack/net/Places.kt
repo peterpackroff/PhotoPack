@@ -31,6 +31,14 @@ data class NoPlace(val count: Int, val first: String, val last: String)
 
 data class PlacesSummary(val countries: List<CountryPlaces>, val noPlace: NoPlace?)
 
+/** A box on the earth, in degrees, with its edges included. */
+data class MapArea(val south: Double, val west: Double, val north: Double, val east: Double) {
+    internal val wire: String get() = "$south,$west,$north,$east"
+}
+
+/** Photos taken close together: how many, where (their mean), and the box around them. */
+data class MapPoint(val count: Int, val position: PlacePosition, val area: MapArea)
+
 /** A country that a place can be given in. */
 data class CountryName(val code: String, val name: String)
 
@@ -88,6 +96,7 @@ data class PhotoFilter(
     val noPlace: Boolean = false,
     val from: String? = null,
     val to: String? = null,
+    val area: MapArea? = null,
 ) {
     internal fun query(): List<Pair<String, String>> = listOfNotNull(
         country?.let { "country" to it },
@@ -95,6 +104,7 @@ data class PhotoFilter(
         if (noPlace) "no_place" to "true" else null,
         from?.let { "from" to it },
         to?.let { "to" to it },
+        area?.let { "bbox" to it.wire },
     )
 }
 
@@ -121,6 +131,21 @@ internal fun parsePlaces(element: JsonElement): PlacesSummary? {
         NoPlace(it["count"].asInt() ?: 0, it["first"].asText().orEmpty(), it["last"].asText().orEmpty())
     }
     return PlacesSummary(countries, none)
+}
+
+internal fun parseMapPoint(element: JsonElement): MapPoint? {
+    val o = element as? JsonObject ?: return null
+    fun number(name: String) = (o[name] as? JsonPrimitive)?.doubleOrNull
+    return MapPoint(
+        count = o["count"].asInt() ?: return null,
+        position = PlacePosition(number("latitude") ?: return null, number("longitude") ?: return null),
+        area = MapArea(
+            number("south") ?: return null,
+            number("west") ?: return null,
+            number("north") ?: return null,
+            number("east") ?: return null,
+        ),
+    )
 }
 
 internal fun parseCountryName(element: JsonElement): CountryName? {

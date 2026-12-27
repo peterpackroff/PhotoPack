@@ -109,6 +109,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/admin/scans", s.withUser(s.scans))
 	mux.HandleFunc("GET /api/v1/photos", s.withUser(s.photos))
 	mux.HandleFunc("GET /api/v1/places", s.withUser(s.places))
+	mux.HandleFunc("GET /api/v1/places/map", s.withUser(s.mapPoints))
 	mux.HandleFunc("GET /api/v1/countries", s.withUser(s.countries))
 	mux.HandleFunc("GET /api/v1/cities", s.withUser(s.cities))
 	mux.HandleFunc("POST /api/v1/geotags", s.withUser(s.editGeotags))

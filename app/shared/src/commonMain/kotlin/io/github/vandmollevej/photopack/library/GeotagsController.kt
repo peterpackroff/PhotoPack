@@ -5,6 +5,8 @@ import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.CityMatch
 import io.github.vandmollevej.photopack.net.CountryName
+import io.github.vandmollevej.photopack.net.MapArea
+import io.github.vandmollevej.photopack.net.MapPoint
 import io.github.vandmollevej.photopack.net.PhotoFilter
 import io.github.vandmollevej.photopack.net.PhotoPackApi
 import io.github.vandmollevej.photopack.net.PlaceAction
@@ -41,6 +43,8 @@ data class OpenPlace(
     val place: String?,
     val first: String,
     val last: String,
+    /** The photos of a pin of the map: those taken inside this box. */
+    val area: MapArea? = null,
 )
 
 internal const val DAY_MILLIS = 86_400_000L
@@ -98,6 +102,9 @@ data class GeotagsState(
     val phase: GeotagsPhase = GeotagsPhase.Loading,
     val problem: Problem? = null,
     val summary: PlacesSummary? = null,
+    /** The pins of the map, or null while they are not known. */
+    val points: List<MapPoint>? = null,
+    val pointsProblem: Problem? = null,
     /** The place whose photos are listed, or null while the list of places is shown. */
     val open: OpenPlace? = null,
     /** The days that the photos are of, or null for every day. */
@@ -132,8 +139,11 @@ class GeotagsController(
     private val scope: CoroutineScope,
     /** DSM has ended the login: the app logs in again, which gives a new session and so a new controller. */
     private val onSessionEnded: () -> Unit = {},
+    /** Where the list and the pins are kept between visits. */
+    private val cache: PlacesCache? = null,
 ) {
-    private val mutableState = MutableStateFlow(GeotagsState())
+    private val mutableState = MutableStateFlow(GeotagsState(summary = cache?.summary(), points = cache?.points()))
+    private var pointsJob: Job? = null
     private var summaryJob: Job? = null
     private var photosJob: Job? = null
     private var countriesJob: Job? = null
@@ -144,16 +154,18 @@ class GeotagsController(
     /** Reads the list of places. */
     fun start() {
         loadSummary()
+        loadPoints()
     }
 
     /** Reads again what failed: the photos of the open place, or else the list of places. */
     fun retry() {
-        if (mutableState.value.open == null) loadSummary() else loadPhotos()
+        if (mutableState.value.open == null) start() else loadPhotos()
     }
 
     /** The screen is gone: stops reading. */
     fun stop() {
         summaryJob?.cancel()
+        pointsJob?.cancel()
         photosJob?.cancel()
         countriesJob?.cancel()
         citiesJob?.cancel()
@@ -207,7 +219,7 @@ class GeotagsController(
         mutableState.update {
             it.copy(open = null, period = null, photos = emptyList(), photosPhase = GeotagsPhase.Ready, photosProblem = null, photosComplete = false, change = null)
         }
-        loadSummary()
+        start()
         return true
     }
 
@@ -314,6 +326,7 @@ class GeotagsController(
 
     // Reads the places and the photos of the open place again, and returns when that is done.
     private suspend fun reload() {
+        loadPoints()
         loadSummary().join()
         loadPhotos()?.join()
     }
@@ -322,16 +335,34 @@ class GeotagsController(
         summaryJob?.cancel()
         val job = scope.launch {
             mutableState.update { it.copy(phase = GeotagsPhase.Loading, problem = null) }
-            when (val result = api.places()) {
+            when (val result = api.placesWithText()) {
                 is ApiResult.Failed -> {
                     mutableState.update { it.copy(phase = GeotagsPhase.Failed, problem = result.problem) }
                     if (result.problem == Problem.SessionEnded) onSessionEnded()
                 }
-                is ApiResult.Ok -> mutableState.update { it.copy(phase = GeotagsPhase.Ready, summary = result.value) }
+                is ApiResult.Ok -> {
+                    cache?.keepSummary(result.value.second)
+                    mutableState.update { it.copy(phase = GeotagsPhase.Ready, summary = result.value.first) }
+                }
             }
         }
         summaryJob = job
         return job
+    }
+
+    private fun loadPoints() {
+        pointsJob?.cancel()
+        pointsJob = scope.launch {
+            mutableState.update { it.copy(pointsProblem = null) }
+            when (val result = api.mapPoints()) {
+                // The pins that were kept stay on the map; the reason is said.
+                is ApiResult.Failed -> mutableState.update { it.copy(pointsProblem = result.problem) }
+                is ApiResult.Ok -> {
+                    cache?.keepPoints(result.value.second)
+                    mutableState.update { it.copy(points = result.value.first) }
+                }
+            }
+        }
     }
 
     private fun loadPhotos(): Job? {
@@ -375,7 +406,14 @@ class GeotagsController(
     }
 
     private fun filterFor(open: OpenPlace, period: Period?): PhotoFilter =
-        PhotoFilter(country = open.country, place = open.place, noPlace = open.country == null, from = period?.from, to = period?.to)
+        PhotoFilter(
+            country = open.country,
+            place = open.place,
+            noPlace = open.country == null && open.area == null,
+            from = period?.from,
+            to = period?.to,
+            area = open.area,
+        )
 
     private companion object {
         // The server takes up to 10,000 photos in one change, and 500 when it writes the files too.

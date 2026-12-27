@@ -69,6 +69,8 @@ The first version of the shell uses simple placeholders. Replace them when the o
 
 ## Geotags screen placeholders (requirements R61 and R66)
 
+- Map (2026-12-27): a framed pill "Map" (on the map "List") at the top right, opposite the back button. The map is drawn by the app (Web Mercator, borders from the server's data): cream land, edge-coloured water and 1 dp borders, no names. Pins are 44 dp blue circles with the number in cream; a tap lists the photos. Above the list: the text field "Search" and the pills "A–Z" and "Date" (the chosen one blue).
+
 Nothing here is new: every element is one the app already has, used in the same way, and each is a placeholder until the owner decides.
 
 - The screen is the frame of the burger menu's screens (back button and title at the top). Back goes one step up: from the date picker or the place chooser to the photos of a place, from there to the list of places, and from the list out of the screen.

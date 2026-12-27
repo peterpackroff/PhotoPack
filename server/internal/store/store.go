@@ -69,6 +69,9 @@ type Query struct {
 	Country, Place string
 	NoPlace        bool
 
+	// Only the photos that were taken inside this area.
+	Area *Area
+
 	// With InAlbum, only the items that lie directly in the folder Album below the attached folder.
 	InAlbum bool
 	Album   string
@@ -424,11 +427,15 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		args = append(args, n, prefix, n+1)
 	}
 	from := "photos"
-	if q.Country != "" || q.NoPlace {
+	if q.Country != "" || q.NoPlace || q.Area != nil {
 		from = "photos LEFT JOIN photo_place ON photo_place.photo_id = photos.id"
+		if q.Area != nil {
+			where = append(where, "photo_place.lat BETWEEN ? AND ? AND photo_place.lon BETWEEN ? AND ?")
+			args = append(args, q.Area.South, q.Area.North, q.Area.West, q.Area.East)
+		}
 		if q.NoPlace {
 			where = append(where, "photo_place.country IS NULL")
-		} else {
+		} else if q.Country != "" {
 			where = append(where, "photo_place.country = ?")
 			args = append(args, q.Country)
 			if q.Place != "" {
