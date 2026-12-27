@@ -6,7 +6,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.readAtMostTo
 
 /** The SHA-256 of a file, in hex, or null when it cannot be read. */
 internal suspend fun hashOf(path: String): String? = withContext(Dispatchers.Default) {

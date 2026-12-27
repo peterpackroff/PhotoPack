@@ -7,7 +7,6 @@ import io.ktor.utils.io.writeFully
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.readAtMostTo
 
 private const val PIECE = 64 * 1024
 
