@@ -10,11 +10,13 @@ enum class Route {
     Geotags,
     People,
     FaceTraining,
+    Settings,
 }
 
 /**
- * The six items of the burger menu, in the order the menu shows them (requirement R65): sharing and the overview of what
- * is shared, geotags, people and face training, and Log out. [route] is the screen that an item opens; Log out opens none.
+ * The items of the burger menu, in the order the menu shows them (requirement R65): sharing and the overview of what is
+ * shared, geotags, people and face training, Log out, and Settings with its gear at the bottom right. [route] is the
+ * screen that an item opens; Log out opens none.
  */
 enum class MenuItem(val route: Route?) {
     Sharing(Route.Sharing),
@@ -23,6 +25,7 @@ enum class MenuItem(val route: Route?) {
     People(Route.People),
     FaceTraining(Route.FaceTraining),
     LogOut(null),
+    Settings(Route.Settings),
 }
 
 /** What choosing an item of the burger menu does: open the screen of the item through [onOpen], or log out through [onLogOut]. */

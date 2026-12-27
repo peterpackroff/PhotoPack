@@ -87,6 +87,16 @@ The owner has said what these two screens are for (requirement R47: people as fa
 - **No new colour, size, shape or effect:** the four colours of `PhotoPackColors`, the pill of the footer buttons, the frame in the edge colour that waits for a picture, the colours of the fields of the login, and the spaces 4, 12 and 16 dp that are in use. The two new Material Symbols (`question_mark`, `close`) are embedded as vector paths in `ui/PeopleSymbols.kt`, from Google's repository (Apache License 2.0), like those in `ui/Symbols.kt`.
 - **Not decided:** the real design of both screens, where the administrator chooses which folders are read for faces (the server has it: `/admin/people`; the app only has the button "Turn on face recognition" for all folders), and what the "face with a question mark" looks like (here it is the face itself with the question mark in front of it).
 
+## Settings and the pictures kept on the phone (2026-12-27)
+
+- The burger menu box has the gear (Material Symbols `settings`) alone at its bottom right (R65), a button like the others with "Settings" below.
+- Settings is the frame of the menu's screens. "Maximum cache size" and "Newest photos kept ready" are each a line of brown text with a framed pill that goes to the next choice on every tap (as on Geotags): 250 MB, 500 MB, 1 GB, 2 GB, 5 GB (500 MB to begin with) and Off, 100, 500, 1000, 3000 (500). Then "Used now: n MB" and the quiet pill "Clear cache". Nothing new in colour, size or shape.
+- The pictures kept are the thumbnails of the overview, in the cache folder of the app. Logging out empties it.
+
+## Batch rename window on the NAS (2026-12-27)
+
+- `/photopack/rename`, in the browser, for administrators and whom they name under Permissions. The four colours, the system font, the pill buttons and pill fields of the page of a link; tables with a line in the edge colour. No icons.
+
 ## Plus at the top (2026-12-27)
 
 - The Albums tab has a round 44 dp ring button with the Material Symbols `add` at the top of the left column, above the burger button, also while the tab says "Nothing here yet". It is where a new album is made; nothing makes one yet, so it has no action. On Photos the same button appears there while photos are marked (R44; no action yet).

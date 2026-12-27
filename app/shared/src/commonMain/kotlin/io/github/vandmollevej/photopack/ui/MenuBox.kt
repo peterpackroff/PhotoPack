@@ -39,6 +39,7 @@ import io.github.vandmollevej.photopack.resources.menu_face_training
 import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
+import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.menu_shared_items
 import io.github.vandmollevej.photopack.resources.menu_sharing
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
@@ -68,12 +69,17 @@ internal val BackgroundBlur = 20.dp
 @Composable
 internal fun MenuOverlay(onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
     BoxOverlay(onDismiss) {
-        MenuItem.entries.chunked(ButtonsPerRow).forEach { row ->
+        MenuItem.entries.filter { it != MenuItem.Settings }.chunked(ButtonsPerRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
                 row.forEach { item ->
                     IconCell(item.icon(), stringResource(item.title()), onClick = { onChoose(item) })
                 }
             }
+        }
+        // Settings always sits at the bottom right of the box (requirement R65).
+        Row(Modifier.width(MenuButtonSize * ButtonsPerRow + ButtonGap), horizontalArrangement = Arrangement.End) {
+            val settings = MenuItem.Settings
+            IconCell(settings.icon(), stringResource(settings.title()), onClick = { onChoose(settings) })
         }
     }
 }
@@ -128,6 +134,7 @@ private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.People -> Symbols.Person
     MenuItem.FaceTraining -> Symbols.Face
     MenuItem.LogOut -> Symbols.Logout
+    MenuItem.Settings -> Symbols.Settings
 }
 
 /** The words of a menu item. They are not written on the button, only said by a screen reader. */
@@ -138,6 +145,7 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.People -> Res.string.menu_people
     MenuItem.FaceTraining -> Res.string.menu_face_training
     MenuItem.LogOut -> Res.string.menu_log_out
+    MenuItem.Settings -> Res.string.menu_settings
 }
 
 /** A round icon button with its name in small brown text below it, no background. */

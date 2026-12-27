@@ -29,6 +29,8 @@ class ThumbnailLoader<T : Any>(
     private val weigh: (T) -> Int,
     private val budgetBytes: Long = 96L * 1024 * 1024,
     parallel: Int = 6,
+    /** The pictures kept on the phone between runs; null keeps none. */
+    private val disk: ThumbnailCache? = null,
 ) {
     private class Entry<T>(val image: T?, val weight: Int)
 
@@ -39,15 +41,23 @@ class ThumbnailLoader<T : Any>(
 
     /** The picture, or null when there is none (yet): the cell keeps its empty frame. */
     suspend fun load(photoId: String, size: ThumbSize, fit: ThumbFit): T? {
-        val key = "$photoId|${size.wire}|${fit.wire}"
+        val key = name(photoId, size, fit)
         lookup(key)?.let { return it.image }
         return gate.withPermit {
             // Another cell may have fetched the same picture while this one waited.
             lookup(key)?.let { return@withPermit it.image }
+            disk?.get(key)?.let { data ->
+                val image = withContext(Dispatchers.Default) { decodeOrNull(data) }
+                if (image != null) {
+                    keep(key, image)
+                    return@withPermit image
+                }
+            }
             when (val result = api.thumbnail(photoId, size, fit)) {
                 is ThumbnailResult.Bytes -> {
                     val image = withContext(Dispatchers.Default) { decodeOrNull(result.data) }
                     keep(key, image)
+                    if (image != null) disk?.put(key, result.data)
                     image
                 }
                 ThumbnailResult.None -> {
@@ -58,6 +68,32 @@ class ThumbnailLoader<T : Any>(
             }
         }
     }
+
+    /**
+     * Fetches the pictures of these photos (newest first) to the phone ahead of time, one at a time, so that the ones on
+     * the screen are never kept waiting. It stops when the chosen room is full or the server cannot be reached.
+     */
+    suspend fun prefetch(photoIds: List<String>, size: ThumbSize, fit: ThumbFit) {
+        val cache = disk ?: return
+        cache.pin(photoIds.map { name(it, size, fit) })
+        for (id in photoIds) {
+            val key = name(id, size, fit)
+            if (cache.has(key)) continue
+            when (val result = gate.withPermit { api.thumbnail(id, size, fit) }) {
+                is ThumbnailResult.Bytes -> if (!cache.put(key, result.data)) return
+                ThumbnailResult.None -> {}
+                is ThumbnailResult.Failed -> return
+            }
+        }
+    }
+
+    /** Forgets the pictures held in memory, after the user has emptied the cache. */
+    suspend fun forget() = lock.withLock {
+        entries.clear()
+        used = 0
+    }
+
+    private fun name(photoId: String, size: ThumbSize, fit: ThumbFit) = "$photoId-${size.wire}-${fit.wire}"
 
     private fun decodeOrNull(bytes: ByteArray): T? = try {
         decode(bytes)

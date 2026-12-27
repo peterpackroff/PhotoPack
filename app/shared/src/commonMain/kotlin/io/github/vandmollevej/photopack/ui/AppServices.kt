@@ -2,6 +2,7 @@ package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.vandmollevej.photopack.library.AlbumsController
+import io.github.vandmollevej.photopack.library.CacheController
 import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.PhotoPackApi
@@ -20,4 +21,6 @@ class AppServices(
     val albums: AlbumsController,
     /** Where the phone keeps what the user has chosen for the app itself, such as the buttons of the left column. */
     val store: SecureStore,
+    /** The pictures kept on the phone, and what the user has chosen for them. */
+    val cache: CacheController,
 )

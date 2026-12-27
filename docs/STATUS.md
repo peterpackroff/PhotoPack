@@ -29,6 +29,8 @@ What exists, what is checked, and what is next. Updated 2026-12-26. The server p
 | People and Face training, the server (R47) | Built and tested with made-up faces (CI also checks the two real models against ONNX Runtime; the package does not carry them, so it stays under 10 MB: the server fetches them, with a checked SHA-256, when face recognition is switched on, tested against a made-up download server). A pure Go runner for the two face models (`internal/onnx`), the face pipeline (`internal/facecv`, compared with OpenCV on public domain portraits on the developer's machine), people, answers and learning (`internal/people`), and the API (`/people`, `/faces`, `/admin/people`). Off until an administrator switches it on. Not tried on the NAS: neither the download of the models from GitHub nor the speed of the first pass over a big library are known, see `PEOPLE-AND-FACE-TRAINING-ANALYSIS-AND-DESIGN.md` |
 | Recycle bin, Public folder | Not started |
 
+| Batch rename (R54): a window on the NAS at `/photopack/rename` with name fields, find and replace (also regular expressions), preview, new files only or all files, log, undo and its own permission. Only names change: content, metadata and file times stay. Videos and PNG files now get the date they were taken | Built and tested against made-up files. Not tried on a real NAS. Needs write access for the user PhotoPack to the shared folder. The first reading after the update reads every file again |
+
 ## Mobile app (`app/`)
 
 | Milestone | State |

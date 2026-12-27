@@ -22,6 +22,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/httpapi"
 	"github.com/Vandmollevej/PhotoPack/server/internal/modelfetch"
 	"github.com/Vandmollevej/PhotoPack/server/internal/people"
+	"github.com/Vandmollevej/PhotoPack/server/internal/rename"
 	"github.com/Vandmollevej/PhotoPack/server/internal/scan"
 	"github.com/Vandmollevej/PhotoPack/server/internal/shares"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
@@ -61,6 +62,12 @@ func main() {
 	} else {
 		scanner.SetPlaces(places, geo.Version)
 	}
+	// Bulk renaming waits while a folder is being read, and renames new files after a reading.
+	renaming, err := rename.New(ctx, st, scanner)
+	if err != nil {
+		log.Fatalf("renaming: %v", err)
+	}
+	scanner.SetAfter(renaming.AfterScan)
 	go scanner.Run(cfg.ScanInterval)
 
 	// Who is calling, and what that person may do, is asked of DSM on this NAS (see docs/OPEN-DECISIONS.md). Without DSM's
@@ -70,7 +77,7 @@ func main() {
 		log.Fatalf("sharing: %v", err)
 	}
 	go purgeShares(ctx, share)
-	deps := httpapi.Deps{Store: st, Scanner: scanner, Shares: share, Directory: dsm.Directory{}}
+	deps := httpapi.Deps{Store: st, Scanner: scanner, Shares: share, Directory: dsm.Directory{}, Rename: renaming}
 	if _, err := os.Stat(cfg.AuthCGI); err == nil {
 		deps.Auth = dsm.NewAuthenticator(dsm.CGIRunner{Path: cfg.AuthCGI}, dsm.OSGroups, dsm.Options{AdminGroup: cfg.AdminGroup})
 		deps.Access = shares.WithShareRight(dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{}), share)
@@ -116,6 +123,7 @@ func main() {
 	}
 	scanner.Wait() // the scans have been told to stop; the index is closed after they have
 	warmed.Wait()  // and so has the making of thumbnails ahead of time
+	renaming.Wait()
 }
 
 // purgeShares forgets shares that ended more than 90 days ago.

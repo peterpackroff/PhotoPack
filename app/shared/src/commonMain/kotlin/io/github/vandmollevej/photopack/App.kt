@@ -8,11 +8,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.vandmollevej.photopack.library.AlbumsController
+import io.github.vandmollevej.photopack.library.CacheController
+import io.github.vandmollevej.photopack.library.FolderFileStore
 import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.LoginController
 import io.github.vandmollevej.photopack.net.LoginPhase
 import io.github.vandmollevej.photopack.net.PhotoPackApi
+import io.github.vandmollevej.photopack.net.ThumbFit
+import io.github.vandmollevej.photopack.net.ThumbSize
+import kotlinx.coroutines.launch
 import io.github.vandmollevej.photopack.net.SecureStore
 import io.github.vandmollevej.photopack.net.createHttpClient
 import io.github.vandmollevej.photopack.theme.PhotoPackTheme
@@ -21,6 +26,7 @@ import io.github.vandmollevej.photopack.ui.AppShell
 import io.github.vandmollevej.photopack.ui.LoginScreen
 import io.github.vandmollevej.photopack.ui.decodeImage
 import io.github.vandmollevej.photopack.ui.memoryBytes
+import io.github.vandmollevej.photopack.ui.rememberCacheFolder
 
 /**
  * The root of the app, shared by Android and iPhone. It shows the login until DSM has accepted it, then the app.
@@ -33,6 +39,8 @@ fun App(secureStore: SecureStore) {
         val http = remember { createHttpClient() }
         DisposableEffect(http) { onDispose { http.close() } }
         val controller = remember(secureStore) { LoginController(secureStore, scope, http).apply { start() } }
+        val folder = rememberCacheFolder()
+        val cache = remember(secureStore, folder) { CacheController(secureStore, FolderFileStore(folder)) }
         val state by controller.state.collectAsState()
 
         val session = state.session
@@ -41,7 +49,16 @@ fun App(secureStore: SecureStore) {
             val api = remember(session) { PhotoPackApi(http, session) }
             val library = remember(api) { LibraryController(api, scope, onSessionEnded = controller::sessionEnded) }
             val thumbnails = remember(api) {
-                ThumbnailLoader<ImageBitmap>(api, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes)
+                ThumbnailLoader<ImageBitmap>(api, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes, disk = cache.cache)
+            }
+            // The newest photos are fetched ahead, once the list is whole, and again when the choice changes.
+            val libraryState by library.state.collectAsState()
+            val cacheSettings by cache.settings.collectAsState()
+            LaunchedEffect(thumbnails, libraryState.complete, cacheSettings) {
+                if (libraryState.complete) {
+                    val newest = libraryState.photos.take(cacheSettings.newest).map { it.id }
+                    thumbnails.prefetch(newest, ThumbSize.Medium, ThumbFit.Square)
+                }
             }
             DisposableEffect(library) {
                 library.start()
@@ -49,9 +66,16 @@ fun App(secureStore: SecureStore) {
             }
             val albums = remember(library) { AlbumsController(api, scope, onMoved = library::reload) }
             val services = remember(api, library, thumbnails, albums) {
-                AppServices(api, library, thumbnails, albums, secureStore)
+                AppServices(api, library, thumbnails, albums, secureStore, cache)
             }
-            AppShell(services = services, onLogout = controller::logout)
+            AppShell(
+                services = services,
+                onLogout = {
+                    // What one person has seen is not left on the phone for the next.
+                    scope.launch { cache.clear() }
+                    controller.logout()
+                },
+            )
         } else {
             LoginScreen(state, onChange = controller::update, onSubmit = controller::submit)
         }

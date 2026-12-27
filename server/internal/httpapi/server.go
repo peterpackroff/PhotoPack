@@ -16,6 +16,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/config"
 	"github.com/Vandmollevej/PhotoPack/server/internal/people"
 	"github.com/Vandmollevej/PhotoPack/server/internal/ratelimit"
+	"github.com/Vandmollevej/PhotoPack/server/internal/rename"
 	"github.com/Vandmollevej/PhotoPack/server/internal/shares"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 	"github.com/Vandmollevej/PhotoPack/server/internal/version"
@@ -44,6 +45,7 @@ type Deps struct {
 	People    *people.Service  // may be nil: the faces of the photos are then not available (503)
 	Faces     FaceJob          // the background job that reads the photos for faces; may be nil
 	Models    ModelFetcher     // gets the face models when face recognition is switched on; may be nil (the models are then taken to be there)
+	Rename    *rename.Service  // may be nil: files cannot then be renamed (503)
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -114,6 +116,7 @@ func (s *Server) Handler() http.Handler {
 	s.albumRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
+	s.renameRoutes(mux)
 	return secureHeaders(mux)
 }
 
