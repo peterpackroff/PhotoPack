@@ -53,11 +53,15 @@ internal object LoginKeys {
     const val DeviceId = "device_id"
     const val DeviceAccount = "device_account"
 
+    /** DSM's login from the last time, so that the next start can open the app at once. */
+    const val SessionId = "session_id"
+    const val SynoToken = "syno_token"
+
     /** The box "Remember me on this device": "yes" or "no", and nothing at all counts as "yes". The only thing kept when the box is not ticked. */
     const val Remember = "remember"
 
     /** Everything that is remembered about a login when the box is ticked, and so everything that is forgotten when it is not. */
-    val Remembered = listOf(Server, Account, Password, BaseUrl, DeviceId, DeviceAccount)
+    val Remembered = listOf(Server, Account, Password, BaseUrl, DeviceId, DeviceAccount, SessionId, SynoToken)
 }
 
 /**
@@ -65,8 +69,10 @@ internal object LoginKeys {
  *
  * With the box "Remember me on this device" ticked (it is, to begin with) it remembers the login in the [SecureStore]
  * until the user logs out, as Synology Photos does: the server and the account as typed, the password, and DSM's id for
- * this phone, which lets DSM skip the code of two-step verification the next time. At every start it logs in again with
- * what it remembers, because DSM's own login is the only proof that the account and the server are still right.
+ * this phone, which lets DSM skip the code of two-step verification the next time. It also remembers DSM's login itself,
+ * so that the next start opens the app at once, with no login screen and nothing to wait for. Only when DSM says that
+ * the login has ended ([sessionEnded]) does it log in again, quietly, with what it remembers. Behind the open app it
+ * looks whether the server is still at the same address (at home or away), and moves the login to the one that answers.
  *
  * With the box not ticked it remembers nothing but the box itself: no password, no id of the phone, no login at the
  * start, and DSM is not asked to remember the phone, so the code is needed at every login. Unticking the box, and
@@ -82,11 +88,19 @@ class LoginController(
     private val auth = DsmAuth(http)
     private val mutableState = MutableStateFlow(LoginUiState())
     private var running: Job? = null
+    private var moving: Job? = null
 
     val state: StateFlow<LoginUiState> = mutableState.asStateFlow()
 
-    /** Logs in with what is remembered, or shows the login screen. */
-    fun start() = launchOne { restore() }
+    /** Opens the app with the remembered login, logs in with what is remembered, or shows the login screen. */
+    fun start() = launchOne { if (!resume()) restore() }
+
+    /** DSM has ended the login: logs in again with what is remembered. The app stays on the screen while it does. */
+    fun sessionEnded() = launchOne {
+        moving?.cancel()
+        delete(LoginKeys.SessionId)
+        restore()
+    }
 
     /** The user typed something, or ticked or unticked the box. Unticking it forgets what was remembered at once. */
     fun update(form: LoginForm) {
@@ -111,6 +125,31 @@ class LoginController(
         running = scope.launch { block() }
     }
 
+    /** True when the last login is remembered: the app is then open at once, without asking the server anything. */
+    private fun resume(): Boolean {
+        if (!choice()) return false
+        val server = read(LoginKeys.Server)?.takeIf { it.isNotBlank() } ?: return false
+        val account = read(LoginKeys.Account)?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val baseUrl = read(LoginKeys.BaseUrl) ?: return false
+        val sid = read(LoginKeys.SessionId) ?: return false
+        val session = Session(baseUrl, account, sid, read(LoginKeys.SynoToken))
+        mutableState.value = LoginUiState(
+            phase = LoginPhase.LoggedIn,
+            form = LoginForm(server = server, account = account),
+            session = session,
+        )
+        moving = scope.launch { followServer(server, session) }
+        return true
+    }
+
+    private suspend fun followServer(server: String, session: Session) {
+        val target = (parseServerInput(server) as? ParsedServer.Ok)?.target ?: return
+        val found = locator.locate(target, lastGood = session.baseUrl) as? LocateResult.Found ?: return
+        if (found.baseUrl == session.baseUrl || mutableState.value.session != session) return
+        write(LoginKeys.BaseUrl, found.baseUrl)
+        mutableState.value = mutableState.value.copy(session = session.copy(baseUrl = found.baseUrl))
+    }
+
     private suspend fun restore() {
         if (!choice()) {
             // Remembers nothing, and so logs in with nothing: not even with what an earlier run left behind. When the
@@ -131,11 +170,12 @@ class LoginController(
             mutableState.value = LoginUiState(phase = LoginPhase.Form, form = LoginForm(server = server, account = account))
             return
         }
-        logIn(LoginForm(server, account, password, ""), needsCode = false)
+        logIn(LoginForm(server, account, password, ""), needsCode = false, quiet = true)
     }
 
-    private suspend fun logIn(form: LoginForm, needsCode: Boolean) {
-        mutableState.value = LoginUiState(phase = LoginPhase.Working, form = form, needsCode = needsCode)
+    /** [quiet] is a login that nobody asked for: the screen stays as it is (starting, or the app) until it is done. */
+    private suspend fun logIn(form: LoginForm, needsCode: Boolean, quiet: Boolean = false) {
+        if (!quiet) mutableState.value = LoginUiState(phase = LoginPhase.Working, form = form, needsCode = needsCode)
         val remember = form.remember
         val account = form.account.trim()
         // Nothing typed in the password field: the remembered password is used (a retry after a failed start). With the
@@ -164,7 +204,11 @@ class LoginController(
         when (val result = auth.login(baseUrl, account, password, code, deviceId, deviceName, rememberDevice = remember)) {
             is LoginResult.Success -> {
                 keepChoice(remember)
-                if (remember) keepLogin(form.server.trim(), account, password, baseUrl, result.deviceId ?: deviceId) else forget()
+                if (remember) {
+                    keepLogin(form.server.trim(), account, password, result.session, result.deviceId ?: deviceId)
+                } else {
+                    forget()
+                }
                 mutableState.value = LoginUiState(
                     phase = LoginPhase.LoggedIn,
                     form = LoginForm(server = form.server.trim(), account = account, remember = remember),
@@ -197,11 +241,14 @@ class LoginController(
         )
     }
 
-    private fun keepLogin(server: String, account: String, password: String, baseUrl: String, deviceId: String?) {
+    private fun keepLogin(server: String, account: String, password: String, session: Session, deviceId: String?) {
         write(LoginKeys.Server, server)
         write(LoginKeys.Account, account)
         write(LoginKeys.Password, password)
-        write(LoginKeys.BaseUrl, baseUrl)
+        write(LoginKeys.BaseUrl, session.baseUrl)
+        write(LoginKeys.SessionId, session.sid)
+        val token = session.synoToken
+        if (token != null) write(LoginKeys.SynoToken, token) else delete(LoginKeys.SynoToken)
         if (deviceId != null) {
             write(LoginKeys.DeviceId, deviceId)
             write(LoginKeys.DeviceAccount, account)
@@ -209,6 +256,7 @@ class LoginController(
     }
 
     private suspend fun doLogout() {
+        moving?.cancel()
         val session = mutableState.value.session
         if (session != null) auth.logout(session)
         forget()

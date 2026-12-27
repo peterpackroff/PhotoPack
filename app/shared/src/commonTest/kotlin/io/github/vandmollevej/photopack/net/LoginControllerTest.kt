@@ -226,9 +226,9 @@ class LoginControllerTest {
         assertEquals("yes", dsm.logins.last()["enable_device_token"])
         assertEquals(rememberedLogin(deviceId = "DEVICE-1"), store.remembered())
 
-        // The next start logs in with the phone's id and no code.
+        // When DSM has ended the login, the next one uses the phone's id and no code.
         val again = controller(dsm, store)
-        again.start()
+        again.sessionEnded()
         val restarted = settled(again)
         assertEquals(LoginPhase.LoggedIn, restarted.phase)
         assertEquals("DEVICE-1", dsm.logins.last()["device_id"])
@@ -249,6 +249,32 @@ class LoginControllerTest {
         c.submit()
         settled(c)
         assertNull(dsm.logins.last()["device_id"])
+    }
+
+    @Test
+    fun theNextStartOpensTheAppAtOnceWithoutALogin() = runTest {
+        val dsm = Dsm()
+        val store = MemorySecureStore()
+        val c = controller(dsm, store)
+        c.start()
+        settled(c)
+        c.type()
+        c.submit()
+        val first = settled(c)
+
+        val again = controller(dsm, store)
+        again.start()
+        val state = settled(again)
+        assertEquals(LoginPhase.LoggedIn, state.phase)
+        assertEquals(first.session, state.session)
+        assertEquals(1, dsm.logins.size)
+
+        // DSM ends the login: a new one is made with what is remembered, and the app never leaves the screen.
+        dsm.gate = CompletableDeferred()
+        again.sessionEnded()
+        runCurrent()
+        assertEquals(LoginPhase.LoggedIn, again.state.value.phase)
+        dsm.gate?.complete(Unit)
     }
 
     @Test

@@ -126,7 +126,9 @@ class LibraryController(
     }
 
     private fun fail(problem: Problem) {
-        mutableState.update { it.copy(phase = LibraryPhase.Failed, problem = problem) }
+        // A login that DSM has ended is not said: the app logs in again by itself, and until then it is still loading.
+        val phase = if (problem == Problem.SessionEnded) LibraryPhase.Loading else LibraryPhase.Failed
+        mutableState.update { it.copy(phase = phase, problem = problem) }
         if (problem == Problem.SessionEnded) onSessionEnded()
     }
 
