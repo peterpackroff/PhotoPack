@@ -10,7 +10,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.runtime.key
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import io.github.vandmollevej.photopack.domain.Footer
 import io.github.vandmollevej.photopack.domain.FooterItem
 import io.github.vandmollevej.photopack.domain.FooterTool
+import io.github.vandmollevej.photopack.domain.MAX_ALBUMS
 import io.github.vandmollevej.photopack.resources.album_empty
 import io.github.vandmollevej.photopack.resources.album_loading
 import io.github.vandmollevej.photopack.resources.album_moved
@@ -40,6 +40,7 @@ import io.github.vandmollevej.photopack.resources.album_not_moved
 import io.github.vandmollevej.photopack.resources.back
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -198,12 +199,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         val parent = albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path.substringBeforeLast('/', "") }
         if (parent == null) show(FooterTool.Albums) else openPinned(FooterItem.Pinned(parent.folderId, parent.path, parent.name, parent.covers.firstOrNull()))
     }
-    fun drop(reach: Float) {
-        val next = drag.dropped(footer, reach)
+    fun keep(next: Footer) {
         if (next != footer) {
             footer = next
             services.store.write(FooterKey, next.encode())
         }
+    }
+    fun drop(reach: Float) {
+        keep(drag.dropped(footer, reach))
     }
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     val boxOpen = menuState.isOpen || plusBox != null
@@ -309,68 +312,88 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
 
             if (editing) {
-                FooterEditor(albumsState.albums, thumbnails, drag, onDrop = { drop(reach) }, onDone = { editing = false })
+                FooterEditor(albumsState.albums, thumbnails, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false })
             }
 
             // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the
             // top one: a new album on Albums, and what can be done with the marked photos.
-            Column(
-                Modifier.align(Alignment.BottomStart)
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .padding(EdgePadding)
-                    .onGloballyPositioned { drag.column = it.boundsInRoot() },
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!editing) {
-                    if (selection.isSelecting && tab != FooterTool.Shared) {
-                        CircleButton(Symbols.Add, stringResource(Res.string.plus), onClick = { plusBox = PlusBox.Actions })
-                    } else if (tab == FooterTool.Albums && openAlbum == null) {
-                        CircleButton(Symbols.Add, stringResource(Res.string.album_new), onClick = { plusBox = PlusBox.NewAlbum })
-                    } else if (tab == FooterTool.Albums && albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable }) {
-                        CircleButton(
-                            Symbols.Add,
-                            stringResource(Res.string.plus),
-                            onClick = { uploadOpen = true },
-                            modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
-                        )
-                    }
-                }
-                CircleButton(
-                    Symbols.Menu,
-                    stringResource(Res.string.menu),
-                    onClick = { if (editing) editing = false else menuState = menuState.toggled() },
-                )
-                footer.items.forEach { kept ->
-                    // A pinned album shows the first photo it has now: photos get new ids when they are moved.
-                    val item = if (kept is FooterItem.Pinned) {
+            val plus = when {
+                editing -> null
+                selection.isSelecting && tab != FooterTool.Shared -> Res.string.plus to PlusBox.Actions
+                tab == FooterTool.Albums && openAlbum == null -> Res.string.album_new to PlusBox.NewAlbum
+                // In an open album that may be written to, the plus offers Upload beside it.
+                tab == FooterTool.Albums && albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable } ->
+                    Res.string.plus to null
+                else -> null
+            }
+            // A pinned album shows the first photo it has now: photos get new ids when they are moved.
+            val shownFooter = Footer(
+                footer.items.map { kept ->
+                    if (kept is FooterItem.Pinned) {
                         val now = albumsState.albums.firstOrNull { it.folderId == kept.folderId && it.path == kept.path }
                         if (now == null) kept else kept.copy(cover = now.covers.firstOrNull())
                     } else {
                         kept
                     }
-                    key(item.key) {
-                        FooterButton(
-                            item = item,
-                            selected = when (item) {
-                                is FooterItem.Tool -> item.tool == tab && openAlbum == null
-                                is FooterItem.Pinned -> item.key == openAlbum?.key
-                            },
-                            thumbnails = thumbnails,
-                            editing = editing,
-                            drag = drag,
-                            onClick = {
-                                when (item) {
-                                    is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
-                                    is FooterItem.Pinned -> openPinned(item)
-                                }
-                            },
-                            onHold = {
-                                selection = Selection()
-                                editing = true
-                            },
-                            onDrop = { drop(reach) },
+                },
+            )
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomStart) {
+                // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
+                val places = 1 + (if (plus != null) 1 else 0) +
+                    if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
+                val shrunk = ((maxHeight - EdgePadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
+                val size = CircleSize * shrunk
+                val gap = 12.dp * shrunk
+                Column(
+                    Modifier
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .padding(EdgePadding),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    plus?.let { (label, box) ->
+                        CircleButton(
+                            Symbols.Add,
+                            stringResource(label),
+                            onClick = { if (box == null) uploadOpen = true else plusBox = box },
+                            modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
+                            size = size,
+                            iconSize = IconSize * shrunk,
                         )
                     }
+                    CircleButton(
+                        Symbols.Menu,
+                        stringResource(Res.string.menu),
+                        onClick = { if (editing) editing = false else menuState = menuState.toggled() },
+                        size = size,
+                        iconSize = IconSize * shrunk,
+                    )
+                    FooterStack(
+                        footer = shownFooter,
+                        size = size,
+                        gap = gap,
+                        editing = editing,
+                        drag = drag,
+                        reach = reach,
+                        thumbnails = thumbnails,
+                        selected = { item ->
+                            when (item) {
+                                is FooterItem.Tool -> item.tool == tab && openAlbum == null
+                                is FooterItem.Pinned -> item.key == openAlbum?.key
+                            }
+                        },
+                        onClick = { item ->
+                            when (item) {
+                                is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
+                                is FooterItem.Pinned -> openPinned(item)
+                            }
+                        },
+                        onHold = {
+                            selection = Selection()
+                            editing = true
+                        },
+                        onRemove = { keep(footer.remove(it)) },
+                        onDrop = { drop(reach) },
+                    )
                 }
             }
 

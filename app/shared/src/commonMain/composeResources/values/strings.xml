@@ -137,6 +137,7 @@
     <string name="album_not_moved">Photos that could not be moved: %1$d</string>
     <string name="album_no_write">PhotoPack may not write in the folder. In DSM, give the user PhotoPack write access to the shared folder.</string>
     <string name="footer_done">Done</string>
+    <string name="footer_remove">Remove %1$s</string>
     <string name="camera_saved">Photo saved in PhotoPack.</string>
     <string name="camera_denied">PhotoPack is not allowed to use the camera. Allow it in the Settings of the phone.</string>
     <string name="camera_unavailable">The camera could not be opened on this phone.</string>
