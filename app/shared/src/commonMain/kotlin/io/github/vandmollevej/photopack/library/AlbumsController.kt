@@ -4,6 +4,9 @@ import io.github.vandmollevej.photopack.domain.Album
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.net.AlbumResult
 import io.github.vandmollevej.photopack.net.MoveResult
+import io.github.vandmollevej.photopack.net.OnConflict
+import io.github.vandmollevej.photopack.net.UploadResult
+import io.github.vandmollevej.photopack.net.upload
 import io.github.vandmollevej.photopack.net.PhotoPackApi
 import io.github.vandmollevej.photopack.net.albumPhotos
 import io.github.vandmollevej.photopack.net.albums
@@ -26,11 +29,20 @@ data class AlbumsState(
     val photosLoading: Boolean = false,
     /** Why the last thing that was asked for did not work. */
     val failure: AlbumResult.Failed? = null,
+    /** How many chosen photos are still being sent to an album. */
+    val uploading: Int = 0,
+    /** What the last upload did. */
+    val uploaded: UploadCount? = null,
     /** What the last move did. */
     val moved: MoveResult? = null,
     /** A change is on its way to the server. */
     val busy: Boolean = false,
 )
+
+/** A file to send into an album. [takenAt] is written as the server reads it. */
+data class UploadFile(val path: String, val name: String, val size: Long, val takenAt: String)
+
+data class UploadCount(val sent: Int, val failed: Int)
 
 /** The albums as the server has them: the list, the photos of the open one, making one and moving photos into one. */
 class AlbumsController(
@@ -74,7 +86,20 @@ class AlbumsController(
     }
 
     /** Forgets what the last change said. */
-    fun clearMessage() = mutableState.update { it.copy(failure = null, moved = null) }
+    fun clearMessage() = mutableState.update { it.copy(failure = null, moved = null, uploaded = null) }
+
+    /** Sends the files into the album. A file whose name is taken is kept beside the one that has it. */
+    fun upload(folderId: String, path: String, files: List<UploadFile>, release: (UploadFile) -> Unit) = change {
+        var sent = 0
+        files.forEachIndexed { index, file ->
+            mutableState.update { it.copy(uploading = files.size - index) }
+            val result = api.upload(folderId, file.name, file.takenAt, OnConflict.KeepBoth, file.path, file.size, path)
+            if (result is UploadResult.Ok) sent++
+            release(file)
+        }
+        mutableState.update { it.copy(uploading = 0, uploaded = UploadCount(sent, files.size - sent)) }
+        onMoved()
+    }
 
     /** Moves the photos into the album. */
     fun move(album: Album, photoIds: List<String>) = change {
@@ -100,7 +125,7 @@ class AlbumsController(
 
     private fun change(block: suspend () -> Unit) {
         if (mutableState.value.busy) return
-        mutableState.update { it.copy(busy = true, failure = null, moved = null) }
+        mutableState.update { it.copy(busy = true, failure = null, moved = null, uploaded = null) }
         scope.launch {
             block()
             mutableState.update { it.copy(busy = false) }

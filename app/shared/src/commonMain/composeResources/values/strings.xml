@@ -125,6 +125,10 @@
     <string name="view_adapted">Adapted</string>
     <string name="view_detail">Detail</string>
     <string name="plus">Add</string>
+    <string name="album_upload">Upload</string>
+    <string name="album_uploading">Uploading, left: %1$d</string>
+    <string name="album_uploaded">Uploaded: %1$d</string>
+    <string name="album_upload_failed">Uploaded: %1$d, failed: %2$d</string>
     <string name="back">Back</string>
     <string name="album_new">New album</string>
     <string name="sort_name">Name</string>
