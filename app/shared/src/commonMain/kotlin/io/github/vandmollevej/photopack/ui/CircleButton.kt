@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 // UNSPECIFIED: no sizes have been given yet (see docs/DESIGN.md). A round button is as big as the burger button was, and the
@@ -37,6 +38,8 @@ internal fun CircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    size: Dp = CircleSize,
+    iconSize: Dp = IconSize,
 ) {
     val look = if (selected) {
         Modifier.background(PhotoPackColors.RoyalBlue)
@@ -45,7 +48,7 @@ internal fun CircleButton(
     }
     Box(
         modifier
-            .size(CircleSize)
+            .size(size)
             .clip(CircleShape)
             .then(look)
             .semantics {
@@ -59,7 +62,7 @@ internal fun CircleButton(
             imageVector = icon,
             contentDescription = null,
             tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown,
-            modifier = Modifier.size(IconSize),
+            modifier = Modifier.size(iconSize),
         )
     }
 }

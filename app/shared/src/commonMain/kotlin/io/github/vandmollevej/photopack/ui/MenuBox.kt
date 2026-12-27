@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,9 +44,15 @@ private val BoxPadding = 24.dp
 private val ButtonGap = 12.dp
 private const val ButtonsPerRow = 2
 
+// UNSPECIFIED: bigger than before, from sizes the app already has: the camera button's 64 dp circle and 28 dp icon, and the
+// 96 dp width of the old footer buttons for each button with its text.
+private val MenuButtonSize = 64.dp
+private val MenuIconSize = 28.dp
+private val CellWidth = 96.dp
+
 /**
  * The burger menu (requirement R65): a box in the middle of the screen, inside the safe area, with the six items as round icon
- * buttons, two in each of three rows, and nothing written on them. A touch anywhere outside the box, the footer included,
+ * buttons, two in each of three rows, each with its name below. A touch anywhere outside the box, the footer included,
  * calls [onDismiss]; choosing an item calls [onChoose]. The layer behind the box that catches those touches is invisible,
  * because no colour or transparency for a dimmed one has been given.
  */
@@ -82,7 +91,7 @@ private fun MenuBox(onChoose: (MenuItem) -> Unit) {
         MenuItem.entries.chunked(ButtonsPerRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
                 row.forEach { item ->
-                    CircleButton(item.icon(), stringResource(item.title()), onClick = { onChoose(item) })
+                    MenuCell(item, onChoose)
                 }
             }
         }
@@ -107,4 +116,18 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.People -> Res.string.menu_people
     MenuItem.FaceTraining -> Res.string.menu_face_training
     MenuItem.LogOut -> Res.string.menu_log_out
+}
+
+/** A round icon button with its name in plain brown text below it, no background. */
+@Composable
+private fun MenuCell(item: MenuItem, onChoose: (MenuItem) -> Unit) {
+    val title = stringResource(item.title())
+    Column(
+        Modifier.width(CellWidth).clickable(role = Role.Button, onClick = { onChoose(item) }),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CircleButton(item.icon(), title, onClick = { onChoose(item) }, size = MenuButtonSize, iconSize = MenuIconSize)
+        Text(title, color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
+    }
 }

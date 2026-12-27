@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -40,6 +41,7 @@ import io.github.vandmollevej.photopack.library.LibraryPhase
 import io.github.vandmollevej.photopack.library.LibraryState
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.album_new
 import io.github.vandmollevej.photopack.resources.camera
 import io.github.vandmollevej.photopack.resources.empty_screen
 import io.github.vandmollevej.photopack.resources.library_empty
@@ -112,6 +114,15 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         } else {
             Box(Modifier.align(Alignment.Center)) {
                 Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
+            }
+            // A visible plus at the top, also while the tab is empty: it is where a new album is made. Nothing makes one yet, so it has no action.
+            if (selected == Tab.Albums) {
+                CircleButton(
+                    Symbols.Add,
+                    stringResource(Res.string.album_new),
+                    onClick = {},
+                    modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(EdgePadding),
+                )
             }
         }
 
