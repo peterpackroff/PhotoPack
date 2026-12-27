@@ -36,8 +36,10 @@ internal fun ScreenFrame(
     action: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit = {},
 ) {
+    SystemBack(onBack)
     Column(
         Modifier
+            .swipeBack(onBack)
             .fillMaxSize()
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
