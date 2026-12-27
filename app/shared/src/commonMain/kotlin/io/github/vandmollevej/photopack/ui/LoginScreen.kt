@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -171,6 +172,9 @@ internal fun LoginField(
     )
 }
 
+/** True where the owner wants the choices centred (the setup). */
+internal val LocalCentred = staticCompositionLocalOf { false }
+
 /**
  * "Remember me on this device": the platform's checkbox with the label next to it, and the whole line is one switch (so
  * a screen reader reads it as a checkbox with its label). Ticked it is blue with a cream tick; not ticked it has the
@@ -184,6 +188,7 @@ internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean 
         Modifier
             .fillMaxWidth()
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
+        horizontalArrangement = if (LocalCentred.current) Arrangement.Center else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(
