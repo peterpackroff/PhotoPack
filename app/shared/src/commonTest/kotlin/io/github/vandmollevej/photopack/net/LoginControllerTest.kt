@@ -7,7 +7,9 @@ import io.ktor.http.Parameters
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -22,6 +24,9 @@ class LoginControllerTest {
     /** A made-up DSM that can be down, can demand two-step verification, and remembers phones it has given an id (when asked to). */
     private class Dsm {
         var up = true
+        /** So many requests from now on get no answer, as while the NAS restarts. */
+        var silent = 0
+        var sid = "SID1"
         var password = "secret"
         var twoStep = false
         val goodCode = "123456"
@@ -67,7 +72,7 @@ class LoginControllerTest {
                 knownDevice = "DEVICE-1"
                 return loginSuccess(did = "DEVICE-1")
             }
-            return loginSuccess()
+            return loginSuccess(sid = sid)
         }
     }
 
@@ -275,6 +280,86 @@ class LoginControllerTest {
         runCurrent()
         assertEquals(LoginPhase.LoggedIn, again.state.value.phase)
         dsm.gate?.complete(Unit)
+    }
+
+    @Test
+    fun aRememberedLoginIsOpenBeforeAnythingHasRun() = runTest {
+        val dsm = Dsm()
+        val store = MemorySecureStore()
+        val c = controller(dsm, store)
+        c.start()
+        settled(c)
+        c.type()
+        c.submit()
+        settled(c)
+
+        val again = controller(dsm, store)
+        again.start()
+        assertEquals(LoginPhase.LoggedIn, again.state.value.phase)
+    }
+
+    @Test
+    fun aServerThatRestartsNeverBringsTheLoginScreen() = runTest {
+        val dsm = Dsm()
+        val store = MemorySecureStore()
+        val c = controller(dsm, store)
+        c.start()
+        settled(c)
+        c.type()
+        c.submit()
+        settled(c)
+
+        val phases = mutableListOf<LoginPhase>()
+        val watching = launch(UnconfinedTestDispatcher(testScheduler)) { c.state.collect { phases += it.phase } }
+
+        dsm.silent = 6
+        dsm.sid = "SID2"
+        c.sessionEnded()
+        c.state.first { it.session?.sid == "SID2" }
+        watching.cancel()
+
+        assertEquals(setOf(LoginPhase.LoggedIn), phases.toSet())
+        assertEquals("SID2", store.read(LoginKeys.SessionId))
+    }
+
+    @Test
+    fun aRefusalFromDsmShowsTheLoginScreenAndTheNextStartDoesToo() = runTest {
+        val dsm = Dsm()
+        val store = MemorySecureStore()
+        val c = controller(dsm, store)
+        c.start()
+        settled(c)
+        c.type()
+        c.submit()
+        settled(c)
+
+        dsm.password = "changed"
+        c.sessionEnded()
+        assertEquals(Problem.WrongCredentials, settledAs(c, LoginPhase.Form).problem)
+        assertNull(store.read(LoginKeys.SessionId))
+
+        val again = controller(dsm, store)
+        again.start()
+        assertEquals(LoginPhase.Form, settled(again).phase)
+    }
+
+    @Test
+    fun loggingOutWorksWhileTheAppIsStillTryingToLogInAgain() = runTest {
+        val dsm = Dsm()
+        val store = MemorySecureStore()
+        val c = controller(dsm, store)
+        c.start()
+        settled(c)
+        c.type()
+        c.submit()
+        settled(c)
+
+        dsm.up = false
+        c.sessionEnded()
+        runCurrent()
+        c.logout()
+        assertEquals(LoginPhase.Form, settledAs(c, LoginPhase.Form).phase)
+        assertEquals(nothingButTheBox(ticked = true), store.remembered())
     }
 
     @Test

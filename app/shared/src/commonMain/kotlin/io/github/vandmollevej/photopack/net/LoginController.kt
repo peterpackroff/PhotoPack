@@ -4,10 +4,12 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the user has typed on the login screen. [remember] is the box "Remember me on this device": ticked, the login is
@@ -71,7 +73,9 @@ internal object LoginKeys {
  * until the user logs out, as Synology Photos does: the server and the account as typed, the password, and DSM's id for
  * this phone, which lets DSM skip the code of two-step verification the next time. It also remembers DSM's login itself,
  * so that the next start opens the app at once, with no login screen and nothing to wait for. Only when DSM says that
- * the login has ended ([sessionEnded]) does it log in again, quietly, with what it remembers. Behind the open app it
+ * the login has ended ([sessionEnded]) does it log in again, quietly, with what it remembers. A server that cannot be
+ * reached just then (it is restarting) does not bring the login screen: the app stays and tries again until DSM has
+ * answered, and only a refusal from DSM shows the screen. Behind the open app it
  * looks whether the server is still at the same address (at home or away), and moves the login to the one that answers.
  *
  * With the box not ticked it remembers nothing but the box itself: no password, no id of the phone, no login at the
@@ -93,13 +97,20 @@ class LoginController(
     val state: StateFlow<LoginUiState> = mutableState.asStateFlow()
 
     /** Opens the app with the remembered login, logs in with what is remembered, or shows the login screen. */
-    fun start() = launchOne { if (!resume()) restore() }
+    fun start() {
+        if (running?.isActive == true) return
+        // Resumed here and now, not in a coroutine: the very first frame is then the app, not the login.
+        if (!resume()) launchOne { restore() }
+    }
 
     /** DSM has ended the login: logs in again with what is remembered. The app stays on the screen while it does. */
     fun sessionEnded() = launchOne {
         moving?.cancel()
-        delete(LoginKeys.SessionId)
-        restore()
+        var wait = FIRST_RETRY
+        while (restore()) {
+            delay(wait)
+            wait = minOf(wait * 2, LAST_RETRY)
+        }
     }
 
     /** The user typed something, or ticked or unticked the box. Unticking it forgets what was remembered at once. */
@@ -117,7 +128,11 @@ class LoginController(
     fun submit() = launchOne { logIn(mutableState.value.form, mutableState.value.needsCode) }
 
     /** Ends the login at DSM and forgets everything that was remembered, the server and the account too. The box stays as it was. */
-    fun logout() = launchOne { doLogout() }
+    fun logout() {
+        // A login that is being tried again and again must not stand in the way.
+        running?.cancel()
+        launchOne { doLogout() }
+    }
 
     // One thing at a time: a second tap while the first is working does nothing.
     private fun launchOne(block: suspend () -> Unit) {
@@ -150,7 +165,8 @@ class LoginController(
         mutableState.value = mutableState.value.copy(session = session.copy(baseUrl = found.baseUrl))
     }
 
-    private suspend fun restore() {
+    /** True when it should be tried again: the app is open, and DSM has not said that the login is over. */
+    private suspend fun restore(): Boolean {
         if (!choice()) {
             // Remembers nothing, and so logs in with nothing: not even with what an earlier run left behind. When the
             // start is DSM ending the login while the app runs, the screen says so, and keeps what was typed in this run.
@@ -161,20 +177,24 @@ class LoginController(
                 form = LoginForm(server = before.form.server, account = before.form.account, remember = false),
                 problem = Problem.SessionEnded.takeIf { before.phase == LoginPhase.LoggedIn },
             )
-            return
+            return false
         }
         val server = read(LoginKeys.Server).orEmpty()
         val account = read(LoginKeys.Account).orEmpty()
         val password = read(LoginKeys.Password).orEmpty()
         if (server.isBlank() || account.isBlank() || password.isBlank()) {
             mutableState.value = LoginUiState(phase = LoginPhase.Form, form = LoginForm(server = server, account = account))
-            return
+            return false
         }
-        logIn(LoginForm(server, account, password, ""), needsCode = false, quiet = true)
+        return logIn(LoginForm(server, account, password, ""), needsCode = false, quiet = true)
     }
 
-    /** [quiet] is a login that nobody asked for: the screen stays as it is (starting, or the app) until it is done. */
-    private suspend fun logIn(form: LoginForm, needsCode: Boolean, quiet: Boolean = false) {
+    /**
+     * [quiet] is a login that nobody asked for: the screen stays as it is (starting, or the app) until it is done.
+     * True when a quiet login in the open app did not get through, and nothing was changed.
+     */
+    private suspend fun logIn(form: LoginForm, needsCode: Boolean, quiet: Boolean = false): Boolean {
+        val retries = quiet && mutableState.value.phase == LoginPhase.LoggedIn
         if (!quiet) mutableState.value = LoginUiState(phase = LoginPhase.Working, form = form, needsCode = needsCode)
         val remember = form.remember
         val account = form.account.trim()
@@ -192,7 +212,10 @@ class LoginController(
         val lastGood = if (remember) read(LoginKeys.BaseUrl) else null
         val baseUrl = when (val found = locator.locate(target, lastGood = lastGood)) {
             is LocateResult.Found -> found.baseUrl
-            is LocateResult.Failed -> return fail(form, needsCode, found.problem)
+            is LocateResult.Failed -> {
+                if (retries && !found.problem.endsTheLogin()) return true
+                return fail(form, needsCode, found.problem)
+            }
         }
 
         val deviceId = if (remember) {
@@ -215,23 +238,39 @@ class LoginController(
                     session = result.session,
                 )
             }
-            is LoginResult.Failure -> when (result.problem) {
-                // Not mistakes: DSM wants the code, or the code was wrong. The screen asks for it.
-                Problem.CodeRequired, Problem.WrongCode -> mutableState.value = LoginUiState(
-                    phase = LoginPhase.Form,
-                    form = form.copy(code = ""),
-                    needsCode = true,
-                    problem = result.problem,
-                )
-                else -> {
-                    if (result.problem == Problem.WrongCredentials) delete(LoginKeys.Password)
-                    fail(form, needsCode, result.problem)
+            is LoginResult.Failure -> {
+                if (retries && !result.problem.endsTheLogin()) return true
+                // DSM has said no: the next start must not open the app with the old login.
+                if (quiet && result.problem.endsTheLogin()) delete(LoginKeys.SessionId)
+                when (result.problem) {
+                    // Not mistakes: DSM wants the code, or the code was wrong. The screen asks for it.
+                    Problem.CodeRequired, Problem.WrongCode -> mutableState.value = LoginUiState(
+                        phase = LoginPhase.Form,
+                        form = form.copy(code = ""),
+                        needsCode = true,
+                        problem = result.problem,
+                    )
+                    else -> {
+                        if (result.problem == Problem.WrongCredentials) delete(LoginKeys.Password)
+                        fail(form, needsCode, result.problem)
+                    }
                 }
             }
         }
+        return false
     }
 
-    private fun fail(form: LoginForm, needsCode: Boolean, problem: Problem) {
+    /** DSM's own refusals. Everything else may pass by itself: a server that restarts, a phone without a network. */
+    private fun Problem.endsTheLogin(): Boolean = when (this) {
+        Problem.WrongCredentials, Problem.AccountDisabled, Problem.NoPermission, Problem.CodeRequired,
+        Problem.WrongCode, Problem.TwoStepEnforced, Problem.IpBlocked, Problem.PasswordExpired,
+        Problem.PasswordMustChange,
+        -> true
+        else -> false
+    }
+
+    /** Shows the login screen with what went wrong. Returns false: there is nothing to try again. */
+    private fun fail(form: LoginForm, needsCode: Boolean, problem: Problem): Boolean {
         // The password is not kept on the screen after a failure. A retry with the field empty uses the remembered one.
         mutableState.value = LoginUiState(
             phase = LoginPhase.Form,
@@ -239,6 +278,7 @@ class LoginController(
             needsCode = needsCode,
             problem = problem,
         )
+        return false
     }
 
     private fun keepLogin(server: String, account: String, password: String, session: Session, deviceId: String?) {
@@ -271,6 +311,11 @@ class LoginController(
 
     /** Deletes everything that is remembered about a login. The box itself is not touched. */
     private fun forget() = LoginKeys.Remembered.forEach { delete(it) }
+
+    private companion object {
+        val FIRST_RETRY = 2.seconds
+        val LAST_RETRY = 30.seconds
+    }
 
     // A store that fails remembers nothing; it never stops the login.
     private fun read(key: String): String? = try {
