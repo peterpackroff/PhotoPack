@@ -5,31 +5,50 @@ import kotlin.test.assertEquals
 
 class FooterTest {
     private val album = FooterItem.Pinned("f", "2024/Ferie", "Ferie", "abc")
+    private fun albumNo(n: Int) = FooterItem.Pinned("f", "a$n", "a$n", null)
+    private fun tool(tool: FooterTool) = FooterItem.Tool(tool)
+    private fun Footer.keys() = items.map { it.key }
 
     @Test
     fun startsWithPhotosAlbumsAndShared() {
-        assertEquals(listOf("tool:Photos", "tool:Albums", "tool:Shared"), Footer().items.map { it.key })
+        assertEquals(listOf("tool:Photos", "tool:Albums", "tool:Shared"), Footer().keys())
     }
 
     @Test
-    fun takesUpToFiveButtonsAndThenReplaces() {
-        val full = Footer().drop(album, 0).drop(FooterItem.Tool(FooterTool.People), 4)
-        assertEquals(MAX_FOOTER_ITEMS, full.items.size)
-        val replaced = full.drop(FooterItem.Tool(FooterTool.Geotags), 2)
-        assertEquals(MAX_FOOTER_ITEMS, replaced.items.size)
-        assertEquals("tool:Geotags", replaced.items[2].key)
+    fun albumsAreAlwaysBelowAndNeverReplaceAFunction() {
+        val one = Footer().drop(album, Spot.Between(0))
+        assertEquals(Footer().keys() + album.key, one.keys())
+        val full = (1..MAX_ALBUMS).fold(Footer()) { footer, n -> footer.add(albumNo(n)) }
+        assertEquals(full, full.add(album))
+        val replaced = full.drop(album, full.spot(album, -3f))
+        assertEquals(Footer().keys(), replaced.tools.map { it.key })
+        assertEquals(album.key, replaced.albums.first().key)
+        assertEquals(MAX_ALBUMS, replaced.albums.size)
     }
 
     @Test
-    fun movesAButtonAndKeepsTheLastOne() {
-        assertEquals("tool:Shared", Footer().drop(FooterItem.Tool(FooterTool.Shared), 0).items.first().key)
-        val one = Footer().remove("tool:Albums").remove("tool:Shared")
+    fun betweenMakesRoomAndOnTopReplaces() {
+        val people = tool(FooterTool.People)
+        assertEquals(Spot.Between(1), Footer().spot(people, 1.1f))
+        assertEquals(Spot.Onto(1), Footer().spot(people, 1.5f))
+        assertEquals(Spot.Between(2), Footer().spot(people, 1.9f))
+        assertEquals(listOf("tool:Photos", "tool:People", "tool:Albums", "tool:Shared"), Footer().drop(people, Spot.Between(1)).keys())
+        assertEquals(listOf("tool:Photos", "tool:People", "tool:Shared"), Footer().drop(people, Spot.Onto(1)).keys())
+    }
+
+    @Test
+    fun movesAButtonAndKeepsTheLastFunction() {
+        val shared = tool(FooterTool.Shared)
+        assertEquals("tool:Shared", Footer().drop(shared, Spot.Between(0)).keys().first())
+        assertEquals(listOf("tool:Shared", "tool:Albums"), Footer().drop(shared, Spot.Onto(0)).keys())
+        val one = Footer().add(album).remove("tool:Albums").remove("tool:Shared")
         assertEquals(one, one.remove("tool:Photos"))
+        assertEquals(listOf("tool:Photos"), one.remove(album.key).keys())
     }
 
     @Test
     fun comesBackFromText() {
-        val footer = Footer().drop(album, 1)
+        val footer = Footer().add(album)
         assertEquals(footer, Footer.decode(footer.encode()))
         assertEquals(Footer(), Footer.decode(null))
         assertEquals(Footer(), Footer.decode("nonsense"))

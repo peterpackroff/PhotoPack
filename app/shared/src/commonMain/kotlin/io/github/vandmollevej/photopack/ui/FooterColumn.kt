@@ -1,6 +1,28 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.Dp
+import io.github.vandmollevej.photopack.domain.MAX_ALBUMS
+import io.github.vandmollevej.photopack.domain.MAX_TOOLS
+import io.github.vandmollevej.photopack.domain.Spot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -29,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,7 +65,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,13 +77,11 @@ import io.github.vandmollevej.photopack.domain.Album
 import io.github.vandmollevej.photopack.domain.Footer
 import io.github.vandmollevej.photopack.domain.FooterItem
 import io.github.vandmollevej.photopack.domain.FooterTool
-import io.github.vandmollevej.photopack.domain.MAX_FOOTER_ITEMS
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal fun FooterTool.icon(): ImageVector = when (this) {
@@ -92,69 +110,91 @@ internal fun FooterTool.title(): StringResource = when (this) {
 internal class FooterDrag {
     var item by mutableStateOf<FooterItem?>(null)
     var at by mutableStateOf(Offset.Zero)
-    var column = Rect.Zero
-    val slots = mutableStateMapOf<String, Rect>()
 
-    /** The column after the finger is lifted: the button is placed, moved or, outside the column, taken away. */
+    /** The places of the buttons on the screen, the room between two places, and the height of one place. */
+    var column = Rect.Zero
+    var gap = 0f
+    var pitch = 1f
+
+    /** Where the button under the finger would land, or null when the finger is away from the column. */
+    fun spot(footer: Footer, reach: Float): Spot? {
+        val dragged = item ?: return null
+        val inColumn = at.x <= column.right + reach && at.y >= column.top - reach && at.y <= column.bottom + reach
+        if (!inColumn) return null
+        // The places for functions come first; the empty ones of them are above the buttons. The albums are below.
+        val first = if (dragged is FooterItem.Tool) toolRows(footer) - footer.tools.size else toolRows(footer)
+        return footer.spot(dragged, (at.y - column.top + gap / 2) / pitch - first)
+    }
+
+    /** The column after the finger is lifted: the button is placed, moved or, away from the column, taken away. */
     fun dropped(footer: Footer, reach: Float): Footer {
         val dragged = item ?: return footer
+        val spot = spot(footer, reach)
         item = null
-        val inColumn = at.x <= column.right + reach && at.y >= column.top - reach && at.y <= column.bottom + reach
-        val there = footer.items.any { it.key == dragged.key }
-        if (!inColumn) return if (there) footer.remove(dragged.key) else footer
-        val centers = footer.items.map { slots[it.key]?.center?.y ?: 0f }
-        // A new button goes between the others; a moved one, or one into a full column, takes the nearest place.
-        val index = if (!there && footer.items.size < MAX_FOOTER_ITEMS) {
-            centers.count { it < at.y }
-        } else {
-            centers.indices.minByOrNull { abs(centers[it] - at.y) } ?: 0
-        }
-        return footer.drop(dragged, index)
+        if (spot != null) return footer.drop(dragged, spot)
+        return if (footer.items.any { it.key == dragged.key }) footer.remove(dragged.key) else footer
     }
 }
 
-/** Holding a finger on the element and moving it drags [item]. */
+/** The places for functions while the column is edited: those in use and, while there is room, a free one. */
+internal fun toolRows(footer: Footer): Int = (footer.tools.size + 1).coerceAtMost(MAX_TOOLS)
+
+/**
+ * Moving a finger on the element drags [item]; with [afterHold] the finger must be held still first, so that a list under it
+ * can still be scrolled.
+ */
 @Composable
-private fun Modifier.draggedAs(item: FooterItem, drag: FooterDrag, onDrop: () -> Unit): Modifier {
-    var origin by remember { mutableStateOf(Offset.Zero) }
+private fun Modifier.draggedAs(item: FooterItem, drag: FooterDrag, afterHold: Boolean, onDrop: () -> Unit): Modifier {
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val current by rememberUpdatedState(item)
     val drop by rememberUpdatedState(onDrop)
-    return onGloballyPositioned { origin = it.positionInRoot() }
-        .pointerInput(item.key, drag) {
-            detectDragGesturesAfterLongPress(
-                onDragStart = {
+    return onGloballyPositioned { coordinates = it }
+        .pointerInput(item.key, drag, afterHold) {
+            val start: (Offset) -> Unit = { position ->
+                coordinates?.let {
+                    drag.at = it.localToRoot(position)
                     drag.item = current
-                    drag.at = origin + it
-                },
-                onDrag = { change, amount ->
-                    change.consume()
-                    drag.at += amount
-                },
-                onDragEnd = { drop() },
-                onDragCancel = { drag.item = null },
-            )
+                }
+            }
+            // The place on the screen, not the sum of the moves: the element itself may move while it is dragged.
+            val move: (PointerInputChange, Offset) -> Unit = { change, _ ->
+                change.consume()
+                coordinates?.let { drag.at = it.localToRoot(change.position) }
+            }
+            if (afterHold) {
+                detectDragGesturesAfterLongPress(onDragStart = start, onDrag = move, onDragEnd = { drop() }, onDragCancel = { drag.item = null })
+            } else {
+                detectDragGestures(onDragStart = start, onDrag = move, onDragEnd = { drop() }, onDragCancel = { drag.item = null })
+            }
         }
 }
 
 /**
- * The face of a button of the left column: round, 64 dp. A function shows its symbol; an album shows the album symbol with
+ * The face of a button of the left column: round. A function shows its symbol; an album shows the album symbol with
  * its first photo in it.
  */
 @Composable
-internal fun FooterFace(item: FooterItem, selected: Boolean, thumbnails: ThumbnailLoader<ImageBitmap>, modifier: Modifier = Modifier) {
+internal fun FooterFace(
+    item: FooterItem,
+    selected: Boolean,
+    thumbnails: ThumbnailLoader<ImageBitmap>,
+    modifier: Modifier = Modifier,
+    size: Dp = CircleSize,
+) {
+    val shrunk = size / CircleSize
     val look = if (selected) {
         Modifier.background(PhotoPackColors.RoyalBlue)
     } else {
         Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
     val tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown
-    Box(modifier.size(CircleSize).clip(CircleShape).then(look), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(CircleShape).then(look), contentAlignment = Alignment.Center) {
         when (item) {
-            is FooterItem.Tool -> Icon(item.tool.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize))
-            is FooterItem.Pinned -> Box(Modifier.size(37.dp), contentAlignment = Alignment.Center) {
-                Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(37.dp))
+            is FooterItem.Tool -> Icon(item.tool.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize * shrunk))
+            is FooterItem.Pinned -> Box(Modifier.size(37.dp * shrunk), contentAlignment = Alignment.Center) {
+                Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(37.dp * shrunk))
                 // The photo covers the inside of the album symbol (240..720 across and 160..800 down, of 960).
-                if (item.cover != null) Thumb(item.cover, thumbnails, Modifier.size(width = 19.dp, height = 25.dp))
+                if (item.cover != null) Thumb(item.cover, thumbnails, Modifier.size(width = 19.dp * shrunk, height = 25.dp * shrunk))
             }
         }
     }
@@ -166,42 +206,165 @@ internal fun footerLabel(item: FooterItem): String = when (item) {
     is FooterItem.Pinned -> item.name
 }
 
-/** One button of the column: a tap chooses it, holding it starts editing the column; while editing it can be dragged. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun FooterButton(
-    item: FooterItem,
-    selected: Boolean,
-    thumbnails: ThumbnailLoader<ImageBitmap>,
-    editing: Boolean,
-    drag: FooterDrag,
-    onClick: () -> Unit,
-    onHold: () -> Unit,
-    onDrop: () -> Unit,
-) {
-    val label = footerLabel(item)
-    val act = if (editing) {
-        Modifier.draggedAs(item, drag, onDrop)
-    } else {
-        Modifier.combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onHold)
-    }
-    FooterFace(
-        item,
-        selected,
-        thumbnails,
-        Modifier
-            .onGloballyPositioned { drag.slots[item.key] = it.boundsInRoot() }
-            .semantics {
-                contentDescription = label
-                this.selected = selected
-            }
-            .then(act),
+// The jiggle, the cross and the dashed outline are those of the button editor of See You Cal.
+private val CrossSize = 20.dp
+private val CrossIconSize = 13.dp
+private const val JiggleDegrees = 1.4f
+private const val JiggleMillis = 80
+
+/** The scale of a button that the one under the finger is about to replace. */
+private const val ReplacedScale = 0.6f
+
+private fun Modifier.dashedCircle(color: Color): Modifier = drawBehind {
+    val width = 1.dp.toPx()
+    drawCircle(
+        color,
+        radius = (size.minDimension - width) / 2,
+        style = Stroke(width = width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3 * width, 3 * width))),
     )
 }
 
 /**
+ * The buttons of the left column below the burger button. A tap chooses one, holding it starts editing the column. While it
+ * is edited the buttons shake and have a cross that takes them away, the free places are dashed circles (so the column
+ * moves up by the places for the albums), and a dragged button shows where it lands: between two buttons they move apart
+ * round a blue dashed circle; on top of one, that one shrinks inside a blue dashed circle.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun FooterStack(
+    footer: Footer,
+    size: Dp,
+    gap: Dp,
+    editing: Boolean,
+    drag: FooterDrag,
+    reach: Float,
+    thumbnails: ThumbnailLoader<ImageBitmap>,
+    selected: (FooterItem) -> Boolean,
+    onClick: (FooterItem) -> Unit,
+    onHold: () -> Unit,
+    onRemove: (String) -> Unit,
+    onDrop: () -> Unit,
+) {
+    val tools = footer.tools.size
+    val albums = footer.albums.size
+    val functionRows = if (editing) toolRows(footer) else tools
+    val rows = functionRows + if (editing) MAX_ALBUMS else albums
+
+    val dragged = if (editing) drag.item else null
+    val spot = if (dragged == null) null else drag.spot(footer, reach)
+    // The column as it will be, while the finger is between two buttons; on top of one nothing moves.
+    val next = if (dragged != null && spot is Spot.Between) footer.drop(dragged, spot) else footer
+    val replaced = if (dragged != null && spot is Spot.Onto) {
+        footer.group(dragged).getOrNull(spot.index)?.key?.takeIf { it != dragged.key }
+    } else {
+        null
+    }
+    fun rowOf(item: FooterItem, column: Footer): Int = if (item is FooterItem.Tool) {
+        functionRows - column.tools.size + column.tools.indexOfFirst { it.key == item.key }
+    } else {
+        functionRows + column.albums.indexOfFirst { it.key == item.key }
+    }
+    // The row of the blue circle: the room made for the dragged button, or the button it replaces.
+    val target = when {
+        replaced != null -> footer.items.firstOrNull { it.key == replaced }?.let { rowOf(it, footer) }
+        dragged != null && spot is Spot.Between && next.items.any { it.key == dragged.key } -> rowOf(next.items.first { it.key == dragged.key }, next)
+        else -> null
+    }
+
+    val pitch = with(LocalDensity.current) { (size + gap).toPx() }
+    drag.pitch = pitch
+    drag.gap = with(LocalDensity.current) { gap.toPx() }
+    val jiggle = if (editing) {
+        rememberInfiniteTransition().animateFloat(
+            initialValue = -JiggleDegrees,
+            targetValue = JiggleDegrees,
+            animationSpec = infiniteRepeatable(tween(JiggleMillis, easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)), RepeatMode.Reverse),
+        )
+    } else {
+        null
+    }
+
+    Box(
+        Modifier
+            .size(width = size, height = (size + gap) * rows - gap)
+            .onGloballyPositioned { drag.column = it.boundsInRoot() },
+    ) {
+        if (editing) {
+            val taken = next.items.filter { it.key != dragged?.key }.map { rowOf(it, next) }.toSet()
+            for (row in 0 until rows) {
+                if (row !in taken && row != target) {
+                    Box(Modifier.offset { IntOffset(0, (row * pitch).roundToInt()) }.size(size).dashedCircle(PhotoPackColors.Edge))
+                }
+            }
+        }
+        footer.items.forEach { item ->
+            key(item.key) {
+                val label = footerLabel(item)
+                val shown = next.items.any { it.key == item.key }
+                val row = if (shown) rowOf(item, next) else rowOf(item, footer)
+                val y by animateIntAsState((row * pitch).roundToInt())
+                val scale by animateFloatAsState(if (item.key == replaced) ReplacedScale else 1f)
+                val act = if (editing) {
+                    Modifier.draggedAs(item, drag, afterHold = false, onDrop)
+                } else {
+                    Modifier.combinedClickable(role = Role.Button, onClick = { onClick(item) }, onLongClick = onHold)
+                }
+                // The dragged button keeps its place in the layout, unseen, so that the finger is not lost.
+                val hidden = item.key == dragged?.key || !shown
+                Box(
+                    Modifier
+                        .offset { IntOffset(0, y) }
+                        .size(size)
+                        .graphicsLayer {
+                            alpha = if (hidden) 0f else 1f
+                            rotationZ = jiggle?.value ?: 0f
+                        },
+                ) {
+                    FooterFace(
+                        item,
+                        selected(item),
+                        thumbnails,
+                        Modifier
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .semantics {
+                                contentDescription = label
+                                this.selected = selected(item)
+                            }
+                            .then(act),
+                        size,
+                    )
+                    if (editing && dragged == null && footer.canRemove(item.key)) {
+                        val remove = stringResource(Res.string.footer_remove, label)
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(CrossSize)
+                                .clip(CircleShape)
+                                .background(PhotoPackColors.Brown)
+                                .semantics { contentDescription = remove }
+                                .clickable(role = Role.Button) { onRemove(item.key) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(CrossIconSize))
+                        }
+                    }
+                }
+            }
+        }
+        if (target != null) {
+            Box(Modifier.offset { IntOffset(0, (target * pitch).roundToInt()) }.size(size).dashedCircle(PhotoPackColors.RoyalBlue))
+        }
+    }
+}
+
+/**
  * Editing the left column (requirement R46): the functions at the top, then the albums under a line with its heading in the
- * middle. Holding a finger on one drags it into the column. The column stays where it is, to the left of this.
+ * middle. A tap on one puts it in the first free
+ * place; holding it drags it to a place of its own choosing. The column is to the left of this.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -209,6 +372,7 @@ internal fun FooterEditor(
     albums: List<Album>,
     thumbnails: ThumbnailLoader<ImageBitmap>,
     drag: FooterDrag,
+    onAdd: (FooterItem) -> Unit,
     onDrop: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -233,7 +397,10 @@ internal fun FooterEditor(
                         val item = FooterItem.Tool(tool)
                         val title = stringResource(tool.title())
                         Column(
-                            Modifier.width(72.dp).semantics { contentDescription = title }.draggedAs(item, drag, onDrop),
+                            Modifier.width(72.dp)
+                                .semantics { contentDescription = title }
+                                .draggedAs(item, drag, afterHold = true, onDrop)
+                                .clickable(role = Role.Button) { onAdd(item) },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -252,7 +419,11 @@ internal fun FooterEditor(
             }
             items(albums, key = { it.key }) { album ->
                 val item = FooterItem.Pinned(album.folderId, album.path, album.name, album.covers.firstOrNull())
-                AlbumTile(album, thumbnails, Modifier.draggedAs(item, drag, onDrop))
+                AlbumTile(
+                    album,
+                    thumbnails,
+                    Modifier.draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) },
+                )
             }
         }
     }

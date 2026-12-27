@@ -1,7 +1,10 @@
 package io.github.vandmollevej.photopack.domain
 
-/** The most buttons the left column holds, the burger button and the plus not counted (the owner's answer, requirement R46). */
-const val MAX_FOOTER_ITEMS = 5
+import kotlin.math.floor
+
+/** The most functions, and the most albums, the left column holds; the burger button and the plus not counted. */
+const val MAX_TOOLS = 5
+const val MAX_ALBUMS = 5
 
 /** What can be a button in the left column. */
 enum class FooterTool(val route: Route?) {
@@ -29,28 +32,85 @@ sealed interface FooterItem {
     }
 }
 
-/** The buttons of the left column, from top to bottom. The column is never empty and holds no button twice. */
+/** Where a dragged button would land among the buttons of its own kind. */
+sealed interface Spot {
+    /** Between two buttons (or before the first, or after the last): the others make room. */
+    data class Between(val index: Int) : Spot
+
+    /** On top of a button: it takes that button's place. */
+    data class Onto(val index: Int) : Spot
+}
+
+/**
+ * The buttons of the left column, from top to bottom: the functions, and always below them the albums. An album never takes
+ * the place of a function. There is always at least one function, and no button twice.
+ */
 data class Footer(val items: List<FooterItem> = Default) {
+    val tools: List<FooterItem.Tool> get() = items.filterIsInstance<FooterItem.Tool>()
+    val albums: List<FooterItem.Pinned> get() = items.filterIsInstance<FooterItem.Pinned>()
+
+    /** The buttons of the same kind as [item]: the functions, or the albums. */
+    fun group(item: FooterItem): List<FooterItem> = if (item is FooterItem.Tool) tools else albums
+
+    private fun most(item: FooterItem): Int = if (item is FooterItem.Tool) MAX_TOOLS else MAX_ALBUMS
+
+    private fun with(item: FooterItem, group: List<FooterItem>): Footer =
+        Footer(if (item is FooterItem.Tool) group + albums else tools + group)
+
     /**
-     * [item] is dropped at place [index] of the column. A button that is there already moves there. A full column makes
-     * room by giving up the button that was at that place.
+     * Where [item] would land with the finger at [row], counted in places from the top of the first button of its kind.
+     * The middle half of a button means on top of it, the rest means between.
      */
-    fun drop(item: FooterItem, index: Int): Footer {
-        val at = items.indexOfFirst { it.key == item.key }
-        val list = items.toMutableList()
-        if (at >= 0) {
-            list.removeAt(at)
-            list.add(index.coerceIn(0, list.size), item)
-        } else if (list.size >= MAX_FOOTER_ITEMS) {
-            list[index.coerceIn(0, list.lastIndex)] = item
-        } else {
-            list.add(index.coerceIn(0, list.size), item)
+    fun spot(item: FooterItem, row: Float): Spot {
+        val group = group(item)
+        val own = group.indexOfFirst { it.key == item.key }
+        val at = floor(row).toInt()
+        // A full group has no room between its buttons for one more.
+        if (own < 0 && group.size >= most(item)) return Spot.Onto(at.coerceIn(0, group.lastIndex))
+        if (at < 0) return Spot.Between(0)
+        if (at >= group.size) return Spot.Between(group.size)
+        if (at == own) return Spot.Between(own)
+        val part = row - at
+        return when {
+            part in 0.25f..0.75f -> Spot.Onto(at)
+            part < 0.5f -> Spot.Between(at)
+            else -> Spot.Between(at + 1)
         }
-        return Footer(list)
     }
 
-    /** Takes a button away. The last one stays, so that there is always a way back. */
-    fun remove(key: String): Footer = if (items.size <= 1) this else Footer(items.filterNot { it.key == key })
+    /** [item] is let go at [spot]. A button that is in the column already moves there. */
+    fun drop(item: FooterItem, spot: Spot): Footer {
+        val list = group(item).toMutableList()
+        val own = list.indexOfFirst { it.key == item.key }
+        when (spot) {
+            is Spot.Onto -> {
+                val target = list.getOrNull(spot.index) ?: return this
+                if (target.key == item.key) return this
+                list[spot.index] = item
+                if (own >= 0) list.removeAt(own)
+            }
+            is Spot.Between -> {
+                var index = spot.index.coerceIn(0, list.size)
+                if (own >= 0) {
+                    list.removeAt(own)
+                    if (index > own) index--
+                } else if (list.size >= most(item)) {
+                    return drop(item, Spot.Onto(index.coerceAtMost(list.lastIndex)))
+                }
+                list.add(index, item)
+            }
+        }
+        return with(item, list)
+    }
+
+    /** A tap on a button that is not in the column: it takes the first free place of its kind, if there is one. */
+    fun add(item: FooterItem): Footer =
+        if (items.any { it.key == item.key } || group(item).size >= most(item)) this else with(item, group(item) + item)
+
+    /** The last function stays, so that there is always a way back. */
+    fun canRemove(key: String): Boolean = tools.size > 1 || tools.none { it.key == key }
+
+    fun remove(key: String): Footer = if (canRemove(key)) Footer(items.filterNot { it.key == key }) else this
 
     /** As one text, for keeping it on the phone. */
     fun encode(): String = items.joinToString("\n") { item ->
@@ -63,7 +123,7 @@ data class Footer(val items: List<FooterItem> = Default) {
     companion object {
         val Default: List<FooterItem> = listOf(FooterTool.Photos, FooterTool.Albums, FooterTool.Shared).map { FooterItem.Tool(it) }
 
-        /** What [encode] made. A line that cannot be read is left out; with nothing left the column is the default one. */
+        /** What [encode] made. A line that cannot be read is left out; with no function left the default ones come back. */
         fun decode(text: String?): Footer {
             val items = text.orEmpty().split('\n').mapNotNull { line ->
                 val parts = line.split('\t')
@@ -72,8 +132,10 @@ data class Footer(val items: List<FooterItem> = Default) {
                 } else {
                     FooterTool.entries.firstOrNull { "tool:${it.name}" == line }?.let { FooterItem.Tool(it) }
                 }
-            }.distinctBy { it.key }.take(MAX_FOOTER_ITEMS)
-            return if (items.isEmpty()) Footer() else Footer(items)
+            }.distinctBy { it.key }
+            val read = Footer(items)
+            val tools: List<FooterItem> = read.tools.take(MAX_TOOLS).ifEmpty { Default }
+            return Footer(tools + read.albums.take(MAX_ALBUMS))
         }
     }
 }
