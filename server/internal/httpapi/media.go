@@ -144,7 +144,7 @@ func thumbQuery(r *http.Request) (size int, fit thumb.Fit, msg string) {
 
 // serveThumb sends the thumbnail of a photo that the caller has decided may be seen.
 func (s *Server) serveThumb(w http.ResponseWriter, r *http.Request, p store.Photo, folder store.Folder, size int, fit thumb.Fit, cache string) {
-	if p.Media == "video" || !thumbnailable[extOf(p.RelPath)] {
+	if !canThumbnail(folder, p) {
 		writeError(w, http.StatusUnsupportedMediaType, "there is no thumbnail for this file type yet")
 		return
 	}
@@ -226,6 +226,72 @@ func (s *Server) serveThumb(w http.ResponseWriter, r *http.Request, p store.Phot
 	sendThumbnail(w, r, p, bytes.NewReader(data[0]), cache)
 }
 
+// synologyThumbs are the thumbnails that DSM has already made of a file, kept in @eaDir/<file name>/ beside it, the
+// best one for the size first. They are upright JPEG files, also for HEIC, RAW and video.
+func synologyThumbs(rel string, size int) []string {
+	names := []string{"M", "XL", "SM"}
+	if size > thumbSizes["medium"] {
+		names = []string{"XL", "M", "SM"}
+	}
+	for i, n := range names {
+		names[i] = path.Join(path.Dir(rel), "@eaDir", path.Base(rel), "SYNOPHOTO_THUMB_"+n+".jpg")
+	}
+	return names
+}
+
+// canThumbnail says whether there is something to make a thumbnail from.
+func canThumbnail(folder store.Folder, p store.Photo) bool {
+	if p.Media != "video" && thumbnailable[extOf(p.RelPath)] {
+		return true
+	}
+	for _, rel := range synologyThumbs(p.RelPath, 0) {
+		if f, err := pathsafe.Open(folder.RootPath, rel); err == nil {
+			f.Close()
+			return true
+		}
+	}
+	return false
+}
+
+// renderFrom starts from the thumbnail that DSM made, which is small and quick to decode, and reads the original only
+// when there is none.
+func renderFrom(folder store.Folder, p store.Photo, variants []thumbVariant) ([][]byte, error) {
+	opts := make([]thumb.Options, len(variants))
+	size := 0
+	for i, v := range variants {
+		opts[i] = thumb.Options{Size: v.size, Fit: v.fit}
+		size = max(size, v.size)
+	}
+	for _, rel := range synologyThumbs(p.RelPath, size) {
+		f, err := pathsafe.Open(folder.RootPath, rel)
+		if err != nil {
+			continue
+		}
+		data, err := thumb.RenderAll(f, 1, opts)
+		f.Close()
+		if err == nil {
+			return data, nil
+		}
+	}
+	if p.Media == "video" || !thumbnailable[extOf(p.RelPath)] {
+		return nil, thumb.ErrUnsupported
+	}
+	src, err := pathsafe.Open(folder.RootPath, p.RelPath)
+	if err != nil {
+		return nil, err
+	}
+	defer src.Close()
+	orientation := 1
+	if ext := extOf(p.RelPath); ext == ".jpg" || ext == ".jpeg" {
+		if info, err := src.Stat(); err == nil {
+			if x, ok := exif.Read(src, info.Size()); ok {
+				orientation = x.Orientation
+			}
+		}
+	}
+	return thumb.RenderAll(src, orientation, opts)
+}
+
 // thumbVariant is one thumbnail of a photo: how big, and what shape.
 type thumbVariant struct {
 	size int
@@ -246,24 +312,7 @@ func (s *Server) thumbCachePath(p store.Photo, v thumbVariant) string {
 // render makes the thumbnails of a photo, one for each variant, in the order of the variants, from one reading and one
 // decoding of the file, and keeps them.
 func (s *Server) render(folder store.Folder, p store.Photo, variants []thumbVariant) ([][]byte, error) {
-	src, err := pathsafe.Open(folder.RootPath, p.RelPath)
-	if err != nil {
-		return nil, err
-	}
-	defer src.Close()
-	orientation := 1
-	if ext := extOf(p.RelPath); ext == ".jpg" || ext == ".jpeg" {
-		if info, err := src.Stat(); err == nil {
-			if x, ok := exif.Read(src, info.Size()); ok {
-				orientation = x.Orientation
-			}
-		}
-	}
-	opts := make([]thumb.Options, len(variants))
-	for i, v := range variants {
-		opts[i] = thumb.Options{Size: v.size, Fit: v.fit}
-	}
-	data, err := thumb.RenderAll(src, orientation, opts)
+	data, err := renderFrom(folder, p, variants)
 	if err != nil {
 		return nil, err
 	}
@@ -369,7 +418,7 @@ func (s *Server) warmRound(ctx context.Context) (made int) {
 
 // warmOne makes the thumbnails of one photo that are not there yet.
 func (s *Server) warmOne(ctx context.Context, folder store.Folder, p store.Photo) bool {
-	if p.Media == "video" || !thumbnailable[extOf(p.RelPath)] {
+	if !canThumbnail(folder, p) {
 		return false
 	}
 	var missing []thumbVariant
