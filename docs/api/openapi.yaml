@@ -210,6 +210,7 @@ paths:
       summary: List photos in time order, optionally filtered
       parameters:
         - { name: folder_id, in: query, schema: { type: string }, description: Only this folder. Omit for all photos. }
+        - { name: album, in: query, schema: { type: string }, description: "Only the items that lie directly in this album (a path from GET /albums). Needs folder_id." }
         - { name: unfiled, in: query, schema: { type: boolean }, description: Only photos that are in no folder. }
         - { name: from, in: query, schema: { type: string, format: date-time } }
         - { name: to, in: query, schema: { type: string, format: date-time } }
@@ -271,6 +272,47 @@ paths:
                 $ref: "#/components/schemas/Photo"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /albums:
+    get:
+      tags: [photos]
+      summary: List the albums (the folders below the attached folders that hold photos, and the empty ones)
+      responses:
+        "200": { description: "items: [{folder_id, path, name, count, covers (up to four photo ids), writable}]" }
+    post:
+      tags: [photos]
+      summary: Make a new album, a folder directly in an attached folder (needs the right to upload)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folder_id, name]
+              properties:
+                folder_id: { type: string }
+                name: { type: string, maxLength: 100 }
+      responses:
+        "201": { description: The new album }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: There is already an album with that name }
+  /albums/move:
+    post:
+      tags: [photos]
+      summary: Move the files of photos into an album (nothing is written over)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folder_id, path, photo_ids]
+              properties:
+                folder_id: { type: string }
+                path: { type: string }
+                photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
+      responses:
+        "200": { description: "moved (a number) and failed [{photo_id, error}]. A moved photo gets a new id." }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /places:
     get:
       tags: [photos]

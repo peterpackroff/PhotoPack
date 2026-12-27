@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
+import io.github.vandmollevej.photopack.library.AlbumsController
 import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.LoginController
@@ -46,7 +47,10 @@ fun App(secureStore: SecureStore) {
                 library.start()
                 onDispose { library.stop() }
             }
-            val services = remember(api, library, thumbnails) { AppServices(api, library, thumbnails) }
+            val albums = remember(library) { AlbumsController(api, scope, onMoved = library::reload) }
+            val services = remember(api, library, thumbnails, albums) {
+                AppServices(api, library, thumbnails, albums, secureStore)
+            }
             AppShell(services = services, onLogout = controller::logout)
         } else {
             LoginScreen(state, onChange = controller::update, onSubmit = controller::submit)

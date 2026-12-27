@@ -395,5 +395,6 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         width = o["width"].asInt() ?: 0,
         height = o["height"].asInt() ?: 0,
         isScreenshot = o["screenshot"].asBool() == true,
+        folderId = o["folder_id"].asText().orEmpty(),
     )
 }

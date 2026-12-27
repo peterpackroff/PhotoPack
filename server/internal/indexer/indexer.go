@@ -186,7 +186,7 @@ func (s *streamer) items(items []media.Item) error {
 				return err
 			}
 		}
-		p := store.Photo{ID: id(s.folderID, primary(it)), FolderID: s.folderID, RelPath: primary(it)}
+		p := store.Photo{ID: ID(s.folderID, primary(it)), FolderID: s.folderID, RelPath: primary(it)}
 		switch {
 		case it.Kind == media.Video:
 			p.Media = "video"
@@ -242,7 +242,8 @@ func primary(it media.Item) string {
 	return it.Video
 }
 
-func id(folderID, rel string) string {
+// ID is the id of the item at rel (its primary file, slash-separated) in an attached folder.
+func ID(folderID, rel string) string {
 	sum := sha1.Sum([]byte(folderID + "\x00" + rel))
 	return hex.EncodeToString(sum[:16])
 }

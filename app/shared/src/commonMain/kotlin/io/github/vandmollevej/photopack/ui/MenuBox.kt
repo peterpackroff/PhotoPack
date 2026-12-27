@@ -8,6 +8,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -44,20 +51,40 @@ private val BoxPadding = 24.dp
 private val ButtonGap = 12.dp
 private const val ButtonsPerRow = 2
 
-// UNSPECIFIED: bigger than before, from sizes the app already has: the camera button's 64 dp circle and 28 dp icon, and the
-// 96 dp width of the old footer buttons for each button with its text.
-private val MenuButtonSize = 64.dp
-private val MenuIconSize = 28.dp
-private val CellWidth = 96.dp
+// The owner's choice (2026-12-27): twice as big as before, both the circle (64 dp) and the icon (28 dp), with small text below.
+private val MenuButtonSize = 128.dp
+private val MenuIconSize = 56.dp
+
+// The owner asked for rounded corners and a blurred background. 28 dp is the corner of the dialog of Material 3.
+internal val BoxShape = RoundedCornerShape(28.dp)
+
+/** How much the screen behind an open box is blurred (see docs/DESIGN.md). */
+internal val BackgroundBlur = 20.dp
 
 /**
- * The burger menu (requirement R65): a box in the middle of the screen, inside the safe area, with the six items as round icon
- * buttons, two in each of three rows, each with its name below. A touch anywhere outside the box, the footer included,
- * calls [onDismiss]; choosing an item calls [onChoose]. The layer behind the box that catches those touches is invisible,
- * because no colour or transparency for a dimmed one has been given.
+ * The burger menu (requirement R65): a box in the middle of the screen with the six items as round icon buttons, two in
+ * each of three rows, each with its name below.
  */
 @Composable
 internal fun MenuOverlay(onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
+    BoxOverlay(onDismiss) {
+        MenuItem.entries.chunked(ButtonsPerRow).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                row.forEach { item ->
+                    IconCell(item.icon(), stringResource(item.title()), onClick = { onChoose(item) })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A box with rounded corners in the middle of the screen, inside the safe area. The screen behind it is blurred by whoever
+ * shows the box (see [BackgroundBlur]). A touch anywhere outside the box calls [onDismiss]; the layer that catches it is
+ * invisible, because no colour for a dimmed one has been given.
+ */
+@Composable
+internal fun BoxOverlay(onDismiss: () -> Unit, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     val close = stringResource(Res.string.menu_close)
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -72,28 +99,23 @@ internal fun MenuOverlay(onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
                 ),
         )
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-            MenuBox(onChoose)
-        }
-    }
-}
-
-@Composable
-private fun MenuBox(onChoose: (MenuItem) -> Unit) {
-    Column(
-        Modifier
-            .background(PhotoPackColors.Cream)
-            .border(1.dp, PhotoPackColors.Edge)
-            // A touch in the box, between the buttons, must not reach the layer behind it that closes the menu.
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(BoxPadding),
-        verticalArrangement = Arrangement.spacedBy(ButtonGap),
-    ) {
-        MenuItem.entries.chunked(ButtonsPerRow).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
-                row.forEach { item ->
-                    MenuCell(item, onChoose)
-                }
-            }
+            Column(
+                Modifier
+                    .padding(EdgePadding)
+                    .clip(BoxShape)
+                    .background(PhotoPackColors.Cream)
+                    .border(1.dp, PhotoPackColors.Edge, BoxShape)
+                    // A touch in the box, between the buttons, must not reach the layer behind it that closes the box.
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    // Not so wide that nothing is left to close it on.
+                    .widthIn(max = 420.dp)
+                    // A box with a list of its own scrolls that list instead.
+                    .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .padding(BoxPadding),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(ButtonGap),
+                content = content,
+            )
         }
     }
 }
@@ -118,16 +140,15 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.LogOut -> Res.string.menu_log_out
 }
 
-/** A round icon button with its name in plain brown text below it, no background. */
+/** A round icon button with its name in small brown text below it, no background. */
 @Composable
-private fun MenuCell(item: MenuItem, onChoose: (MenuItem) -> Unit) {
-    val title = stringResource(item.title())
+internal fun IconCell(icon: ImageVector, title: String, onClick: () -> Unit) {
     Column(
-        Modifier.width(CellWidth).clickable(role = Role.Button, onClick = { onChoose(item) }),
+        Modifier.width(MenuButtonSize).clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        CircleButton(item.icon(), title, onClick = { onChoose(item) }, size = MenuButtonSize, iconSize = MenuIconSize)
-        Text(title, color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
+        CircleButton(icon, title, onClick = onClick, size = MenuButtonSize, iconSize = MenuIconSize)
+        Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }

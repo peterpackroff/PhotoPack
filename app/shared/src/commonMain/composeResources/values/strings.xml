@@ -78,6 +78,17 @@
     <string name="plus">Add</string>
     <string name="back">Back</string>
     <string name="album_new">New album</string>
+    <string name="album_add_to">Add to album</string>
+    <string name="album_name">Name</string>
+    <string name="album_create">Create</string>
+    <string name="album_loading">Loading albums…</string>
+    <string name="album_none">There are no albums yet.</string>
+    <string name="album_empty">There are no photos in this album.</string>
+    <string name="album_no_folder">You may not make albums in any folder.</string>
+    <string name="album_moved">Photos moved: %1$d</string>
+    <string name="album_not_moved">Photos that could not be moved: %1$d</string>
+    <string name="album_no_write">PhotoPack may not write in the folder. In DSM, give the user PhotoPack write access to the shared folder.</string>
+    <string name="footer_done">Done</string>
     <string name="camera_saved">Photo saved in PhotoPack.</string>
     <string name="camera_denied">PhotoPack is not allowed to use the camera. Allow it in the Settings of the phone.</string>
     <string name="camera_unavailable">The camera could not be opened on this phone.</string>

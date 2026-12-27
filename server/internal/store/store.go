@@ -63,6 +63,10 @@ type Query struct {
 	// only the photos that are in no country. NoPlace and Country are not used together.
 	Country, Place string
 	NoPlace        bool
+
+	// With InAlbum, only the items that lie directly in the folder Album below the attached folder.
+	InAlbum bool
+	Album   string
 }
 
 // Store is the photo index.
@@ -385,6 +389,13 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 	if !q.To.IsZero() {
 		where = append(where, "taken_at < ?")
 		args = append(args, q.To.Unix())
+	}
+	if q.InAlbum {
+		// substr and instr count characters, so the length is in runes.
+		prefix := q.Album + "/"
+		n := len([]rune(prefix))
+		where = append(where, "substr(rel_path, 1, ?) = ? AND instr(substr(rel_path, ?), '/') = 0")
+		args = append(args, n, prefix, n+1)
 	}
 	from := "photos"
 	if q.Country != "" || q.NoPlace {

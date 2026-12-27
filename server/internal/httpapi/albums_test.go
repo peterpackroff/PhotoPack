@@ -1,0 +1,71 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+)
+
+func TestAlbums(t *testing.T) {
+	f := newAttach(t)
+	rec := post(f.handler, "/api/v1/folders", "admin", `{"name":"Photos","path":"`+filepath.ToSlash(filepath.Join(f.root, "photo"))+`"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("attach: %d %s", rec.Code, rec.Body)
+	}
+	var folder folderJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &folder); err != nil {
+		t.Fatal(err)
+	}
+	id := access.FolderID(folder.ID)
+	f.grants["parent"][id] = access.Rights{Read: true, Upload: true}
+	f.grants["guest"][id] = access.Rights{Read: true}
+	f.scanner.Wait()
+	albumsOf := func(user string) []albumJSON {
+		var body struct{ Items []albumJSON }
+		rec := get(f.handler, "/api/v1/albums", user)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("albums: %d %s", rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Items
+	}
+	if a := albumsOf("parent"); len(a) != 1 || a[0].Name != "2024" || a[0].Count != 1 || len(a[0].Covers) != 1 || !a[0].Writable {
+		t.Fatalf("%+v", a)
+	}
+
+	if rec := post(f.handler, "/api/v1/albums", "guest", `{"folder_id":"`+folder.ID+`","name":"Ferie"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("a reader made an album: %d", rec.Code)
+	}
+	if rec := post(f.handler, "/api/v1/albums", "parent", `{"folder_id":"`+folder.ID+`","name":"Ferie"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+
+	var all struct{ Items []photoJSON }
+	_ = json.Unmarshal(get(f.handler, "/api/v1/photos", "parent").Body.Bytes(), &all)
+	var moving string
+	for _, p := range all.Items {
+		if p.Name == "b.jpg" {
+			moving = p.ID
+		}
+	}
+	rec = post(f.handler, "/api/v1/albums/move", "parent", `{"folder_id":"`+folder.ID+`","path":"Ferie","photo_ids":["`+moving+`"]}`)
+	var result moveResultJSON
+	_ = json.Unmarshal(rec.Body.Bytes(), &result)
+	if rec.Code != http.StatusOK || result.Moved != 1 || len(result.Failed) != 0 {
+		t.Fatalf("move: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, "photo", "Ferie", "b.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	var in struct{ Items []photoJSON }
+	_ = json.Unmarshal(get(f.handler, "/api/v1/photos?folder_id="+folder.ID+"&album=Ferie", "parent").Body.Bytes(), &in)
+	if len(in.Items) != 1 || in.Items[0].Name != "b.jpg" || in.Items[0].ID == moving {
+		t.Fatalf("%+v", in.Items)
+	}
+}

@@ -58,6 +58,7 @@ type Server struct {
 	warmFailed map[string]struct{} // the thumbnails that could not be made (only the warmer looks at it)
 	now        func() time.Time
 	zipSem     chan struct{} // limits how many zip files are sent at the same time
+	moveMu     sync.Mutex    // one move of photos at a time, so that two of them cannot take the same name
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
 	// Limits on what can be tried (see package ratelimit).
@@ -110,6 +111,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/photos/{id}/thumbnail", s.withUser(s.thumbnail))
 	mux.HandleFunc("GET /api/v1/photos/{id}/original", s.withUser(s.original))
 	mux.HandleFunc("GET /api/v1/photos/{id}/live", s.withUser(s.live))
+	s.albumRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
 	return secureHeaders(mux)
@@ -327,6 +329,13 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 			return
 		}
 		query.Limit = n
+	}
+	if album := q.Get("album"); album != "" {
+		if q.Get("folder_id") == "" {
+			writeError(w, http.StatusBadRequest, "album needs folder_id")
+			return
+		}
+		query.InAlbum, query.Album = true, album
 	}
 	if msg := placeFilter(q, &query); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
