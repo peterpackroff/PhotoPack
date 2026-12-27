@@ -326,8 +326,9 @@ class GeotagsController(
 
     // Reads the places and the photos of the open place again, and returns when that is done.
     private suspend fun reload() {
-        loadPoints()
+        val pins = loadPoints()
         loadSummary().join()
+        pins.join()
         loadPhotos()?.join()
     }
 
@@ -350,9 +351,9 @@ class GeotagsController(
         return job
     }
 
-    private fun loadPoints() {
+    private fun loadPoints(): Job {
         pointsJob?.cancel()
-        pointsJob = scope.launch {
+        val job = scope.launch {
             mutableState.update { it.copy(pointsProblem = null) }
             when (val result = api.mapPoints()) {
                 // The pins that were kept stay on the map; the reason is said.
@@ -363,6 +364,8 @@ class GeotagsController(
                 }
             }
         }
+        pointsJob = job
+        return job
     }
 
     private fun loadPhotos(): Job? {
