@@ -69,10 +69,16 @@ func isTIFFHeader(b []byte) bool {
 	return len(b) >= 4 && (string(b[:4]) == "II*\x00" || string(b[:4]) == "MM\x00*")
 }
 
+const (
+	maxSegments = 512
+	maxHeader   = 4 << 20
+)
+
 // jpegTIFF returns the TIFF data inside the EXIF segment of a JPEG.
 func jpegTIFF(r io.ReaderAt, size int64) ([]byte, bool) {
 	off := int64(2)
-	for off+4 <= size {
+	// The EXIF segment is near the start: a long chain of small segments is not followed.
+	for steps := 0; off+4 <= size && steps < maxSegments && off < maxHeader; steps++ {
 		var hdr [4]byte
 		if _, err := r.ReadAt(hdr[:], off); err != nil || hdr[0] != 0xFF {
 			return nil, false

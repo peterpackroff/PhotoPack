@@ -256,6 +256,78 @@ class LoginControllerTest {
         assertNull(dsm.logins.last()["device_id"])
     }
 
+    /** A store with a remembered login, and a controller on the login screen because the server did not answer. */
+    private suspend fun TestScope.formWithARememberedLogin(dsm: Dsm, store: MemorySecureStore): LoginController {
+        rememberedLogin(deviceId = "DEVICE-1").forEach { (key, value) -> if (value != null) store.write(key, value) }
+        dsm.up = false
+        val c = controller(dsm, store)
+        c.start()
+        settled(c)
+        dsm.up = true
+        return c
+    }
+
+    @Test
+    fun theRememberedPasswordAndPhoneIdNeverGoToAnotherServerOrAccount() = runTest {
+        for ((server, account) in listOf(
+            "other.example.net:5001" to "peter",
+            "nas.example.net" to "peter",
+            "nas.example.net:5001" to "someone-else",
+        )) {
+            val dsm = Dsm()
+            val store = MemorySecureStore()
+            val c = formWithARememberedLogin(dsm, store)
+            c.type(server = server, account = account, password = "")
+            c.submit()
+            val state = settled(c)
+            assertEquals(Problem.WrongCredentials, state.problem, "$server $account")
+            assertTrue(dsm.logins.isEmpty(), "$server $account")
+            assertEquals(rememberedLogin(deviceId = "DEVICE-1"), store.remembered(), "$server $account")
+        }
+    }
+
+    @Test
+    fun aTypedPasswordForAnotherServerGoesWithoutThePhoneIdAndReplacesWhatWasRemembered() = runTest {
+        val dsm = Dsm()
+        val store = MemorySecureStore()
+        val c = formWithARememberedLogin(dsm, store)
+        c.type(server = "other.example.net:5001")
+        c.submit()
+        assertEquals(LoginPhase.LoggedIn, settled(c).phase)
+        assertNull(dsm.logins.last()["device_id"])
+        assertEquals("other.example.net:5001", store.read(LoginKeys.Server))
+        assertNull(store.read(LoginKeys.DeviceId))
+        assertNull(store.read(LoginKeys.DeviceAccount))
+    }
+
+    @Test
+    fun theSameServerWrittenAnotherWayStillUsesWhatIsRemembered() = runTest {
+        val dsm = Dsm()
+        val c = formWithARememberedLogin(dsm, MemorySecureStore())
+        c.type(server = "https://NAS.example.net:5001/", account = "peter", password = "")
+        c.submit()
+        assertEquals(LoginPhase.LoggedIn, settled(c).phase)
+        assertEquals("secret", dsm.logins.last()["passwd"])
+        assertEquals("DEVICE-1", dsm.logins.last()["device_id"])
+    }
+
+    @Test
+    fun theRememberedPasswordIsNotPutInTheFieldWhenDsmAsksForTheCode() = runTest {
+        val dsm = Dsm().apply { twoStep = true }
+        val store = MemorySecureStore()
+        rememberedLogin().forEach { (key, value) -> if (value != null) store.write(key, value) }
+        val c = controller(dsm, store)
+        c.start()
+        val state = settled(c)
+        assertTrue(state.needsCode)
+        assertEquals("", state.form.password)
+
+        c.update(state.form.copy(code = "123456"))
+        c.submit()
+        assertEquals(LoginPhase.LoggedIn, settled(c).phase)
+        assertEquals("secret", dsm.logins.last()["passwd"])
+    }
+
     @Test
     fun theNextStartOpensTheAppAtOnceWithoutALogin() = runTest {
         val dsm = Dsm()

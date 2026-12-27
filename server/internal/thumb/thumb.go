@@ -76,6 +76,8 @@ func RenderAll(src io.ReadSeeker, orientation int, opts []Options) ([][]byte, er
 	if _, err := src.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
+	release := Reserve(int64(cfg.Width) * int64(cfg.Height))
+	defer release()
 	img, _, err := image.Decode(src)
 	if err != nil {
 		return nil, classify(err)

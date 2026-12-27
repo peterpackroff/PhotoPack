@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"net/http"
 	"os"
 	"strconv"
@@ -264,6 +265,11 @@ func (s *Server) faceCrop(w http.ResponseWriter, r *http.Request, _ access.User,
 	f, err := s.deps.People.VisibleFace(r.Context(), readable, r.PathValue("id"))
 	if err != nil {
 		peopleError(w, err)
+		return
+	}
+	// The picture of a face of a photo whose file is gone is not sent.
+	if !s.photoExists(r.Context(), f.PhotoID) {
+		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
 	dir := s.deps.People.CropDir()
@@ -637,4 +643,22 @@ func (s *Server) adminPeopleWipe(w http.ResponseWriter, r *http.Request, u acces
 		s.deps.Faces.Kick()
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// photoExists says whether the photo is in the index and its file is still there.
+func (s *Server) photoExists(ctx context.Context, id string) bool {
+	p, err := s.deps.Store.PhotoByID(ctx, id)
+	if err != nil {
+		return false
+	}
+	folder, err := s.deps.Store.Folder(ctx, p.FolderID)
+	if err != nil {
+		return false
+	}
+	file, err := pathsafe.Open(folder.RootPath, p.RelPath)
+	if err != nil {
+		return false
+	}
+	file.Close()
+	return true
 }

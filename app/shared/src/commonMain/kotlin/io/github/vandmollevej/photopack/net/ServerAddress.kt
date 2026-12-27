@@ -115,6 +115,19 @@ fun parseServerInput(raw: String): ParsedServer {
     return ok(ServerTarget.Address(host, port))
 }
 
+/**
+ * Which server a typed text stands for, written one way however it was typed (case, `https://`, a path after it): what a
+ * remembered password and id of this phone are bound to. Null for a text that cannot be used. An address without a port
+ * and one with a port are not the same, because another port can be another program.
+ */
+internal fun serverIdentity(typed: String): String? = when (val parsed = parseServerInput(typed)) {
+    is ParsedServer.Ok -> when (val target = parsed.target) {
+        is ServerTarget.Address -> "address ${target.host} ${target.port ?: ""}"
+        is ServerTarget.QuickConnect -> "quickconnect ${target.id}"
+    }
+    is ParsedServer.Rejected -> null
+}
+
 private fun ok(target: ServerTarget): ParsedServer = ParsedServer.Ok(target)
 
 private fun reject(problem: ServerInputProblem): ParsedServer = ParsedServer.Rejected(problem)

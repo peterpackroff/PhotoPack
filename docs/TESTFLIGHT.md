@@ -21,14 +21,20 @@ The workflow does the following, in this order:
 2. Xcode: it picks the newest stable Xcode on the runner and stops if it is older than 26, because Apple requires the iOS 26 SDK for uploads (`scripts/ci/select-xcode.sh`).
 3. The four secrets (`scripts/ci/asc-credentials.sh`): the Team ID and the Key ID must have 10 letters and digits, the Issuer ID must be a UUID, and the key must be an EC P-256 private key. A `.p8` that was pasted from Windows or a chat is repaired first (Windows line breaks, `\n` written out, everything on one line, no BEGIN and END lines, or the whole file as base64), rewritten in the form Xcode reads and checked with OpenSSL. The message says which secret is wrong and why. It never prints a secret.
 4. The app record (`scripts/ci/asc_check_app.py`): it asks App Store Connect whether an app with the bundle id exists. If App Store Connect says there is none, the run stops with the steps to create it. If the check itself fails for any other reason (the key is rejected, no network), it only warns and the build goes on, because the export does its own login and a mistake in this check must never block a release.
-5. The Kotlin framework, the Xcode project, the unsigned archive and the ad hoc signature.
+5. The Kotlin framework, the Xcode project, the unsigned archive and the ad hoc signature (job `build`).
 6. `scripts/ci/check-archive.sh` looks inside the archive for the things App Store Connect refuses an upload for, or that would stop the app at start (bundle id, version and build number, icon, the export-compliance key, iPhone only, arm64, the Compose resources that hold every text of the app, and the key that Compose Multiplatform needs on an iPhone with a 120 Hz screen).
-7. Export, signing and upload (`scripts/ci/export_options.py` writes the export options).
-8. A second job on Linux (`scripts/ci/asc_wait_build.py`) waits until Apple has processed the build, which takes a few minutes and sometimes much longer, and says whether TestFlight can use it. Apple turns a build down by e-mail only, so this is the only place where a rejection shows up in the run. If the question cannot be answered, it only warns: the upload itself has worked by then.
+7. Export, signing and upload (job `upload`; `scripts/ci/export_options.py` writes the export options). The team id is put into the archive here, because the build job does not know it.
+8. A last job on Linux (`scripts/ci/asc_wait_build.py`) waits until Apple has processed the build, which takes a few minutes and sometimes much longer, and says whether TestFlight can use it. Apple turns a build down by e-mail only, so this is the only place where a rejection shows up in the run. If the question cannot be answered, it only warns: the upload itself has worked by then.
 
 The `mobile` workflow builds the same archive on every pull request to `app/` and signs it ad hoc with the real `codesign`, so a mistake shows up there first. Only the export, which needs Apple's certificate, cannot run there.
 
 **The logs of this repository are public.** Everything `xcodebuild` prints in the export step goes through `scripts/ci/redact.sh`, which hides the name in a signing identity, e-mail addresses and team and account names. It is a best-effort filter. Do not add steps that print certificates, profiles or whole logs.
+
+## Who sees the API key
+
+The workflow has four jobs. `build` runs Gradle, Homebrew, the dependencies and the third-party actions and has **no secrets**; it hands the unsigned, ad hoc signed archive on as an artifact that is kept for one day. `upload` downloads it and is the only job that signs and uploads: it writes the key just before the export and removes it right after. `preflight` (before the build) and `verify` (after the upload) use the key to ask App Store Connect a question. The three jobs with the key run only this repository's scripts and GitHub's own actions. All actions in this workflow are pinned to a commit SHA; to update one, look up the SHA of the new tag (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`).
+
+Do not give the `build` job a secret.
 
 ## One-time setup (needs the owner's Apple and GitHub accounts)
 
@@ -41,7 +47,7 @@ The `mobile` workflow builds the same archive on every pull request to `app/` an
 
 ## Releasing on command
 
-Start the workflow as shown at the top. The build number is the run number of the workflow, so it always goes up. When the second job has finished green, the build is ready under TestFlight in App Store Connect and in the TestFlight app on the phone of an internal tester.
+Start the workflow as shown at the top. The build number is the run number of the workflow, so it always goes up. When the last job has finished green, the build is ready under TestFlight in App Store Connect and in the TestFlight app on the phone of an internal tester.
 
 ## If a run fails
 
@@ -58,8 +64,8 @@ Start the workflow as shown at the top. The build number is the run number of th
 | `No signing certificate "iOS Distribution" found`, or `No profiles for ... were found`, in the export step | Check that the bundle id is registered (step 2), that the Team ID is the team that owns it, and that the team has no certificate limit reached (developer.apple.com -> Certificates). The distribution logs are printed in the run under "Show the distribution logs". |
 | `Program License Agreement` or `agreement` in an error | The account holder has to accept the new agreement at developer.apple.com and in App Store Connect. Only they can. Then start the run again. |
 | An error code like `ITMS-90...` at the end of the export step | Read the message from Apple. The usual causes are a bundle id, version or build number that App Store Connect does not accept, or a problem with the icon. |
-| The second job says `Apple could not process the build` | Apple's reason comes by e-mail to the account holder and stands under the build in App Store Connect -> TestFlight. |
-| The second job says `waits for the export compliance answer` | Answer the question about encryption under the build in App Store Connect -> TestFlight. The app says it uses none of its own (`ITSAppUsesNonExemptEncryption`), which should make the question unnecessary. |
+| The last job says `Apple could not process the build` | Apple's reason comes by e-mail to the account holder and stands under the build in App Store Connect -> TestFlight. |
+| The last job says `waits for the export compliance answer` | Answer the question about encryption under the build in App Store Connect -> TestFlight. The app says it uses none of its own (`ITSAppUsesNonExemptEncryption`), which should make the question unnecessary. |
 | An e-mail from Apple about `ITMS-91053: Missing API declaration` after an upload | The app needs a privacy manifest (`PrivacyInfo.xcprivacy`) with the reasons Apple lists in the e-mail. It is not in the app yet, see `OPEN-DECISIONS.md`. |
 
 Features that read the camera, the photo library or the location need usage descriptions in the app (`NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`, ...). Add them when those features are built, or the upload is refused.

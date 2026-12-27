@@ -53,7 +53,19 @@ type FileStation struct {
 	opt     FileStationOptions
 	mu      sync.Mutex
 	cache   map[string]rightsAnswer
+	paths   map[string]pathAnswer // what DSM said about sub-folders and files
 }
+
+type pathAnswer struct {
+	ok    bool
+	until time.Time
+}
+
+const (
+	pathBatch       = 100 // how many paths DSM is asked about at a time
+	maxCachedPaths  = 50000
+	pathLifetimeMin = 60 * time.Second // a library has many sub-folders, so an answer about one is believed this long
+)
 
 // NewFileStation makes a FileStation that asks DSM at baseURL, which is this NAS (for example http://127.0.0.1:5000).
 func NewFileStation(baseURL string, folders FolderLookup, o FileStationOptions) *FileStation {
@@ -69,7 +81,7 @@ func NewFileStation(baseURL string, folders FolderLookup, o FileStationOptions) 
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &FileStation{base: strings.TrimSuffix(baseURL, "/"), folders: folders, opt: o, cache: map[string]rightsAnswer{}}
+	return &FileStation{base: strings.TrimSuffix(baseURL, "/"), folders: folders, opt: o, cache: map[string]rightsAnswer{}, paths: map[string]pathAnswer{}}
 }
 
 // Rights implements access.Provider. Share is never given here: DSM has no such right, and PhotoPack's own is not built.
@@ -171,8 +183,10 @@ type permAnswer struct {
 // or from another address. Every other error means that the question itself is wrong.
 var sessionErrors = map[int]bool{105: true, 106: true, 107: true, 119: true, 150: true}
 
-func (p *FileStation) ask(ctx context.Context, s access.Session, virtualPath, realPath string) (access.Rights, error) {
-	paths, _ := json.Marshal([]string{virtualPath})
+// getinfo asks DSM about paths. A session that DSM does not accept gives an empty answer.
+func (p *FileStation) getinfo(ctx context.Context, s access.Session, virtualPaths []string) (permAnswer, error) {
+	var none permAnswer
+	paths, _ := json.Marshal(virtualPaths)
 	additional, _ := json.Marshal([]string{"real_path", "perm"})
 	form := url.Values{
 		"api":        {"SYNO.FileStation.List"},
@@ -183,7 +197,7 @@ func (p *FileStation) ask(ctx context.Context, s access.Session, virtualPath, re
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.base+"/webapi/entry.cgi", strings.NewReader(form.Encode()))
 	if err != nil {
-		return access.Rights{}, err
+		return none, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -197,21 +211,29 @@ func (p *FileStation) ask(ctx context.Context, s access.Session, virtualPath, re
 	}
 	resp, err := p.opt.Client.Do(req)
 	if err != nil {
-		return access.Rights{}, fmt.Errorf("DSM could not be asked: %w", err)
+		return none, fmt.Errorf("DSM could not be asked: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return access.Rights{}, fmt.Errorf("DSM answered with HTTP %d", resp.StatusCode)
+		return none, fmt.Errorf("DSM answered with HTTP %d", resp.StatusCode)
 	}
 	var a permAnswer
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&a); err != nil {
-		return access.Rights{}, errors.New("DSM answered with something that is not JSON")
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&a); err != nil {
+		return none, errors.New("DSM answered with something that is not JSON")
 	}
 	if !a.Success {
 		if sessionErrors[a.Error.Code] {
-			return access.Rights{}, nil
+			return none, nil
 		}
-		return access.Rights{}, fmt.Errorf("DSM answered with error %d", a.Error.Code)
+		return none, fmt.Errorf("DSM answered with error %d", a.Error.Code)
+	}
+	return a, nil
+}
+
+func (p *FileStation) ask(ctx context.Context, s access.Session, virtualPath, realPath string) (access.Rights, error) {
+	a, err := p.getinfo(ctx, s, []string{virtualPath})
+	if err != nil {
+		return access.Rights{}, err
 	}
 	if len(a.Data.Files) != 1 {
 		return access.Rights{}, nil
@@ -231,4 +253,81 @@ func (p *FileStation) ask(ctx context.Context, s access.Session, virtualPath, re
 		Upload: read && acl.Write && acl.Append,
 		Delete: read && acl.Del,
 	}, nil
+}
+
+// Denied implements access.PathProvider. It fails closed: a path that DSM does not confirm as readable is denied.
+func (p *FileStation) Denied(ctx context.Context, u access.User, id access.FolderID, paths []string, dirs bool) ([]string, error) {
+	if u.Session.SID == "" {
+		return paths, nil
+	}
+	folder, err := p.folders.Folder(ctx, string(id))
+	if errors.Is(err, store.ErrNotFound) {
+		return paths, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	virtual, ok := fileStationPath(folder.RootPath)
+	if !ok {
+		return paths, nil
+	}
+	lifetime := max(p.opt.Lifetime, pathLifetimeMin)
+	if !dirs {
+		lifetime = p.opt.Lifetime
+	}
+	prefix := u.Session.SID + "\x00" + string(id) + "\x00" + fmt.Sprint(dirs) + "\x00"
+	var denied, unknown []string
+	now := p.opt.Now()
+	p.mu.Lock()
+	for _, rel := range paths {
+		hit, found := p.paths[prefix+rel]
+		switch {
+		case !found || !now.Before(hit.until):
+			unknown = append(unknown, rel)
+		case !hit.ok:
+			denied = append(denied, rel)
+		}
+	}
+	p.mu.Unlock()
+	for start := 0; start < len(unknown); start += pathBatch {
+		batch := unknown[start:min(start+pathBatch, len(unknown))]
+		allowed, err := p.askPaths(ctx, u.Session, virtual, folder.RootPath, batch, dirs)
+		if err != nil {
+			return nil, err
+		}
+		p.mu.Lock()
+		if len(p.paths)+len(batch) > maxCachedPaths {
+			p.paths = map[string]pathAnswer{}
+		}
+		for _, rel := range batch {
+			p.paths[prefix+rel] = pathAnswer{ok: allowed[rel], until: now.Add(lifetime)}
+			if !allowed[rel] {
+				denied = append(denied, rel)
+			}
+		}
+		p.mu.Unlock()
+	}
+	return denied, nil
+}
+
+func (p *FileStation) askPaths(ctx context.Context, s access.Session, virtualRoot, realRoot string, rels []string, dirs bool) (map[string]bool, error) {
+	virtual := make([]string, len(rels))
+	wanted := make(map[string]string, len(rels))
+	for i, rel := range rels {
+		virtual[i] = path.Join(virtualRoot, rel)
+		wanted[path.Join(filepath.ToSlash(realRoot), rel)] = rel
+	}
+	a, err := p.getinfo(ctx, s, virtual)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, f := range a.Data.Files {
+		rel, ok := wanted[path.Clean(f.Additional.RealPath)]
+		acl := f.Additional.Perm.ACL
+		if ok && f.Code == 0 && acl.Read && (!dirs || acl.Exec) {
+			out[rel] = true
+		}
+	}
+	return out, nil
 }

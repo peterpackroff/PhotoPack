@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"time"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // Located is the place that the lookup made of the position of a photo.
@@ -135,9 +137,11 @@ func (s *Store) PlaceGroups(ctx context.Context, folderIDs []string, from, to ti
 		where = append(where, "photos.taken_at < ?")
 		args = append(args, to.Unix())
 	}
+	hidden, hiddenArgs := visibility.Clause(ctx, "photos.id")
+	args = append(args, hiddenArgs...)
 	query := `SELECT photo_place.country, photo_place.place, COUNT(*), MIN(photos.taken_at), MAX(photos.taken_at)
 FROM photos LEFT JOIN photo_place ON photo_place.photo_id = photos.id
-WHERE ` + joinAnd(where) + `
+WHERE ` + joinAnd(where) + hidden + `
 GROUP BY photo_place.country, photo_place.place`
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

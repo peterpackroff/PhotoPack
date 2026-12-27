@@ -72,7 +72,9 @@ internal object LoginKeys {
  * With the box "Remember me on this device" ticked (it is, to begin with) it remembers the login in the [SecureStore]
  * until the user logs out, as Synology Photos does: the server and the account as typed, the password, and DSM's id for
  * this phone, which lets DSM skip the code of two-step verification the next time. It also remembers DSM's login itself,
- * so that the next start opens the app at once, with no login screen and nothing to wait for. Only when DSM says that
+ * so that the next start opens the app at once, with no login screen and nothing to wait for. The password and the id of
+ * the phone belong to that server and that account: for any other they are neither used nor sent, and the password has
+ * to be typed. Only when DSM says that
  * the login has ended ([sessionEnded]) does it log in again, quietly, with what it remembers. A server that cannot be
  * reached just then (it is restarting) does not bring the login screen: the app stays and tries again until DSM has
  * answered, and only a refusal from DSM shows the screen. Behind the open app it
@@ -198,9 +200,12 @@ class LoginController(
         if (!quiet) mutableState.value = LoginUiState(phase = LoginPhase.Working, form = form, needsCode = needsCode)
         val remember = form.remember
         val account = form.account.trim()
-        // Nothing typed in the password field: the remembered password is used (a retry after a failed start). With the
-        // box not ticked nothing is remembered, so nothing is used.
-        val password = form.password.ifEmpty { if (remember) read(LoginKeys.Password).orEmpty() else "" }
+        // What is remembered is used only for the server and the account it was remembered for, and only with the box
+        // ticked. Looked up before anything is written.
+        val remembered = remember && remembersLoginFor(form.server, account)
+        // Nothing typed in the password field: the remembered password is used (a retry after a failed start). For
+        // another server or account it is not, and the empty field asks for it.
+        val password = form.password.ifEmpty { if (remembered) read(LoginKeys.Password).orEmpty() else "" }
 
         val target = when (val parsed = parseServerInput(form.server)) {
             is ParsedServer.Ok -> parsed.target
@@ -218,7 +223,7 @@ class LoginController(
             }
         }
 
-        val deviceId = if (remember) {
+        val deviceId = if (remembered) {
             read(LoginKeys.DeviceId)?.takeIf { read(LoginKeys.DeviceAccount).equals(account, ignoreCase = true) }
         } else {
             null
@@ -246,12 +251,15 @@ class LoginController(
                     // Not mistakes: DSM wants the code, or the code was wrong. The screen asks for it.
                     Problem.CodeRequired, Problem.WrongCode -> mutableState.value = LoginUiState(
                         phase = LoginPhase.Form,
-                        form = form.copy(code = ""),
+                        // A quiet login's password is the remembered one: it never goes into the field, where it would
+                        // stay if the server or the account were changed.
+                        form = form.copy(password = if (quiet) "" else form.password, code = ""),
                         needsCode = true,
                         problem = result.problem,
                     )
                     else -> {
-                        if (result.problem == Problem.WrongCredentials) delete(LoginKeys.Password)
+                        // A refusal from another server or account says nothing about the remembered password.
+                        if (result.problem == Problem.WrongCredentials && remembered) delete(LoginKeys.Password)
                         fail(form, needsCode, result.problem)
                     }
                 }
@@ -281,7 +289,18 @@ class LoginController(
         return false
     }
 
+    /** Whether what is remembered was remembered for the server [server] stands for, and for [account]. */
+    private fun remembersLoginFor(server: String, account: String): Boolean {
+        val identity = serverIdentity(server) ?: return false
+        return identity == read(LoginKeys.Server)?.let(::serverIdentity) &&
+            read(LoginKeys.Account)?.trim().equals(account, ignoreCase = true)
+    }
+
     private fun keepLogin(server: String, account: String, password: String, session: Session, deviceId: String?) {
+        // The old ones go first: a write that fails must not leave a password or an id of the phone next to another
+        // server or account than its own.
+        listOf(LoginKeys.Server, LoginKeys.Account, LoginKeys.Password, LoginKeys.DeviceId, LoginKeys.DeviceAccount)
+            .forEach { delete(it) }
         write(LoginKeys.Server, server)
         write(LoginKeys.Account, account)
         write(LoginKeys.Password, password)

@@ -161,6 +161,14 @@ func (s *Server) public(h publicHandler) http.HandlerFunc {
 				return
 			}
 		}
+		if allowed {
+			ctx, confirmed, err := s.shareContext(r.Context(), sh)
+			if err != nil {
+				s.renderPage(w, http.StatusInternalServerError, pageData{Message: "Something went wrong. Try again later."})
+				return
+			}
+			allowed, r = confirmed, r.WithContext(ctx)
+		}
 		if !allowed {
 			msg := "This link no longer works."
 			if why == shares.Used {

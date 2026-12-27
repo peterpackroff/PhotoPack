@@ -123,7 +123,12 @@ func ScanStream(ctx context.Context, folderID, root string, known map[string]sto
 	if opt.Every <= 0 {
 		opt.Every = 2 * time.Second
 	}
-	s := &streamer{ctx: ctx, folderID: folderID, root: root, known: known, opt: opt, emit: emit, ids: map[string]struct{}{}, last: time.Now()}
+	handle, err := pathsafe.OpenRoot(root)
+	if err != nil {
+		return Found{}, err
+	}
+	defer handle.Close()
+	s := &streamer{handle: handle, ctx: ctx, folderID: folderID, root: root, known: known, opt: opt, emit: emit, ids: map[string]struct{}{}, last: time.Now()}
 	s.taken = make(map[string]string, len(opt.IDs))
 	for rel, id := range opt.IDs {
 		s.taken[id] = rel
@@ -138,6 +143,7 @@ func ScanStream(ctx context.Context, folderID, root string, known map[string]sto
 }
 
 type streamer struct {
+	handle   *os.Root
 	ctx      context.Context
 	folderID string
 	root     string
@@ -147,8 +153,8 @@ type streamer struct {
 	p        Progress
 	ids      map[string]struct{}
 	batch    []store.Photo
-	last     time.Time // when something was last handed over
-	n        int       // items looked at, so the context is looked at now and then
+	last     time.Time         // when something was last handed over
+	n        int               // items looked at, so the context is looked at now and then
 	taken    map[string]string // the ids that are in use, and by which path
 }
 
@@ -173,7 +179,7 @@ func (s *streamer) walk(rel string) error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(filepath.Join(s.root, filepath.FromSlash(rel)))
+	entries, err := readDir(s.handle, rel)
 	if err != nil {
 		if rel == "" {
 			return err
@@ -222,8 +228,8 @@ func (s *streamer) items(items []media.Item) error {
 		default:
 			p.Media = "photo"
 		}
-		info, err := os.Lstat(filepath.Join(s.root, filepath.FromSlash(p.RelPath)))
-		if err != nil {
+		info, err := s.handle.Lstat(filepath.FromSlash(p.RelPath))
+		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		p.Size = info.Size()
@@ -328,4 +334,35 @@ func readPhotoDetails(root string, p *store.Photo) {
 			}
 		}
 	}
+}
+
+// readDir lists a folder below the root, sorted by name. The folder that is listed is the one that was looked at: a
+// folder that is swapped for a link while the scan runs is not followed.
+func readDir(root *os.Root, rel string) ([]os.DirEntry, error) {
+	name := "."
+	if rel != "" {
+		name = filepath.FromSlash(rel)
+	}
+	before, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !before.IsDir() {
+		return nil, errors.New("not a folder any more")
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	after, err := f.Stat()
+	if err != nil || !os.SameFile(before, after) {
+		return nil, errors.New("the folder was replaced while it was read")
+	}
+	entries, err := f.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	return entries, nil
 }

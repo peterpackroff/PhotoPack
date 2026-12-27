@@ -3,6 +3,7 @@ package scan
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"sort"
 	"strconv"
@@ -12,6 +13,9 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/indexer"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
+
+// maxItems is how many items one attached folder may hold: more would take more memory than a NAS has.
+const maxItems = 500_000
 
 // State is where the reading of a folder stands.
 type State string
@@ -175,12 +179,21 @@ func (s *Scanner) fail(folderID string, started time.Time, why string) {
 func (s *Scanner) run(folderID string) {
 	defer s.wg.Done()
 	for {
+		started := time.Now()
 		s.scanOnce(folderID)
+		took := time.Since(started)
 		s.mu.Lock()
 		j := s.jobs[folderID]
 		if j.again && s.ctx.Err() == nil {
 			j.again = false
 			s.mu.Unlock()
+			// A folder that takes long to read is not read again at once.
+			if took > time.Minute {
+				select {
+				case <-time.After(min(took, 10*time.Minute)):
+				case <-s.ctx.Done():
+				}
+			}
 			continue
 		}
 		delete(s.jobs, folderID)
@@ -203,6 +216,11 @@ func (s *Scanner) scanOnce(folderID string) {
 	if err != nil {
 		s.logf("scan: folder %s: %v", folderID, err)
 		s.fail(folderID, started, "the folder is not known to the index: "+err.Error())
+		return
+	}
+	known1, err := s.store.PinFolder(s.ctx, folder) // is this the folder that was attached?
+	if err != nil {
+		s.fail(folderID, started, "the index could not be read: "+err.Error())
 		return
 	}
 	s.update(folderID, func(st *Status) {
@@ -233,6 +251,9 @@ func (s *Scanner) scanOnce(folderID string) {
 		opt.IDs[rel] = p.ID
 	}
 	found, err := indexer.ScanStream(s.ctx, folder.ID, folder.RootPath, known, opt, func(batch []store.Photo, p indexer.Progress) error {
+		if p.Items > maxItems {
+			return fmt.Errorf("the folder has more than %d items", maxItems)
+		}
 		if err := s.store.SavePhotos(s.ctx, batch); err != nil {
 			return err
 		}
@@ -272,12 +293,20 @@ func (s *Scanner) scanOnce(folderID string) {
 	}
 	// A share that is not mounted, or a disk that sleeps, looks like an empty folder. The index of a folder that had
 	// photos is never emptied by one scan.
+	// It is emptied when two readings in a row find the folder, known to be the one that was attached, empty.
+	emptyKey := "empty:" + folderID
 	if found.Items == 0 {
-		if n, err := s.store.CountPhotos(s.ctx, folder.ID); err != nil || n > 0 {
+		before, _ := s.store.Meta(s.ctx, emptyKey)
+		confirmed := known1 && found.Unreadable == 0 && before == "1"
+		if n, err := s.store.CountPhotos(s.ctx, folder.ID); err != nil || (n > 0 && !confirmed) {
+			_ = s.store.SetMeta(s.ctx, emptyKey, "1")
 			s.logf("scan: %q looks empty but the index holds photos from it, so the index is left as it was", folder.Name)
 			s.fail(folderID, started, "the folder looks empty but the index holds photos from it, so the index was left as it was")
 			return
 		}
+	}
+	if found.Items > 0 {
+		_ = s.store.SetMeta(s.ctx, emptyKey, "")
 	}
 	// Files that are gone are removed now, when the whole folder has been read. If a sub-folder could not be read, what
 	// is in it is not known, so nothing is removed.

@@ -58,7 +58,19 @@ func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, u access.Use
 			writeError(w, http.StatusInternalServerError, "could not count the photos")
 			return
 		}
+		paths := make([]string, len(dirs))
+		for i, d := range dirs {
+			paths[i] = d.Path
+		}
+		denied, err := access.Denied(r.Context(), s.deps.Access, u, access.FolderID(v.ID), paths, true)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check the rights")
+			return
+		}
 		for _, d := range dirs {
+			if slices.Contains(denied, d.Path) {
+				continue
+			}
 			a := stats[d.Path]
 			if a.Count == 0 && !d.Empty {
 				continue
@@ -152,6 +164,11 @@ func (s *Server) moveToAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 	}
 	target, err := s.deps.Store.Folder(r.Context(), req.FolderID)
 	if err != nil || !albums.IsAlbum(target.RootPath, req.Path) {
+		writeError(w, http.StatusNotFound, "there is no such album")
+		return
+	}
+	denied, err := access.Denied(r.Context(), s.deps.Access, u, access.FolderID(target.ID), []string{req.Path}, true)
+	if err != nil || len(denied) > 0 {
 		writeError(w, http.StatusNotFound, "there is no such album")
 		return
 	}

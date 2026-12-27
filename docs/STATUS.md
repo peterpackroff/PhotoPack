@@ -51,3 +51,13 @@ What exists, what is checked, and what is next. Updated 2026-12-26. The server p
 ## Not started
 
 Bulk renaming with log and rollback, a map of the places, writing a place into HEIC files, adding the photos of a place to a folder, widgets, faces in HEIC photos (they cannot be decoded yet). The full list of requirements is kept by the owner; the decisions made without asking are in `OPEN-DECISIONS.md`.
+
+## Security review fixes (2026-12-27)
+
+The 16 findings of the static review are addressed. What changes in behaviour:
+
+- A sub-folder or file that DSM denies a user is not listed, shown or shared (rights are asked per path).
+- A link or share shows the sub-folders its owner was last confirmed to read: a new sub-folder appears after the owner has opened the app. Shares made before this change show nothing until then. A link still lasts as chosen (once, or a period).
+- The server keeps at most 2048 MB of thumbnails (`PHOTOPACK_THUMB_CACHE_MB`).
+- A folder that is empty on two readings in a row, and is still the folder that was attached, is removed from the index.
+- Not verified on a real NAS: per-path answers from File Station, and the split TestFlight workflow (it has not been run).

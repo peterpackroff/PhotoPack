@@ -116,3 +116,8 @@ func (p rightsProvider) Rights(ctx context.Context, u access.User, f access.Fold
 	}
 	return r, nil
 }
+
+// Denied implements access.PathProvider: the rights inside a folder are DSM's alone.
+func (p rightsProvider) Denied(ctx context.Context, u access.User, f access.FolderID, paths []string, dirs bool) ([]string, error) {
+	return access.Denied(ctx, p.inner, u, f, paths, dirs)
+}

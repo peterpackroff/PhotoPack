@@ -8,6 +8,7 @@ package albums
 import (
 	"errors"
 	"fmt"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"io"
 	"io/fs"
 	"os"
@@ -54,7 +55,7 @@ type Dir struct {
 
 // Dirs lists every folder below root, however deep. A sub-folder that cannot be read is listed, but not looked into.
 func Dirs(root string) ([]Dir, error) {
-	r, err := os.OpenRoot(root)
+	r, err := pathsafe.OpenRoot(root)
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -96,7 +97,7 @@ func Create(root, name string) error {
 	if !ValidName(name) {
 		return ErrName
 	}
-	r, err := os.OpenRoot(root)
+	r, err := pathsafe.OpenRoot(root)
 	if err != nil {
 		return mapError(err)
 	}
@@ -117,7 +118,7 @@ func IsAlbum(root, rel string) bool {
 			return false
 		}
 	}
-	r, err := os.OpenRoot(root)
+	r, err := pathsafe.OpenRoot(root)
 	if err != nil {
 		return false
 	}
@@ -150,14 +151,14 @@ func Run(m Move) (Moved, error) {
 	if m.SourceRoot == m.TargetRoot && path.Dir(m.File) == m.Dir {
 		return Moved{File: m.File, Video: m.Video}, nil // it is there already
 	}
-	source, err := os.OpenRoot(m.SourceRoot)
+	source, err := pathsafe.OpenRoot(m.SourceRoot)
 	if err != nil {
 		return Moved{}, mapError(err)
 	}
 	defer source.Close()
 	target := source
 	if m.TargetRoot != m.SourceRoot {
-		if target, err = os.OpenRoot(m.TargetRoot); err != nil {
+		if target, err = pathsafe.OpenRoot(m.TargetRoot); err != nil {
 			return Moved{}, mapError(err)
 		}
 		defer target.Close()
