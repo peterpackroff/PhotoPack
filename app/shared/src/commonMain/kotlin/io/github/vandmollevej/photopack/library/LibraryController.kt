@@ -70,6 +70,12 @@ class LibraryController(
     /** Reads it all again, after a failure. */
     fun retry() = start()
 
+    /** Reads it all again after photos have been changed, also when a read is running: that one may hold the old ids. */
+    fun reload() {
+        stop()
+        start()
+    }
+
     /** The screen is gone: stops reading. */
     fun stop() {
         job?.cancel()

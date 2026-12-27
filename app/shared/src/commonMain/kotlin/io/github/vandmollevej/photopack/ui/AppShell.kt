@@ -3,6 +3,23 @@ package io.github.vandmollevej.photopack.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import io.github.vandmollevej.photopack.domain.Footer
+import io.github.vandmollevej.photopack.domain.FooterItem
+import io.github.vandmollevej.photopack.domain.FooterTool
+import io.github.vandmollevej.photopack.resources.album_empty
+import io.github.vandmollevej.photopack.resources.album_loading
+import io.github.vandmollevej.photopack.resources.album_moved
+import io.github.vandmollevej.photopack.resources.album_no_write
+import io.github.vandmollevej.photopack.resources.album_none
+import io.github.vandmollevej.photopack.resources.album_not_moved
+import io.github.vandmollevej.photopack.resources.back
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,9 +74,6 @@ import io.github.vandmollevej.photopack.resources.library_no_folders
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu
 import io.github.vandmollevej.photopack.resources.plus
-import io.github.vandmollevej.photopack.resources.tab_albums
-import io.github.vandmollevej.photopack.resources.tab_photos
-import io.github.vandmollevej.photopack.resources.tab_shared
 import io.github.vandmollevej.photopack.resources.view_actual_size
 import io.github.vandmollevej.photopack.resources.view_adapted
 import io.github.vandmollevej.photopack.resources.view_detail
@@ -71,29 +84,30 @@ import org.jetbrains.compose.resources.stringResource
 
 // UNSPECIFIED: no sizes have been given yet. These are simple placeholders (see docs/DESIGN.md).
 private val ButtonWidth = 96.dp
-private val FooterHeight = 280.dp
 
-/** The three footer buttons, from top to bottom: Photos, Albums, Delte. Each is a round button with only its icon. */
-private enum class Tab(val title: StringResource, val icon: ImageVector) {
-    Photos(Res.string.tab_photos, Symbols.PhotoLibrary),
-    Albums(Res.string.tab_albums, Symbols.PhotoAlbum),
-    Shared(Res.string.tab_shared, Symbols.Group),
-}
+/** Where the left column is kept on the phone. */
+private const val FooterKey = "photopack.footer"
 
 /**
- * The shell of the app: a burger button and three round icon buttons stacked at the bottom left, a round camera button at
- * the bottom right, and a plus above the buttons while photos are marked (requirements R38, R44, R65). The burger button
- * opens the menu: a box in the middle of the screen with six round icon buttons ([MenuOverlay]), which closes on a touch
- * outside it. An item of the menu either logs out or opens its own screen ([Route]), which covers the whole app and has a
- * way back.
+ * The shell of the app: a burger button and the buttons of the left column at the bottom left (Photos, Albums and Delte to
+ * begin with; holding one edits the column), a round camera button at the bottom right, and a plus above the column while
+ * photos are marked (requirements R38, R44, R46, R65). The burger button opens the menu: a box in the middle of the screen
+ * ([MenuOverlay]). The screen behind a box is blurred.
  */
 @Composable
 fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val library = services.library
+    val albums = services.albums
     val thumbnails = services.thumbnails
-    var selected by remember { mutableStateOf(Tab.Photos) }
+    var tab by remember { mutableStateOf(FooterTool.Photos) }
+    var openAlbum by remember { mutableStateOf<FooterItem.Pinned?>(null) }
+    var footer by remember { mutableStateOf(Footer.decode(services.store.read(FooterKey))) }
+    var editing by remember { mutableStateOf(false) }
+    val drag = remember { FooterDrag() }
     var menuState by remember { mutableStateOf(MenuState()) }
+    var plusBox by remember { mutableStateOf<PlusBox?>(null) }
     var route by remember { mutableStateOf<Route?>(null) }
+    var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var mode by remember { mutableStateOf(ViewMode.Squares) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
@@ -113,69 +127,192 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         }
     }
     val state by library.state.collectAsState()
+    val albumsState by albums.state.collectAsState()
+    LaunchedEffect(albumsState.moved, albumsState.failure) {
+        if (albumsState.moved != null || albumsState.failure != null) {
+            delay(8000)
+            albums.clearMessage()
+        }
+    }
+    LaunchedEffect(albums, tab, editing, plusBox) {
+        if (tab == FooterTool.Albums || editing || plusBox == PlusBox.PickAlbum) albums.refresh()
+    }
     val actions = remember(onLogout) { MenuActions(onOpen = { route = it }, onLogOut = onLogout) }
 
+    fun show(next: FooterTool) {
+        tab = next
+        openAlbum = null
+        albums.close()
+        selection = Selection()
+    }
+    fun openPinned(album: FooterItem.Pinned) {
+        tab = FooterTool.Albums
+        openAlbum = album
+        selection = Selection()
+        albums.open(album.folderId, album.path)
+    }
+    fun drop(reach: Float) {
+        val next = drag.dropped(footer, reach)
+        if (next != footer) {
+            footer = next
+            services.store.write(FooterKey, next.encode())
+        }
+    }
+    val reach = with(LocalDensity.current) { CircleSize.toPx() }
+    val boxOpen = menuState.isOpen || plusBox != null
+    // The photos that the screen shows now: those of the open album, or all of them.
+    val shown = if (openAlbum != null) albumsState.photos else state.photos
+    val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + EdgePadding * 2
+
     Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream)) {
-        if (selected == Tab.Photos) {
-            if (state.photos.isNotEmpty()) {
+        // Everything behind a box is blurred while it is open.
+        Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier)) {
+            val album = openAlbum
+            if (tab == FooterTool.Photos) {
+                if (state.photos.isNotEmpty()) {
+                    PhotoOverview(
+                        photos = state.photos,
+                        mode = mode,
+                        selection = selection,
+                        onSelectionChange = { selection = it },
+                        thumbnails = thumbnails,
+                        onOpen = { viewing = it },
+                        bottomPadding = footerHeight,
+                        modifier = Modifier.padding(top = 64.dp),
+                    )
+                    ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
+                    // The photos that came before a failure stay, and the failure is said above them.
+                    if (state.phase == LibraryPhase.Failed) {
+                        LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.TopStart).padding(EdgePadding).padding(end = 150.dp))
+                    }
+                } else {
+                    LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
+                }
+            } else if (tab == FooterTool.Albums && album != null) {
                 PhotoOverview(
-                    photos = state.photos,
+                    photos = albumsState.photos,
                     mode = mode,
                     selection = selection,
                     onSelectionChange = { selection = it },
                     thumbnails = thumbnails,
                     onOpen = { viewing = it },
-                    bottomPadding = FooterHeight,
-                    modifier = Modifier.padding(top = 64.dp),
+                    bottomPadding = footerHeight,
+                    modifier = Modifier.padding(top = 76.dp),
                 )
+                Row(
+                    Modifier.align(Alignment.TopStart).padding(EdgePadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { show(FooterTool.Albums) })
+                    Text(album.name, color = PhotoPackColors.Brown)
+                }
                 ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
-                // The photos that came before a failure stay, and the failure is said above them.
-                if (state.phase == LibraryPhase.Failed) {
-                    LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.TopStart).padding(EdgePadding).padding(end = 150.dp))
+                if (albumsState.photos.isEmpty()) {
+                    Text(
+                        stringResource(if (albumsState.photosLoading) Res.string.library_loading else Res.string.album_empty),
+                        color = PhotoPackColors.Brown,
+                        modifier = Modifier.align(Alignment.Center).padding(EdgePadding),
+                    )
+                }
+            } else if (tab == FooterTool.Albums) {
+                if (albumsState.albums.isEmpty()) {
+                    Text(
+                        stringResource(if (albumsState.loading) Res.string.album_loading else Res.string.album_none),
+                        color = PhotoPackColors.Brown,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                } else {
+                    AlbumGrid(
+                        albumsState.albums,
+                        thumbnails,
+                        onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
+                        modifier = Modifier.fillMaxSize().padding(top = 64.dp),
+                        contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
+                    )
                 }
             } else {
-                LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
+                Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown, modifier = Modifier.align(Alignment.Center))
             }
-        } else {
-            Box(Modifier.align(Alignment.Center)) {
-                Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
-            }
-        }
 
-        // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the top one:
-        // a new album on Albums, and the action for the marked photos on Photos (nothing is done with them yet).
-        Column(
-            Modifier.align(Alignment.BottomStart).pointerInput(Unit) { detectTapGestures { } }.padding(EdgePadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (selected == Tab.Albums) {
-                CircleButton(Symbols.Add, stringResource(Res.string.album_new), onClick = {})
-            } else if (selected == Tab.Photos && selection.isSelecting) {
-                CircleButton(Symbols.Add, stringResource(Res.string.plus), onClick = {})
+            if (editing) {
+                FooterEditor(albumsState.albums, thumbnails, drag, onDrop = { drop(reach) }, onDone = { editing = false })
             }
-            CircleButton(Symbols.Menu, stringResource(Res.string.menu), onClick = { menuState = menuState.toggled() })
-            Tab.entries.forEach { tab ->
+
+            // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the
+            // top one: a new album on Albums, and what can be done with the marked photos.
+            Column(
+                Modifier.align(Alignment.BottomStart)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(EdgePadding)
+                    .onGloballyPositioned { drag.column = it.boundsInRoot() },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!editing) {
+                    if (selection.isSelecting && tab != FooterTool.Shared) {
+                        CircleButton(Symbols.Add, stringResource(Res.string.plus), onClick = { plusBox = PlusBox.Actions })
+                    } else if (tab == FooterTool.Albums && openAlbum == null) {
+                        CircleButton(Symbols.Add, stringResource(Res.string.album_new), onClick = { plusBox = PlusBox.NewAlbum })
+                    }
+                }
                 CircleButton(
-                    icon = tab.icon,
-                    label = stringResource(tab.title),
-                    onClick = { selected = tab },
-                    selected = tab == selected,
+                    Symbols.Menu,
+                    stringResource(Res.string.menu),
+                    onClick = { if (editing) editing = false else menuState = menuState.toggled() },
                 )
+                footer.items.forEach { item ->
+                    key(item.key) {
+                        FooterButton(
+                            item = item,
+                            selected = when (item) {
+                                is FooterItem.Tool -> item.tool == tab && openAlbum == null
+                                is FooterItem.Pinned -> item.key == openAlbum?.key
+                            },
+                            thumbnails = thumbnails,
+                            editing = editing,
+                            drag = drag,
+                            onClick = {
+                                when (item) {
+                                    is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
+                                    is FooterItem.Pinned -> openPinned(item)
+                                }
+                            },
+                            onHold = {
+                                selection = Selection()
+                                editing = true
+                            },
+                            onDrop = { drop(reach) },
+                        )
+                    }
+                }
+            }
+
+            if (!editing) {
+                val moved = albumsState.moved
+                val failure = albumsState.failure
+                val message = when {
+                    failure != null -> failure.message ?: stringResource(failure.problem.sentence())
+                    moved != null && moved.failed > 0 && moved.reason == "no write access" -> stringResource(Res.string.album_no_write)
+                    moved != null && moved.failed > 0 -> stringResource(Res.string.album_not_moved, moved.failed)
+                    moved != null -> stringResource(Res.string.album_moved, moved.moved)
+                    else -> cameraMessage?.let { stringResource(it) }
+                }
+                message?.let {
+                    Text(
+                        it,
+                        color = PhotoPackColors.Brown,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
+                            .padding(end = EdgePadding, bottom = EdgePadding * 2 + 64.dp).widthIn(max = 260.dp),
+                    )
+                }
+                CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.padding(EdgePadding), onClick = openCamera)
             }
         }
 
-        cameraMessage?.let {
-            Text(
-                stringResource(it),
-                color = PhotoPackColors.Brown,
-                textAlign = TextAlign.End,
-                modifier = Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
-                    .padding(end = EdgePadding, bottom = EdgePadding * 2 + 64.dp).widthIn(max = 260.dp),
-            )
-        }
-        CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.padding(EdgePadding), onClick = openCamera)
+        DraggedButton(drag, thumbnails)
 
-        // Above the footer and the camera button, so that a touch anywhere outside the box only closes the menu.
+        // Above the footer and the camera button, so that a touch anywhere outside a box only closes it.
         if (menuState.isOpen) {
             MenuOverlay(
                 onDismiss = { menuState = menuState.dismissed() },
@@ -183,18 +320,61 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             )
         }
 
+        val marked = shown.filter { it.id in selection.ids }
+        val writable = state.folders.filter { it.rights.upload }
+        when (plusBox) {
+            PlusBox.Actions -> PlusActions(
+                onDismiss = { plusBox = null },
+                onShare = {
+                    sharing = selection.ids
+                    selection = Selection()
+                    plusBox = null
+                    route = Route.Sharing
+                },
+                onAdd = { plusBox = PlusBox.PickAlbum },
+                onNew = { plusBox = PlusBox.NewAlbum },
+            )
+            PlusBox.PickAlbum -> PickAlbum(
+                albumsState.albums,
+                albumsState.loading,
+                thumbnails,
+                onDismiss = { plusBox = null },
+                onPick = {
+                    albums.move(it, selection.ids.toList())
+                    selection = Selection()
+                    plusBox = null
+                },
+            )
+            PlusBox.NewAlbum -> NewAlbum(
+                folders = writable,
+                preferred = marked.firstOrNull()?.folderId,
+                onDismiss = { plusBox = null },
+                onCreate = { folderId, name ->
+                    albums.create(folderId, name, selection.ids.toList())
+                    selection = Selection()
+                    plusBox = null
+                },
+            )
+            null -> Unit
+        }
+
         viewing?.let { PhotoViewer(it, thumbnails, onBack = { viewing = null }) }
 
         // Last, so that it covers everything, the footer included.
-        route?.let { RouteScreen(it, services, onBack = { route = null }) }
+        route?.let {
+            RouteScreen(it, services, sharing, onBack = {
+                route = null
+                sharing = emptySet()
+            })
+        }
     }
 }
 
 /** The screen of a [Route]. Each is in its own file, and gets [services] and the way back. */
 @Composable
-private fun RouteScreen(route: Route, services: AppServices, onBack: () -> Unit) {
+private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String>, onBack: () -> Unit) {
     when (route) {
-        Route.Sharing -> SharingScreen(services, onBack)
+        Route.Sharing -> SharingScreen(services, onBack, sharing)
         Route.SharedItems -> SharedItemsScreen(services, onBack)
         Route.Geotags -> GeotagsScreen(services, onBack)
         Route.People -> PeopleScreen(services, onBack)

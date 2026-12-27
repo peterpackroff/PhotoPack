@@ -11,4 +11,6 @@ data class Photo(
     val width: Int = 0,
     val height: Int = 0,
     val isScreenshot: Boolean = false,
+    /** The attached folder the photo is in. */
+    val folderId: String = "",
 )

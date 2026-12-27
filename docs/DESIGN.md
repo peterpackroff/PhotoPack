@@ -98,3 +98,14 @@ The owner has said what these two screens are for (requirement R47: people as fa
 - The left column of buttons and the ground round it (its 16 dp padding) take every touch, so none reaches the photos below. The same for the camera button.
 - Camera button: opens the system camera. The photo is kept in the app's own folder `camera` (not the gallery). One plain brown line above the button says if it was saved, if the camera is refused (allow it in the phone's Settings) or cannot be opened; it goes away after 6 seconds.
 - Sharing: the screen lists the shares that exist (the same list as Shared items, only "by me"); the form for a new share shows only after the plus.
+
+## Plus, albums and the left column (2026-12-27)
+
+The owner's choices:
+
+- **Boxes** (burger menu and the plus): rounded corners, the screen behind blurred, round icon buttons twice as big as before (128 dp circle, 56 dp icon) with small text below (Material 3 `bodySmall`). The owner will draw his own icons later.
+- **Plus on marked photos:** a box with Share (`share`), Add to album (`photo_album`) and New album (`add`).
+- **Albums** are the folders below the attached folders. Two columns; each shows four photos of the album with its name in small text below. Moving photos into an album moves the files.
+- **Left column:** holding a button opens the editor: the functions at the top, then a line with "Albums" in the middle, then the albums. Holding one and dragging it into the column adds it (up to five buttons); dragging a button out takes it away. A pinned album shows the `photo_album` symbol with the album's first photo in it.
+
+Placeholders that the owner has not decided: the corner radius is 28 dp (the dialog of Material 3), the blur is 20 dp (Android before version 12 cannot blur and shows the screen sharp), and the sizes inside the editor (72 dp cells, 16 dp between things).

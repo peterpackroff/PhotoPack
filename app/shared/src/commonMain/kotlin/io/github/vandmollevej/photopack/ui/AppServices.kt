@@ -1,9 +1,11 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
+import io.github.vandmollevej.photopack.library.AlbumsController
 import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.PhotoPackApi
+import io.github.vandmollevej.photopack.net.SecureStore
 
 /**
  * What the screens that the burger menu opens get from the app: the PhotoPack server of the logged-in user ([api]), the
@@ -14,4 +16,8 @@ class AppServices(
     val api: PhotoPackApi,
     val library: LibraryController,
     val thumbnails: ThumbnailLoader<ImageBitmap>,
+    /** The albums on the server. */
+    val albums: AlbumsController,
+    /** Where the phone keeps what the user has chosen for the app itself, such as the buttons of the left column. */
+    val store: SecureStore,
 )
