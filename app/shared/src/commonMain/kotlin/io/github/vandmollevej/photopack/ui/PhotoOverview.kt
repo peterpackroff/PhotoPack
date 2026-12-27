@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -55,7 +56,7 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
  * Nothing is marked to begin with, and a tap opens the photo through [onOpen]. Holding a finger on a photo starts marking: every
  * photo then shows a circle at its top left, a tap marks or unmarks, and unmarking the last one ends the marking. With
  * [tapSelects] the circles are always there and a tap always marks (for screens that pick photos).
- * Each photo is an empty frame in its real shape until its thumbnail has come from the server, and stays one when the
+ * Each photo keeps its real shape but draws nothing until its thumbnail has come from the server, and stays blank when the
  * server has none (a video, a format it cannot read).
  */
 @Composable
@@ -88,7 +89,8 @@ fun PhotoOverview(
                         section.key,
                         color = PhotoPackColors.Brown,
                         textAlign = TextAlign.Right,
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
                     )
                 }
                 items(section.photos, key = { it.id }) { photo ->
@@ -104,6 +106,14 @@ fun PhotoOverview(
                             },
                             onLongPress = { onSelectionChange(selection.toggle(photo.id)) },
                         )
+                    }
+                }
+            }
+            // A short line under the last photo shows that this is the bottom.
+            if (sections.isNotEmpty()) {
+                item(key = "end", span = StaggeredGridItemSpan.FullLine) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 44.dp, height = 2.dp).background(PhotoPackColors.Brown))
                     }
                 }
             }
@@ -140,7 +150,8 @@ private fun PhotoCell(
     val frame = Modifier
         .fillMaxWidth()
         .aspectRatio(ratio)
-        .background(PhotoPackColors.Edge)
+        // Nothing is drawn where a picture is missing. While marking, the frame shows, so that the mark circle can be seen.
+        .then(if (selecting) Modifier.background(PhotoPackColors.Edge) else Modifier)
         .pointerInput(photo.id) {
             detectTapGestures(onTap = { tap() }, onLongPress = { longPress() })
         }

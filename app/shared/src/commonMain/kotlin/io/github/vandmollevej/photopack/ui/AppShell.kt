@@ -47,12 +47,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
@@ -259,110 +265,113 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         if (back != null) SystemBack { closeAlbum(back) }
         val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
         Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
-            val album = openAlbum
-            if (tab == FooterTool.Photos) {
-                if (state.photos.isNotEmpty()) {
-                    PhotoOverview(
-                        photos = state.photos,
+            // The photos and the buttons above them stay clear of the status bar, or the buttons cannot be reached.
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                val album = openAlbum
+                if (tab == FooterTool.Photos) {
+                    if (state.photos.isNotEmpty()) {
+                        PhotoOverview(
+                            photos = state.photos,
+                            mode = mode,
+                            selection = selection,
+                            onSelectionChange = { selection = it },
+                            thumbnails = thumbnails,
+                            onOpen = { viewing = it },
+                            bottomPadding = footerHeight,
+                            modifier = Modifier.padding(top = 64.dp),
+                        )
+                        ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
+                        // The photos that came before a failure stay, and the failure is said above them.
+                        if (state.phase == LibraryPhase.Failed) {
+                            LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.TopStart).padding(EdgePadding).padding(end = 150.dp))
+                        }
+                    } else {
+                        LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
+                    }
+                } else if (tab == FooterTool.Albums && album != null) {
+                    val inside = albumsState.albums.inside(album.folderId, album.path).sortedFor(albumSort)
+                    // An album with folders in it shows those, and under them the photos that lie in the album itself.
+                    if (inside.isNotEmpty()) {
+                        Column(Modifier.fillMaxSize().padding(top = 76.dp)) {
+                            AlbumSortRow(albumSort, ::sortAlbums, Modifier.padding(start = EdgePadding, bottom = 12.dp))
+                            AlbumGrid(
+                                inside,
+                                thumbnails,
+                                onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = if (albumsState.photos.isEmpty()) footerHeight else 16.dp),
+                            )
+                            if (albumsState.photos.isNotEmpty()) {
+                                PhotoOverview(
+                                    photos = albumsState.photos,
+                                    mode = mode,
+                                    selection = selection,
+                                    onSelectionChange = { selection = it },
+                                    thumbnails = thumbnails,
+                                    onOpen = { viewing = it },
+                                    bottomPadding = footerHeight,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    } else PhotoOverview(
+                        photos = albumsState.photos,
                         mode = mode,
                         selection = selection,
                         onSelectionChange = { selection = it },
                         thumbnails = thumbnails,
                         onOpen = { viewing = it },
                         bottomPadding = footerHeight,
-                        modifier = Modifier.padding(top = 64.dp),
+                        modifier = Modifier.padding(top = CircleSize + EdgePadding * 2),
                     )
-                    ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
-                    // The photos that came before a failure stay, and the failure is said above them.
-                    if (state.phase == LibraryPhase.Failed) {
-                        LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.TopStart).padding(EdgePadding).padding(end = 150.dp))
+                    Row(
+                        Modifier.align(Alignment.TopStart).padding(EdgePadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
+                        Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
                     }
-                } else {
-                    LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
-                }
-            } else if (tab == FooterTool.Albums && album != null) {
-                val inside = albumsState.albums.inside(album.folderId, album.path).sortedFor(albumSort)
-                // An album with folders in it shows those, and under them the photos that lie in the album itself.
-                if (inside.isNotEmpty()) {
-                    Column(Modifier.fillMaxSize().padding(top = 76.dp)) {
-                        AlbumSortRow(albumSort, ::sortAlbums, Modifier.padding(start = EdgePadding, bottom = 12.dp))
+                    ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
+                    if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
+                        ShowLoading()
+                    } else if (albumsState.photos.isEmpty() && inside.isEmpty()) {
+                        Text(
+                            stringResource(Res.string.album_empty),
+                            color = PhotoPackColors.Brown,
+                            modifier = Modifier.align(Alignment.Center).padding(EdgePadding),
+                        )
+                    }
+                } else if (tab == FooterTool.Albums) {
+                    if (albumsState.albums.isEmpty() && albumsState.loading) {
+                        ShowLoading()
+                    } else if (albumsState.albums.isEmpty()) {
+                        Text(
+                            stringResource(Res.string.album_none),
+                            color = PhotoPackColors.Brown,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    } else {
+                        AlbumSortRow(albumSort, ::sortAlbums, Modifier.align(Alignment.TopStart).padding(EdgePadding))
                         AlbumGrid(
-                            inside,
+                            albumsState.albums.topLevel().sortedFor(albumSort),
                             thumbnails,
                             onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = if (albumsState.photos.isEmpty()) footerHeight else 16.dp),
+                            modifier = Modifier.fillMaxSize().padding(top = 76.dp),
+                            contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
                         )
-                        if (albumsState.photos.isNotEmpty()) {
-                            PhotoOverview(
-                                photos = albumsState.photos,
-                                mode = mode,
-                                selection = selection,
-                                onSelectionChange = { selection = it },
-                                thumbnails = thumbnails,
-                                onOpen = { viewing = it },
-                                bottomPadding = footerHeight,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
                     }
-                } else PhotoOverview(
-                    photos = albumsState.photos,
-                    mode = mode,
-                    selection = selection,
-                    onSelectionChange = { selection = it },
-                    thumbnails = thumbnails,
-                    onOpen = { viewing = it },
-                    bottomPadding = footerHeight,
-                    modifier = Modifier.padding(top = CircleSize + EdgePadding * 2),
-                )
-                Row(
-                    Modifier.align(Alignment.TopStart).padding(EdgePadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
-                    Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown)
-                }
-                ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
-                if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
-                    ShowLoading()
-                } else if (albumsState.photos.isEmpty() && inside.isEmpty()) {
-                    Text(
-                        stringResource(Res.string.album_empty),
-                        color = PhotoPackColors.Brown,
-                        modifier = Modifier.align(Alignment.Center).padding(EdgePadding),
-                    )
-                }
-            } else if (tab == FooterTool.Albums) {
-                if (albumsState.albums.isEmpty() && albumsState.loading) {
-                    ShowLoading()
-                } else if (albumsState.albums.isEmpty()) {
-                    Text(
-                        stringResource(Res.string.album_none),
-                        color = PhotoPackColors.Brown,
-                        modifier = Modifier.align(Alignment.Center),
+                } else if (tab == FooterTool.Shared) {
+                    ShareButton(
+                        Modifier.align(Alignment.Center),
+                        onClick = {
+                            newShare = true
+                            route = Route.Sharing
+                        },
                     )
                 } else {
-                    AlbumSortRow(albumSort, ::sortAlbums, Modifier.align(Alignment.TopStart).padding(EdgePadding))
-                    AlbumGrid(
-                        albumsState.albums.topLevel().sortedFor(albumSort),
-                        thumbnails,
-                        onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
-                        modifier = Modifier.fillMaxSize().padding(top = 76.dp),
-                        contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
-                    )
+                    Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown, modifier = Modifier.align(Alignment.Center))
                 }
-            } else if (tab == FooterTool.Shared) {
-                ShareButton(
-                    Modifier.align(Alignment.Center),
-                    onClick = {
-                        newShare = true
-                        route = Route.Sharing
-                    },
-                )
-            } else {
-                Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown, modifier = Modifier.align(Alignment.Center))
             }
 
             if (editing) {
