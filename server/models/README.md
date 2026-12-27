@@ -14,8 +14,8 @@ The two files are 39 MB, and the `.spk` has to stay under 10 MB (the tool that p
 much; `spk/check-spk.sh` fails the build above 10,000,000 bytes, and when a `.onnx` file is inside). So:
 
 - The files are **not in git** and **not in the `.spk`**. The `.spk` carries only the two licence texts (`share/models/`).
-- **The server fetches them itself**, once, the first time an administrator switches face recognition on in the app (and
-  at the next start, when it was switched on and the files are gone). `internal/modelfetch` does it: a plain HTTPS GET
+- **The server fetches them itself**, at the start when they are not there, unless an administrator
+  has switched face recognition off, and again every hour after a failure. `internal/modelfetch` does it: a plain HTTPS GET
   from one fixed commit of the OpenCV Zoo (`facecv.ModelSource`, Git LFS through `media.githubusercontent.com`), nothing
   about any photo or person is sent. The size and the SHA-256 are checked before a file is kept (a file that differs is
   thrown away), and the server checks the SHA-256 again every time it loads the models.

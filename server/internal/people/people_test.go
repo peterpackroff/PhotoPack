@@ -633,8 +633,8 @@ func TestTheListOfPeopleCanBeFilteredAndPaged(t *testing.T) {
 
 func TestSettingsAndWipe(t *testing.T) {
 	e := newEnv(t)
-	if on, _ := e.svc.Enabled(ctx); on {
-		t.Fatal("face recognition must be off until an administrator switches it on")
+	if on, _ := e.svc.Enabled(ctx); !on {
+		t.Fatal("face recognition must be on without anybody switching it on")
 	}
 	if err := e.svc.SetEnabled(ctx, true); err != nil {
 		t.Fatal(err)

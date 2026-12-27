@@ -2,7 +2,6 @@ package io.github.vandmollevej.photopack.people
 
 import io.github.vandmollevej.photopack.net.NameSuggestion
 import io.github.vandmollevej.photopack.net.PeopleResult
-import io.github.vandmollevej.photopack.net.PeopleStatus
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.net.TrainingItem
 import kotlinx.coroutines.CoroutineScope
@@ -24,10 +23,10 @@ enum class TrainingPhase {
     /** There is nothing left to ask about. */
     Finished,
 
-    /** Face recognition is switched off. */
+    /** An administrator has switched face recognition off. */
     Off,
 
-    /** Face recognition is on, but the server is still downloading its face models: [TrainingState.status] says how far it is. */
+    /** Face recognition is on, but the server is still getting it ready. */
     Preparing,
 
     /** Face recognition could not be started on the server. */
@@ -39,10 +38,6 @@ enum class TrainingPhase {
 
 data class TrainingState(
     val phase: TrainingPhase = TrainingPhase.Loading,
-    /** What the server said about face recognition, while it is preparing (the download of the models). */
-    val status: PeopleStatus? = null,
-    /** An administrator has asked for the download to be tried again, and the server has not answered yet. */
-    val retrying: Boolean = false,
     /** The group of faces that is asked about. */
     val item: TrainingItem? = null,
     /** How many other groups are waiting after this one (at least this many; the server gives the next few). */
@@ -64,7 +59,6 @@ class TrainingController(
     private val source: PeopleSource,
     private val scope: CoroutineScope,
     private val pollMillis: Long = 10_000,
-    private val downloadPollMillis: Long = 2_000,
 ) {
     private val mutableState = MutableStateFlow(TrainingState())
     private var job: Job? = null
@@ -102,26 +96,11 @@ class TrainingController(
                 return
             }
             if (status.state != "preparing") break
-            // Nothing has been read, so there is nothing to ask about yet: the download of the models is shown, and the
-            // questions come when it is done.
-            mutableState.update { it.copy(phase = TrainingPhase.Preparing, status = status) }
-            delay(if (status.models.state == "downloading") downloadPollMillis else pollMillis)
+            // Nothing has been read, so there is nothing to ask about yet: the questions come when the server is ready.
+            mutableState.update { it.copy(phase = TrainingPhase.Preparing) }
+            delay(pollMillis)
         }
         reload()
-    }
-
-    /** An administrator asks the server to download the face models again, after the download failed. */
-    fun retryModels() {
-        if (mutableState.value.retrying) return
-        mutableState.update { it.copy(retrying = true) }
-        scope.launch {
-            val result = source.retryModels()
-            when (result) {
-                is PeopleResult.Ok -> retry()
-                PeopleResult.NotSetUp -> mutableState.update { it.copy(phase = TrainingPhase.NotSetUp, retrying = false) }
-                is PeopleResult.Failed -> mutableState.update { it.copy(retrying = false, problem = result.problem) }
-            }
-        }
     }
 
     /** Asks the server for the next groups, and shows the first. */

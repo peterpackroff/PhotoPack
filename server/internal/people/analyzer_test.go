@@ -112,12 +112,18 @@ func TestTheJobReadsPhotosGroupsFacesAndKeepsTheirPictures(t *testing.T) {
 	ctx := context.Background()
 
 	// Switched off: nothing is read.
+	if err := e.svc.SetEnabled(ctx, false); err != nil {
+		t.Fatal(err)
+	}
 	job.cycle(ctx)
 	if eng.calls.Load() != 0 || job.State(ctx) != StateOff {
 		t.Fatalf("switched off: %d calls, state %s", eng.calls.Load(), job.State(ctx))
 	}
-	// Switched on, but no folder has a mode: nothing is read.
+	// Switched on, but the folder is switched off: nothing is read, and it is not switched on by itself.
 	if err := e.svc.SetEnabled(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.SetFolderMode(ctx, lib.folder.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	job.cycle(ctx)

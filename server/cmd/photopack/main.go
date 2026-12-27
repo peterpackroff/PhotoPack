@@ -89,9 +89,9 @@ func main() {
 	}
 
 	// The faces in the photos (People). Faces are biometric data: they are kept in a database of their own in the data
-	// folder, nothing leaves the NAS, and nothing is read before an administrator switches face recognition on in the app.
-	// The two model files are not in the package (it must stay small): they are fetched, with a check of their SHA-256, the
-	// first time an administrator switches face recognition on.
+	// folder, and nothing leaves the NAS. It is on unless an administrator has switched it off.
+	// The two model files are not in the package (it must stay small): the server fetches them by itself, with a check of
+	// their SHA-256.
 	if svc, job, models, closeFaces := startFaces(ctx, cfg, st); svc != nil {
 		defer closeFaces()
 		deps.People, deps.Faces, deps.Models = svc, job, models
@@ -146,9 +146,8 @@ func purgeShares(ctx context.Context, s *shares.Service) {
 }
 
 // startFaces opens the database of faces and starts the background job that reads the photos. The job waits for the two
-// models: they are in the models folder of the data folder when they have been fetched before; otherwise they are fetched,
-// with a check of their SHA-256, the first time an administrator switches face recognition on (or at once, when it was
-// switched on before and the models are gone). It returns nil when the database cannot be opened.
+// models: they are in the models folder of the data folder when they have been fetched before; otherwise they are fetched
+// at once, with a check of their SHA-256, unless an administrator has switched face recognition off. It returns nil when the database cannot be opened.
 func startFaces(ctx context.Context, cfg config.Config, st *store.Store) (*people.Service, *people.Analyzer, *modelfetch.Manager, func()) {
 	db, err := people.Open(filepath.Join(cfg.DataDir, "faces.sqlite"))
 	if err != nil {
@@ -179,13 +178,30 @@ func startFaces(ctx context.Context, cfg config.Config, st *store.Store) (*peopl
 			return nil
 		},
 	})
-	if models.Status().State != modelfetch.Ready {
-		// Face recognition was switched on before, and the models are not here (the package no longer carries them).
+	// Nobody has to do anything: the models are fetched at once when they are not here (the package does not carry them),
+	// and again later when that did not work.
+	fetch := func() {
+		if models.Status().State == modelfetch.Ready {
+			return
+		}
 		if on, err := svc.Enabled(ctx); err == nil && on {
 			models.Start()
 		}
 	}
+	fetch()
+	go func() {
+		tick := time.NewTicker(time.Hour)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				fetch()
+			}
+		}
+	}()
 	go job.Run(ctx)
-	log.Printf("faces: ready (switched on and off by an administrator in the app; models: %s)", models.Status().State)
+	log.Printf("faces: ready (models: %s)", models.Status().State)
 	return svc, job, models, func() { db.Close() }
 }
