@@ -40,8 +40,8 @@ The first version of the shell uses simple placeholders. Replace them when the o
 
 ## Photo overview placeholders
 
-- Each photo is drawn as an empty frame in the edge colour, in its real shape, until its thumbnail has come from the server, and stays an empty frame when the server has none (a video, a format it cannot read). The thumbnail fills the frame (cropped to fit). A marked photo gets a 3 dp blue border.
-- Sections are one per day, with the date as plain brown text. Three columns, 4 dp between the frames; one column in the detail view.
+- Each photo keeps its real shape but draws nothing (the cream ground shows) until its thumbnail has come from the server, and stays blank when the server has none (a video, a format it cannot read); while marking, a blank one is framed in the edge colour (the owner's choice, 2026-12-27). The thumbnail fills the frame (cropped to fit). A marked photo gets a 3 dp blue border.
+- Sections are one per day, with the date as brown text in the platform's title size (`titleLarge`, also the title of an open album). A short brown line (44 x 2 dp) under the last photo marks the bottom (the owner's choice, 2026-12-27). Three columns, 4 dp between the frames; one column in the detail view.
 - The view button at the top right is a pill with the name of the current view (Squares, Actual size, Adapted, Detail). No icon design exists yet.
 - The plus above the footer buttons is a bare blue "+" without background, as wide and high as a footer button. It has no action yet.
 - Holding a finger on a photo marks it. A tap marks or unmarks once something is marked.
