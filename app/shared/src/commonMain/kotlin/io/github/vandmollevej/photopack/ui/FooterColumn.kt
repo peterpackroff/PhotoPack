@@ -137,7 +137,7 @@ private fun Modifier.draggedAs(item: FooterItem, drag: FooterDrag, onDrop: () ->
 }
 
 /**
- * The face of a button of the left column: round, 44 dp. A function shows its symbol; an album shows the album symbol with
+ * The face of a button of the left column: round, 64 dp. A function shows its symbol; an album shows the album symbol with
  * its first photo in it.
  */
 @Composable
@@ -150,11 +150,11 @@ internal fun FooterFace(item: FooterItem, selected: Boolean, thumbnails: Thumbna
     val tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown
     Box(modifier.size(CircleSize).clip(CircleShape).then(look), contentAlignment = Alignment.Center) {
         when (item) {
-            is FooterItem.Tool -> Icon(item.tool.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-            is FooterItem.Pinned -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(32.dp))
+            is FooterItem.Tool -> Icon(item.tool.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize))
+            is FooterItem.Pinned -> Box(Modifier.size(37.dp), contentAlignment = Alignment.Center) {
+                Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(37.dp))
                 // The photo covers the inside of the album symbol (240..720 across and 160..800 down, of 960).
-                if (item.cover != null) Thumb(item.cover, thumbnails, Modifier.size(width = 16.dp, height = 21.dp))
+                if (item.cover != null) Thumb(item.cover, thumbnails, Modifier.size(width = 19.dp, height = 25.dp))
             }
         }
     }
