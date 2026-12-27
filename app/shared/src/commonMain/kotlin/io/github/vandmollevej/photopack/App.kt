@@ -2,7 +2,6 @@ package io.github.vandmollevej.photopack
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,8 +31,7 @@ fun App(secureStore: SecureStore) {
         val scope = rememberCoroutineScope()
         val http = remember { createHttpClient() }
         DisposableEffect(http) { onDispose { http.close() } }
-        val controller = remember(secureStore) { LoginController(secureStore, scope, http) }
-        LaunchedEffect(controller) { controller.start() }
+        val controller = remember(secureStore) { LoginController(secureStore, scope, http).apply { start() } }
         val state by controller.state.collectAsState()
 
         val session = state.session
