@@ -1,6 +1,17 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -50,7 +61,7 @@ import org.jetbrains.compose.resources.stringResource
 // the buttons (the padding of the old menu window) and 12 dp between them (as in the footer).
 private val BoxPadding = 24.dp
 private val ButtonGap = 12.dp
-private const val ButtonsPerRow = 2
+private const val ButtonsPerRow = 3
 
 // The owner's choice (2026-12-27): twice as big as before, both the circle (64 dp) and the icon (28 dp), with small text below.
 private val MenuButtonSize = 128.dp
@@ -63,24 +74,48 @@ internal val BoxShape = RoundedCornerShape(28.dp)
 internal val BackgroundBlur = 20.dp
 
 /**
- * The burger menu (requirement R65): a box in the middle of the screen with the six items as round icon buttons, two in
- * each of three rows, each with its name below.
+ * The burger menu (requirement R65): a wide box above the left column, with the items as icons without circles, three in a
+ * row, each with its name below, and Settings and Log out as words in the bottom corners. [bottom] is where the column begins; the column stays visible below the box.
  */
 @Composable
-internal fun MenuOverlay(onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
-    BoxOverlay(onDismiss) {
-        MenuItem.entries.filter { it != MenuItem.Settings }.chunked(ButtonsPerRow).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+internal fun MenuOverlay(bottom: Dp, onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
+    BoxOverlay(onDismiss, bottom = bottom) {
+        MenuItem.entries.filter { it != MenuItem.Settings && it != MenuItem.LogOut }.chunked(ButtonsPerRow).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
                 row.forEach { item ->
-                    IconCell(item.icon(), stringResource(item.title()), onClick = { onChoose(item) })
+                    MenuCell(item, Modifier.weight(1f), onClick = { onChoose(item) })
                 }
+                if (row.size < ButtonsPerRow) Spacer(Modifier.weight((ButtonsPerRow - row.size).toFloat()))
             }
         }
-        // Settings always sits at the bottom right of the box (requirement R65).
-        Row(Modifier.width(MenuButtonSize * ButtonsPerRow + ButtonGap), horizontalArrangement = Arrangement.End) {
-            val settings = MenuItem.Settings
-            IconCell(settings.icon(), stringResource(settings.title()), onClick = { onChoose(settings) })
+        // At the bottom of the box, words alone: Settings to the left and Log out to the right (the owner, 2026-12-27).
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            MenuWord(MenuItem.Settings, onClick = { onChoose(MenuItem.Settings) })
+            MenuWord(MenuItem.LogOut, onClick = { onChoose(MenuItem.LogOut) })
         }
+    }
+}
+
+/** An item of the burger menu that is only its name, in brown text. */
+@Composable
+private fun MenuWord(item: MenuItem, onClick: () -> Unit) {
+    Text(
+        stringResource(item.title()),
+        color = PhotoPackColors.Brown,
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp),
+    )
+}
+
+/** An item of the burger menu: its symbol alone, with its name in small brown text below. */
+@Composable
+private fun MenuCell(item: MenuItem, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(item.icon(), contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(MenuIconSize))
+        Text(stringResource(item.title()), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
 
@@ -90,7 +125,13 @@ internal fun MenuOverlay(onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
  * invisible, because no colour for a dimmed one has been given.
  */
 @Composable
-internal fun BoxOverlay(onDismiss: () -> Unit, scrolls: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun BoxOverlay(
+    onDismiss: () -> Unit,
+    scrolls: Boolean = true,
+    /** Given for a wide box that ends above this height, so that what is below it stays visible. */
+    bottom: Dp? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val close = stringResource(Res.string.menu_close)
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -104,7 +145,13 @@ internal fun BoxOverlay(onDismiss: () -> Unit, scrolls: Boolean = true, content:
                     onClick = onDismiss,
                 ),
         )
-        Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        val area = if (bottom == null) {
+            Modifier.fillMaxSize().safeDrawingPadding()
+        } else {
+            Modifier.fillMaxWidth().height(bottom)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+        }
+        Box(area, contentAlignment = Alignment.Center) {
             Column(
                 Modifier
                     .padding(EdgePadding)
@@ -115,6 +162,7 @@ internal fun BoxOverlay(onDismiss: () -> Unit, scrolls: Boolean = true, content:
                     .pointerInput(Unit) { detectTapGestures { } }
                     // Not so wide that nothing is left to close it on.
                     .widthIn(max = 420.dp)
+                    .then(if (bottom == null) Modifier else Modifier.fillMaxWidth())
                     // A box with a list of its own scrolls that list instead.
                     .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(BoxPadding),
