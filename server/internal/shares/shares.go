@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // maxLivePerOwner keeps one account from filling the database.
@@ -142,6 +144,12 @@ CREATE TABLE IF NOT EXISTS share_people(
   kind TEXT NOT NULL,
   name TEXT NOT NULL,
   PRIMARY KEY(share_id, kind, name)
+);
+CREATE TABLE IF NOT EXISTS share_dirs(
+  share_id TEXT NOT NULL REFERENCES shares(id) ON DELETE CASCADE,
+  folder_id TEXT NOT NULL,
+  dir TEXT NOT NULL,
+  PRIMARY KEY(share_id, folder_id, dir)
 );
 CREATE TABLE IF NOT EXISTS share_grants(
   folder_id TEXT NOT NULL,
@@ -442,9 +450,11 @@ func (s *Service) Count(ctx context.Context, sh Share) (int, error) {
 	var n int
 	var err error
 	if sh.FolderID != "" {
-		err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM photos WHERE folder_id = ?`, sh.FolderID).Scan(&n)
+		hidden, args := visibility.Clause(ctx, "id")
+		err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM photos WHERE folder_id = ?`+hidden, append([]any{sh.FolderID}, args...)...).Scan(&n)
 	} else {
-		err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM share_photos sp JOIN photos p ON p.id = sp.photo_id WHERE sp.share_id = ?`, sh.ID).Scan(&n)
+		hidden, args := visibility.Clause(ctx, "p.id")
+		err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM share_photos sp JOIN photos p ON p.id = sp.photo_id WHERE sp.share_id = ?`+hidden, append([]any{sh.ID}, args...)...).Scan(&n)
 	}
 	return n, err
 }
@@ -555,4 +565,29 @@ func (s *Service) Purge(ctx context.Context, before time.Time) error {
 // CheckPassword compares a password with the one of a link.
 func (s *Service) CheckPassword(ctx context.Context, sh Share, password string) (bool, error) {
 	return verifyPassword(ctx, sh.PasswordHash, password)
+}
+
+// SetDirs notes which sub-folders of a folder ("" for the top) the owner has been confirmed, by DSM, to read. A share
+// shows nothing from a folder that has not been confirmed, and nothing from a sub-folder that is not among them.
+func (s *Service) SetDirs(ctx context.Context, id, folderID string, dirs []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM share_dirs WHERE share_id = ? AND folder_id = ?`, id, folderID); err != nil {
+		return err
+	}
+	for _, d := range append([]string{""}, dirs...) {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO share_dirs(share_id, folder_id, dir) VALUES(?, ?, ?)`, id, folderID, d); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// Dirs returns the confirmed sub-folders of a folder, and false when the folder has never been confirmed.
+func (s *Service) Dirs(ctx context.Context, id, folderID string) ([]string, bool, error) {
+	got, err := s.strings(ctx, `SELECT dir FROM share_dirs WHERE share_id = ? AND folder_id = ?`, id, folderID)
+	return got, len(got) > 0, err
 }

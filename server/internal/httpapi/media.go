@@ -149,13 +149,54 @@ func (s *Server) serveThumb(w http.ResponseWriter, r *http.Request, p store.Phot
 		return
 	}
 
+	// A kept thumbnail of a file that is gone is not sent.
+	source, err := pathsafe.Open(folder.RootPath, p.RelPath)
+	if err != nil {
+		fileError(w, err)
+		return
+	}
+	source.Close()
+
 	v := thumbVariant{size: size, fit: fit}
-	if cachePath := s.thumbCachePath(p, v); cachePath != "" {
-		if f, err := os.Open(cachePath); err == nil {
-			defer f.Close()
-			sendThumbnail(w, r, p, f, cache)
-			return
+	cachePath := s.thumbCachePath(p, v)
+	sendKept := func() bool {
+		if cachePath == "" {
+			return false
 		}
+		f, err := os.Open(cachePath)
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		sendThumbnail(w, r, p, f, cache)
+		return true
+	}
+	if sendKept() {
+		return
+	}
+	key := fmt.Sprintf("%s|%d|%d|%d|%d", p.ID, size, fit, p.Size, p.ModTime.Unix())
+	broken := func() {
+		writeError(w, http.StatusUnprocessableEntity, "the picture could not be decoded")
+	}
+	if s.thumbKeys.isBroken(key) {
+		broken()
+		return
+	}
+	unlock, ok := s.thumbKeys.lock(r.Context(), key)
+	if !ok {
+		if r.Context().Err() == nil {
+			w.Header().Set("Retry-After", "2")
+			writeError(w, http.StatusServiceUnavailable, "the server is busy")
+		}
+		return
+	}
+	defer unlock()
+	if sendKept() { // another request made it while this one waited
+		return
+	}
+	if s.thumbKeys.isBroken(key) {
+		broken()
+		return
 	}
 
 	// Decoding a big photo uses a lot of memory, so only a few run at once; the rest wait their turn.
@@ -172,7 +213,8 @@ func (s *Server) serveThumb(w http.ResponseWriter, r *http.Request, p store.Phot
 		writeError(w, http.StatusUnsupportedMediaType, "there is no thumbnail for this file type yet")
 		return
 	case errors.Is(err, thumb.ErrBroken):
-		writeError(w, http.StatusUnprocessableEntity, "the picture could not be decoded")
+		s.thumbKeys.setBroken(key)
+		broken()
 		return
 	case errors.Is(err, pathsafe.ErrOutside), errors.Is(err, fs.ErrNotExist):
 		fileError(w, err)

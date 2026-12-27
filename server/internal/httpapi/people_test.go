@@ -53,7 +53,7 @@ type peopleEnv struct {
 	job    *fakeJob
 	models *fakeModels
 	dir    string
-	face map[string]string // the ids of the faces, by a short name
+	face   map[string]string // the ids of the faces, by a short name
 }
 
 // newPeopleLibrary is the library of newLibrary with faces in it: person A (direction 0) in a photo of each folder, and
@@ -66,9 +66,10 @@ func newPeopleLibrary(t *testing.T) *peopleEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	famRoot, pubRoot := filesIn(t, famPic, "p-family-2", "p-family-3"), filesIn(t, pubPic, "p-public-2")
 	for _, f := range []store.Folder{
-		{ID: famID, Name: "private-family", RootPath: "/x/private-family"},
-		{ID: pubID, Name: "public-photos", RootPath: "/x/public-photos"},
+		{ID: famID, Name: "private-family", RootPath: famRoot},
+		{ID: pubID, Name: "public-photos", RootPath: pubRoot},
 	} {
 		if err := st.AddFolder(ctx, f); err != nil {
 			t.Fatal(err)
@@ -544,4 +545,19 @@ func TestOnlyAnAdministratorSetsFaceRecognitionUp(t *testing.T) {
 	if on, _ := env.svc.Enabled(ctx); !on {
 		t.Error("removing the faces keeps the settings")
 	}
+}
+
+// filesIn makes a folder with a file for each photo id.
+func filesIn(t *testing.T, ids ...string) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if err := os.WriteFile(filepath.Join(dir, id+".jpg"), []byte("x"), 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
 }

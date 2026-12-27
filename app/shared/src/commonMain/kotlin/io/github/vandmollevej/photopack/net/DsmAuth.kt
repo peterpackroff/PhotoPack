@@ -1,9 +1,8 @@
 package io.github.vandmollevej.photopack.net
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.forms.submitForm
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.request.forms.prepareForm
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
 import kotlinx.coroutines.CancellationException
@@ -65,8 +64,9 @@ class DsmAuth(private val http: HttpClient) {
         deviceName: String,
         rememberDevice: Boolean = true,
     ): LoginResult {
-        val response: HttpResponse = try {
-            http.submitForm(
+        // The body is read here, up to a limit, and not by Ktor into memory whatever its size.
+        val (status: HttpStatusCode, body: String?) = try {
+            http.prepareForm(
                 url = "$baseUrl/webapi/entry.cgi",
                 formParameters = parameters {
                     append("api", "SYNO.API.Auth")
@@ -90,17 +90,21 @@ class DsmAuth(private val http: HttpClient) {
                         }
                     }
                 },
-            )
+            ).execute { response ->
+                response.status to if (response.status.isSuccess()) response.boundedText() else null
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return LoginResult.Failure(e.toProblem())
         }
 
-        if (response.status.value in 500..599) return LoginResult.Failure(Problem.Unreachable)
-        if (!response.status.isSuccess()) return LoginResult.Failure(Problem.NotDsm)
+        if (status.value in 500..599) return LoginResult.Failure(Problem.Unreachable)
+        if (!status.isSuccess()) return LoginResult.Failure(Problem.NotDsm)
+        // Too long, or too deep: not an answer of DSM.
+        if (body == null || !isShallowJson(body)) return LoginResult.Failure(Problem.NotDsm)
         val json = try {
-            Json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+            Json.parseToJsonElement(body) as? JsonObject
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -122,7 +126,7 @@ class DsmAuth(private val http: HttpClient) {
     /** Ends the login at DSM. It is tried once and never fails: a login that cannot be ended times out by itself. */
     suspend fun logout(session: Session) {
         try {
-            http.submitForm(
+            http.prepareForm(
                 url = "${session.baseUrl}/webapi/entry.cgi",
                 formParameters = parameters {
                     append("api", "SYNO.API.Auth")
@@ -130,7 +134,7 @@ class DsmAuth(private val http: HttpClient) {
                     append("method", "logout")
                     append("_sid", session.sid)
                 },
-            )
+            ).execute { } // the answer is not read
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -26,6 +26,8 @@ type Config struct {
 	// ThumbsAhead is how many of the newest photos get their thumbnails made ahead of time, in the background, so
 	// that they are there the first time the app shows them. 0 switches it off.
 	ThumbsAhead int
+	// ThumbCacheMB is how much room the kept thumbnails may take; the oldest go first. 0 means no limit.
+	ThumbCacheMB int
 	// DSMURL is where DSM's own web API answers on this NAS. It is only ever used from the NAS itself.
 	DSMURL string
 	// AuthCGI is DSM's program that tells who a login belongs to. Without it on this machine, nobody can log in.
@@ -51,6 +53,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		AllowedRoots: []string{"/volume1", "/volume2", "/volume3", "/volume4"},
 		ScanInterval: 15 * time.Minute,
 		ThumbsAhead:  3000,
+		ThumbCacheMB: 2048,
 		DSMURL:       "http://127.0.0.1:5000",
 		AuthCGI:      "/usr/syno/synoman/webman/modules/authenticate.cgi",
 		AdminGroup:   "administrators",
@@ -107,6 +110,13 @@ func FromEnv(getenv func(string) string) (Config, error) {
 			return Config{}, fmt.Errorf("PHOTOPACK_THUMBS_AHEAD must be a number of photos from 0 (off) to 1000000, got %q", a)
 		}
 		cfg.ThumbsAhead = n
+	}
+	if c := getenv("PHOTOPACK_THUMB_CACHE_MB"); c != "" {
+		n, err := strconv.Atoi(c)
+		if err != nil || n < 0 || n > 1_000_000 {
+			return Config{}, fmt.Errorf("PHOTOPACK_THUMB_CACHE_MB must be a number of megabytes from 0 (no limit) to 1000000, got %q", c)
+		}
+		cfg.ThumbCacheMB = n
 	}
 	if u := getenv("PHOTOPACK_DSM_URL"); u != "" {
 		parsed, err := url.Parse(u)

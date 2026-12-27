@@ -41,6 +41,7 @@ class LibraryControllerTest {
         val replies = mutableMapOf<String, Pair<Int, String>>() // the same keys -> status and body, for what is not JSON
         var secondPageGate: CompletableDeferred<Unit>? = null
         var loopingCursor = false
+        val secondPageAsked = CompletableDeferred<Unit>() // done when the request has been written down
         val requests = mutableListOf<String>()
 
         private fun photo(id: String, hour: Int) =
@@ -77,6 +78,7 @@ class LibraryControllerTest {
                         loopingCursor -> respond("""{"items":[${photo("p1", 5)}],"next_cursor":"same"}""", HttpStatusCode.OK, jsonHeaders())
                         cursor == null -> respond("""{"items":[${photo("p1", 5)},${photo("p2", 4)}],"next_cursor":"c1"}""", HttpStatusCode.OK, jsonHeaders())
                         else -> {
+                            secondPageAsked.complete(Unit)
                             secondPageGate?.await()
                             respond("""{"items":[${photo("p3", 3)}]}""", HttpStatusCode.OK, jsonHeaders())
                         }
@@ -359,6 +361,7 @@ class LibraryControllerTest {
         c.start()
         c.retry()
         runCurrent()
+        server.secondPageAsked.await() // the list is not written to while it is counted
         assertEquals(1, server.requests.count { it == "info" })
         server.secondPageGate!!.complete(Unit)
         assertTrue(settled(c).complete)

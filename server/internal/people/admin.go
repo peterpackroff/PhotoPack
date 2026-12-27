@@ -2,6 +2,7 @@ package people
 
 import (
 	"context"
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 	"os"
 )
 
@@ -147,8 +148,10 @@ func (s *Service) Counts(ctx context.Context, readable []string) (faces, photos,
 		return 0, 0, 0, nil
 	}
 	in, args := inList(readable)
+	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
+	args = append(args, hiddenArgs...)
 	err = s.db.db.QueryRowContext(ctx,
-		`SELECT COUNT(*), COUNT(DISTINCT photo_id), COUNT(DISTINCT person_id) FROM faces WHERE folder_id IN `+in+` AND state != '`+StateIgnored+`'`, args...).
+		`SELECT COUNT(*), COUNT(DISTINCT photo_id), COUNT(DISTINCT person_id) FROM faces WHERE folder_id IN `+in+` AND state != '`+StateIgnored+`'`+hidden, args...).
 		Scan(&faces, &photos, &persons)
 	return faces, photos, persons, err
 }

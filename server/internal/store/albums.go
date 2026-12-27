@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"path"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // AlbumStats is what the index holds of one folder that is an album: how many items lie directly in it, and the newest
@@ -14,7 +16,8 @@ type AlbumStats struct {
 
 // AlbumStatsOf counts the items of an attached folder by the folder they lie in ("." for the attached folder itself).
 func (s *Store) AlbumStatsOf(ctx context.Context, folderID string) (map[string]AlbumStats, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, rel_path FROM photos WHERE folder_id = ? ORDER BY taken_at DESC, id DESC`, folderID)
+	hidden, args := visibility.Clause(ctx, "id")
+	rows, err := s.db.QueryContext(ctx, `SELECT id, rel_path FROM photos WHERE folder_id = ?`+hidden+` ORDER BY taken_at DESC, id DESC`, append([]any{folderID}, args...)...)
 	if err != nil {
 		return nil, err
 	}

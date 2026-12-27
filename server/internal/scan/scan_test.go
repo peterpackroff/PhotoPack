@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -167,8 +168,12 @@ func TestAFolderThatLooksEmptyOrCannotBeReadNeverWipesTheIndex(t *testing.T) {
 		t.Fatalf("the log should say why:\n%s", f.log())
 	}
 
-	// When it comes back with something in it, the index follows.
+	// When it comes back with something in it, the index follows. A folder that was made anew is another folder on disk,
+	// so the administrator attaches it again.
 	f.put("c.jpg", "2024:05:06 07:08:11", mtime)
+	if err := f.st.AddFolder(f.ctx, store.Folder{ID: "again", Name: "Photo", RootPath: f.root}); !errors.Is(err, store.ErrExists) {
+		t.Fatal(err)
+	}
 	f.scan()
 	if got := strings.Join(f.names(), ","); got != "c.jpg" {
 		t.Fatalf("the index follows when the folder is back: %s", got)

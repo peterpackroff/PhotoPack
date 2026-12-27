@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DsmAuthTest {
     private val base = "https://nas.example.net:5001"
@@ -151,6 +152,23 @@ class DsmAuthTest {
             val client = mockClient { respond(body, HttpStatusCode.OK, jsonHeaders()) }
             assertEquals(LoginResult.Failure(Problem.Unexpected), DsmAuth(client).login(base, "p", "s", null, null, "PhotoPack"), body)
         }
+    }
+
+    @Test
+    fun anAnswerThatIsTooLongOrTooDeepIsNotParsed() = runTest {
+        val long = "{\"success\":true,\"data\":{\"sid\":\"S\"},\"x\":\"${"a".repeat(MAX_ANSWER_BYTES)}\"}"
+        val deep = "{\"success\":true,\"data\":{\"sid\":\"S\"},\"x\":${"[".repeat(100_000)}${"]".repeat(100_000)}}"
+        for (body in listOf(long, deep)) {
+            val client = mockClient { respond(body, HttpStatusCode.OK, jsonHeaders()) }
+            assertEquals(LoginResult.Failure(Problem.NotDsm), DsmAuth(client).login(base, "p", "s", null, null, "PhotoPack"))
+        }
+    }
+
+    @Test
+    fun bracketsInsideATextDoNotCountAsDepth() {
+        assertTrue(isShallowJson("{\"a\":\"\\\"${"[".repeat(100)}\"}"))
+        assertTrue(isShallowJson("[".repeat(MAX_JSON_DEPTH) + "]".repeat(MAX_JSON_DEPTH)))
+        assertFalse(isShallowJson("[".repeat(MAX_JSON_DEPTH + 1) + "]".repeat(MAX_JSON_DEPTH + 1)))
     }
 
     @Test

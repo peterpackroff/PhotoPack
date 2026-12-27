@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"io/fs"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/indexer"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // Exclusive runs a function while the folders are not being read (the scanner does this).
@@ -168,6 +171,10 @@ func (s *Service) Preview(ctx context.Context, f store.Folder, o Options) (chang
 	if err != nil {
 		return nil, nil, 0, err
 	}
+	// Files in a sub-folder that the user may not read are neither shown nor renamed.
+	if hidden := visibility.From(ctx)[f.ID]; len(hidden) > 0 {
+		photos = slices.DeleteFunc(photos, func(p store.Photo) bool { return slices.Contains(hidden, path.Dir(p.RelPath)) })
+	}
 	return makePlan(f.RootPath, f.Name, photos, o)
 }
 
@@ -232,8 +239,9 @@ func (s *Service) Start(ctx context.Context, f store.Folder, user string, o Opti
 		s.release()
 		return "", err
 	}
+	hidden := visibility.From(ctx)
 	s.exclusively(runID, func() {
-		changes, _, _, err := s.Preview(s.ctx, f, o) // made again: the folder may have changed since it was shown
+		changes, _, _, err := s.Preview(visibility.With(s.ctx, hidden), f, o) // made again: the folder may have changed since it was shown
 		if err != nil {
 			s.finish(runID, Stopped, err.Error())
 			return
@@ -294,7 +302,7 @@ func sentence(err error) string {
 
 // apply renames the items of a run, one at a time, and writes each into the log before and after.
 func (s *Service) apply(runID string, f store.Folder, changes []Change) {
-	root, err := os.OpenRoot(f.RootPath)
+	root, err := pathsafe.OpenRoot(f.RootPath)
 	if err != nil {
 		s.finish(runID, Stopped, "the folder could not be opened")
 		return
@@ -346,7 +354,7 @@ func (s *Service) Undo(ctx context.Context, f store.Folder, runID string) error 
 }
 
 func (s *Service) undo(runID string, f store.Folder) {
-	root, err := os.OpenRoot(f.RootPath)
+	root, err := pathsafe.OpenRoot(f.RootPath)
 	if err != nil {
 		s.finish(runID, Stopped, "the folder could not be opened")
 		return

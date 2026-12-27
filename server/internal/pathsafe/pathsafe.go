@@ -36,7 +36,7 @@ func Open(rootDir, rel string) (*os.File, error) {
 	if !fs.ValidPath(rel) || rel == "." || strings.ContainsRune(rel, 0) {
 		return nil, ErrOutside
 	}
-	root, err := os.OpenRoot(rootDir)
+	root, err := OpenRoot(rootDir)
 	if err != nil {
 		return nil, err
 	}
