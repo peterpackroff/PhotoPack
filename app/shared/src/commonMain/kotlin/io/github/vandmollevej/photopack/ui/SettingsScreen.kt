@@ -71,11 +71,13 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
             TextPill(
                 if (size < 1024) stringResource(Res.string.settings_megabytes, size) else stringResource(Res.string.settings_gigabytes, size / 1024),
                 onClick = { scope.launch { cache.choose(settings.copy(maxMegabytes = CacheSettings.next(CacheSettings.MAX_CHOICES, size))) } },
+                modifier = Modifier.fillMaxWidth(),
             )
             Text(stringResource(Res.string.settings_newest), color = PhotoPackColors.Brown)
             TextPill(
                 if (settings.newest == 0) stringResource(Res.string.settings_off) else settings.newest.toString(),
                 onClick = { scope.launch { cache.choose(settings.copy(newest = CacheSettings.next(CacheSettings.NEWEST_CHOICES, settings.newest))) } },
+                modifier = Modifier.fillMaxWidth(),
             )
             Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown)
             QuietPill(
@@ -86,6 +88,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                         services.thumbnails.forget()
                     }
                 },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
