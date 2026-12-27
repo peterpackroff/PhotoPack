@@ -19,11 +19,14 @@ var (
 	folderDate = regexp.MustCompile(`^((?:19|20)\d\d)(?:[-_. ]?(0[1-9]|1[0-2])(?:[-_. ]?(0[1-9]|[12]\d|3[01]))?)?(?:\D|$)`)
 )
 
-// guessDate dates an item whose file says nothing from its name or its folders. Dated stays false: it is a guess.
+// guessDate dates an item from its name or its folders when its file says nothing. A date in the name also wins over
+// one in the file that is more than two days later: an export or an edit writes the day it was done into the file.
 func guessDate(p *store.Photo) {
 	if t, ok := dateFromName(p.RelPath); ok {
-		p.TakenAt = t
-	} else if t, ok := dateFromFolder(p.RelPath, p.ModTime); ok {
+		if !p.Dated || p.TakenAt.Sub(t) > 48*time.Hour {
+			p.TakenAt = t
+		}
+	} else if t, ok := dateFromFolder(p.RelPath, p.ModTime); ok && !p.Dated {
 		p.TakenAt = t
 	}
 }

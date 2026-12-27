@@ -3,6 +3,8 @@ package indexer
 import (
 	"testing"
 	"time"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
 func TestDatesFromNamesAndFolders(t *testing.T) {
@@ -30,5 +32,19 @@ func TestDatesFromNamesAndFolders(t *testing.T) {
 		if s != want {
 			t.Errorf("%s: got %q, want %q", rel, s, want)
 		}
+	}
+}
+
+func TestAnEarlierDateInTheNameWinsOverTheFile(t *testing.T) {
+	saved := time.Date(2026, 1, 4, 16, 9, 17, 0, time.UTC)
+	p := store.Photo{RelPath: "a/2025_08_15 - IMG_6657.jpg", TakenAt: saved, Dated: true}
+	guessDate(&p)
+	if p.TakenAt.Format("2006-01-02") != "2025-08-15" {
+		t.Errorf("the name should win: %v", p.TakenAt)
+	}
+	p = store.Photo{RelPath: "a/20260104_090000.jpg", TakenAt: saved, Dated: true}
+	guessDate(&p)
+	if !p.TakenAt.Equal(saved) {
+		t.Errorf("the same day keeps the time of the file: %v", p.TakenAt)
 	}
 }
