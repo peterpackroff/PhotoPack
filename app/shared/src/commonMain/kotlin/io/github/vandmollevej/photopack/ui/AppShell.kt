@@ -209,11 +209,35 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         keep(drag.dropped(footer, reach))
     }
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
+    // Where the left column begins, from the top of the screen: the burger menu lies above it.
+    var columnTop by remember { mutableStateOf(0f) }
     val boxOpen = menuState.isOpen || plusBox != null
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + EdgePadding * 2
 
+    // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the
+    // top one: a new album on Albums, and what can be done with the marked photos.
+    val plus = when {
+        editing -> null
+        selection.isSelecting && tab != FooterTool.Shared -> Res.string.plus to PlusBox.Actions
+        tab == FooterTool.Albums && openAlbum == null -> Res.string.album_new to PlusBox.NewAlbum
+        // In an open album that may be written to, the plus offers Upload beside it.
+        tab == FooterTool.Albums && albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable } ->
+            Res.string.plus to null
+        else -> null
+    }
+    // A pinned album shows the first photo it has now: photos get new ids when they are moved.
+    val shownFooter = Footer(
+        footer.items.map { kept ->
+            if (kept is FooterItem.Pinned) {
+                val now = albumsState.albums.firstOrNull { it.folderId == kept.folderId && it.path == kept.path }
+                if (now == null) kept else kept.copy(cover = now.covers.firstOrNull())
+            } else {
+                kept
+            }
+        },
+    )
     Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream).onGloballyPositioned { shellAt = it.boundsInRoot().topLeft }) {
         // Everything behind a box is blurred while it is open.
         Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier)) {
@@ -315,88 +339,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 FooterEditor(albumsState.albums, thumbnails, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false })
             }
 
-            // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the
-            // top one: a new album on Albums, and what can be done with the marked photos.
-            val plus = when {
-                editing -> null
-                selection.isSelecting && tab != FooterTool.Shared -> Res.string.plus to PlusBox.Actions
-                tab == FooterTool.Albums && openAlbum == null -> Res.string.album_new to PlusBox.NewAlbum
-                // In an open album that may be written to, the plus offers Upload beside it.
-                tab == FooterTool.Albums && albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable } ->
-                    Res.string.plus to null
-                else -> null
-            }
-            // A pinned album shows the first photo it has now: photos get new ids when they are moved.
-            val shownFooter = Footer(
-                footer.items.map { kept ->
-                    if (kept is FooterItem.Pinned) {
-                        val now = albumsState.albums.firstOrNull { it.folderId == kept.folderId && it.path == kept.path }
-                        if (now == null) kept else kept.copy(cover = now.covers.firstOrNull())
-                    } else {
-                        kept
-                    }
-                },
-            )
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.BottomStart) {
-                // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
-                val places = 1 + (if (plus != null) 1 else 0) +
-                    if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
-                val shrunk = ((maxHeight - EdgePadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
-                val size = CircleSize * shrunk
-                val gap = 12.dp * shrunk
-                Column(
-                    Modifier
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .padding(EdgePadding),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    plus?.let { (label, box) ->
-                        CircleButton(
-                            Symbols.Add,
-                            stringResource(label),
-                            onClick = { if (box == null) uploadOpen = true else plusBox = box },
-                            modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
-                            size = size,
-                            iconSize = IconSize * shrunk,
-                        )
-                    }
-                    CircleButton(
-                        Symbols.Menu,
-                        stringResource(Res.string.menu),
-                        onClick = { if (editing) editing = false else menuState = menuState.toggled() },
-                        size = size,
-                        iconSize = IconSize * shrunk,
-                    )
-                    FooterStack(
-                        footer = shownFooter,
-                        size = size,
-                        gap = gap,
-                        editing = editing,
-                        drag = drag,
-                        reach = reach,
-                        thumbnails = thumbnails,
-                        selected = { item ->
-                            when (item) {
-                                is FooterItem.Tool -> item.tool == tab && openAlbum == null
-                                is FooterItem.Pinned -> item.key == openAlbum?.key
-                            }
-                        },
-                        onClick = { item ->
-                            when (item) {
-                                is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
-                                is FooterItem.Pinned -> openPinned(item)
-                            }
-                        },
-                        onHold = {
-                            selection = Selection()
-                            editing = true
-                        },
-                        onRemove = { keep(footer.remove(it)) },
-                        onDrop = { drop(reach) },
-                    )
-                }
-            }
-
             if (!editing) {
                 val moved = albumsState.moved
                 val failure = albumsState.failure
@@ -424,6 +366,86 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         }
 
+        // Above the photos and the camera button, so that a touch anywhere outside the box only closes it, and under the
+        // column, so that its buttons still work.
+        if (menuState.isOpen) {
+            MenuOverlay(
+                bottom = with(LocalDensity.current) { columnTop.toDp() },
+                onDismiss = { menuState = menuState.dismissed() },
+                onChoose = { item -> menuState = menuState.choose(item, actions) },
+            )
+        }
+
+        BoxWithConstraints(
+            // The column stays sharp under the burger menu, so that the burger button can close it again.
+            Modifier.fillMaxSize().then(if (plusBox != null) Modifier.blur(BackgroundBlur) else Modifier).safeDrawingPadding(),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
+            val places = 1 + (if (plus != null) 1 else 0) +
+                if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
+            val shrunk = ((maxHeight - EdgePadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
+            val size = CircleSize * shrunk
+            val gap = 12.dp * shrunk
+            Column(
+                Modifier
+                    .onGloballyPositioned { columnTop = it.boundsInRoot().top - shellAt.y }
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(EdgePadding),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                plus?.let { (label, box) ->
+                    CircleButton(
+                        Symbols.Add,
+                        stringResource(label),
+                        onClick = {
+                            menuState = menuState.dismissed()
+                            if (box == null) uploadOpen = true else plusBox = box
+                        },
+                        modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
+                        size = size,
+                        iconSize = IconSize * shrunk,
+                    )
+                }
+                CircleButton(
+                    Symbols.Menu,
+                    stringResource(Res.string.menu),
+                    onClick = { if (editing) editing = false else menuState = menuState.toggled() },
+                    size = size,
+                    iconSize = IconSize * shrunk,
+                )
+                FooterStack(
+                    footer = shownFooter,
+                    size = size,
+                    gap = gap,
+                    editing = editing,
+                    drag = drag,
+                    reach = reach,
+                    thumbnails = thumbnails,
+                    selected = { item ->
+                        when (item) {
+                            is FooterItem.Tool -> item.tool == tab && openAlbum == null
+                            is FooterItem.Pinned -> item.key == openAlbum?.key
+                        }
+                    },
+                    onClick = { item ->
+                        menuState = menuState.dismissed()
+                        when (item) {
+                            is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
+                            is FooterItem.Pinned -> openPinned(item)
+                        }
+                    },
+                    onHold = {
+                        menuState = menuState.dismissed()
+                        selection = Selection()
+                        editing = true
+                    },
+                    onRemove = { keep(footer.remove(it)) },
+                    onDrop = { drop(reach) },
+                )
+            }
+        }
+
         DraggedButton(drag, thumbnails)
 
         // The plus of an open album: an invisible layer over everything, the plus included, so that any touch outside the
@@ -447,14 +469,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 modifier = Modifier
                     .offset { IntOffset((plusAt.x - shellAt.x + (CircleSize + 12.dp).toPx()).roundToInt(), (plusAt.y - shellAt.y).roundToInt()) }
                     .width(ButtonWidth),
-            )
-        }
-
-        // Above the footer and the camera button, so that a touch anywhere outside a box only closes it.
-        if (menuState.isOpen) {
-            MenuOverlay(
-                onDismiss = { menuState = menuState.dismissed() },
-                onChoose = { item -> menuState = menuState.choose(item, actions) },
             )
         }
 
