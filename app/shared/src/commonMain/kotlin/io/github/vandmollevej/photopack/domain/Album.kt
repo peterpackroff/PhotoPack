@@ -11,6 +11,31 @@ data class Album(
     val count: Int = 0,
     val covers: List<String> = emptyList(),
     val writable: Boolean = false,
+    /** When the album was made, as RFC 3339 in UTC, so the text sorts by time. */
+    val created: String = "",
+    /** "2026-12-25" when all its photos were taken on that day, else empty. */
+    val day: String = "",
 ) {
     val key: String get() = "$folderId/$path"
+
+    /** What the app calls it: a folder named only by a number, such as "02", goes by its day when it has just one. */
+    val title: String get() = if (day.isNotEmpty() && name.all { it.isDigit() }) day else name
 }
+
+enum class AlbumSort { Name, Date }
+
+/** By name from A, or by when they were made with the newest first. */
+fun List<Album>.sortedFor(sort: AlbumSort): List<Album> = when (sort) {
+    AlbumSort.Name -> sortedBy { it.title.lowercase() }
+    AlbumSort.Date -> sortedByDescending { it.created }
+}
+
+/** The albums that are not inside another album of the list. */
+fun List<Album>.topLevel(): List<Album> {
+    val keys = mapTo(HashSet()) { it.key }
+    return filter { '/' !in it.path || "${it.folderId}/${it.path.substringBeforeLast('/')}" !in keys }
+}
+
+/** The albums directly inside the album at [path]. */
+fun List<Album>.inside(folderId: String, path: String): List<Album> =
+    filter { it.folderId == folderId && it.path.substringBeforeLast('/', "") == path }

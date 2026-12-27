@@ -53,6 +53,8 @@ private fun parseAlbum(e: JsonElement): Album? {
         count = o["count"].asInt() ?: 0,
         covers = (o["covers"] as? JsonArray)?.mapNotNull { it.asText() }.orEmpty(),
         writable = o["writable"].asBool() == true,
+        created = o["created"].asText().orEmpty(),
+        day = o["day"].asText().orEmpty(),
     )
 }
 

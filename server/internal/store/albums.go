@@ -7,17 +7,20 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
-// AlbumStats is what the index holds of one folder that is an album: how many items lie directly in it, and the newest
-// four of them, which the app shows as its cover.
+// AlbumStats is what the index holds of one folder that is an album: how many items lie in it or in a folder below it,
+// the newest four of them, which the app shows as its cover, and when the oldest and the newest of them were taken (Unix seconds).
 type AlbumStats struct {
 	Count  int
 	Covers []string
+	Oldest int64
+	Newest int64
 }
 
-// AlbumStatsOf counts the items of an attached folder by the folder they lie in ("." for the attached folder itself).
-func (s *Store) AlbumStatsOf(ctx context.Context, folderID string) (map[string]AlbumStats, error) {
+// AlbumStatsOf counts the items of an attached folder by folder; an item counts in the folder it lies in and in every
+// folder above it. Items lying directly in a folder of skip (one the user may not see) count nowhere.
+func (s *Store) AlbumStatsOf(ctx context.Context, folderID string, skip map[string]bool) (map[string]AlbumStats, error) {
 	hidden, args := visibility.Clause(ctx, "id")
-	rows, err := s.db.QueryContext(ctx, `SELECT id, rel_path FROM photos WHERE folder_id = ?`+hidden+` ORDER BY taken_at DESC, id DESC`, append([]any{folderID}, args...)...)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, rel_path, taken_at FROM photos WHERE folder_id = ?`+hidden+` ORDER BY taken_at DESC, id DESC`, append([]any{folderID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -25,16 +28,25 @@ func (s *Store) AlbumStatsOf(ctx context.Context, folderID string) (map[string]A
 	out := map[string]AlbumStats{}
 	for rows.Next() {
 		var id, rel string
-		if err := rows.Scan(&id, &rel); err != nil {
+		var taken int64
+		if err := rows.Scan(&id, &rel, &taken); err != nil {
 			return nil, err
 		}
-		dir := path.Dir(rel)
-		a := out[dir]
-		a.Count++
-		if len(a.Covers) < 4 {
-			a.Covers = append(a.Covers, id)
+		if skip[path.Dir(rel)] {
+			continue
 		}
-		out[dir] = a
+		for dir := path.Dir(rel); dir != "."; dir = path.Dir(dir) {
+			a := out[dir]
+			if a.Count == 0 {
+				a.Newest = taken
+			}
+			a.Count++
+			if len(a.Covers) < 4 {
+				a.Covers = append(a.Covers, id)
+			}
+			a.Oldest = taken // newest first, so the last one is the oldest
+			out[dir] = a
+		}
 	}
 	return out, rows.Err()
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,22 +31,67 @@ import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.sort_date
+import io.github.vandmollevej.photopack.resources.sort_name
+import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private const val ThumbRetries = 3
 
 /** The square thumbnail of a photo, on the edge colour until it has come (or for good, when there is none). */
 @Composable
 internal fun Thumb(photoId: String?, thumbnails: ThumbnailLoader<ImageBitmap>, modifier: Modifier) {
     val image by produceState<ImageBitmap?>(initialValue = null, photoId, thumbnails) {
         value = photoId?.let { thumbnails.load(it, ThumbSize.Medium, ThumbFit.Square) }
+        // A request can fail while the server is busy making thumbnails, so it is asked again. A picture that does not
+        // exist is remembered by the loader, and asking for it again costs nothing.
+        var wait = 2_000L
+        repeat(ThumbRetries) {
+            if (value != null || photoId == null) return@produceState
+            delay(wait)
+            wait *= 2
+            value = thumbnails.load(photoId, ThumbSize.Medium, ThumbFit.Square)
+        }
     }
     Box(modifier.background(PhotoPackColors.Edge)) {
         image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
 }
 
-/** An album as a folder: four of its photos in a square, and its name below in small text. */
+/** An album as a folder: its title above, as the date titles in Photos, and four of its photos in a square. */
 @Composable
-internal fun AlbumTile(album: Album, thumbnails: ThumbnailLoader<ImageBitmap>, modifier: Modifier = Modifier) {
+internal fun AlbumTile(album: Album, thumbnails: ThumbnailLoader<ImageBitmap>, modifier: Modifier = Modifier, name: String = album.title) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            name,
+            color = PhotoPackColors.Brown,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Column(Modifier.fillMaxWidth().aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (row in 0..1) {
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -57,18 +101,10 @@ internal fun AlbumTile(album: Album, thumbnails: ThumbnailLoader<ImageBitmap>, m
                 }
             }
         }
-        Text(
-            album.name,
-            color = PhotoPackColors.Brown,
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
-/** Albums, two side by side. */
+/** Albums, two side by side, with a scroll bar. [label] is the name shown under one. */
 @Composable
 internal fun AlbumGrid(
     albums: List<Album>,
@@ -76,16 +112,71 @@ internal fun AlbumGrid(
     onOpen: (Album) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    label: (Album) -> String = { it.title },
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = modifier,
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(albums, key = { it.key }) { album ->
-            AlbumTile(album, thumbnails, Modifier.clickable(role = Role.Button) { onOpen(album) })
+    val state = rememberLazyGridState()
+    Box(modifier) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            state = state,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items(albums, key = { it.key }) { album ->
+                AlbumTile(album, thumbnails, Modifier.clickable(role = Role.Button) { onOpen(album) }, label(album))
+            }
+        }
+        ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(bottom = contentPadding.calculateBottomPadding()))
+    }
+}
+
+/** The two ways to order the albums, at the top of Albums. */
+@Composable
+internal fun AlbumSortRow(sort: AlbumSort, onSort: (AlbumSort) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        for ((choice, label) in listOf(AlbumSort.Name to Res.string.sort_name, AlbumSort.Date to Res.string.sort_date)) {
+            val chosen = choice == sort
+            Box(
+                Modifier.height(44.dp).clip(CircleShape)
+                    .background(if (chosen) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge)
+                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSort(choice) })
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(label), color = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown)
+            }
+        }
+    }
+}
+
+/** A thumb at the right edge that shows how far down the list is, and can be dragged to move fast through it. */
+@Composable
+private fun ScrollBar(state: LazyGridState, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    BoxWithConstraints(modifier, contentAlignment = Alignment.TopEnd) {
+        val total = state.layoutInfo.totalItemsCount
+        val visible = state.layoutInfo.visibleItemsInfo.size
+        if (total <= visible || visible == 0) return@BoxWithConstraints
+        val height = maxHeight * (visible.toFloat() / total).coerceAtLeast(0.1f)
+        val travel = maxHeight - height
+        val at = (state.firstVisibleItemIndex.toFloat() / (total - visible)).coerceIn(0f, 1f)
+        val travelPx = with(LocalDensity.current) { travel.toPx() }
+        var dragged by remember { mutableStateOf(0f) }
+        Box(
+            Modifier.offset(y = travel * at).width(24.dp).height(height)
+                .draggable(
+                    rememberDraggableState { delta ->
+                        dragged = (dragged + delta).coerceIn(0f, travelPx)
+                        scope.launch { state.scrollToItem((dragged / travelPx * (total - visible)).roundToInt()) }
+                    },
+                    Orientation.Vertical,
+                    onDragStarted = { dragged = travelPx * at },
+                ),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Box(Modifier.width(4.dp).fillMaxHeight().clip(CircleShape).background(PhotoPackColors.Brown))
         }
     }
 }
