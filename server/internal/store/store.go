@@ -158,6 +158,13 @@ func (s *Store) AddFolder(ctx context.Context, f Folder) error {
 		`INSERT INTO folders(id, name, root_path, created_at, root_id) VALUES(?, ?, ?, ?, ?)`,
 		f.ID, f.Name, f.RootPath, f.CreatedAt.Unix(), int64(identity))
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: folders.root_path") {
+		// Attaching a folder again is the administrator saying anew that this, what is at the path now, is the folder.
+		if _, err := s.db.ExecContext(ctx, `UPDATE folders SET root_id = ? WHERE root_path = ? AND ? <> 0`, int64(identity), f.RootPath, int64(identity)); err != nil {
+			return err
+		}
+		if identity != 0 {
+			pathsafe.Pin(f.RootPath, identity)
+		}
 		return ErrExists
 	}
 	if err == nil {

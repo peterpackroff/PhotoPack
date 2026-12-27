@@ -9,7 +9,7 @@ import (
 
 // ErrMoved is returned when an attached folder is not the folder that was attached: it, or a folder above it, has been
 // replaced by a link or by another folder.
-var ErrMoved = errors.New("the attached folder has been replaced")
+var ErrMoved = errors.New("the attached folder has been replaced: attach it again")
 
 var (
 	pinMu sync.Mutex
