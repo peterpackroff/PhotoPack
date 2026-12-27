@@ -135,7 +135,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         }
     }
     LaunchedEffect(albums, tab, editing, plusBox) {
-        if (tab == FooterTool.Albums || editing || plusBox == PlusBox.PickAlbum) albums.refresh()
+        val pinned = footer.items.any { it is FooterItem.Pinned }
+        if (tab == FooterTool.Albums || editing || plusBox == PlusBox.PickAlbum || pinned) albums.refresh()
     }
     val actions = remember(onLogout) { MenuActions(onOpen = { route = it }, onLogOut = onLogout) }
 
@@ -260,7 +261,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     stringResource(Res.string.menu),
                     onClick = { if (editing) editing = false else menuState = menuState.toggled() },
                 )
-                footer.items.forEach { item ->
+                footer.items.forEach { kept ->
+                    // A pinned album shows the first photo it has now: photos get new ids when they are moved.
+                    val item = if (kept is FooterItem.Pinned) {
+                        val now = albumsState.albums.firstOrNull { it.folderId == kept.folderId && it.path == kept.path }
+                        if (now == null) kept else kept.copy(cover = now.covers.firstOrNull())
+                    } else {
+                        kept
+                    }
                     key(item.key) {
                         FooterButton(
                             item = item,
