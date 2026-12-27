@@ -72,6 +72,11 @@ internal object Symbols {
         materialSymbol("logout", "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h280v80H200Zm440-160-55-58 102-102H360v-80h327L585-622l55-58 200 200-200 200Z")
     }
 
+    /** The tick in a marking circle. */
+    val Check: ImageVector by lazy {
+        materialSymbol("check", "M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z")
+    }
+
     /** A plus at the top of a screen: a new album, a new share. */
     val Add: ImageVector by lazy {
         materialSymbol("add", "M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z")

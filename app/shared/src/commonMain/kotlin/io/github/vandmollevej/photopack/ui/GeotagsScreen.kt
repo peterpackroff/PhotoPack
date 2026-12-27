@@ -320,6 +320,7 @@ private fun PlaceOfPhotos(
                     selection = selection,
                     onSelectionChange = onSelectionChange,
                     thumbnails = services.thumbnails,
+                    tapSelects = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 state.photosPhase == GeotagsPhase.Failed ->

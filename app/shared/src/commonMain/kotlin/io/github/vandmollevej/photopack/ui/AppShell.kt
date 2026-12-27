@@ -16,7 +16,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.resources.camera_denied
+import io.github.vandmollevej.photopack.resources.camera_saved
+import io.github.vandmollevej.photopack.resources.camera_unavailable
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +96,22 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var route by remember { mutableStateOf<Route?>(null) }
     var mode by remember { mutableStateOf(ViewMode.Squares) }
     var selection by remember { mutableStateOf(Selection()) }
+    var viewing by remember { mutableStateOf<Photo?>(null) }
+    var cameraMessage by remember { mutableStateOf<StringResource?>(null) }
+    val openCamera = rememberCameraLauncher { result ->
+        cameraMessage = when (result) {
+            CameraResult.Saved -> Res.string.camera_saved
+            CameraResult.PermissionDenied -> Res.string.camera_denied
+            CameraResult.Unavailable -> Res.string.camera_unavailable
+            CameraResult.Cancelled -> null
+        }
+    }
+    LaunchedEffect(cameraMessage) {
+        if (cameraMessage != null) {
+            delay(6000)
+            cameraMessage = null
+        }
+    }
     val state by library.state.collectAsState()
     val actions = remember(onLogout) { MenuActions(onOpen = { route = it }, onLogOut = onLogout) }
 
@@ -100,6 +124,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     selection = selection,
                     onSelectionChange = { selection = it },
                     thumbnails = thumbnails,
+                    onOpen = { viewing = it },
                     bottomPadding = FooterHeight,
                     modifier = Modifier.padding(top = 64.dp),
                 )
@@ -115,25 +140,20 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             Box(Modifier.align(Alignment.Center)) {
                 Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
             }
-            // A visible plus at the top, also while the tab is empty: it is where a new album is made. Nothing makes one yet, so it has no action.
-            if (selected == Tab.Albums) {
-                CircleButton(
-                    Symbols.Add,
-                    stringResource(Res.string.album_new),
-                    onClick = {},
-                    modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(EdgePadding),
-                )
-            }
         }
 
+        // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the top one:
+        // a new album on Albums, and the action for the marked photos on Photos (nothing is done with them yet).
         Column(
-            Modifier.align(Alignment.BottomStart).padding(EdgePadding),
+            Modifier.align(Alignment.BottomStart).pointerInput(Unit) { detectTapGestures { } }.padding(EdgePadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CircleButton(Symbols.Menu, stringResource(Res.string.menu), onClick = { menuState = menuState.toggled() })
-            if (selection.isSelecting) {
-                PlusButton()
+            if (selected == Tab.Albums) {
+                CircleButton(Symbols.Add, stringResource(Res.string.album_new), onClick = {})
+            } else if (selected == Tab.Photos && selection.isSelecting) {
+                CircleButton(Symbols.Add, stringResource(Res.string.plus), onClick = {})
             }
+            CircleButton(Symbols.Menu, stringResource(Res.string.menu), onClick = { menuState = menuState.toggled() })
             Tab.entries.forEach { tab ->
                 CircleButton(
                     icon = tab.icon,
@@ -144,7 +164,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         }
 
-        CameraButton(Modifier.align(Alignment.BottomEnd).padding(EdgePadding), onClick = {})
+        cameraMessage?.let {
+            Text(
+                stringResource(it),
+                color = PhotoPackColors.Brown,
+                textAlign = TextAlign.End,
+                modifier = Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
+                    .padding(end = EdgePadding, bottom = EdgePadding * 2 + 64.dp).widthIn(max = 260.dp),
+            )
+        }
+        CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.padding(EdgePadding), onClick = openCamera)
 
         // Above the footer and the camera button, so that a touch anywhere outside the box only closes the menu.
         if (menuState.isOpen) {
@@ -153,6 +182,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 onChoose = { item -> menuState = menuState.choose(item, actions) },
             )
         }
+
+        viewing?.let { PhotoViewer(it, thumbnails, onBack = { viewing = null }) }
 
         // Last, so that it covers everything, the footer included.
         route?.let { RouteScreen(it, services, onBack = { route = null }) }
@@ -216,18 +247,6 @@ private fun ViewModeButton(mode: ViewMode, onClick: () -> Unit, modifier: Modifi
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = PhotoPackColors.Brown)
-    }
-}
-
-/** A bare plus without a background, as big as a round footer button. It has no action yet. */
-@Composable
-private fun PlusButton() {
-    val label = stringResource(Res.string.plus)
-    Box(
-        Modifier.size(CircleSize).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("+", color = PhotoPackColors.RoyalBlue, fontSize = 32.sp)
     }
 }
 

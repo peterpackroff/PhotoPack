@@ -147,6 +147,8 @@ private enum class Page { Form, Pick, Who }
 fun SharingScreen(services: AppServices, onBack: () -> Unit) {
     val library by services.library.state.collectAsState()
     var page by remember { mutableStateOf(Page.Form) }
+    // The form is only for a new share, after the plus; otherwise the screen lists the shares that exist.
+    var adding by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(Selection()) }
     var folderId by remember { mutableStateOf<String?>(null) }
     var kind by remember { mutableStateOf("link") }
@@ -166,13 +168,23 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit) {
 
     ScreenFrame(
         title = Res.string.menu_sharing,
-        onBack = { if (page == Page.Form) onBack() else page = Page.Form },
-        // A new share: back to an empty form, whatever the screen shows now.
+        onBack = {
+            when {
+                !adding -> onBack()
+                page == Page.Form -> {
+                    adding = false
+                    made = null
+                }
+                else -> page = Page.Form
+            }
+        },
+        // A new share: an empty form.
         action = {
             CircleButton(
                 Symbols.Add,
                 stringResource(Res.string.share_new),
                 onClick = {
+                    adding = true
                     made = null
                     failure = null
                     page = Page.Form
@@ -182,6 +194,7 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit) {
     ) {
         val done = made
         when {
+            !adding -> SharedItemsList(services, null, {}, chooser = false)
             page == Page.Who -> WhoMayShare(services)
             page == Page.Pick -> Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
@@ -190,6 +203,7 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit) {
                         mode = ViewMode.Squares,
                         selection = selection,
                         onSelectionChange = { selection = it },
+                        tapSelects = true,
                         thumbnails = services.thumbnails,
                     )
                 }

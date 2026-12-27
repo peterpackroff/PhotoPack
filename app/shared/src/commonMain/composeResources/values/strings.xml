@@ -78,6 +78,9 @@
     <string name="plus">Add</string>
     <string name="back">Back</string>
     <string name="album_new">New album</string>
+    <string name="camera_saved">Photo saved in PhotoPack.</string>
+    <string name="camera_denied">PhotoPack is not allowed to use the camera. Allow it in the Settings of the phone.</string>
+    <string name="camera_unavailable">The camera could not be opened on this phone.</string>
     <string name="logo_description">PhotoPack</string>
 
     <string name="login_server">QuickConnect ID or address</string>

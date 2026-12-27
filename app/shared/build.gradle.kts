@@ -33,6 +33,7 @@ kotlin {
         }
         androidMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.3.3")
+            implementation("androidx.activity:activity-compose:1.10.1")
         }
         iosMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:3.3.3")

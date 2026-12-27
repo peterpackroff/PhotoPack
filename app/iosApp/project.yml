@@ -38,6 +38,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
+        INFOPLIST_KEY_NSCameraUsageDescription: PhotoPack uses the camera to take photos.
         # An iPhone app. (An app that also runs on iPad must support every iPad orientation, or App Store Connect refuses the upload.)
         TARGETED_DEVICE_FAMILY: "1"
         # The Kotlin framework only exists for arm64 (iPhone and the Apple silicon simulator), not for Intel.
