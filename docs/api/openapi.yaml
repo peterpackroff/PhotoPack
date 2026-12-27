@@ -217,6 +217,7 @@ paths:
         - { name: country, in: query, schema: { type: string }, description: "Only photos in this country (ISO 3166-1 alpha-2 code, in upper or lower case). Not with no_place." }
         - { name: place, in: query, schema: { type: string }, description: "Only photos in this place (a name from GET /places) of the country. Needs country." }
         - { name: no_place, in: query, schema: { type: boolean }, description: "Only photos that have no place: no position in the file, or a position in no country." }
+        - { name: bbox, in: query, schema: { type: string }, description: "south,west,north,east in degrees: only photos taken inside this box." }
         - name: media
           in: query
           schema:
@@ -343,6 +344,30 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "404":
           $ref: "#/components/responses/NotFound"
+  /places/map:
+    get:
+      tags: [photos]
+      summary: Where on the earth the photos were taken, for the pins of a map (requirement R61)
+      description: |
+        The positions of the photos in the folders the user may read, grouped in cells of a fiftieth of a degree. The photos
+        of one or more points are listed with `GET /photos?bbox=south,west,north,east`.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    count: { type: integer }
+                    latitude: { type: number }
+                    longitude: { type: number }
+                    south: { type: number }
+                    west: { type: number }
+                    north: { type: number }
+                    east: { type: number }
   /countries:
     get:
       tags: [photos]

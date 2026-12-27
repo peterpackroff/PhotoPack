@@ -10,6 +10,13 @@
     <string name="menu_geotags">Geotags</string>
     <string name="geotags_loading">Loading places…</string>
     <string name="geotags_nothing">There are no photos to sort by place yet.</string>
+    <string name="geotags_map">Map</string>
+    <string name="geotags_list">List</string>
+    <string name="geotags_search">Search</string>
+    <string name="geotags_sort_name">A–Z</string>
+    <string name="geotags_sort_date">Date</string>
+    <string name="geotags_on_map">On the map</string>
+    <string name="geotags_no_match">Nothing matches.</string>
     <string name="geotags_no_place">No place</string>
     <string name="geotags_count_one">1 photo</string>
     <string name="geotags_count_many">%1$s photos</string>

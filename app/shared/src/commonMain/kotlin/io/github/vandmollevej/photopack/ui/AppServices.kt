@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.ui
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.vandmollevej.photopack.library.AlbumsController
 import io.github.vandmollevej.photopack.library.CacheController
+import io.github.vandmollevej.photopack.library.PlacesCache
 import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.PhotoPackApi
@@ -26,4 +27,6 @@ class AppServices(
     val cache: CacheController,
     /** The upload from the phone and what the user has chosen for it. */
     val sync: SyncController,
+    /** The list of places and the pins of the map, as they were last read. */
+    val places: PlacesCache,
 )

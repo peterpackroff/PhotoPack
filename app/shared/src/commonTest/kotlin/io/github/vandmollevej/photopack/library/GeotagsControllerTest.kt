@@ -66,6 +66,11 @@ class GeotagsControllerTest {
                     HttpStatusCode.OK,
                     jsonHeaders(),
                 )
+                path == "/places/map" -> respond(
+                    """[{"count":2,"latitude":55.67,"longitude":12.56,"south":55.6,"west":12.5,"north":55.7,"east":12.6}]""",
+                    HttpStatusCode.OK,
+                    jsonHeaders(),
+                )
                 path == "/countries" -> respond("""[{"code":"DK","name":"Denmark"},{"code":"FR","name":"France"}]""", HttpStatusCode.OK, jsonHeaders())
                 path == "/cities" -> respond(
                     """[{"name":"Paris","country":"FR","country_name":"France","latitude":48.8566,"longitude":2.3522,"population":2138551}]""",
@@ -108,7 +113,7 @@ class GeotagsControllerTest {
         assertNull(state.problem)
         assertEquals(listOf("DK"), state.summary?.countries?.map { it.code })
         assertEquals(2, state.summary?.noPlace?.count)
-        assertEquals(listOf("GET /places"), server.requests)
+        assertEquals(listOf("GET /places", "GET /places/map"), server.requests.sorted())
         c.stop()
     }
 
@@ -513,5 +518,30 @@ class GeotagsControllerTest {
         assertNull(pickerStart(null, "2150-01-01T00:00:00Z"))
         assertNull(pickerStart(null, "not a time"))
         assertNull(pickerStart(null, ""))
+    }
+
+    @Test
+    fun whatWasReadIsShownAtOnceTheNextTimeAndNeverToSomeoneElse() = runTest {
+        val files = object : FileStore {
+            val kept = mutableMapOf<String, ByteArray>()
+            override fun list() = kept.map { it.key to it.value.size.toLong() }
+            override fun read(name: String) = kept[name]
+            override fun write(name: String, data: ByteArray): Boolean {
+                kept[name] = data
+                return true
+            }
+            override fun delete(name: String) {
+                kept.remove(name)
+            }
+        }
+        val api = PhotoPackApi(mockClient(Server().handler), session)
+        val first = GeotagsController(api, this, cache = PlacesCache(files, "peter"))
+        first.start()
+        first.state.first { it.phase == GeotagsPhase.Ready && it.points != null }
+
+        val next = GeotagsController(api, this, cache = PlacesCache(files, "peter"))
+        assertEquals(listOf("DK"), next.state.value.summary?.countries?.map { it.code })
+        assertEquals(listOf(2), next.state.value.points?.map { it.count })
+        assertNull(GeotagsController(api, this, cache = PlacesCache(files, "anna")).state.value.summary)
     }
 }
