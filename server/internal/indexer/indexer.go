@@ -30,7 +30,8 @@ import (
 //	1  the date and the orientation of JPEG files
 //	2  the position (GPS) of JPEG, HEIC and TIFF files, and the date and orientation of HEIC and TIFF files too
 //	3  the date of videos and of PNG files, and whether the date of an item comes from the file itself
-const Version = 3
+//	4  without a date in the file: the date in its name or of its folder, before the modification time
+const Version = 4
 
 // Scan walks root and returns the photos in it, grouped so a Live Photo is one item.
 // Hidden folders and Synology's system folders (@eaDir, #recycle and so on) are skipped, and symlinks are
@@ -249,6 +250,9 @@ func (s *streamer) items(items []media.Item) error {
 				readVideoDetails(s.root, &p)
 			} else {
 				readPhotoDetails(s.root, &p)
+			}
+			if !p.Dated {
+				guessDate(&p)
 			}
 			s.batch = append(s.batch, p)
 		}

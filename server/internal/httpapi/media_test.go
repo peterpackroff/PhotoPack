@@ -430,3 +430,32 @@ func TestWarmingStopsWhenAskedAndCanBeSwitchedOff(t *testing.T) {
 		t.Fatal("with 0 it does nothing and returns")
 	}
 }
+
+// DSM has already made thumbnails of HEIC files and videos: those are used.
+func TestTheThumbnailsOfDSMAreUsed(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "a", "@eaDir", "x.heic")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 60, 40)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SYNOPHOTO_THUMB_M.jpg"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder := store.Folder{ID: "f", RootPath: root}
+	p := store.Photo{ID: "p", RelPath: "a/x.heic", Media: "photo"}
+	if !canThumbnail(folder, p) {
+		t.Fatal("the thumbnail of DSM counts")
+	}
+	data, err := renderFrom(folder, p, []thumbVariant{{size: thumbSizes["large"]}})
+	if err != nil || len(data) != 1 {
+		t.Fatalf("no thumbnail: %v", err)
+	}
+	p.RelPath = "a/other.heic"
+	if canThumbnail(folder, p) {
+		t.Fatal("there is nothing to make it from")
+	}
+}
