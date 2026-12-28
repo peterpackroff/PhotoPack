@@ -17,7 +17,8 @@ cp "$HERE/package/spk/PACKAGE_ICON_256.PNG" "$W/pkg/ui/PACKAGE_ICON_256.PNG"
 mkdir -p "$W/pkg/nginx"
 cp "$HERE/package/nginx/photopack-dsm.conf" "$W/pkg/nginx/photopack-dsm.conf"
 chmod 755 "$W"/pkg/bin/* 2>/dev/null || true
-( cd "$W/pkg" && tar -czf "$W/package.tgz" $(ls -A) )
+# gzip -9: the smallest package DSM still reads; it has to stay under 10 MB.
+( cd "$W/pkg" && tar -cf - $(ls -A) | gzip -9 > "$W/package.tgz" )
 EXTRACT=$(du -sk "$W/pkg" | cut -f1)
 
 # 2) the .spk itself: INFO, scripts, conf, icons and package.tgz
