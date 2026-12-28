@@ -1,34 +1,17 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.github.vandmollevej.photopack.domain.Album
-import io.github.vandmollevej.photopack.domain.inside
 import io.github.vandmollevej.photopack.net.LibraryFolder
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.sync_access
@@ -37,7 +20,6 @@ import io.github.vandmollevej.photopack.resources.sync_access_denied
 import io.github.vandmollevej.photopack.resources.sync_access_limited
 import io.github.vandmollevej.photopack.resources.sync_all
 import io.github.vandmollevej.photopack.resources.sync_date_in_name
-import io.github.vandmollevej.photopack.resources.sync_delete_on_server
 import io.github.vandmollevej.photopack.resources.sync_delete_silently
 import io.github.vandmollevej.photopack.resources.sync_enabled
 import io.github.vandmollevej.photopack.resources.sync_folder
@@ -47,7 +29,6 @@ import io.github.vandmollevej.photopack.resources.sync_max_days
 import io.github.vandmollevej.photopack.resources.sync_max_gigabytes
 import io.github.vandmollevej.photopack.resources.sync_mobile_data
 import io.github.vandmollevej.photopack.resources.sync_move_screenshots
-import io.github.vandmollevej.photopack.resources.sync_no
 import io.github.vandmollevej.photopack.resources.sync_no_folder
 import io.github.vandmollevej.photopack.resources.sync_only_new
 import io.github.vandmollevej.photopack.resources.sync_remove
@@ -58,13 +39,32 @@ import io.github.vandmollevej.photopack.resources.sync_remove_scope
 import io.github.vandmollevej.photopack.resources.sync_scope
 import io.github.vandmollevej.photopack.resources.sync_screenshot_folder
 import io.github.vandmollevej.photopack.resources.sync_screenshots
-import io.github.vandmollevej.photopack.resources.sync_yes
 import io.github.vandmollevej.photopack.sync.PhotoAccess
 import io.github.vandmollevej.photopack.sync.PhotoLibrary
 import io.github.vandmollevej.photopack.sync.SyncSettings
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.vandmollevej.photopack.domain.Album
+import io.github.vandmollevej.photopack.domain.inside
+import io.github.vandmollevej.photopack.resources.sync_delete_on_server
+import io.github.vandmollevej.photopack.resources.sync_no
+import io.github.vandmollevej.photopack.resources.sync_yes
 
 // The choices of the upload, each used both by the setup at the first login and by Settings, so that the two say the same.
 // Nothing new in look: brown text, the fields of the login and the mark of the app.

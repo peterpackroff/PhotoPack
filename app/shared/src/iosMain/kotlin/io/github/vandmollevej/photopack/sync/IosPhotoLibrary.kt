@@ -41,9 +41,7 @@ import platform.Photos.PHAssetResourceTypePairedVideo
 import platform.Photos.PHAssetResourceTypePhoto
 import platform.Photos.PHAssetResourceTypeVideo
 import platform.Photos.PHAuthorizationStatusAuthorized
-import platform.Photos.PHAuthorizationStatusDenied
 import platform.Photos.PHAuthorizationStatusLimited
-import platform.Photos.PHAuthorizationStatusRestricted
 import platform.Photos.PHImageContentModeAspectFit
 import platform.Photos.PHImageManager
 import platform.Photos.PHImageRequestOptions
@@ -52,6 +50,8 @@ import platform.Photos.PHPhotoLibrary
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.darwin.dispatch_queue_create
 import platform.posix.memcpy
+import platform.Photos.PHAuthorizationStatusDenied
+import platform.Photos.PHAuthorizationStatusRestricted
 
 /** The photos of an iPhone (PhotoKit). iOS itself asks the user before anything is deleted. */
 class IosPhotoLibrary : PhotoLibrary {
