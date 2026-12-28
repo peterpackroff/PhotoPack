@@ -100,7 +100,7 @@
     <string name="setup_later">Set up later</string>
     <string name="setup_next">Next</string>
     <string name="setup_done">Done</string>
-    <string name="sync_folder">Where new photos go</string>
+    <string name="sync_folder">Where to store your photos</string>
     <string name="sync_no_folder">You may not upload to any folder yet.</string>
     <string name="sync_access">PhotoPack needs to see the photos on this phone to upload them.</string>
     <string name="sync_access_ask">Allow access to photos</string>

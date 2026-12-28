@@ -136,7 +136,10 @@ internal fun FolderChoice(
     writable.forEach { folder(it.id, "", it.name, 0, true) }
 }
 
-/** One folder: the mark, the folder, its name and the arrow. Without [onChoose] a tap on the line unfolds it. */
+/**
+ * One folder: the mark, the folder, its name and the arrow. A tap anywhere on the line unfolds a folder with folders in it,
+ * and then the mark chooses it. A folder without any is chosen by a tap on the line.
+ */
 @Composable
 private fun FolderRow(
     name: String,
@@ -149,12 +152,13 @@ private fun FolderRow(
 ) {
     Row(
         Modifier.fillMaxWidth().height(PillHeight)
-            .clickable(role = Role.Button, onClick = onChoose ?: onOpen)
+            .clickable(role = Role.Button, onClick = if (more) onOpen else onChoose ?: onOpen)
             .semantics { selected = chosen },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TickMark(chosen)
+        val mark = if (more && onChoose != null) Modifier.clickable(role = Role.Checkbox, onClick = onChoose) else Modifier
+        Box(mark.height(PillHeight), contentAlignment = Alignment.Center) { TickMark(chosen) }
         if (depth > 0) Spacer(Modifier.width(TopIconSize * depth))
         Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
         Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

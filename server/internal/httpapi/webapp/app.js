@@ -1457,9 +1457,11 @@ function folderTree(saved, changed) {
   const line = (id, path, name, depth, may) => {
     const key = id + '/' + path, under = inside(id, path), isOpen = open.has(key);
     const unfold = () => { if (isOpen) open.delete(key); else open.add(key); draw(); };
-    const el = row('folder', name, may ? () => { saved.folder = id; saved.path = path; changed(); draw(); } : unfold, saved.folder === id && saved.path === path, under.length > 0);
+    const choose = () => { saved.folder = id; saved.path = path; changed(); draw(); };
+    // The whole line unfolds a folder with folders in it, and then the mark chooses it.
+    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0);
     el.children[1].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { el.lastChild.onclick = act(unfold); el.classList.toggle('open', isOpen); }
+    if (under.length) { if (may) el.firstChild.onclick = act(choose); el.classList.toggle('open', isOpen); }
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
   };
   const draw = () => rows.replaceChildren(...folders.flatMap((f) => line(f.id, '', f.name, 0, true)));
@@ -1488,7 +1490,7 @@ function showSettings() {
   const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, n + ' photos')));
   cache.onchange = () => store.set('cache', Number(cache.value));
   box('Settings', leaveOver, [], h('main', null,
-    h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where new photos go'), tree, shots, shotFolder, dated),
+    h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where to store your photos'), tree, shots, shotFolder, dated),
     h('br'), h('div.card', null, h('h3', null, 'Cache'), h('span', null, 'Maximum cache size'), cache, btn('Clear cache', () => { pictures.clear(); say('Clear cache'); }, true)),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'),
       btn('+ Add another device', async () => { await register(); say('Saved'); }, true),
