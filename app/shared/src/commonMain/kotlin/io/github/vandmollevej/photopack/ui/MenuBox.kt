@@ -141,6 +141,8 @@ internal fun BoxOverlay(
     large: Boolean = false,
     /** The box reaches down to the bottom (or the bar), for a grid or a list that fills it. */
     tall: Boolean = large,
+    /** The content fills the box to its edges, as a map does, and the cross lies on top of it. */
+    bleed: Boolean = false,
     title: String? = null,
     /** What stands over the screen outside the box, in the safe area. */
     corner: (@Composable BoxScope.() -> Unit)? = null,
@@ -161,7 +163,24 @@ internal fun BoxOverlay(
                     onClick = onDismiss,
                 ),
         )
-        val box: @Composable () -> Unit = {
+        val box: @Composable () -> Unit = if (bleed) {
+            {
+                Box(
+                    Modifier
+                        .padding(EdgePadding)
+                        .clip(BoxShape)
+                        .background(PhotoPackColors.Cream)
+                        .border(1.dp, PhotoPackColors.Edge, BoxShape)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .widthIn(max = 420.dp)
+                        .fillMaxSize(),
+                ) {
+                    Column(Modifier.fillMaxSize(), content = content)
+                    CircleButton(PeopleSymbols.Close, close, onDismiss, Modifier.padding(BoxPadding))
+                }
+            }
+        } else {
+            {
             Column(
                 Modifier
                     .padding(EdgePadding)
@@ -191,6 +210,7 @@ internal fun BoxOverlay(
                     verticalArrangement = Arrangement.spacedBy(ButtonGap),
                     content = content,
                 )
+            }
             }
         }
         if (header != null) {

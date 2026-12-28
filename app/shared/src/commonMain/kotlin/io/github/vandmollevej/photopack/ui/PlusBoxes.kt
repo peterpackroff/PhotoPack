@@ -1,5 +1,12 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.places_address
+import io.github.vandmollevej.photopack.resources.places_ok
+import org.jetbrains.compose.resources.StringResource
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import io.github.vandmollevej.photopack.net.PlacePosition
+import io.github.vandmollevej.photopack.net.Address
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.clickable
@@ -15,7 +22,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.padding
 import io.github.vandmollevej.photopack.net.ApiResult
-import io.github.vandmollevej.photopack.net.CityMatch
 import io.github.vandmollevej.photopack.net.PhotoPackApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -162,15 +168,55 @@ internal fun DateBox(current: Long, onDismiss: () -> Unit, onSave: (Long) -> Uni
 
 /** A new place for the photos: a city, searched by its name. */
 @Composable
-internal fun LocationBox(api: PhotoPackApi, onDismiss: () -> Unit, onChoose: (CityMatch) -> Unit) {
+internal fun LocationBox(api: PhotoPackApi, onDismiss: () -> Unit, onChoose: (Address, PlacePosition) -> Unit) {
     var typed by remember { mutableStateOf("") }
-    var cities by remember { mutableStateOf<List<CityMatch>>(emptyList()) }
-    LaunchedEffect(typed) {
-        cities = if (typed.isBlank()) emptyList() else (api.cities(typed.trim()) as? ApiResult.Ok)?.value.orEmpty()
+    var sent by remember { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<Address>>(emptyList()) }
+    var chosen by remember { mutableStateOf<Address?>(null) }
+    var view by remember { mutableStateOf(StreetView(PlacePosition(56.0, 10.5), 6.0)) }
+    var problem by remember { mutableStateOf<StringResource?>(null) }
+    LaunchedEffect(sent) {
+        if (sent.isBlank()) return@LaunchedEffect
+        when (val result = api.addresses(sent)) {
+            is ApiResult.Ok -> {
+                found = result.value
+                problem = null
+            }
+            is ApiResult.Failed -> problem = result.problem.sentence()
+        }
     }
-    BoxOverlay(onDismiss) {
-        ShareField(typed, { typed = it }, Res.string.geotags_search_city)
-        cities.forEach { city -> MenuRow("${city.name}, ${city.countryName}") { onChoose(city) } }
+    val ok: (@Composable RowScope.() -> Unit)? = chosen?.let { address ->
+        { PillButton(Res.string.places_ok, { onChoose(address, view.center) }) }
+    }
+    BoxOverlay(onDismiss, large = true, bleed = true, bar = ok) {
+        Box(Modifier.fillMaxSize()) {
+            StreetMap(
+                loadTile = api::tile,
+                view = view,
+                onView = { view = it },
+                radius = MIN_RADIUS,
+                onRadius = {},
+                modifier = Modifier.fillMaxSize(),
+                circle = false,
+            )
+            Column(
+                Modifier.padding(start = EdgePadding, end = EdgePadding, top = TopButtonSize + EdgePadding * 2),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SubmitField(typed, stringResource(Res.string.places_address), { typed = it }, Modifier.fillMaxWidth()) {
+                    sent = typed.trim()
+                }
+                problem?.let { Text(stringResource(it), color = PhotoPackColors.Brown) }
+                if (found.isNotEmpty()) {
+                    AddressList(found) { address ->
+                        chosen = address
+                        typed = address.text
+                        view = StreetView(address.position, 17.0)
+                        found = emptyList()
+                    }
+                }
+            }
+        }
     }
 }
 

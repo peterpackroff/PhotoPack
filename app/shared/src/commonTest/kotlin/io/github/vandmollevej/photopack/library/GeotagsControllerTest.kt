@@ -78,6 +78,7 @@ class GeotagsControllerTest {
                     HttpStatusCode.OK,
                     jsonHeaders(),
                 )
+                path == "/myplaces" -> respond("""{"places":[],"addresses":[],"can_create":true}""", HttpStatusCode.OK, jsonHeaders())
                 path == "/countries" -> respond("""[{"code":"DK","name":"Denmark"},{"code":"FR","name":"France"}]""", HttpStatusCode.OK, jsonHeaders())
                 path == "/cities" -> respond(
                     """[{"name":"Paris","country":"FR","country_name":"France","latitude":48.8566,"longitude":2.3522,"population":2138551}]""",
@@ -117,11 +118,12 @@ class GeotagsControllerTest {
         assertEquals(GeotagsPhase.Loading, c.state.value.phase)
         c.start()
         listed(c)
-        val state = until(c) { it.points != null }
+        val state = until(c) { it.points != null && it.own != null }
         assertNull(state.problem)
+        assertEquals(true, state.own?.canCreate)
         assertEquals(listOf("DK"), state.summary?.countries?.map { it.code })
         assertEquals(2, state.summary?.noPlace?.count)
-        assertEquals(listOf("GET /places", "GET /places/map"), server.requests.sorted())
+        assertEquals(listOf("GET /myplaces", "GET /places", "GET /places/map"), server.requests.sorted())
         c.stop()
     }
 

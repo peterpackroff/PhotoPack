@@ -317,7 +317,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen
+    // Geotags and the search are boxes over the app, so what is behind them is blurred as behind the other boxes.
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || route == Route.Geotags
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -559,7 +560,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (plusBox != null || route == Route.Geotags) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -699,7 +700,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     faces = faces,
                     bottomPadding = 0.dp,
                     onPerson = { foundPerson = it },
-                    onPlace = { foundPhotos = it.title to listOf(PhotoFilter(country = it.country, place = it.place)) },
+                    onPlace = {
+                        val filter = if (it.ownPlace != null) PhotoFilter(ownPlace = it.ownPlace) else PhotoFilter(country = it.country, place = it.place)
+                        foundPhotos = it.title to listOf(filter)
+                    },
                     onAlbum = {
                         closeSearch()
                         openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull()))
@@ -906,9 +910,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 onDismiss = { plusBox = null },
                 onSave = { millis -> act { services.api.setDate(it, rfc3339(millis)) } },
             )
-            PlusBox.Location -> LocationBox(services.api, onDismiss = { plusBox = null }, onChoose = { city ->
+            PlusBox.Location -> LocationBox(services.api, onDismiss = { plusBox = null }, onChoose = { address, position ->
                 act { ids ->
-                    when (val result = services.api.changePlaces(ids, PlaceAction.Set, city.country, city.name, city.position)) {
+                    // A place name is at most 100 characters; the server finds the country of the position itself.
+                    val name = address.text.take(100).trim()
+                    when (val result = services.api.changePlaces(ids, PlaceAction.Set, address.country, name, position)) {
                         is ApiResult.Ok -> ApiResult.Ok(ActionResult(result.value.changed, result.value.failed.size))
                         is ApiResult.Failed -> result
                     }

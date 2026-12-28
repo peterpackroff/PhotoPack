@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,12 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DateRangePicker
@@ -38,6 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,6 +58,7 @@ import io.github.vandmollevej.photopack.library.GeotagsState
 import io.github.vandmollevej.photopack.library.OpenPlace
 import io.github.vandmollevej.photopack.library.Period
 import io.github.vandmollevej.photopack.library.pickerStart
+import io.github.vandmollevej.photopack.net.MapArea
 import io.github.vandmollevej.photopack.net.CityMatch
 import io.github.vandmollevej.photopack.net.PlaceAction
 import io.github.vandmollevej.photopack.net.PlacePosition
@@ -92,6 +101,9 @@ import io.github.vandmollevej.photopack.resources.geotags_written_many
 import io.github.vandmollevej.photopack.resources.geotags_written_one
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu_geotags
+import io.github.vandmollevej.photopack.resources.places_fold
+import io.github.vandmollevej.photopack.resources.places_new
+import io.github.vandmollevej.photopack.resources.places_unfold
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
@@ -124,14 +136,41 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     var pickingPeriod by remember { mutableStateOf(false) }
     var onMap by remember { mutableStateOf(false) }
+    var making by remember { mutableStateOf(false) }
+    var choosingIcon by remember { mutableStateOf(false) }
+    val draft = remember { PlaceDraft() }
+    val icons = rememberIconSet()
     var camera by remember { mutableStateOf<MapCamera?>(null) }
     var query by remember { mutableStateOf("") }
     var byDate by remember { mutableStateOf(services.store.read(SORT_KEY) == "date") }
     val atTop = state.open == null && !picking && !pickingPeriod
 
-    ScreenFrame(
-        title = Res.string.menu_geotags,
-        onBack = {
+    if (choosingIcon) {
+        IconPicker(icons, draft.icon, onDone = { draft.icon = it; choosingIcon = false }, onClose = { choosingIcon = false })
+        return
+    }
+    if (making) {
+        NewPlaceBox(
+            state = state,
+            draft = draft,
+            icons = icons,
+            loadTile = services.api::tile,
+            onSearch = controller::searchAddresses,
+            onClearSearch = controller::clearAddresses,
+            onChooseIcon = { choosingIcon = true },
+            onSave = {
+                controller.createPlace(draft.name.trim(), draft.icon, draft.view.center, draft.radius, draft.address) { making = false }
+            },
+            onClose = { making = false },
+        )
+        return
+    }
+
+    val newPlace = stringResource(Res.string.places_new)
+    BigBox(
+        title = stringResource(Res.string.menu_geotags),
+        // One step back at a time (the list of places last), as the cross and the arrow of the phone do.
+        onClose = {
             when {
                 picking -> picking = false
                 pickingPeriod -> pickingPeriod = false
@@ -140,8 +179,19 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 else -> onBack()
             }
         },
-        action = if (atTop) {
+        header = if (atTop) {
             { TextPill(stringResource(if (onMap) Res.string.geotags_list else Res.string.geotags_map), onClick = { onMap = !onMap }) }
+        } else {
+            null
+        },
+        action = if (atTop && !onMap && state.own?.canCreate == true) {
+            {
+                ActionPill(newPlace, onClick = {
+                    draft.reset(state)
+                    controller.clearAddresses()
+                    making = true
+                }, icon = { Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize)) })
+            }
         } else {
             null
         },
@@ -170,6 +220,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             )
             state.open == null && onMap -> PlacesMap(
                 state = state,
+                icons = icons,
                 camera = camera,
                 onCameraChange = { camera = it },
                 onOpen = controller::open,
@@ -177,6 +228,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             )
             state.open == null -> PlacesList(
                 state = state,
+                icons = icons,
                 query = query,
                 onQueryChange = { query = it },
                 byDate = byDate,
@@ -244,6 +296,7 @@ private fun period(first: String, last: String): String {
 @Composable
 private fun PlacesList(
     state: GeotagsState,
+    icons: IconSet?,
     query: String,
     onQueryChange: (String) -> Unit,
     byDate: Boolean,
@@ -256,7 +309,7 @@ private fun PlacesList(
         summary == null && state.phase == GeotagsPhase.Failed ->
             Message((state.problem ?: Problem.Unexpected).sentence(), onRetry)
         summary == null -> ShowLoading()
-        summary.countries.isEmpty() && summary.noPlace == null -> Message(Res.string.geotags_nothing)
+        summary.countries.isEmpty() && summary.noPlace == null && state.own?.places.isNullOrEmpty() -> Message(Res.string.geotags_nothing)
         else -> Column(Modifier.fillMaxSize()) {
             // A reading that fails after the list has come is said above it, and the list stays.
             if (state.phase == GeotagsPhase.Failed) {
@@ -279,7 +332,10 @@ private fun PlacesList(
                 .filter { c -> c.name.contains(wanted, ignoreCase = true) || c.places.any { it.name.contains(wanted, ignoreCase = true) } }
                 .let { found -> if (byDate) found.sortedByDescending { it.last } else found.sortedBy { it.name.lowercase() } }
             val noPlace = summary.noPlace?.takeIf { stringResource(Res.string.geotags_no_place).contains(wanted, ignoreCase = true) }
-            if (countries.isEmpty() && noPlace == null) {
+            val own = state.own?.places.orEmpty().filter { it.name.contains(wanted, ignoreCase = true) }
+            // The top country is open to begin with; a tap on the arrow folds or unfolds.
+            var folded by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+            if (countries.isEmpty() && noPlace == null && own.isEmpty()) {
                 Text(
                     stringResource(Res.string.geotags_no_match),
                     color = PhotoPackColors.Brown,
@@ -287,14 +343,40 @@ private fun PlacesList(
                 )
             }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = EdgePadding)) {
-                items(countries, key = { it.code }) { country ->
+                items(own, key = { "own-" + it.id }) { place ->
                     PlaceRow(
-                        title = country.name,
-                        count = country.count,
-                        first = country.first,
-                        last = country.last,
-                        onClick = { onOpen(OpenPlace(country.code, country.name, null, country.first, country.last)) },
+                        title = place.name,
+                        count = place.count,
+                        first = place.first,
+                        last = place.last,
+                        onClick = { onOpen(OpenPlace(null, place.name, null, place.first, place.last, ownPlace = place.id)) },
+                        leading = icons?.icon(place.icon),
                     )
+                }
+                countries.forEachIndexed { index, country ->
+                    val addresses = state.own?.addresses.orEmpty().filter { it.country.equals(country.code, ignoreCase = true) }
+                    val open = !(folded[country.code] ?: (index != 0))
+                    item(key = country.code) {
+                        PlaceRow(
+                            title = country.name,
+                            count = country.count,
+                            first = country.first,
+                            last = country.last,
+                            onClick = { onOpen(OpenPlace(country.code, country.name, null, country.first, country.last)) },
+                            unfolded = if (addresses.isEmpty()) null else open,
+                            onFold = { folded = folded + (country.code to open) },
+                        )
+                    }
+                    if (open) {
+                        items(addresses, key = { country.code + it.text }) { address ->
+                            AddressRow(address.text) {
+                                // The photos taken within about 150 m of the address.
+                                val at = address.position
+                                val area = MapArea(at.latitude - 0.0015, at.longitude - 0.0025, at.latitude + 0.0015, at.longitude + 0.0025)
+                                onOpen(OpenPlace(null, address.text, null, "", "", area))
+                            }
+                        }
+                    }
                 }
                 noPlace?.let { none ->
                     item(key = "no-place") {
@@ -313,13 +395,53 @@ private fun PlacesList(
 }
 
 @Composable
-private fun PlaceRow(title: String, count: Int, first: String, last: String, onClick: () -> Unit) {
+private fun PlaceRow(
+    title: String,
+    count: Int,
+    first: String,
+    last: String,
+    onClick: () -> Unit,
+    leading: ImageVector? = null,
+    unfolded: Boolean? = null,
+    onFold: () -> Unit = {},
+) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
-        Column(Modifier.padding(vertical = 12.dp)) {
-            Text(title, color = PhotoPackColors.Brown)
-            Text(countText(count) + " · " + period(first, last), color = PhotoPackColors.Brown)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (leading != null) Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
+            Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                Text(title, color = PhotoPackColors.Brown)
+                Text(if (count == 0) countText(count) else countText(count) + " · " + period(first, last), color = PhotoPackColors.Brown)
+            }
+            if (unfolded != null) FoldArrow(unfolded, onFold)
         }
         BoxDivider(0.dp)
+    }
+}
+
+/** A thin arrow (thinner than the symbols of the app, as the owner asked): down when folded, up when open. */
+@Composable
+private fun FoldArrow(unfolded: Boolean, onClick: () -> Unit) {
+    val label = stringResource(if (unfolded) Res.string.places_fold else Res.string.places_unfold)
+    val brown = PhotoPackColors.Brown
+    Box(
+        Modifier.size(PillHeight).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(width = 14.dp, height = 8.dp)) {
+            val from = if (unfolded) size.height else 0f
+            val to = if (unfolded) 0f else size.height
+            val line = 1.5.dp.toPx()
+            drawLine(brown, Offset(0f, from), Offset(size.width / 2, to), line, StrokeCap.Round)
+            drawLine(brown, Offset(size.width / 2, to), Offset(size.width, from), line, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun AddressRow(text: String, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
+        Text(text, color = PhotoPackColors.Brown, modifier = Modifier.padding(start = 40.dp, top = 12.dp, bottom = 12.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(PhotoPackColors.Edge))
     }
 }
 
@@ -347,6 +469,7 @@ private fun SortPill(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun PlacesMap(
     state: GeotagsState,
+    icons: IconSet?,
     camera: MapCamera?,
     onCameraChange: (MapCamera) -> Unit,
     onOpen: (OpenPlace) -> Unit,
@@ -362,6 +485,9 @@ private fun PlacesMap(
         }
         WorldMap(
             points = state.points.orEmpty(),
+            places = state.own?.places.orEmpty(),
+            icons = icons,
+            onPlace = { onOpen(OpenPlace(null, it.name, null, it.first, it.last, ownPlace = it.id)) },
             camera = camera,
             onCameraChange = onCameraChange,
             onOpen = { area, _ -> onOpen(OpenPlace(null, title, null, "", "", area)) },
@@ -412,7 +538,7 @@ private fun PlaceOfPhotos(
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (open.country == null && open.area == null) stringResource(Res.string.geotags_no_place) else open.name,
+                if (open.country == null && open.area == null && open.ownPlace == null) stringResource(Res.string.geotags_no_place) else open.name,
                 color = PhotoPackColors.Brown,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

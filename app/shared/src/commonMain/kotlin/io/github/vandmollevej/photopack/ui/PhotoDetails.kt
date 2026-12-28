@@ -83,6 +83,7 @@ internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: View
         val found = services.api.tags()
         if (found is ApiResult.Ok) value = found.value
     }
+    val symbols = rememberIconSet()
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(EdgePadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -121,7 +122,7 @@ internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: View
             CardIcon(SearchSymbols.Tag)
             Row(Modifier.width(TagWindow).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 tags.sortedByDescending { it.count }.forEach { tag ->
-                    val icon = tagIcon(tag.icon) ?: return@forEach
+                    val icon = tag.icon?.let { symbols?.icon(it) } ?: return@forEach
                     // What a tap on one of these does is not decided yet: it does nothing, and does not open the box.
                     IconRing(Modifier.size(TopButtonSize).clickable(remember { MutableInteractionSource() }, indication = null) {}) {
                         Icon(icon, contentDescription = tag.name, tint = PhotoPackColors.Brown)

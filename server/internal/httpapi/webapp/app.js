@@ -339,25 +339,63 @@ function addScrub(main) {
   if (years.length < 2) return;
   page.append(h('div.scrub', null, years.map((y) => h('button', { onclick: () => main.showYear(y) }, y))));
 }
+// Years and Months, as in the app: every photo under the name of its year or month, the newest at the bottom right. The
+// column is laid out from the bottom up, so it opens at the newest and older sections are added above.
 function periods(main, list) {
-  const length = state.period === 'Years' ? 4 : 7;
-  const groups = new Map();
-  for (const p of list) { const k = p.taken_at.slice(0, length); if (!groups.has(k)) groups.set(k, p); }
-  const holder = h(state.period === 'Years' ? 'div' : 'div.two');
-  for (const [key, photo] of groups) {
-    const title = state.period === 'Years' ? key : new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    // As on the iPhone: a year opens its months, and a month all photos at that place.
-    const card = h('button.ph.big', { onclick: () => {
-      const year = state.period === 'Years';
-      state.period = year ? 'Months' : 'All';
-      render();
-      if (year) currentMain.querySelector('[data-key^="' + key + '"]')?.scrollIntoView();
-      else currentMain.showYear(key);
-    } }, lazy(thumb(photo.id, 'large')), h('span', null, title));
-    card.dataset.key = key;
-    holder.append(card);
+  const years = state.period === 'Years';
+  const sections = [];
+  for (const p of list) {
+    const key = (state.sort === 'added' ? p.added_at : p.taken_at).slice(0, years ? 4 : 7);
+    if (!sections.length || sections[sections.length - 1].key !== key) sections.push({ key, items: [] });
+    sections[sections.length - 1].items.push(p);
   }
-  main.append(holder);
+  main.classList.add('periods');
+  main.style.setProperty('--n', Math.max(3, Math.floor((page.clientWidth - 96) / state.cell)));
+  if (state.marked.size) main.classList.add('marking');
+  // As on the iPhone: a year opens its months, and a month all photos at that place.
+  const open = (key) => {
+    state.period = years ? 'Months' : 'All';
+    render();
+    currentMain.showYear(key);
+  };
+  let next = 0;
+  const end = h('div', null, ' ');
+  const more = (atLeast) => {
+    let count = 0;
+    while (next < sections.length && count < atLeast) {
+      const s = sections[next++];
+      const title = years ? s.key : new Date(s.key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const cells = s.items.map((p) => {
+        const c = cell(p, list, main);
+        const mark = c.onclick;
+        c.onclick = (ev) => {
+          if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || state.marked.size) { mark(ev); return; }
+          open(p.taken_at.slice(0, years ? 4 : 7));
+        };
+        return c;
+      });
+      const box = h('section', null, h('h2', null, title), h('div.per', null, cells));
+      box.dataset.key = s.key;
+      main.insertBefore(box, end);
+      count += s.items.length;
+    }
+  };
+  main.append(end);
+  main.showYear = (key) => {
+    const at = sections.findIndex((s) => s.key.startsWith(key));
+    if (at < 0) return;
+    while (next <= at) more(120);
+    main.querySelectorAll('section')[at].scrollIntoView({ block: 'end' });
+  };
+  setTimeout(() => {
+    // Counted from the bottom, the way up is negative.
+    const back = keepScroll;
+    keepScroll = 0;
+    if (!next) more(120);
+    while (back && next < sections.length && main.scrollHeight < Math.abs(back) + main.clientHeight) more(120);
+    if (back) main.scrollTop = back;
+    new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { more(120); if (next >= sections.length) o.disconnect(); else { o.unobserve(end); o.observe(end); } } }, { root: main, rootMargin: '800px' }).observe(end);
+  }, 0);
   return main;
 }
 
@@ -537,6 +575,7 @@ async function searchBox() {
   const box = drop(input, results);
   input.focus();
   const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => ({ items: [] })), api('GET', 'albums').catch(() => ({ items: [] })), api('GET', 'places').catch(() => ({}))]);
+  const own = await ownPlaces();
   const tagList = tags.items || [], albumList = albums.items || [];
   const placeList = (places.countries || []).flatMap((c) => [{ name: c.name, q: 'country=' + c.code }, ...(c.places || []).map((p) => ({ name: p.name, q: 'country=' + c.code + '&place=' + encodeURIComponent(p.name) }))]);
   const showList = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, leaveOver); };
@@ -550,6 +589,7 @@ async function searchBox() {
     results.style.flexDirection = 'column'; results.style.alignItems = 'stretch';
     results.replaceChildren(
       ...(q ? [] : group('Recents', [chip('Recently Viewed', () => { closeLayer(); showSet('Recently Viewed', byId(new Set(store.get('viewed', []))), leaveOver); }), chip('Recently Shared', () => showShares('mine')), chip('Trips in ' + year, () => showList('Trips in ' + year, 'from=' + year + '-01-01T00:00:00Z'))])),
+      ...group('Own places', own.places.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showOwnPlace(p, leaveOver)))),
       ...group('Places', placeList.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showList(p.name, p.q)))),
       ...group('Albums', (albumList || []).filter((a) => hit(a.name)).slice(0, 8).map((a) => chip(a.name, () => showAlbum(a)))),
       ...group('Tags', (tagList || []).filter((t) => hit(t.name)).slice(0, 12).map((t) => chip(t.name, () => showList(t.name, 'tag=' + encodeURIComponent(t.name))))),
@@ -577,15 +617,8 @@ function showSet(title, items, back, ...tools) {
 
 // ---- actions on marked photos ----
 function selectionBar() {
-  const ids = () => [...state.marked];
-  const action = (icon, label, run) => h('button.act', { onclick: act(run) }, svg(icon), h('small', null, label));
-  const hidden = state.filter === 'hidden';
   return h('header.sel', null, round('close', 'Close', () => { state.marked.clear(); showMarks(); }), h('strong', null, state.marked.size + ' selected'), h('div.acts', null,
-    action('location_on', 'Location', () => placeBox(ids())), action('sell', 'Tags', () => tagBox(ids())),
-    action('content_copy', 'Copy', () => copyPhoto(ids()[0])), action('library_add', 'Duplicate', () => bulk('photos/duplicate', { photo_ids: ids() })),
-    action('visibility_off', hidden ? 'Unhide' : 'Hide', () => bulk('photos/hide', { photo_ids: ids(), hidden: !hidden })),
-    action('share', 'Share', () => shareBox(ids())), action('favorite', 'Favourite', () => bulk('photos/favorite', { photo_ids: ids(), favorite: !byId(state.marked).every((p) => p.favorite) })),
-    action('photo_album', '+ Add To', () => addToAlbum(ids())), action('info', 'Adjust Info', () => dateBox(ids())), action('delete', 'Delete', () => deleteBox(ids()))));
+    round('add', 'Add', () => photoMenu(byId(state.marked)))));
 }
 async function bulk(path, body) {
   let changed = 0, failed = 0;
@@ -596,36 +629,106 @@ async function bulk(path, body) {
   say(failed ? changed + ' changed, ' + failed + ' could not be.' : changed + ' changed.');
   done();
 }
-function done() { state.marked.clear(); closeLayer(); redraw(); loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
+function done(keep) { if (!keep) { state.marked.clear(); closeLayer(); redraw(); } loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
+const atEnd = (...kids) => h('div.end', null, kids);
 function deleteBox(ids, after) {
-  dialog('Move ' + ids.length + ' to the recycle bin?', iconBtn('delete', 'Delete', async () => {
+  dialog('Move ' + ids.length + ' to the recycle bin?', atEnd(iconBtn('delete', 'Delete', async () => {
     await bulk('photos/delete', { photo_ids: ids });
     for (const list of [lib.photos, currentList]) for (let i = list.length - 1; i >= 0; i--) if (ids.includes(list[i].id)) list.splice(i, 1);
     redraw();
     if (after) after();
-  }), cancel());
+  })));
 }
 function dateBox(ids) {
   const first = lib.photos.find((p) => p.id === ids[0]);
   const input = field('Date', first ? first.taken_at.slice(0, 16) : '', 'datetime-local');
-  dialog('Date', input, btn('Save', () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); }), cancel());
+  dialog('Date', input, atEnd(btn('Save', () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
 }
+
+// ---- the menu of the three dots ----
+// What is added to a photo at the top, then Move to album, Share and Favourite, Adjust Info, Copy and Duplicate, and Delete.
+function photoMenu(photos, afterDelete) {
+  const ids = photos.map((p) => p.id);
+  const one = photos.length === 1 ? photos[0] : null;
+  const top = (icon, label, run) => h('button.topact', { onclick: act(() => { closeLayer(); return run(); }) }, svg(icon), h('span', null, label));
+  const line = (icon, label, run) => row(icon, label, () => { closeLayer(); return run(); });
+  const favorite = photos.every((p) => p.favorite);
+  const adjust = h('div', { hidden: true }, row('', 'Date', () => dateBox(ids)));
+  const more = row('info', 'Adjust Info', () => { adjust.hidden = !adjust.hidden; more.classList.toggle('open', !adjust.hidden); }, false, true);
+  dialog('',
+    h('div.tops', null, one ? top('person', 'Person', () => peopleOnPhoto(one)) : null, top('location_on', 'Location', () => addLocation(ids)), top('sell', 'Tags', () => tagBox(ids))),
+    h('hr'), line('photo_album', 'Move to album', () => addToAlbum(ids)),
+    h('hr'), line('share', 'Share', () => shareBox(ids)),
+    line('favorite', favorite ? 'Unfavourite' : 'Favourite', () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
+    h('hr'), more, adjust,
+    h('hr'), h('div.tops', null, one ? top('content_copy', 'Copy', () => copyPhoto(one.id)) : null, top('library_add', 'Duplicate', () => bulk('photos/duplicate', { photo_ids: ids }))),
+    h('hr'), line('delete', 'Delete', () => deleteBox(ids, afterDelete)));
+}
+
+// ---- tags ----
+// The icons of the tags there are, the most used first; a tap gives the tag or takes it away. What the photos have stands
+// at the top beside the X.
+let tagWrites = Promise.resolve();
 async function tagBox(ids) {
-  const all = await api('GET', 'tags').catch(() => ({ items: [] }));
-  const chosen = new Set(ids.length === 1 ? (lib.photos.find((p) => p.id === ids[0])?.tags || []) : []);
-  const search = field('Search');
-  const chips = h('div.chips');
-  const names = new Set([...(all.items || []).map((t) => t.name), ...chosen]);
-  const draw = () => chips.replaceChildren(...[...names].filter((n) => n.toLowerCase().includes(search.value.toLowerCase())).map((n) => h('button.chip' + (chosen.has(n) ? '.on' : ''), { onclick: () => { if (!chosen.delete(n)) chosen.add(n); draw(); } }, n)));
-  search.oninput = draw; draw();
-  dialog('+ Add Keywords', search, chips, btn('+ New tag', () => { const n = search.value.trim(); if (n) { names.add(n); chosen.add(n); search.value = ''; draw(); } }, true),
-    btn('Save', async () => {
-      if (!chosen.size) { closeLayer(); return; }
-      const r = await api('POST', 'tags', { photo_ids: ids, tags: [...chosen] });
+  const [icons, first] = await Promise.all([symbols(), ids.length === 1 ? api('GET', 'photos/' + encodeURIComponent(ids[0])).catch(() => null) : null]);
+  let known = (await api('GET', 'tags').catch(() => ({ items: [] }))).items || [];
+  const chosen = new Set(first ? first.tags || [] : []);
+  const has = (name) => [...chosen].find((c) => c.toLowerCase() === name.toLowerCase());
+  const iconOf = (name) => known.find((t) => t.name.toLowerCase() === name.toLowerCase() && t.icon)?.icon;
+  const search = field('Search tags');
+  const grid = h('div.taggrid');
+  const mine = h('div.mine');
+  const write = (path, name, icon) => {
+    tagWrites = tagWrites.then(async () => {
+      if (icon) await api('POST', 'tags/icon', { name, icon });
+      const r = await api('POST', path, { photo_ids: ids.slice(0, 500), tags: [name] });
       const failed = (r.failed || []).length;
-      say(failed ? failed + ' files could not be tagged.' : r.tagged + ' files tagged.');
-      done();
-    }), cancel());
+      if (failed) say(failed + ' files could not be tagged.');
+      known = (await api('GET', 'tags')).items || known;
+      if (grid.isConnected) draw();
+      done(true);
+    }).catch((e) => say(e.message));
+  };
+  const toggle = (name) => {
+    const had = has(name);
+    if (had) { chosen.delete(had); write('tags/remove', name); } else { chosen.add(name); write('tags', name); }
+    draw();
+  };
+  const draw = () => {
+    mine.replaceChildren(...[...chosen].filter(iconOf).map((n) => h('button.has', { title: 'Remove ' + n, ariaLabel: 'Remove ' + n, onclick: () => toggle(n) }, h('span.c.small', null, icons.icon(iconOf(n), 24)), svg('close', 18))));
+    const wanted = search.value.trim().toLowerCase();
+    grid.replaceChildren(...known.filter((t) => t.icon && t.name.toLowerCase().includes(wanted)).sort((a, b) => b.count - a.count).map((t) => {
+      let timer = 0, held = false;
+      const b = h('button.tag' + (has(t.name) ? '.on' : ''), { title: t.name, ariaLabel: t.name }, icons.icon(t.icon, 26), h('small', null, t.name));
+      b.onpointerdown = () => { held = false; timer = setTimeout(() => { held = true; b.classList.add('named'); }, 500); };
+      b.onpointerup = b.onpointerleave = b.onpointercancel = () => { clearTimeout(timer); b.classList.remove('named'); };
+      b.onclick = () => { if (!held) toggle(t.name); };
+      return b;
+    }));
+  };
+  search.oninput = draw;
+  const choose = () => {
+    const box = dialog('', search, grid, atEnd(btn('+ Create tag', () => newTag({ name: '', icon: '' }))));
+    box.firstChild.append(mine);
+    box.classList.add('full');
+    draw();
+  };
+  const newTag = (draft) => {
+    const name = field('New tag', draft.name);
+    name.oninput = () => { draft.name = name.value; };
+    const add = h('button.addicon.link', { onclick: act(() => { closeLayer(); return pickIcon(draft.icon, (icon) => { draft.icon = icon; newTag(draft); }, () => newTag(draft)); }) }, '+ Add icon');
+    dialog('New tag', name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(btn('Save', () => {
+      const tag = draft.name.trim();
+      if (!tag) return;
+      chosen.add(tag);
+      write('tags', tag, draft.icon);
+      choose();
+    })));
+    // The X of a new tag goes back to the tags.
+    const x = layer.lastChild.querySelector('.top .c');
+    x.onclick = act(choose);
+  };
+  choose();
 }
 async function copyPhoto(id) {
   const url = await picture(thumb(id, 'large'));
@@ -648,14 +751,14 @@ async function addToAlbum(ids) {
   };
   const draw = () => rows.replaceChildren(...list.filter((a) => a.name.toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', a.name, () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
-  dialog('+ Add to album', search, rows, btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)), true), cancel());
+  dialog('Move to album', search, rows, atEnd(btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)))));
 }
 function newAlbum(run) {
   const folders = lib.folders.filter((f) => f.rights.upload);
   if (!folders.length) { dialog('You may not make albums in any folder.', btn('OK', closeLayer)); return; }
   const where = h('select.field', null, folders.map((f) => h('option', { value: f.id }, f.name)));
   const name = field('Name');
-  dialog('New album', folders.length > 1 ? where : null, name, btn('Create', () => { if (name.value.trim()) return run(where.value, name.value.trim()); }), cancel());
+  dialog('New album', folders.length > 1 ? where : null, name, atEnd(btn('Create', () => { if (name.value.trim()) return run(where.value, name.value.trim()); })));
 }
 
 // ---- places ----
@@ -681,24 +784,74 @@ function placeBox(ids, after) {
   search.focus();
   act(async () => { world = await worldMap(map); if (chosen) world.show(chosen.longitude, chosen.latitude); })();
 }
+async function addLocation(ids) {
+  const draft = { lat: 56, lon: 10.5, zoom: 6, radius: 20, pin: true };
+  let chosen = null;
+  const address = field('Search address');
+  const found = h('div.found');
+  const map = h('div.map.street', null, h('canvas'), h('span.pinpoint', null, svg('location_on', 40)), h('div.over-map', null, address, found));
+  const veil = h('div.veil.cover.top');
+  const el = h('div.box.top.locate');
+  const close = () => { veil.remove(); el.remove(); };
+  const ok = btn('OK', async () => {
+    // A place name is at most 100 characters.
+    const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: chosen.country || '', place: chosen.address.slice(0, 100).trim(), latitude: draft.lat, longitude: draft.lon });
+    close();
+    say('The place of ' + r.changed + ' photos was changed.');
+    done();
+  });
+  ok.hidden = true;
+  el.append(map, round('close', 'Close', close), h('div.bar', null, ok));
+  document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
+  const street = streetMap(map, draft);
+  // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter' || address.value.trim().length < 2) return;
+    const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
+    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
+      chosen = x; ok.hidden = false;
+      Object.assign(draft, { lat: x.latitude, lon: x.longitude, zoom: 17 });
+      address.value = x.address; found.replaceChildren(); street();
+    } }, x.address)) : [h('p', null, 'Nothing found.')]));
+  });
+}
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
   closeLayer();
-  const data = await api('GET', 'places');
+  const [data, own, icons] = await Promise.all([api('GET', 'places'), ownPlaces(), symbols()]);
   const search = field('Search');
   const rows = h('div');
+  const folded = {};
   let byDate = false;
-  const line = (name, n, open) => h('button.line', { onclick: act(open) }, h('strong', null, name), h('br'), h('small', null, n.count + ' photos · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10)));
+  const summary = (n) => n.count + ' photos' + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
+  const line = (name, n, open, icon, arrow) => h('div.line', null,
+    h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
+  // The photos taken within about 150 m of an address.
+  const atAddress = async (x) => {
+    const found = await api('GET', 'photos?limit=500&bbox=' + [x.latitude - 0.0015, x.longitude - 0.0025, x.latitude + 0.0015, x.longitude + 0.0025].join(','));
+    showSet(x.address, found.items, showPlaces);
+  };
   const draw = () => {
-    const list = [...data.countries].sort((a, b) => (byDate ? String(b.last).localeCompare(String(a.last)) : a.name.localeCompare(b.name)))
-      .filter((c) => c.name.toLowerCase().includes(search.value.toLowerCase()));
-    rows.replaceChildren(...list.map((c) => line(c.name, c, () => showPlace(c))), ...(data.no_place ? [line('No place', data.no_place, () => showPlace(null))] : []));
-    if (!rows.childElementCount) rows.append(h('p', null, 'There are no photos to sort by place yet.'));
+    const wanted = search.value.trim().toLowerCase();
+    const hit = (t) => String(t).toLowerCase().includes(wanted);
+    const countries = [...data.countries].sort((a, b) => (byDate ? String(b.last).localeCompare(String(a.last)) : a.name.localeCompare(b.name)))
+      .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
+    rows.replaceChildren(
+      ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), icons.icon(p.icon, 24))),
+      ...countries.flatMap((c, i) => {
+        const addresses = own.addresses.filter((x) => String(x.country).toUpperCase() === c.code.toUpperCase());
+        // The top country is open to begin with.
+        const open = !(folded[c.code] ?? i !== 0);
+        const arrow = addresses.length ? h('button.fold' + (open ? '.open' : ''), { title: open ? 'Fold' : 'Unfold', ariaLabel: open ? 'Fold' : 'Unfold', onclick: () => { folded[c.code] = open; draw(); } }, foldArrow(open)) : null;
+        return [line(c.name, c, () => showPlace(c), null, arrow), ...(open ? addresses.map((x) => h('button.line.address', { onclick: act(() => atAddress(x)) }, x.address)) : [])];
+      }),
+      ...(data.no_place && hit('No place') ? [line('No place', data.no_place, () => showPlace(null))] : []));
+    if (!rows.childElementCount) rows.append(h('p', null, wanted ? 'Nothing found.' : 'There are no photos to sort by place yet.'));
   };
   search.oninput = draw; draw();
   state.tab = 'geotags';
-  const main = h('main', null, rows);
-  box('Geotags', leaveOver, [search, btn('A–Z', () => { byDate = false; draw(); }, true), btn('Date', () => { byDate = true; draw(); }, true), btn('Map', showMap, true)], main);
+  const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), 'New place') : null;
+  box('Geotags', leaveOver, [search, btn('A–Z', () => { byDate = false; draw(); }, true), btn('Date', () => { byDate = true; draw(); }, true), btn('Map', showMap, true), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
   let query = PLACE_PARAMS(country, place);
@@ -726,7 +879,7 @@ async function showPlace(country, place, from, to) {
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
 let borders = null;
-async function worldMap(map, points, open) {
+async function worldMap(map, points, open, own) {
   borders = borders || await fetch('web/world.bin').then((a) => a.arrayBuffer());
   const v = new DataView(borders);
   let at = 0;
@@ -768,6 +921,11 @@ async function worldMap(map, points, open) {
       groups.set(key, c);
     }
     map.querySelectorAll('.pin').forEach((e) => e.remove());
+    for (const p of own || []) {
+      const pin = h('button.pin', { title: p.name, ariaLabel: p.name, onclick: act(p.open) }, p.icon);
+      pin.style.left = ox + wx(p.longitude) * scale + 'px'; pin.style.top = oy + wy(p.latitude) * scale + 'px';
+      map.append(pin);
+    }
     for (const c of groups.values()) {
       const pin = h('button.pin', { onclick: act(() => open(c)) }, String(c.n));
       pin.style.left = c.x / c.n + 'px'; pin.style.top = c.y / c.n + 'px';
@@ -787,11 +945,277 @@ async function worldMap(map, points, open) {
   };
 }
 async function showMap() {
-  const points = await api('GET', 'places/map');
+  const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); });
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); },
+    own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
+}
+
+// ---- own places ----
+const ownPlaces = () => api('GET', 'myplaces').catch(() => ({ places: [], addresses: [], can_create: false }));
+async function showOwnPlace(place, back) {
+  const data = await api('GET', 'photos?limit=500&own_place=' + encodeURIComponent(place.id));
+  closeLayer();
+  showSet(place.name, data.items, back);
+}
+// A thin arrow: down when folded, up when open.
+function foldArrow(open) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const e = document.createElementNS(ns, 'svg');
+  e.setAttribute('viewBox', '0 0 14 8'); e.setAttribute('width', 14); e.setAttribute('height', 8); e.setAttribute('fill', 'none');
+  e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', 1.5); e.setAttribute('stroke-linecap', 'round');
+  const p = document.createElementNS(ns, 'path'); p.setAttribute('d', open ? 'M0 8 7 0l7 8' : 'M0 0l7 8 7-8'); e.append(p); return e;
+}
+// Every outlined Material Symbol, read once: a line each with the name, Google's subject of it and the path.
+let symbolSet = null;
+function symbols() {
+  symbolSet = symbolSet || fetch('web/symbols.txt').then((a) => { if (!a.ok) { symbolSet = null; throw new Error('The icons could not be fetched. Try again.'); } return a.text(); }).then((text) => {
+    const all = new Map();
+    for (const line of text.split('\n')) { const [name, subject, d] = line.trim().split('\t'); if (d) all.set(name, { subject, d }); }
+    return {
+      all,
+      icon(name, size) {
+        const e = svg('', size); e.firstChild.setAttribute('d', (all.get(name) || { d: '' }).d); return e;
+      },
+    };
+  });
+  return symbolSet;
+}
+
+async function newPlace(kept) {
+  const icons = await symbols();
+  let draft = kept;
+  if (!draft) {
+    // The map begins where the most photos are.
+    const points = await api('GET', 'places/map').catch(() => []);
+    const most = points.reduce((m, p) => (!m || p.count > m.count ? p : m), null);
+    draft = { name: '', icon: '', query: '', address: '', lat: most ? most.latitude : 56, lon: most ? most.longitude : 10.5, zoom: most ? 16 : 6, radius: 150 };
+  }
+  state.tab = 'geotags';
+  const name = field('Name, e.g. Home', draft.name);
+  const address = field('Search address', draft.query);
+  const found = h('div.found');
+  const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: 'Radius', ariaLabel: 'Radius' }), h('span.metres'), h('div.over-map', null, address, found));
+  const save = btn('Save', async () => {
+    await api('POST', 'myplaces', { name: draft.name.trim(), icon: draft.icon, latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address });
+    await showPlaces();
+  });
+  const ready = () => { save.disabled = !draft.name.trim() || !draft.icon; };
+  name.oninput = () => { draft.name = name.value; ready(); };
+  const choose = h('button.c.small', { title: 'Icon', ariaLabel: 'Icon', onclick: act(() => pickIcon(draft.icon, (icon) => { draft.icon = icon; return newPlace(draft); }, () => newPlace(draft))) }, icons.icon(draft.icon || 'image', 24));
+  box('New place', showPlaces, [save], h('div.fields', null, name, choose), map);
+  ready();
+  const street = streetMap(map, draft);
+  // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.oninput = () => { draft.query = address.value; };
+  address.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter' || address.value.trim().length < 2) return;
+    const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
+    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
+      Object.assign(draft, { address: x.address, query: x.address, lat: x.latitude, lon: x.longitude, zoom: 17 });
+      address.value = x.address; found.replaceChildren(); street();
+    } }, x.address)) : [h('p', null, 'Nothing found.')]));
+  });
+}
+
+function pickIcon(current, chosen, back) {
+  return symbols().then((icons) => {
+    let marked = current, subject = '', shown = [], next = 0;
+    const search = field('Search');
+    const grid = h('div.icons');
+    const main = h('main', null, grid);
+    const veil = h('div.veil.cover.top');
+    const el = h('div.box.top');
+    const close = () => { veil.remove(); el.remove(); };
+    const ok = btn('OK', () => { close(); return chosen(marked); });
+    ok.hidden = !marked;
+    const more = () => {
+      grid.append(...shown.slice(next, next + 200).map((n) => h('button.c' + (marked === n ? '.on' : ''), { title: n.replace(/_/g, ' '), ariaLabel: n.replace(/_/g, ' '), onclick: (e) => {
+        marked = marked === n ? '' : n;
+        grid.querySelectorAll('.c.on').forEach((c) => c.classList.remove('on'));
+        if (marked) e.currentTarget.classList.add('on');
+        ok.hidden = !marked;
+      } }, icons.icon(n, 24))));
+      next += 200;
+    };
+    const draw = () => {
+      const wanted = search.value.trim().toLowerCase().replace(/ /g, '_');
+      shown = [...icons.all.keys()].filter((n) => n.includes(wanted) && (!subject || icons.all.get(n).subject === subject));
+      next = 0; grid.replaceChildren(); more(); main.scrollTop = 0;
+    };
+    main.onscroll = () => { if (next < shown.length && main.scrollTop + main.clientHeight > main.scrollHeight - 600) more(); };
+    search.oninput = draw;
+    const subjects = [...new Set([...icons.all.values()].map((x) => x.subject).filter(Boolean))].sort();
+    const filter = () => {
+      const pick = (value) => () => { subject = value; closeLayer(); draw(); };
+      drop(row('', 'All', pick(''), !subject), ...subjects.map((x) => row('', x, pick(x), subject === x)));
+    };
+    const x = round('close', 'Close', () => { close(); return back(); });
+    el.append(h('div.sub', null, h('div.tools', null, x, h('h2', null, 'Icon'))), h('div.fields', null, search, round('filter_list', 'Filter', filter)), main, h('div.bar', null, ok));
+    document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
+    draw();
+  }).catch((e) => say(e.message));
+}
+
+// The street map is drawn here from the vector tiles that PhotoPack fetches, in the four colours. The circle lies in the
+// middle: the map is moved under it, and the blue knob on its right side changes its size.
+const tileCache = new Map();
+function readTile(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const text = new TextDecoder();
+  const reader = (at, end) => ({
+    more: () => at < end,
+    number() { let v = 0, m = 1, c; do { c = bytes[at++]; v += (c & 127) * m; m *= 128; } while (c & 128 && at < end); return v; },
+    sub() { const n = this.number(); const r = reader(at, at + n); at += n; return r; },
+    text: () => text.decode(bytes.subarray(at, end)),
+    skip(wire) { if (wire === 0) this.number(); else if (wire === 1) at += 8; else if (wire === 2) this.sub(); else if (wire === 5) at += 4; else throw new Error('The map could not be read.'); },
+  });
+  const layers = {};
+  const tile = reader(0, bytes.length);
+  while (tile.more()) {
+    const key = tile.number();
+    if (key >> 3 !== 3) { tile.skip(key & 7); continue; }
+    const layer = tile.sub();
+    let name = '', extent = 4096;
+    const keys = [], values = [], features = [];
+    while (layer.more()) {
+      const k = layer.number();
+      if (k >> 3 === 1) name = layer.sub().text();
+      else if (k >> 3 === 2) features.push(layer.sub());
+      else if (k >> 3 === 3) keys.push(layer.sub().text());
+      else if (k >> 3 === 4) { const v = layer.sub(); let t = ''; while (v.more()) { const x = v.number(); if (x >> 3 === 1) t = v.sub().text(); else v.skip(x & 7); } values.push(t); }
+      else if (k >> 3 === 5) extent = layer.number();
+      else layer.skip(k & 7);
+    }
+    if (!['water', 'building', 'transportation', 'transportation_name'].includes(name)) continue;
+    layers[name] = { extent, features: features.map((f) => {
+      const out = { type: 0, tags: {}, parts: [] };
+      while (f.more()) {
+        const k = f.number();
+        if (k >> 3 === 2) { const p = f.sub(); while (p.more()) { const a = keys[p.number()], b = values[p.number()]; out.tags[a] = b; } }
+        else if (k >> 3 === 3) out.type = f.number();
+        else if (k >> 3 === 4) {
+          const g = f.sub();
+          let x = 0, y = 0, part = [];
+          const zig = (v) => (v % 2 ? -(v + 1) / 2 : v / 2);
+          while (g.more()) {
+            const c = g.number(), id = c & 7;
+            if (id === 7) { if (part.length) part.push(part[0]); continue; }
+            for (let i = c >>> 3; i > 0; i--) {
+              if (id === 1) { if (part.length) out.parts.push(part); part = []; }
+              x += zig(g.number()); y += zig(g.number()); part.push([x, y]);
+            }
+          }
+          if (part.length) out.parts.push(part);
+        } else f.skip(k & 7);
+      }
+      return out;
+    }) };
+  }
+  return layers;
+}
+function streetMap(map, draft) {
+  const canvas = map.querySelector('canvas'), knob = map.querySelector('.knob'), metres = map.querySelector('.metres');
+  const width = map.clientWidth, height = map.clientHeight;
+  canvas.width = width; canvas.height = height;
+  const g = canvas.getContext('2d');
+  const EARTH = 40075016.686;
+  const world = () => 256 * 2 ** draft.zoom;
+  const mx = (lon) => (lon + 180) / 360;
+  const my = (lat) => { const r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(Math.PI / 4 + r / 2)) / Math.PI) / 2; };
+  const perPixel = () => EARTH * Math.cos(draft.lat * Math.PI / 180) / world();
+  const path = (parts, scale, x, y, close) => {
+    for (const part of parts) { part.forEach(([px, py], i) => g[i ? 'lineTo' : 'moveTo'](x + px * scale, y + py * scale)); if (close) g.closePath(); }
+  };
+  const draw = () => {
+    if (!map.isConnected) return;
+    const size = world(), left = mx(draft.lon) * size - width / 2, top = my(draft.lat) * size - height / 2;
+    const z = Math.max(0, Math.min(14, Math.floor(draft.zoom))), tile = size / 2 ** z, last = 2 ** z - 1;
+    const clamp = (v) => Math.max(0, Math.min(last, Math.floor(v)));
+    g.fillStyle = '#F9F2E6'; g.fillRect(0, 0, width, height);
+    const names = new Set();
+    const labels = [];
+    for (let tx = clamp(left / tile); tx <= clamp((left + width) / tile); tx++) {
+      for (let ty = clamp(top / tile); ty <= clamp((top + height) / tile); ty++) {
+        const key = z + '/' + tx + '/' + ty;
+        if (!tileCache.has(key)) {
+          if (tileCache.size > 64) tileCache.clear();
+          tileCache.set(key, null);
+          request('GET', 'tiles/' + key).then((a) => a.arrayBuffer()).then((b) => { tileCache.set(key, readTile(b)); draw(); }).catch(() => tileCache.delete(key));
+        }
+        const data = tileCache.get(key);
+        if (!data) continue;
+        const x = tx * tile - left, y = ty * tile - top;
+        const scale = (layer) => tile / layer.extent;
+        g.save(); g.beginPath(); g.rect(x, y, tile, tile); g.clip();
+        g.fillStyle = '#E0D0C0';
+        for (const name of ['water', 'building']) {
+          const layer = data[name];
+          if (!layer) continue;
+          g.beginPath();
+          for (const f of layer.features) if (f.type === 3) path(f.parts, scale(layer), x, y, true);
+          g.fill('evenodd');
+        }
+        const roads = data.transportation;
+        if (roads) {
+          g.strokeStyle = '#62200C'; g.lineCap = 'round'; g.lineJoin = 'round';
+          const widths = { motorway: 6, trunk: 6, primary: 6, secondary: 4, tertiary: 4, path: 1, track: 1, rail: 0, transit: 0, ferry: 0 };
+          for (const w of [1, 2, 4, 6]) {
+            g.lineWidth = w; g.beginPath();
+            for (const f of roads.features) if (f.type === 2 && (widths[f.tags.class] ?? 2) === w) path(f.parts, scale(roads), x, y, false);
+            g.stroke();
+          }
+        }
+        g.restore();
+        const named = data.transportation_name;
+        // Names of streets only when near enough to tell the streets apart.
+        if (named && draft.zoom >= 15) {
+          for (const f of named.features) {
+            const part = f.parts[0];
+            if (!f.tags.name || !part) continue;
+            const [px, py] = part[Math.floor(part.length / 2)];
+            labels.push([f.tags.name, x + px * scale(named), y + py * scale(named)]);
+          }
+        }
+      }
+    }
+    g.font = '13px -apple-system,Segoe UI,sans-serif'; g.textBaseline = 'top';
+    for (const [name, x, y] of labels) {
+      if (x < 0 || x > width || y < 0 || y > height || names.has(name)) continue;
+      names.add(name);
+      g.fillStyle = '#F9F2E6'; g.fillRect(x, y, g.measureText(name).width, 16);
+      g.fillStyle = '#62200C'; g.fillText(name, x, y);
+    }
+    if (draft.pin) return;
+    const circle = draft.radius / perPixel();
+    g.strokeStyle = '#0255C9'; g.fillStyle = '#0255C9'; g.lineWidth = 2;
+    g.beginPath(); g.arc(width / 2, height / 2, circle, 0, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.arc(width / 2, height / 2, 5, 0, 2 * Math.PI); g.fill();
+    knob.style.left = width / 2 + circle + 'px'; knob.style.top = height / 2 + 'px';
+    const m = Math.round(draft.radius);
+    metres.textContent = m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km';
+    metres.style.left = width / 2 + 'px'; metres.style.top = Math.min(height - 24, height / 2 + circle + 12) + 'px';
+  };
+  const zoomTo = (zoom) => { draft.zoom = Math.max(3, Math.min(18, zoom)); draw(); };
+  canvas.onwheel = (e) => { e.preventDefault(); zoomTo(draft.zoom + (e.deltaY < 0 ? 0.5 : -0.5)); };
+  const drag = (element, moved) => {
+    element.onpointerdown = (e) => {
+      element.setPointerCapture(e.pointerId);
+      let x = e.clientX, y = e.clientY;
+      element.onpointermove = (m) => { moved(m.clientX - x, m.clientY - y); x = m.clientX; y = m.clientY; draw(); };
+    };
+    element.onpointerup = element.onpointercancel = () => { element.onpointermove = null; };
+  };
+  drag(canvas, (dx, dy) => {
+    const size = world(), x = mx(draft.lon) - dx / size, y = my(draft.lat) - dy / size;
+    draft.lon = Math.max(0, Math.min(1, x)) * 360 - 180;
+    draft.lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0, Math.min(1, y))))) * 180 / Math.PI;
+  });
+  if (knob) drag(knob, (dx) => { draft.radius = Math.max(20, Math.min(50000, draft.radius + dx * perPixel())); });
+  draw();
+  return draw;
 }
 
 // ---- people ----
@@ -1177,6 +1601,49 @@ async function forgetPictures(id) {
   }
 }
 
+// ---- the details under the large picture ----
+const clock = (iso) => iso.slice(11, 16).replace(':', '.');
+function detailsList(p, symbolsRead, redrawn) {
+  const card = (run, ...kids) => h('div.card.detail-card', run ? { onclick: act(run) } : {}, ...kids);
+  const link = (text) => h('span.link.right', null, text);
+  const people = h('div.who');
+  api('GET', 'photos/' + encodeURIComponent(p.id) + '/people').then((r) => people.replaceChildren(...[...new Set(r.items.map((t) => t.name).filter(Boolean))].map((n) => h('span.name', null, n)))).catch(() => {});
+  const tags = h('div.tagrow', { onclick: (e) => e.stopPropagation() });
+  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...(all.items || []).filter((t) => t.icon).sort((a, b) => b.count - a.count)
+    // What a tap on one of these does is not decided yet: it does nothing.
+    .map((t) => h('span.c.small', { title: t.name }, icons.icon(t.icon, 24))))).catch(() => {});
+
+  const caption = field('Caption', p.caption || '');
+  caption.hidden = true;
+  const captionText = p.caption ? h('span.grow', null, p.caption) : link('+ Add a caption');
+  caption.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter') return;
+    await api('POST', 'photos/' + encodeURIComponent(p.id) + '/caption', { caption: caption.value });
+    p.caption = caption.value;
+    redrawn();
+  });
+
+  const dot = p.name.lastIndexOf('.');
+  const stem = dot > 0 ? p.name.slice(0, dot) : p.name;
+  const name = field('File name', stem);
+  name.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter' || !name.value.trim() || name.value.trim() === stem) return;
+    await api('POST', 'photos/' + encodeURIComponent(p.id) + '/name', { name: name.value.trim() });
+    Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
+    redrawn();
+    loadPhotos();
+  });
+  const taken = new Date(p.taken_at);
+  const when = taken.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
+  return h('div.details', null,
+    card(() => addToAlbum([p.id]), svg('photo_album', 26), link('Move to album')),
+    card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, '+ Add person')),
+    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link('+ Add a location')),
+    card(() => tagBox([p.id]), svg('sell', 26), tags, link('+ Add tags')),
+    card(() => { caption.hidden = false; captionText.hidden = true; caption.focus(); }, svg('edit', 26), captionText, caption),
+    h('div.card', null, h('span', null, when), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null));
+}
+
 // ---- the large view ----
 function openViewer(list, at) {
   let actual = false, side = '';
@@ -1186,7 +1653,7 @@ function openViewer(list, at) {
   const keys = (e) => {
     if (!view.isConnected) { document.removeEventListener('keydown', keys); return; }
     if (layer.childElementCount || e.target.tagName === 'INPUT' || document.querySelector('.box.top')) return;
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') { if (side) { side = ''; draw(); } else close(); }
     if (e.key === 'ArrowLeft') move(-1);
     if (e.key === 'ArrowRight') move(1);
   };
@@ -1225,25 +1692,29 @@ function openViewer(list, at) {
       round('aspect_ratio', 'Actual size', () => { actual = !actual; draw(); }, actual),
       round('info', 'Info', () => { side = side ? '' : 'info'; draw(); }, !!side),
       round('delete', 'Delete', () => deleteBox([p.id], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } })));
-    const taken = new Date(p.taken_at);
     const when = day(p.taken_at) + ' · ' + p.taken_at.slice(11, 16);
-    const info = side ? h('aside') : null;
-    if (info) {
-      const size = h('span');
-      request('HEAD', 'photos/' + p.id + '/original').then((a) => { const n = Number(a.headers.get('Content-Length')); if (n) size.textContent = ' • ' + (n / 1048576).toFixed(1) + ' MB'; }).catch(() => {});
-      const after = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) Object.assign(p, fresh); draw(); };
-      info.append(
-        h('button.card.link', { onclick: act(() => tagBox([p.id])) }, p.tags.length ? p.tags.join(', ') : '+ Add Keywords'),
-        h('div.card', null, h('span', null, taken.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ' · ' + when), h('button.r.link', { onclick: act(() => { dateBox([p.id]); }) }, 'Adjust'), h('span', null, p.name)),
-        h('div.card', null, h('span', null, p.width ? (p.width * p.height / 1e6).toFixed(0) + ' MP • ' + p.width + ' × ' + p.height : '', size)),
-        h('button.card.link', { onclick: act(() => placeBox([p.id], after)) }, p.place || p.country || '+ Add a location'));
-    }
+    // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
+    const show = (on) => { if (!!side !== on) { side = on ? 'info' : ''; draw(); } };
+    let from = null;
+    pic.onpointerdown = (e) => { from = { x: e.clientX, y: e.clientY }; };
+    pic.onpointerup = (e) => {
+      if (!from || actual) return;
+      const dx = e.clientX - from.x, dy = e.clientY - from.y;
+      from = null;
+      if (Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
+    };
+    img.draggable = false;
+    pic.onwheel = (e) => { if (!actual && e.deltaY) show(e.deltaY > 0); };
+    if (side && p.screenshot) pic.append(h('span.shot', null, 'Screenshot'));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
+    const more = round('more_horiz', 'More', () => photoMenu([p], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } }));
+    more.classList.add('dots');
+    view.classList.toggle('open', !!side);
     view.replaceChildren(
-      h('header', null, round('close', 'Close', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || '')),
+      h('header', null, round('close', 'Close', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || ''), more),
       account(),
-      h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', 'Back'), pic, nav(1, 'chevron_right', 'Next')), info),
-      strip, h('div.bar', null, bar));
+      h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', 'Back'), pic, nav(1, 'chevron_right', 'Next'))),
+      side ? detailsList(p, symbols(), draw) : strip, h('div.bar', null, bar));
   };
   document.body.insertBefore(view, layer);
   document.addEventListener('keydown', keys);
