@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.widthIn
 import io.github.vandmollevej.photopack.resources.sync_delete_from_server
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
@@ -454,10 +456,10 @@ private fun LimitChoice(title: StringResource, values: List<Int>, value: Int, la
     }
     if (!open) return
     var chosen by remember { mutableStateOf(at) }
-    Dialog(onDismissRequest = { open = false }) {
+    Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val shape = RoundedCornerShape(28.dp)
         Column(
-            Modifier.fillMaxWidth().background(PhotoPackColors.Cream, shape).border(1.dp, PhotoPackColors.Edge, shape).padding(24.dp),
+            Modifier.padding(horizontal = BoxSides).widthIn(max = 420.dp).fillMaxWidth().background(PhotoPackColors.Cream, shape).border(1.dp, PhotoPackColors.Edge, shape).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -527,7 +529,7 @@ internal fun ClearUploaded(sync: SyncController) {
         modifier = Modifier.fillMaxWidth(),
     )
     if (asking.isEmpty()) return
-    Dialog(onDismissRequest = { asking = emptyList() }) {
+    Dialog(onDismissRequest = { asking = emptyList() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         DeleteBox(asking.size, onDismiss = { asking = emptyList() }) { _ ->
             val ids = asking
             asking = emptyList()

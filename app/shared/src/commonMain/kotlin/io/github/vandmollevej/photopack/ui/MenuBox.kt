@@ -65,6 +65,9 @@ import org.jetbrains.compose.resources.stringResource
 
 // UNSPECIFIED: no sizes have been given yet (see docs/DESIGN.md). These are numbers that were already in the app: 24 dp round
 // the buttons (the padding of the old menu window) and 12 dp between them (as in the footer).
+/** The room at each side of every box, so that they all have the same width. */
+internal val BoxSides = 40.dp
+
 private val BoxPadding = 24.dp
 private val ButtonGap = 12.dp
 private const val ButtonsPerRow = 3
@@ -168,7 +171,7 @@ internal fun BoxOverlay(
             {
                 Box(
                     Modifier
-                        .padding(EdgePadding)
+                        .padding(horizontal = BoxSides, vertical = EdgePadding)
                         .clip(BoxShape)
                         .background(PhotoPackColors.Cream)
                         .border(1.dp, PhotoPackColors.Edge, BoxShape)
@@ -184,7 +187,7 @@ internal fun BoxOverlay(
             {
             Column(
                 Modifier
-                    .padding(EdgePadding)
+                    .padding(horizontal = BoxSides, vertical = EdgePadding)
                     .clip(BoxShape)
                     .background(PhotoPackColors.Cream)
                     .border(1.dp, PhotoPackColors.Edge, BoxShape)

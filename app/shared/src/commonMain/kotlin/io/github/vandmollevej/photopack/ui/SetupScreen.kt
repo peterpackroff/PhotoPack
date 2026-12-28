@@ -143,7 +143,7 @@ internal fun SetupScreen(services: AppServices) {
             .imePadding(),
     ) {
         // The questions in a box of the same form as the other boxes; the buttons on a line of their own under it.
-        Column(Modifier.weight(1f).fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 70.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = BoxSides, end = BoxSides, top = 70.dp)) {
             val shape = RoundedCornerShape(28.dp)
             key(at) {
                 Column(
@@ -221,7 +221,7 @@ private fun Welcome(onStart: () -> Unit) {
             .safeDrawingPadding(),
     ) {
         Column(
-            Modifier.align(Alignment.Center).padding(horizontal = 40.dp).verticalScroll(rememberScrollState()),
+            Modifier.align(Alignment.Center).padding(horizontal = BoxSides).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(Res.string.welcome_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
