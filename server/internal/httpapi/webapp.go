@@ -7,6 +7,7 @@ package httpapi
 import (
 	"embed"
 	"net/http"
+	"sync"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/web"
@@ -43,6 +44,7 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	file("/web/app.css", "app.css", "text/css; charset=utf-8")
 	file("/web/app.js", "app.js", "text/javascript; charset=utf-8")
 	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
+	mux.HandleFunc("GET /web/symbols.txt", serveSymbols)
 	mux.HandleFunc("GET /web/world.bin", func(w http.ResponseWriter, _ *http.Request) {
 		data, err := geo.Borders()
 		if err != nil {
@@ -61,4 +63,28 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	})
 	s.passkeyRoutes(mux)
 	s.recycleRoutes(mux)
+}
+
+// The symbols that a place can have. They are too big for the package (which must stay under 10 MB), so they are fetched
+// once, as the street map is: the app's own file in the public repository.
+const symbolsURL = "https://raw.githubusercontent.com/peterpackroff/PhotoPack/main/app/shared/src/commonMain/composeResources/files/symbols.txt"
+
+var symbolFile struct {
+	sync.Mutex
+	data []byte
+}
+
+func serveSymbols(w http.ResponseWriter, r *http.Request) {
+	symbolFile.Lock()
+	defer symbolFile.Unlock()
+	if symbolFile.data == nil {
+		symbolFile.data = fetch(r.Context(), http.MethodGet, symbolsURL, nil, nil, 4<<20)
+	}
+	if symbolFile.data == nil {
+		writeError(w, http.StatusBadGateway, "the icons could not be fetched")
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(symbolFile.data)
 }
