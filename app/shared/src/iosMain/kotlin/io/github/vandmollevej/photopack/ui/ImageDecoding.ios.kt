@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
-import kotlin.concurrent.atomics.addAndFetch
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 
