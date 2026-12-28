@@ -470,11 +470,17 @@ func (a *Analyzer) load(j job) (img image.Image, orientation int, why string) {
 }
 
 // CropPath is where the small picture of a face is kept.
-func CropPath(dir, faceID string) string {
+func CropPath(dir, faceID string) string { return cropPath(dir, faceID, ".blur.jpg") }
+
+// SharpCropPath is where the picture of a face was kept before what is around the face was blurred. It is only used
+// when a new one cannot be made.
+func SharpCropPath(dir, faceID string) string { return cropPath(dir, faceID, ".jpg") }
+
+func cropPath(dir, faceID, ending string) string {
 	if len(faceID) < 2 {
-		return filepath.Join(dir, "__", faceID+".jpg")
+		return filepath.Join(dir, "__", faceID+ending)
 	}
-	return filepath.Join(dir, faceID[:2], faceID+".jpg")
+	return filepath.Join(dir, faceID[:2], faceID+ending)
 }
 
 func writeFileAtomic(dest string, data []byte) error {
