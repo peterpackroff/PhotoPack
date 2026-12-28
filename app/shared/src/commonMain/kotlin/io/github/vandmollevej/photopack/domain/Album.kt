@@ -18,15 +18,38 @@ data class Album(
 ) {
     val key: String get() = "$folderId/$path"
 
-    /** What the app calls it: a folder named only by a number, such as "02", goes by its day when it has just one. */
-    val title: String get() = if (day.isNotEmpty() && name.all { it.isDigit() }) day else name
+    /**
+     * What the app calls it: the folder of a month, such as "04" in "2026", goes by the month's name. Another folder named
+     * only by a number goes by its day when it has just one.
+     */
+    val title: String get() = month?.let { MonthNames[it - 1] } ?: if (day.isNotEmpty() && name.all { it.isDigit() }) day else name
+
+    /** The month of a folder "01" to "12" that lies in a year or right in the attached folder, else null. */
+    private val month: Int?
+        get() {
+            if (name.length != 2 || !name.all { it.isDigit() }) return null
+            val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
+            if (parent.isNotEmpty() && !(parent.length == 4 && parent.all { it.isDigit() })) return null
+            return name.toInt().takeIf { it in 1..12 }
+        }
+
+    /** Where it is, with [title] as its last part. */
+    val titlePath: String get() = if ('/' in path) "${path.substringBeforeLast('/')}/$title" else title
+
+    /** Months keep the order of the year, not of their names. */
+    val sortName: String get() = if (month != null) name else title.lowercase()
 }
+
+val MonthNames = listOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
 
 enum class AlbumSort { Name, Date }
 
 /** By name from A, or by when they were made with the newest first. */
 fun List<Album>.sortedFor(sort: AlbumSort): List<Album> = when (sort) {
-    AlbumSort.Name -> sortedBy { it.title.lowercase() }
+    AlbumSort.Name -> sortedBy { it.sortName }
     AlbumSort.Date -> sortedByDescending { it.created }
 }
 

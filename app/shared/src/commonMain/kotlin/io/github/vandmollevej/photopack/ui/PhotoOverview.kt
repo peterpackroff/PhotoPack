@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MediaKind
+import io.github.vandmollevej.photopack.domain.MonthNames
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.domain.Section
 import io.github.vandmollevej.photopack.domain.Selection
@@ -186,11 +187,6 @@ private fun indexOf(sections: List<Section>, wanted: String, period: Zoom?): Int
 
 /** The key of the one section of a view without dates. */
 private const val OneRun = "all"
-
-private val MonthNames = listOf(
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
-)
 
 /** A month is written by its name, "December 2026"; a year and a day as their keys. */
 private fun sectionTitle(key: String): String =

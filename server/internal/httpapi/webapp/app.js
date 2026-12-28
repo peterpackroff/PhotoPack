@@ -590,7 +590,7 @@ async function searchBox() {
       ...(q ? [] : group('Recents', [chip('Recently Viewed', () => { closeLayer(); showSet('Recently Viewed', byId(new Set(store.get('viewed', []))), leaveOver); }), chip('Recently Shared', () => showShares('mine')), chip('Trips in ' + year, () => showList('Trips in ' + year, 'from=' + year + '-01-01T00:00:00Z'))])),
       ...group('Own places', own.places.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showOwnPlace(p, leaveOver)))),
       ...group('Places', placeList.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showList(p.name, p.q)))),
-      ...group('Albums', (albumList || []).filter((a) => hit(a.name)).slice(0, 8).map((a) => chip(a.name, () => showAlbum(a)))),
+      ...group('Albums', (albumList || []).filter((a) => hit(albumTitle(a))).slice(0, 8).map((a) => chip(albumTitle(a), () => showAlbum(a)))),
       ...group('Tags', (tagList || []).filter((t) => hit(t.name)).slice(0, 12).map((t) => chip(t.name, () => showList(t.name, 'tag=' + encodeURIComponent(t.name))))),
       ...(found.length ? [h('small', null, 'Photos'), h('div.squares', null, found.map((p) => h('button.ph', { title: p.name, onclick: () => { closeLayer(); openViewer(found, found.indexOf(p)); } }, lazy(thumb(p.id, 'small')))))] : []));
     if (q && !results.childElementCount) results.append(h('p', null, 'Nothing found.'));
@@ -748,7 +748,7 @@ async function addToAlbum(ids) {
     say((r.failed || []).length ? 'Photos that could not be moved: ' + r.failed.length : 'Photos moved: ' + r.moved);
     done();
   };
-  const draw = () => rows.replaceChildren(...list.filter((a) => a.name.toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', a.name, () => move(a.folder_id, a.path, false))));
+  const draw = () => rows.replaceChildren(...list.filter((a) => albumTitle(a).toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', albumTitle(a), () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
   dialog('Move to album', search, rows, atEnd(btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)))));
 }
@@ -1259,6 +1259,11 @@ async function showTraining() {
 }
 
 // ---- albums ----
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// The month of a folder "01" to "12" that lies in a year or right in the attached folder, as in the app.
+const albumMonth = (a) => /^(0[1-9]|1[0-2])$/.test(a.name) && /^\d\d$|(^|\/)\d{4}\/\d\d$/.test(a.path || a.name) ? Number(a.name) : 0;
+const albumTitle = (a) => albumMonth(a) ? MONTHS[albumMonth(a) - 1] : a.name;
+const albumOrder = (a) => albumMonth(a) ? a.name : a.name.toLowerCase();
 let albumSort = 'created';
 let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
 async function showAlbums() {
@@ -1272,9 +1277,9 @@ async function showAlbums() {
     round('filter_list', 'Filter', () => albumFilterBox(list), !!albumKind), round('search', 'Search', () => albumSearchBox(list))), h('main', null, cards));
 }
 function albumCards(list, q) {
-  const sorted = [...list].sort((a, b) => (albumSort === 'name' ? a.name.localeCompare(b.name) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
-  return sorted.filter((a) => a.name.toLowerCase().includes(q)).map((a) => h('button.album', { onclick: act(() => { closeLayer(); return showAlbum(a); }) },
-    h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, a.name), h('small', null, 'Photos: ' + a.count)));
+  const sorted = [...list].sort((a, b) => (albumSort === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
+  return sorted.filter((a) => albumTitle(a).toLowerCase().includes(q)).map((a) => h('button.album', { onclick: act(() => { closeLayer(); return showAlbum(a); }) },
+    h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, albumTitle(a)), h('small', null, 'Photos: ' + a.count)));
 }
 // Albums are searched in a box: the close cross at the top left, the field with the filter, and what is found.
 async function albumSearchBox(list) {
@@ -1311,7 +1316,7 @@ function albumFilterBox(list) {
 async function showAlbum(a) {
   closeLayer();
   const data = await api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path));
-  showSet(a.name, data.items, showAlbums,
+  showSet(albumTitle(a), data.items, showAlbums,
     a.writable ? btn('Upload', () => pickUpload(a)) : null,
     round('share', 'Share', () => { if (!data.items.length) throw new Error('There are no photos in this album.'); shareBox((state.marked.size ? [...state.marked] : data.items.map((p) => p.id))); }));
   takesDrops(currentMain, () => a);
