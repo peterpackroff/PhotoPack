@@ -113,7 +113,7 @@ internal fun SetupScreen(services: AppServices) {
             Text(
                 stringResource(Res.string.setup_later),
                 color = PhotoPackColors.Brown,
-                modifier = Modifier.clickable { sync.choose(settings.copy(setupSeen = true)) }.padding(vertical = 12.dp),
+                modifier = Modifier.clickable { sync.choose(settings.copy(setupSeen = true, enabled = false)) }.padding(vertical = 12.dp),
             )
             Spacer(Modifier.weight(1f))
             val last = at == pages.lastIndex

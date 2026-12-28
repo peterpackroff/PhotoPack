@@ -1,6 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -17,6 +18,7 @@ import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.sync_access
 import io.github.vandmollevej.photopack.resources.sync_access_ask
 import io.github.vandmollevej.photopack.resources.sync_access_denied
+import io.github.vandmollevej.photopack.resources.sync_access_granted
 import io.github.vandmollevej.photopack.resources.sync_access_limited
 import io.github.vandmollevej.photopack.resources.sync_all
 import io.github.vandmollevej.photopack.resources.sync_date_in_name
@@ -75,10 +77,13 @@ private fun Line(text: StringResource) = Text(stringResource(text), color = Phot
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
-    Line(title)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Choice(stringResource(first), !secondChosen) { onChoose(false) }
-        Choice(stringResource(second), secondChosen) { onChoose(true) }
+    // One block, so that a question stands by its own answers and apart from those of the question before it.
+    Column {
+        Line(title)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Choice(stringResource(first), !secondChosen) { onChoose(false) }
+            Choice(stringResource(second), secondChosen) { onChoose(true) }
+        }
     }
 }
 
@@ -184,12 +189,17 @@ internal fun UploadChoice(
     settings: SyncSettings,
     choose: (SyncSettings) -> Unit,
 ) {
-    // One sentence, never both: what is needed, or after a no where it is changed.
-    Line(if (access == PhotoAccess.None && denied) Res.string.sync_access_denied else Res.string.sync_access)
+    // One sentence: what is needed, after a no where it is changed, or what PhotoPack has been given.
+    Line(
+        when {
+            access == PhotoAccess.None && denied -> Res.string.sync_access_denied
+            access == PhotoAccess.None -> Res.string.sync_access
+            access == PhotoAccess.Limited -> Res.string.sync_access_limited
+            else -> Res.string.sync_access_granted
+        },
+    )
     if (access == PhotoAccess.None && !denied) {
         PillButton(Res.string.sync_access_ask, onAskAccess, Modifier.fillMaxWidth())
-    } else if (access == PhotoAccess.Limited) {
-        Line(Res.string.sync_access_limited)
     }
     CheckRow(Res.string.sync_enabled, settings.enabled, enabled = access != PhotoAccess.None) { choose(settings.copy(enabled = it)) }
     AllOrNew(Res.string.sync_scope, settings.onlyNew) { choose(settings.copy(onlyNew = it)) }

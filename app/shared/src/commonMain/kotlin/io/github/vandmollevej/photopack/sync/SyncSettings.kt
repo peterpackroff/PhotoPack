@@ -18,7 +18,7 @@ data class SyncSettings(
     val folderId: String = "",
     /** The folder below that one that new photos go to, such as "2026/Summer"; "" is the folder itself. */
     val folderPath: String = "",
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     /** Only photos that came after the upload was set up; false sends the ones that were there already too. */
     val onlyNew: Boolean = false,
     /** A photo deleted on the phone outside PhotoPack is deleted on the server too, without asking. */
