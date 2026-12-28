@@ -137,7 +137,7 @@
     <string name="sync_remove">Remove photos from this phone when they are uploaded</string>
     <string name="sync_remove_scope">Which photos may be removed?</string>
     <string name="sync_delete_silently">Let PhotoPack remove without asking each time</string>
-    <string name="sync_remove_limits">A photo is removed when one of these limits is passed. The oldest go first.</string>
+    <string name="sync_remove_limits">Set storage limit before oldest images are removed</string>
     <string name="sync_max_days">Keep photos for this many days</string>
     <string name="sync_max_count">Keep at most this many photos</string>
     <string name="sync_max_gigabytes">Keep at most this many GB of photos</string>
