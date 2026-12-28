@@ -33,6 +33,7 @@ done
 mv "$W/package.tgz" "$W/spk/package.tgz"
 
 # file names inside the archive must not start with "./" (DSM rejects that as an invalid format)
-( cd "$W/spk" && tar -cf "$OUTDIR/PhotoPack-$VERSION.spk" INFO $(ls -A | grep -v '^INFO$') )
+# -b 1: no padding up to 10 KB at the end.
+( cd "$W/spk" && tar -b 1 -cf "$OUTDIR/PhotoPack-$VERSION.spk" INFO $(ls -A | grep -v '^INFO$') )
 rm -rf "$W"
 ls -la "$OUTDIR/PhotoPack-$VERSION.spk"
