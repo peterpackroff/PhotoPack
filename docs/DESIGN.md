@@ -184,4 +184,6 @@ The bottom of every screen of the web page is a cream bar (96 px, edge-coloured 
 
 The X that closes is at the top left of every box and overlay, the large view too (the owner, 2026-12-28).
 
-Every box that does not reach the top starts at the same height, 80 px from the top: the height of the box of the three-dots button in the mockup the owner has seen (the owner, 2026-12-28).
+Every ordinary box (not the large windows that need more space) starts at the same height, 80 px from the top: the height of the box of the three-dots button in the mockup the owner has seen (the owner, 2026-12-28).
+
+The "Add a location" window has a map and goes all the way to the top (the owner, 2026-12-28).

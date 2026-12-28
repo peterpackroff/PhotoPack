@@ -644,15 +644,23 @@ function placeBox(ids, after) {
   const search = field('Search a city');
   const rows = h('div');
   const write = check('Also write the place into the photo files', false);
+  const map = h('div.map', null, h('canvas'));
+  let world = null, chosen = null;
+  const save = async () => {
+    if (!chosen) throw new Error('Choose a city first.');
+    const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: chosen.country, place: chosen.name, latitude: chosen.latitude, longitude: chosen.longitude, write_files: write.box.checked });
+    say('The place of ' + r.changed + ' photos was changed.'); done(); if (after) after(r);
+  };
   search.oninput = act(async () => {
-    const found = search.value.trim().length < 2 ? [] : await api('GET', 'cities?limit=8&q=' + encodeURIComponent(search.value.trim()));
-    rows.replaceChildren(...found.map((c) => row('location_on', c.name + ', ' + c.country_name, async () => {
-      const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: c.country, place: c.name, latitude: c.latitude, longitude: c.longitude, write_files: write.box.checked });
-      say('The place of ' + r.changed + ' photos was changed.'); done(); if (after) after(r);
+    const found = search.value.trim().length < 2 ? [] : await api('GET', 'cities?limit=5&q=' + encodeURIComponent(search.value.trim()));
+    rows.replaceChildren(...found.map((c) => row('location_on', c.name + ', ' + c.country_name, () => {
+      chosen = c; search.value = c.name; rows.replaceChildren();
+      if (world) world.show(c.longitude, c.latitude);
     })));
   });
-  dialog('Add a location…', search, rows, write, cancel());
+  dialog('Add a location…', search, rows, map, write, h('div.tools', null, cancel(), btn('OK', save))).classList.add('tall');
   search.focus();
+  act(async () => { world = await worldMap(map); if (chosen) world.show(chosen.longitude, chosen.latitude); })();
 }
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
@@ -698,9 +706,10 @@ async function showPlace(country, place, from, to) {
     btn('Remove place', () => change('clear'), true), btn('Reset place', () => change('reset'), true));
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
-async function showMap() {
-  const [points, raw] = await Promise.all([api('GET', 'places/map'), fetch('web/world.bin').then((a) => a.arrayBuffer())]);
-  const v = new DataView(raw);
+let borders = null;
+async function worldMap(map, points, open) {
+  borders = borders || await fetch('web/world.bin').then((a) => a.arrayBuffer());
+  const v = new DataView(borders);
   let at = 0;
   const rings = [];
   for (let n = v.getUint32(at), i = (at += 4, 0); i < n; i++) {
@@ -711,13 +720,11 @@ async function showMap() {
   }
   const wx = (lon) => (lon + 180) / 360 * 1000;
   const wy = (lat) => { const r = Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(Math.PI / 4 + r / 2)) / Math.PI) / 2 * 1000; };
-  const canvas = h('canvas');
-  const map = h('div.map', null, canvas);
-  state.tab = 'geotags';
-  box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
+  const canvas = map.querySelector('canvas');
   const width = map.clientWidth, height = map.clientHeight;
   canvas.width = width; canvas.height = height;
   let scale = width / 1000, ox = 0, oy = (height - width) / 2;
+  let marked = null;
   const draw = () => {
     const g = canvas.getContext('2d');
     g.fillStyle = '#E0D0C0'; g.fillRect(0, 0, width, height);
@@ -727,6 +734,11 @@ async function showMap() {
       ring.forEach(([lon, lat], i) => g[i ? 'lineTo' : 'moveTo'](ox + wx(lon) * scale, oy + wy(lat) * scale));
       g.closePath(); g.fill(); g.stroke();
     }
+    if (marked) {
+      g.fillStyle = '#0255C9'; g.beginPath();
+      g.arc(ox + wx(marked[0]) * scale, oy + wy(marked[1]) * scale, 8, 0, 2 * Math.PI); g.fill();
+    }
+    if (!points) return;
     const groups = new Map();
     for (const p of points) {
       const x = ox + wx(p.longitude) * scale, y = oy + wy(p.latitude) * scale;
@@ -738,7 +750,7 @@ async function showMap() {
     }
     map.querySelectorAll('.pin').forEach((e) => e.remove());
     for (const c of groups.values()) {
-      const pin = h('button.pin', { onclick: act(async () => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); }) }, String(c.n));
+      const pin = h('button.pin', { onclick: act(() => open(c)) }, String(c.n));
       pin.style.left = c.x / c.n + 'px'; pin.style.top = c.y / c.n + 'px';
       map.append(pin);
     }
@@ -751,6 +763,16 @@ async function showMap() {
   canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); let x = e.clientX, y = e.clientY; canvas.onpointermove = (m) => { ox += m.clientX - x; oy += m.clientY - y; x = m.clientX; y = m.clientY; draw(); }; };
   canvas.onpointerup = () => { canvas.onpointermove = null; };
   draw();
+  return {
+    show(lon, lat) { marked = [lon, lat]; scale = width / 1000 * 40; ox = width / 2 - wx(lon) * scale; oy = height / 2 - wy(lat) * scale; draw(); },
+  };
+}
+async function showMap() {
+  const points = await api('GET', 'places/map');
+  const map = h('div.map', null, h('canvas'));
+  state.tab = 'geotags';
+  box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); });
 }
 
 // ---- people ----
