@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.Address
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,11 +20,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -76,37 +74,38 @@ internal class PlaceDraft {
     }
 }
 
-/** A pill field as the search field is, without its icon. */
+/** The answers of the address search, over the map. */
 @Composable
-private fun PillField(text: String, hint: String, onText: (String) -> Unit, modifier: Modifier, onSearch: (() -> Unit)? = null) {
-    val focus = LocalFocusManager.current
-    val brown = PhotoPackColors.Brown
-    Box(
-        modifier
-            .height(PillHeight)
-            .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .background(PhotoPackColors.Cream, CircleShape)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (text.isEmpty()) Text(hint, color = brown, maxLines = 1)
-        BasicTextField(
-            value = text,
-            onValueChange = onText,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
-            cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
-            keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    focus.clearFocus()
-                    onSearch?.invoke()
-                },
-                onDone = { focus.clearFocus() },
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
+internal fun AddressList(addresses: List<Address>, onPick: (Address) -> Unit) {
+    LazyColumn(Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge)) {
+        items(addresses) { found ->
+            Text(
+                found.text,
+                color = PhotoPackColors.Brown,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(found) }.padding(12.dp),
+            )
+        }
     }
+}
+
+/** A field that is sent with the search key of the keyboard. */
+@Composable
+internal fun SubmitField(text: String, hint: String, onText: (String) -> Unit, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
+    val focus = LocalFocusManager.current
+    PillField(
+        text,
+        onText,
+        hint,
+        modifier,
+        keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                focus.clearFocus()
+                onSearch?.invoke()
+            },
+            onDone = { focus.clearFocus() },
+        ),
+    )
 }
 
 /** The box where a place is made: its name, its icon, and the circle on the street map. */
@@ -134,7 +133,7 @@ internal fun NewPlaceBox(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PillField(draft.name, stringResource(Res.string.places_name), { draft.name = it }, Modifier.weight(1f))
+                SubmitField(draft.name, stringResource(Res.string.places_name), { draft.name = it }, Modifier.weight(1f))
                 val chosen = icons?.icon(draft.icon.ifEmpty { "image" })
                 val label = stringResource(Res.string.places_icon)
                 Box(
@@ -163,7 +162,7 @@ internal fun NewPlaceBox(
                 )
                 // The search lies over the map, and so do its answers.
                 Column(Modifier.padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillField(
+                    SubmitField(
                         draft.query,
                         stringResource(Res.string.places_address),
                         { draft.query = it },
@@ -171,19 +170,11 @@ internal fun NewPlaceBox(
                         onSearch = { onSearch(draft.query) },
                     )
                     if (state.addresses.isNotEmpty()) {
-                        LazyColumn(Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge)) {
-                            items(state.addresses) { found ->
-                                Text(
-                                    found.text,
-                                    color = PhotoPackColors.Brown,
-                                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        draft.address = found.text
-                                        draft.query = found.text
-                                        draft.view = StreetView(found.position, 17.0)
-                                        onClearSearch()
-                                    }.padding(12.dp),
-                                )
-                            }
+                        AddressList(state.addresses) { found ->
+                            draft.address = found.text
+                            draft.query = found.text
+                            draft.view = StreetView(found.position, 17.0)
+                            onClearSearch()
                         }
                     }
                 }

@@ -907,9 +907,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 onDismiss = { plusBox = null },
                 onSave = { millis -> act { services.api.setDate(it, rfc3339(millis)) } },
             )
-            PlusBox.Location -> LocationBox(services.api, onDismiss = { plusBox = null }, onChoose = { city ->
+            PlusBox.Location -> LocationBox(services.api, onDismiss = { plusBox = null }, onChoose = { address, position ->
                 act { ids ->
-                    when (val result = services.api.changePlaces(ids, PlaceAction.Set, city.country, city.name, city.position)) {
+                    // A place name is at most 100 characters; the server finds the country of the position itself.
+                    val name = address.text.take(100).trim()
+                    when (val result = services.api.changePlaces(ids, PlaceAction.Set, address.country, name, position)) {
                         is ApiResult.Ok -> ApiResult.Ok(ActionResult(result.value.changed, result.value.failed.size))
                         is ApiResult.Failed -> result
                     }

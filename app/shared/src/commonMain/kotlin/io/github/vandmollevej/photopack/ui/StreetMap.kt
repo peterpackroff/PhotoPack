@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -136,6 +137,8 @@ internal fun StreetMap(
     radius: Double,
     onRadius: (Double) -> Unit,
     modifier: Modifier = Modifier,
+    /** Without the circle and its knob the middle of the map is one point, marked with the pin. */
+    circle: Boolean = true,
 ) {
     val tiles = remember { mutableStateMapOf<Triple<Int, Int, Int>, Tile>() }
     val now = rememberUpdatedState(view)
@@ -222,10 +225,21 @@ internal fun StreetMap(
                     }
                 }
             }
-            val middle = Offset(width / 2, height / 2)
-            val circle = (radius / metresPerPixel(view)).toFloat()
-            drawCircle(PhotoPackColors.RoyalBlue, circle, middle, style = Stroke(2.dp.toPx()))
-            drawCircle(PhotoPackColors.RoyalBlue, 5.dp.toPx(), middle)
+            if (circle) {
+                val middle = Offset(width / 2, height / 2)
+                val around = (radius / metresPerPixel(view)).toFloat()
+                drawCircle(PhotoPackColors.RoyalBlue, around, middle, style = Stroke(2.dp.toPx()))
+                drawCircle(PhotoPackColors.RoyalBlue, 5.dp.toPx(), middle)
+            }
+        }
+        if (!circle) {
+            Icon(
+                Symbols.LocationOn,
+                contentDescription = null,
+                tint = PhotoPackColors.RoyalBlue,
+                modifier = Modifier.align(Alignment.Center).size(40.dp),
+            )
+            return@BoxWithConstraints
         }
         val circle = (radius / metresPerPixel(view)).toFloat()
         val knob = 44.dp

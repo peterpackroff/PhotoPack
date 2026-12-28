@@ -217,7 +217,7 @@ func (s *Server) readAgain(ctx context.Context, p store.Photo, root, rel string)
 
 const maxCaption = 1000
 
-var iconName = regexp.MustCompile(`^[a-z0-9_]{0,40}$`)
+var iconName = regexp.MustCompile(`^[a-z0-9_]{0,80}$`)
 
 // setTagIcon gives a tag its icon (the name of a Material Symbol), for whoever may add photos somewhere.
 func (s *Server) setTagIcon(w http.ResponseWriter, r *http.Request, u access.User) {
