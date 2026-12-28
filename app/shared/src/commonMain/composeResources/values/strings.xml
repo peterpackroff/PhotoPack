@@ -78,7 +78,6 @@
     <string name="people_show_faces">Faces</string>
     <string name="people_faces_hint">Tap a face that is not this person.</string>
     <string name="training_take_out">Not the same person: take this face out</string>
-    <string name="training_take_out_hint">Tap a face that is not the same person to take it out of the group.</string>
     <string name="menu_settings">Settings</string>
     <string name="menu_recycle_bin">Recycle bin</string>
     <string name="recycle_restore">Restore</string>

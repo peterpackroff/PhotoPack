@@ -1253,7 +1253,7 @@ async function showTraining() {
   const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value }); await showTraining(); };
   show(h('div.center', null,
     h('div.faces', null, item.face_ids.map((id) => h('button.face', { title: 'Not the same person: take this face out', onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
-    svg('question_mark', 48), h('h2', null, 'Who is this?'), name,
+    svg('question_mark', 48), name,
     h('div.tools', null, btn('Save', () => save(name.value.trim())), btn('Skip', async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn('Not a face', async () => { for (const id of item.face_ids) await api('POST', 'faces/' + id + '/ignore'); await showTraining(); }, true)),
     h('div.tools', null, item.suggestions.map((s) => h('div.tools', null, btn(s.name, () => save(s.name), true), btn('Not ' + s.name, async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }, true))))));
