@@ -177,3 +177,13 @@ The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
 ## The web page of the library (/photopack/web)
 
 The owner approved a mockup on 2026-12-28: the layout of Synology Photos on the web with the four colours and the app's icons and texts. Tabs at the top; a row under them with upload, search, the view button, menu and filter; the initials of the user in a blue circle at the far right, at the same place on every screen (Profile, Settings, Recycle bin, Log out). No word about the NAS in any text. Two-factor login is mandatory: the DSM login and a passkey (Face ID, Touch ID, Windows Hello).
+
+Screens that lie over the page (Geotags, People, Face training, Settings, Recycle bin, search results, shared photos) are boxes like the sorting box of the app: rounded (28 px), cream with the edge-coloured border, the page blurred (20 px) behind, and closed with an X, not a back arrow (the owner, 2026-12-28).
+
+The bottom of every screen of the web page is a cream bar (96 px, edge-coloured line above) kept for buttons, always at the same place, also under maps and photos; boxes open just above it (the owner, 2026-12-28).
+
+The X that closes is at the top left of every box and overlay, the large view too (the owner, 2026-12-28).
+
+Every ordinary box (not the large windows that need more space) starts at the same height, 80 px from the top: the height of the box of the three-dots button in the mockup the owner has seen (the owner, 2026-12-28).
+
+The "Add a location" window has a map and goes all the way to the top (the owner, 2026-12-28).

@@ -288,6 +288,7 @@
     <string name="action_not_copied">Could not copy.</string>
     <string name="items_all">All Items</string>
     <string name="items_shared">Shared with You</string>
+    <string name="items_shared_by_me">Shared by Me</string>
     <string name="items_media">Media Types</string>
     <string name="items_view_options">View Options</string>
     <string name="items_photos">Photos</string>

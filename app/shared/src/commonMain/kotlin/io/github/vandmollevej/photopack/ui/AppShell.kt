@@ -363,8 +363,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 if (tab == FooterTool.Photos) {
                     Column(Modifier.fillMaxSize()) {
                         LibraryBar(
-                            period = period,
-                            onPeriod = { period = it },
                             onSort = { sortOpen = true },
                             onSearch = {
                                 selection = Selection()
@@ -710,6 +708,29 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     selection = Selection()
                 },
                 onDismiss = { sortOpen = false },
+                header = if (!searchOpen && tab == FooterTool.Photos) {
+                    {
+                        LibraryBar(
+                            onSort = { sortOpen = false },
+                            onSearch = {
+                                sortOpen = false
+                                selection = Selection()
+                                searchOpen = true
+                            },
+                            sorting = true,
+                        )
+                        PeriodPill(
+                            period,
+                            onPeriod = {
+                                period = it
+                                sortOpen = false
+                            },
+                            Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
+                        )
+                    }
+                } else {
+                    null
+                },
                 kind = searchKind,
                 onKind = if (searchOpen) {
                     {

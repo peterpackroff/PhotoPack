@@ -27,6 +27,8 @@ data class Photo(
     /** It lies in a folder below the attached folder. */
     val inAlbum: Boolean = false,
     val sharedWithMe: Boolean = false,
+    /** In a share this user has made that still works. */
+    val sharedByMe: Boolean = false,
     /** The city or place where it was taken, when the server knows it. */
     val place: String? = null,
 )

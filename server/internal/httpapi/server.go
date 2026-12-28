@@ -229,6 +229,7 @@ type photoJSON struct {
 	Mine         bool   `json:"mine"`
 	InAlbum      bool   `json:"in_album"`
 	SharedWithMe bool   `json:"shared_with_me"`
+	SharedByMe   bool   `json:"shared_by_me"`
 }
 
 func toPhotoJSON(p store.Photo) photoJSON {
@@ -265,7 +266,7 @@ func (s *Server) mark(ctx context.Context, u access.User, items []store.Photo, o
 	if err != nil {
 		return err
 	}
-	shared, err := s.sharedWith(ctx, u, items)
+	shared, mine, err := s.shareMarks(ctx, u, items)
 	if err != nil {
 		return err
 	}
@@ -280,20 +281,35 @@ func (s *Server) mark(ctx context.Context, u access.User, items []store.Photo, o
 		out[i].Mine = f.Uploaded || (u.Name != "" && home.MatchString(path.Join(roots[p.FolderID], p.RelPath)))
 		out[i].InAlbum = path.Dir(p.RelPath) != "."
 		out[i].SharedWithMe = shared[p.ID]
+		out[i].SharedByMe = mine[p.ID]
 	}
 	return nil
 }
 
-// sharedWith says which of the photos are in a working share that names the user or a group of the user.
-func (s *Server) sharedWith(ctx context.Context, u access.User, items []store.Photo) (map[string]bool, error) {
-	out := map[string]bool{}
+// shareMarks says which of the photos are in a working share that names the user or a group of the user, and which are in
+// one the user has made.
+func (s *Server) shareMarks(ctx context.Context, u access.User, items []store.Photo) (withMe, byMe map[string]bool, err error) {
 	if s.deps.Shares == nil {
-		return out, nil
+		return nil, nil, nil
 	}
-	found, err := s.deps.Shares.ReceivedBy(ctx, u.ID, u.Groups)
+	received, err := s.deps.Shares.ReceivedBy(ctx, u.ID, u.Groups)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	owned, err := s.deps.Shares.Owned(ctx, u.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if withMe, err = s.inShares(ctx, received, items); err != nil {
+		return nil, nil, err
+	}
+	byMe, err = s.inShares(ctx, owned, items)
+	return withMe, byMe, err
+}
+
+// inShares says which of the photos are in one of the shares that still works.
+func (s *Server) inShares(ctx context.Context, found []shares.Share, items []store.Photo) (map[string]bool, error) {
+	out := map[string]bool{}
 	for _, sh := range found {
 		if sh.Ended(s.now()) != "" {
 			continue
