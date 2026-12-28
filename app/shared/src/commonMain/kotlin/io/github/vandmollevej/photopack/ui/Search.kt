@@ -206,6 +206,9 @@ internal data class LibraryView(
     }
 }
 
+/** What the box of [SortMenu] has in it. On the search page the order and the filter each have their own button. */
+internal enum class SortPart { All, Order, Filter }
+
 /**
  * The box of the sorting icon, after the one of the iPhone's own Library: Added or Captured, the filter, the media types and
  * the view options. On the search page it also has what to search among, when [onKind] is given.
@@ -221,6 +224,7 @@ internal fun SortMenu(
     header: (@Composable () -> Unit)? = null,
     /** Years, Months or All, at the top of the box and one with it. */
     periods: (@Composable () -> Unit)? = null,
+    part: SortPart = SortPart.All,
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var options by remember { mutableStateOf(false) }
@@ -234,51 +238,57 @@ internal fun SortMenu(
                 periods()
                 Spacer(Modifier.height(LineSpace))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OrderCell(SearchSymbols.Added, stringResource(Res.string.sort_added), view.byAdded, Modifier.weight(1f)) {
-                    onView(view.copy(byAdded = true))
-                }
-                OrderCell(Symbols.PhotoCamera, stringResource(Res.string.sort_captured), !view.byAdded, Modifier.weight(1f)) {
-                    onView(view.copy(byAdded = false))
+            if (part != SortPart.Filter) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OrderCell(SearchSymbols.Added, stringResource(Res.string.sort_added), view.byAdded, Modifier.weight(1f)) {
+                        onView(view.copy(byAdded = true))
+                    }
+                    OrderCell(Symbols.PhotoCamera, stringResource(Res.string.sort_captured), !view.byAdded, Modifier.weight(1f)) {
+                        onView(view.copy(byAdded = false))
+                    }
                 }
             }
-            BoxDivider()
-            if (onKind != null) {
-                SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
+            if (part == SortPart.All) BoxDivider()
+            if (part != SortPart.Order) {
+                if (onKind != null) {
+                    SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
+                    BoxDivider()
+                }
+                MenuHeading(stringResource(Res.string.items_filter))
+                listOf(
+                    ItemFilter.All to null,
+                    ItemFilter.Favourites to SearchSymbols.Favorite,
+                    ItemFilter.Edited to SearchSymbols.Tune,
+                    ItemFilter.SharedWithYou to Symbols.Group,
+                    ItemFilter.SharedByMe to Symbols.Share,
+                    ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
+                    ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
+                ).forEach { (filter, icon) ->
+                    MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
+                }
+                MenuRow(stringResource(Res.string.items_media), chosen = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
+                if (media) {
+                    ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
+                }
+            }
+            if (part != SortPart.Filter) {
                 BoxDivider()
-            }
-            MenuHeading(stringResource(Res.string.items_filter))
-            listOf(
-                ItemFilter.All to null,
-                ItemFilter.Favourites to SearchSymbols.Favorite,
-                ItemFilter.Edited to SearchSymbols.Tune,
-                ItemFilter.SharedWithYou to Symbols.Group,
-                ItemFilter.SharedByMe to Symbols.Share,
-                ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
-                ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
-            ).forEach { (filter, icon) ->
-                MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
-            }
-            MenuRow(stringResource(Res.string.items_media), chosen = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
-            if (media) {
-                ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
-            }
-            BoxDivider()
-            MenuRow(stringResource(Res.string.items_view_options), more = true, open = options) { options = !options }
-            if (options) {
-                MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
-                    onView(view.copy(columns = (view.columns - 2).coerceAtLeast(1)))
-                }
-                MenuRow(stringResource(Res.string.view_zoom_out), icon = SearchSymbols.ZoomOut) {
-                    onView(view.copy(columns = (view.columns + 2).coerceAtMost(7)))
-                }
-                MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
-                    onView(view.copy(aspectGrid = !view.aspectGrid))
-                }
-                BoxDivider()
-                MenuHeading(stringResource(Res.string.view_show))
-                MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
-                    onView(view.copy(screenshots = !view.screenshots))
+                MenuRow(stringResource(Res.string.items_view_options), more = true, open = options) { options = !options }
+                if (options) {
+                    MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
+                        onView(view.copy(columns = (view.columns - 2).coerceAtLeast(1)))
+                    }
+                    MenuRow(stringResource(Res.string.view_zoom_out), icon = SearchSymbols.ZoomOut) {
+                        onView(view.copy(columns = (view.columns + 2).coerceAtMost(7)))
+                    }
+                    MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
+                        onView(view.copy(aspectGrid = !view.aspectGrid))
+                    }
+                    BoxDivider()
+                    MenuHeading(stringResource(Res.string.view_show))
+                    MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
+                        onView(view.copy(screenshots = !view.screenshots))
+                    }
                 }
             }
         }
@@ -456,8 +466,8 @@ internal fun SearchField(
         onOpen = onOpen,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        leading = if (onFilter != null) null else {
-            { Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp)) }
+        leading = {
+            Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp))
         },
         trailing = if (onFilter == null) null else {
             {
@@ -495,7 +505,6 @@ internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
 @Composable
 internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort) -> Unit, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
     BoxOverlay(onDismiss) {
-        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
         SearchKind.entries.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { kind ->
@@ -701,7 +710,8 @@ private fun suggestions(photos: List<Photo>, places: PlacesSummary?): List<Sugge
 
 /**
  * The search, in a box over the photos with the same shape and start height as the sorting box (the owner, 2026-12-28: no new
- * window). The close cross at the top left, "Recents" with the sorting icon, the suggestions, and the search field at the bottom.
+ * window). The close cross at the top left, "Recents", the search field with the filter in it and the sorting icon beside
+ * it, and under them what was found or the suggestions. The box reaches to the bottom.
  */
 @Composable
 internal fun SearchPage(
@@ -716,22 +726,24 @@ internal fun SearchPage(
     onRecent: (String, List<Photo>) -> Unit,
     onSuggestion: (Suggestion) -> Unit,
     onSort: () -> Unit,
+    onFilter: () -> Unit,
+    sorting: Boolean,
     onClose: () -> Unit,
     header: @Composable () -> Unit,
     results: @Composable (Modifier) -> Unit,
 ) {
     val brown = PhotoPackColors.Brown
-    BoxOverlay(onClose, scrolls = false, header = header) {
-        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onClose, modifier = Modifier.align(Alignment.Start))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(Res.string.search_recents),
-                color = brown,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort)
+    BoxOverlay(onClose, scrolls = false, header = header, tall = true) {
+        Text(
+            stringResource(Res.string.search_recents),
+            color = brown,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = kind != null, onFilter = onFilter, modifier = Modifier.weight(1f))
+            CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.search_sort), onSort, selected = sorting)
         }
         if (text.isNotBlank() || kind != null) {
             results(Modifier.weight(1f, fill = false))
@@ -743,7 +755,7 @@ internal fun SearchPage(
                         if (list.isNotEmpty()) RecentCard(name, list.first(), thumbnails) { onRecent(name, list) }
                     }
                 }
-                Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(top = if (viewed.isEmpty() && shared.isEmpty()) 0.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     suggestions(photos, places).forEach { suggestion ->
                         val shape = RoundedCornerShape(16.dp)
                         Box(
@@ -761,7 +773,6 @@ internal fun SearchPage(
                 }
             }
         }
-        SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = false, onFilter = null, modifier = Modifier.fillMaxWidth())
     }
 }
 
