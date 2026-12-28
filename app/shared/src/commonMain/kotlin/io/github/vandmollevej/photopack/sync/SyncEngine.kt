@@ -325,6 +325,20 @@ class SyncEngine(
         }
     }
 
+    /** The photos that are on the phone and confirmed on the server. */
+    suspend fun uploadedOnPhone(): List<String> =
+        library.assets().map { it.id }.filter { id -> ledger[id]?.let { it.confirmed && it.photoId.isNotEmpty() } == true }
+
+    /** Removes uploaded photos from the phone, because the user has asked for it now. They stay on the server. */
+    suspend fun clear(ids: List<String>) = lock.withLock {
+        // Marked before the phone deletes, so that they are not taken for photos the user deleted.
+        val before = ids.mapNotNull { id -> ledger[id]?.let { id to it } }
+        before.forEach { (id, e) -> ledger[id] = e.copy(gone = true) }
+        ledger.save()
+        if (!library.delete(ids)) before.forEach { (id, e) -> ledger[id] = e }
+        ledger.save()
+    }
+
     private fun fail(problem: Problem, message: String?) {
         mutableState.update { it.copy(problem = problem, message = message) }
     }
@@ -348,11 +362,16 @@ fun removable(
     confirmed: (String) -> Boolean,
 ): List<String> {
     var room = 0L
-    return assets.sortedByDescending { it.takenAtEpochMillis }.mapIndexedNotNull { index, asset ->
+    var pictures = 0
+    var videos = 0
+    return assets.sortedByDescending { it.takenAtEpochMillis }.mapNotNull { asset ->
         room += asset.size
-        val past = !chosen.hasLimit ||
+        // Pictures and videos are counted each by themselves.
+        val index = if (asset.isVideo) videos++ else pictures++
+        val most = if (asset.isVideo) chosen.maxVideos else chosen.maxCount
+        val past = !(chosen.useLimits && chosen.hasLimit) ||
             (chosen.maxDays > 0 && asset.takenAtEpochMillis < now - chosen.maxDays * DAY) ||
-            (chosen.maxCount > 0 && index >= chosen.maxCount) ||
+            (most > 0 && index >= most) ||
             (chosen.maxGigabytes > 0 && room > chosen.maxGigabytes * GIGABYTE)
         val inScope = !chosen.removeOnlyNew || isNew(asset.id)
         asset.id.takeIf { past && inScope && confirmed(asset.id) }

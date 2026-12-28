@@ -16,3 +16,7 @@ expect fun rememberPhotoLibrary(): PhotoLibrary
 
 @Composable
 expect fun rememberDataFolder(): String
+
+/** The number picker of the phone itself, showing [labels] with the one at [selected] in the middle. */
+@Composable
+expect fun NumberWheel(labels: List<String>, selected: Int, onSelect: (Int) -> Unit)

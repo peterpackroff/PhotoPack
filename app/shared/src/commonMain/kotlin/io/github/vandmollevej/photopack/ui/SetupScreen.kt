@@ -1,5 +1,13 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.setup_help_remove_title
+import io.github.vandmollevej.photopack.resources.setup_help_remove
+import io.github.vandmollevej.photopack.resources.setup_help_limit_title
+import io.github.vandmollevej.photopack.resources.setup_help_limit
+import io.github.vandmollevej.photopack.resources.setup_help_cache_title
+import io.github.vandmollevej.photopack.resources.setup_help_cache
+import io.github.vandmollevej.photopack.resources.setup_help_clear_title
+import io.github.vandmollevej.photopack.resources.setup_help_clear
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.mutableStateOf
@@ -138,13 +146,17 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Live -> LiveChoice(settings, sync::choose)
                             Step.Video -> VideoChoice(settings, sync::choose)
                             Step.Conflicts -> ConflictRows(settings, sync::choose)
-                            Step.Remove -> RemoveChoice(sync.library, settings, sync::choose)
+                            Step.Remove -> {
+                                RemoveChoice(sync.library, settings, sync::choose)
+                                CacheChoice(services.cache)
+                                ClearUploaded(sync)
+                            }
                         }
                     }
                 }
             }
-            // Right under the box, at the right: the longer explanation of the questions on the first page.
-            if (at == 0) {
+            // Right under the box, at the right: the longer explanation of the questions on the first and the last page.
+            if (at == 0 || at == pages.lastIndex) {
                 Row(
                     Modifier.align(Alignment.End).clickable(role = Role.Button) { help = true }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -171,12 +183,19 @@ internal fun SetupScreen(services: AppServices) {
         }
     }
 
-    if (help) SetupHelp { help = false }
+    if (help) SetupHelp(space = at == pages.lastIndex) { help = false }
 }
 
 @Composable
-private fun SetupHelp(onClose: () -> Unit) = BoxOverlay(onClose) {
+private fun SetupHelp(space: Boolean, onClose: () -> Unit) = BoxOverlay(onClose) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (space) {
+            HelpSection(Res.string.setup_help_remove_title, Res.string.setup_help_remove)
+            HelpSection(Res.string.setup_help_limit_title, Res.string.setup_help_limit)
+            HelpSection(Res.string.setup_help_cache_title, Res.string.setup_help_cache)
+            HelpSection(Res.string.setup_help_clear_title, Res.string.setup_help_clear)
+            return@Column
+        }
         HelpSection(Res.string.setup_help_folder_title, Res.string.setup_help_folder)
         HelpSection(Res.string.setup_help_access_title, Res.string.setup_help_access)
         HelpSection(Res.string.setup_help_auto_title, Res.string.setup_help_auto)

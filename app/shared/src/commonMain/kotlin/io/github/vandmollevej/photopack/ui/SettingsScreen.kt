@@ -83,6 +83,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 ConflictRows(chosen, sync::choose)
                 SectionHeading(Res.string.settings_section_remove)
                 RemoveChoice(sync.library, chosen, sync::choose)
+                ClearUploaded(sync)
 
                 SectionHeading(Res.string.settings_section_cache)
                 Text(stringResource(Res.string.settings_cache_size), color = PhotoPackColors.Brown)

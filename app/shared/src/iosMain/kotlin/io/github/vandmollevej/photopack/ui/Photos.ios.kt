@@ -1,5 +1,17 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.UIKitView
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCSignatureOverride
+import platform.UIKit.UIPickerView
+import platform.UIKit.UIPickerViewDataSourceProtocol
+import platform.UIKit.UIPickerViewDelegateProtocol
+import platform.darwin.NSInteger
+import platform.darwin.NSObject
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,4 +44,39 @@ actual fun rememberPhotoAccess(library: PhotoLibrary): PhotoAccessRequest {
             scope.launch(Dispatchers.Main) { answered++ }
         }
     }
+}
+
+private class WheelSource(var labels: List<String>, var onSelect: (Int) -> Unit) :
+    NSObject(), UIPickerViewDataSourceProtocol, UIPickerViewDelegateProtocol {
+    override fun numberOfComponentsInPickerView(pickerView: UIPickerView): NSInteger = 1
+
+    override fun pickerView(pickerView: UIPickerView, numberOfRowsInComponent: NSInteger): NSInteger = labels.size.toLong()
+
+    @ObjCSignatureOverride
+    override fun pickerView(pickerView: UIPickerView, titleForRow: NSInteger, forComponent: NSInteger): String? =
+        labels.getOrNull(titleForRow.toInt())
+
+    @ObjCSignatureOverride
+    override fun pickerView(pickerView: UIPickerView, didSelectRow: NSInteger, inComponent: NSInteger) {
+        onSelect(didSelectRow.toInt())
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun NumberWheel(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    // The picker holds its source weakly, so it is kept here.
+    val source = remember { WheelSource(labels, onSelect) }
+    source.labels = labels
+    source.onSelect = onSelect
+    UIKitView(
+        factory = {
+            UIPickerView().apply {
+                dataSource = source
+                delegate = source
+                selectRow(selected.toLong(), inComponent = 0, animated = false)
+            }
+        },
+        modifier = Modifier.fillMaxWidth().height(216.dp),
+    )
 }

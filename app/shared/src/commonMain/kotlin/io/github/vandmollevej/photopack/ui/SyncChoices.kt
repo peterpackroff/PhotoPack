@@ -1,5 +1,26 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.background
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.launch
+import io.github.vandmollevej.photopack.library.CacheController
+import io.github.vandmollevej.photopack.library.CacheSettings
+import io.github.vandmollevej.photopack.sync.SyncController
+import io.github.vandmollevej.photopack.resources.settings_cache_size
+import io.github.vandmollevej.photopack.resources.settings_gigabytes
+import io.github.vandmollevej.photopack.resources.settings_megabytes
+import io.github.vandmollevej.photopack.resources.setup_done
+import io.github.vandmollevej.photopack.resources.sync_clear_uploaded
+import io.github.vandmollevej.photopack.resources.sync_days
+import io.github.vandmollevej.photopack.resources.sync_limit_days
+import io.github.vandmollevej.photopack.resources.sync_limit_images
+import io.github.vandmollevej.photopack.resources.sync_limit_storage
+import io.github.vandmollevej.photopack.resources.sync_limit_videos
+import io.github.vandmollevej.photopack.resources.sync_not_set
+import io.github.vandmollevej.photopack.resources.sync_one_day
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import io.github.vandmollevej.photopack.resources.sync_delete_silently_granted
@@ -48,9 +69,6 @@ import io.github.vandmollevej.photopack.resources.sync_delete_silently
 import io.github.vandmollevej.photopack.resources.sync_enabled
 import io.github.vandmollevej.photopack.resources.sync_folder
 import io.github.vandmollevej.photopack.resources.sync_keep_live
-import io.github.vandmollevej.photopack.resources.sync_max_count
-import io.github.vandmollevej.photopack.resources.sync_max_days
-import io.github.vandmollevej.photopack.resources.sync_max_gigabytes
 import io.github.vandmollevej.photopack.resources.sync_mobile_data
 import io.github.vandmollevej.photopack.resources.sync_move_screenshots
 import io.github.vandmollevej.photopack.resources.sync_no_folder
@@ -289,20 +307,7 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(22.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = PillHeight).border(1.dp, PhotoPackColors.Edge, shape).clip(shape)
-                .clickable(role = Role.DropdownList) { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(chosen.apply(EXAMPLE_STAMP, EXAMPLE_NAME), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-            Icon(
-                SearchSymbols.ChevronRight,
-                contentDescription = null,
-                tint = PhotoPackColors.Brown,
-                modifier = Modifier.size(IconSize).rotate(if (open) 270f else 90f),
-            )
-        }
+        DropdownField(chosen.apply(EXAMPLE_STAMP, EXAMPLE_NAME), open) { open = !open }
         if (open) {
             Column(Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, shape).clip(shape).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 NameFormat.entries.forEach { form ->
@@ -349,9 +354,18 @@ internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit
 internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     val hasLivePhotos = library.hasLivePhotos
     CheckRow(Res.string.sync_remove, settings.remove) { choose(settings.copy(remove = it)) }
-    if (!settings.remove) return
-    AllOrNew(Res.string.sync_remove_scope, settings.removeOnlyNew) { choose(settings.copy(removeOnlyNew = it)) }
-    Line(Res.string.sync_remove_limits)
+    if (settings.remove) {
+        AllOrNew(Res.string.sync_remove_scope, settings.removeOnlyNew) { choose(settings.copy(removeOnlyNew = it)) }
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = PillHeight)
+            .toggleable(value = settings.useLimits, role = Role.Checkbox) { choose(settings.copy(useLimits = it)) },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TickBox(settings.useLimits)
+        Text(stringResource(Res.string.sync_remove_limits), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+    }
     // The permission is given in the Settings of the phone, so it is read again while this is open.
     var granted by remember { mutableStateOf(library.mayDeleteWithoutAsking()) }
     LaunchedEffect(library) {
@@ -365,31 +379,144 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
             Icon(SearchSymbols.CheckCircle, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize))
             Box(Modifier.weight(1f)) { Line(Res.string.sync_delete_silently_granted) }
         }
-    } else if (library.canDeleteWithoutAsking()) {
+    } else if (settings.remove && library.canDeleteWithoutAsking()) {
         PillButton(Res.string.sync_delete_silently, library::askToDeleteWithoutAsking, Modifier.fillMaxWidth())
     }
-    NumberField(Res.string.sync_max_days, settings.maxDays) { choose(settings.copy(maxDays = it)) }
-    NumberField(Res.string.sync_max_count, settings.maxCount) { choose(settings.copy(maxCount = it)) }
-    NumberField(Res.string.sync_max_gigabytes, settings.maxGigabytes) { choose(settings.copy(maxGigabytes = it)) }
-    if (!settings.hasLimit) Line(Res.string.sync_remove_all)
+    // The maximums come when the square is ticked.
+    if (settings.useLimits) {
+        val notSet = stringResource(Res.string.sync_not_set)
+        val days = stringResource(Res.string.sync_days, 0)
+        val oneDay = stringResource(Res.string.sync_one_day)
+        LimitChoice(Res.string.sync_limit_days, DAYS, settings.maxDays, { if (it == 0) notSet else if (it == 1) oneDay else days.replace("0", it.toString()) }) {
+            choose(settings.copy(maxDays = it, useLimits = true))
+        }
+        LimitChoice(Res.string.sync_limit_images, IMAGES, settings.maxCount, { if (it == 0) notSet else it.toString() }) {
+            choose(settings.copy(maxCount = it, useLimits = true))
+        }
+        LimitChoice(Res.string.sync_limit_videos, VIDEOS, settings.maxVideos, { if (it == 0) notSet else it.toString() }) {
+            choose(settings.copy(maxVideos = it, useLimits = true))
+        }
+        LimitChoice(Res.string.sync_limit_storage, GIGABYTES, settings.maxGigabytes, { if (it == 0) notSet else "$it GB" }) {
+            choose(settings.copy(maxGigabytes = it, useLimits = true))
+        }
+    }
+    if (!settings.remove) return
+    if (!(settings.useLimits && settings.hasLimit)) Line(Res.string.sync_remove_all)
     if (hasLivePhotos && !settings.keepLive) Line(Res.string.sync_remove_live)
 }
 
-/** A field for a whole number; empty is 0, which is no limit. */
+// 0 is "Not set", which is no limit.
+private val DAYS = (0..360).toList()
+private val IMAGES = listOf(0) + (100..10_000 step 100)
+private val VIDEOS = listOf(0) + (10..1000 step 10)
+private val GIGABYTES = (0..500).toList()
+
+/** A closed dropdown: a pill with what is chosen and an arrow down. */
 @Composable
-private fun NumberField(label: StringResource, value: Int, onChange: (Int) -> Unit) {
-    var text by remember { mutableStateOf(if (value == 0) "" else value.toString()) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Line(label)
-        LoginField(
-            value = text,
-            onValueChange = { typed ->
-                text = typed.filter { it in '0'..'9' }.take(6)
-                onChange(text.toIntOrNull() ?: 0)
-            },
-            label = label,
-            enabled = true,
-            keyboardType = KeyboardType.Number,
+private fun DropdownField(text: String, open: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = PillHeight).border(1.dp, PhotoPackColors.Edge, shape).clip(shape)
+            .clickable(role = Role.DropdownList, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        Icon(
+            SearchSymbols.ChevronRight,
+            contentDescription = null,
+            tint = PhotoPackColors.Brown,
+            modifier = Modifier.size(IconSize).rotate(if (open) 270f else 90f),
         )
+    }
+}
+
+/** A limit, chosen with the number picker of the phone in a sheet at the bottom. */
+@Composable
+private fun LimitChoice(title: StringResource, values: List<Int>, value: Int, label: (Int) -> String, onChoose: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    // A number from before there was a picker takes the nearest one in the list.
+    val at = values.indexOfFirst { it >= value }.let { if (it < 0) values.lastIndex else it }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line(title)
+        DropdownField(label(values[at])) { open = true }
+    }
+    if (!open) return
+    var chosen by remember { mutableStateOf(at) }
+    Dialog(onDismissRequest = { open = false }) {
+        val shape = RoundedCornerShape(28.dp)
+        Column(
+            Modifier.fillMaxWidth().background(PhotoPackColors.Cream, shape).border(1.dp, PhotoPackColors.Edge, shape).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            NumberWheel(values.map(label), at) { chosen = it }
+            PillButton(Res.string.setup_done, {
+                onChoose(values[chosen])
+                open = false
+            }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** How much room the pictures that are kept for showing may take. */
+@Composable
+internal fun CacheChoice(cache: CacheController) {
+    val settings by cache.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+
+    @Composable
+    fun size(megabytes: Int) = if (megabytes < 1024) {
+        stringResource(Res.string.settings_megabytes, megabytes)
+    } else {
+        stringResource(Res.string.settings_gigabytes, megabytes / 1024)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line(Res.string.settings_cache_size)
+        DropdownField(size(settings.maxMegabytes), open) { open = !open }
+        if (open) {
+            CacheSettings.MAX_CHOICES.forEach { choice ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = PillHeight)
+                        .selectable(selected = choice == settings.maxMegabytes, role = Role.RadioButton) {
+                            scope.launch { cache.choose(settings.copy(maxMegabytes = choice)) }
+                            open = false
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TickBox(choice == settings.maxMegabytes)
+                    Text(size(choice), color = PhotoPackColors.Brown)
+                }
+            }
+        }
+    }
+}
+
+/** Removes what is uploaded from the phone, now. */
+@Composable
+internal fun ClearUploaded(sync: SyncController) {
+    val scope = rememberCoroutineScope()
+    // Asked here only when the phone itself will not ask.
+    var asking by remember { mutableStateOf(emptyList<String>()) }
+    QuietPill(
+        Res.string.sync_clear_uploaded,
+        onClick = {
+            scope.launch {
+                val ids = sync.engine.uploadedOnPhone()
+                if (ids.isEmpty()) return@launch
+                if (sync.library.mayDeleteWithoutAsking()) asking = ids else sync.engine.clear(ids)
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    if (asking.isEmpty()) return
+    Dialog(onDismissRequest = { asking = emptyList() }) {
+        DeleteBox(asking.size, onDismiss = { asking = emptyList() }) {
+            val ids = asking
+            asking = emptyList()
+            scope.launch { sync.engine.clear(ids) }
+        }
     }
 }

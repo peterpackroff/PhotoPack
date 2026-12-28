@@ -42,6 +42,10 @@ data class SyncSettings(
     val maxDays: Int = 0,
     val maxCount: Int = 0,
     val maxGigabytes: Int = 0,
+    /** The limits count: without this every uploaded photo goes, when [remove] is on. */
+    val useLimits: Boolean = false,
+    /** With [maxCount] for the pictures: the same for the videos. */
+    val maxVideos: Int = 0,
     /** Screenshots go to a folder of their own below the chosen folder (requirement R60). */
     val screenshotsApart: Boolean = true,
     val screenshotFolder: String = SCREENSHOTS,
@@ -52,7 +56,7 @@ data class SyncSettings(
     /** The step the setup was left at, so that it goes on from there. */
     val setupStep: Int = 0,
 ) {
-    val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxGigabytes > 0
+    val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxVideos > 0 || maxGigabytes > 0
 
     /** The folder that screenshots go to, below the chosen one, or "" for none. */
     val screenshotAlbum: String
@@ -84,6 +88,8 @@ data class SyncSettings(
             put("maxDays", maxDays)
             put("maxCount", maxCount)
             put("maxGigabytes", maxGigabytes)
+            put("maxVideos", maxVideos)
+            put("useLimits", useLimits)
             put("screenshotsApart", screenshotsApart)
             put("screenshotFolder", screenshotFolder)
             put("moveScreenshots", moveScreenshots)
@@ -125,6 +131,9 @@ data class SyncSettings(
                 maxDays = number("maxDays"),
                 maxCount = number("maxCount"),
                 maxGigabytes = number("maxGigabytes"),
+                maxVideos = number("maxVideos"),
+                // Limits typed before there was a square for them count as before.
+                useLimits = flag("useLimits", number("maxDays") + number("maxCount") + number("maxGigabytes") > 0),
                 // Somebody who set the upload up before this choice was there has not been asked: nothing moves.
                 screenshotsApart = flag("screenshotsApart", !flag("setupSeen", false)),
                 screenshotFolder = (o["screenshotFolder"] as? JsonPrimitive)?.content ?: d.screenshotFolder,
