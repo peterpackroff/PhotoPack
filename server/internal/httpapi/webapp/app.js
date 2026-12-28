@@ -1601,7 +1601,7 @@ async function peopleOnPhoto(p) {
   const add = async (who) => {
     if (!who.trim()) return;
     await api('POST', path, { name: who.trim(), face_id: face || undefined, box: !face && mark ? mark : undefined });
-    name.value = ''; face = ''; mark = null;
+    name.value = ''; face = ''; mark = null; match();
     await load();
   };
   let from = null;
@@ -1620,11 +1620,15 @@ async function peopleOnPhoto(p) {
     }
     from = null; show();
   };
+  // The suggestions are the names that hold what is typed.
+  const match = () => { const q = name.value.trim().toLowerCase(); for (const chip of known.children) chip.hidden = !chip.textContent.toLowerCase().includes(q); };
+  name.oninput = match;
   name.onkeydown = (e) => { if (e.key === 'Enter') act(() => add(name.value))(); };
   img.src = await picture(thumb(p.id, 'large'));
   await load();
   const people = await api('GET', 'people?limit=500');
-  known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip', { onclick: act(() => add(x.name)) }, x.name)));
+  known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip.person', { onclick: act(() => add(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), x.name)));
+  match();
   dialog('Add person', h('div.tagger', null, stage, h('p', null, 'Tap a face or drag a frame, then choose a name.'), names, known,
     h('div.tools', null, name, btn('+ Add', () => add(name.value)))));
 }
