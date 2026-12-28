@@ -548,8 +548,11 @@ function filterBox(part) {
     filter('share', 'Shared by Me', 'byme'), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
     row('photo_library', 'Media Types', mediaBox, !!state.media, true)];
   const view = row('', 'View Options', viewBox);
+  // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
+  const kind = (icon, label, value) => row(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
+  const kinds = [kind('person', 'People', 'people'), kind('location_on', 'Places', 'places'), kind('photo_album', 'Albums', 'albums'), kind('sell', 'Tags', 'tags'), h('hr')];
   if (part === 'order') menu(...order, h('hr'), view);
-  else if (part === 'filter') menu(...filters);
+  else if (part === 'filter') menu(...kinds, ...filters);
   else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
 }
 function mediaBox() {
@@ -577,14 +580,18 @@ function accountMenu() {
 }
 
 // ---- search ----
+let searchKind = '';
 async function searchBox() {
-  const { el, input } = searchField('Search your library', () => filterBox('filter'));
+  const hint = { people: 'Search people', places: 'Search places', albums: 'Search albums', tags: 'Search tags' }[searchKind] || 'Search your library';
+  const { el, input } = searchField(hint, () => filterBox('filter'), !!searchKind);
   const results = h('div.tools');
   const box = drop(h('h2', null, 'Recents'), h('div.tools.find', null, el, round('swap_vert', 'Sort', () => filterBox('order'))), results);
   box.classList.add('search');
   input.focus();
   const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => []), api('GET', 'albums').catch(() => ({ items: [] })), api('GET', 'places').catch(() => ({}))]);
   const own = await ownPlaces();
+  const people = ((await api('GET', 'people?limit=500').catch(() => ({}))).items || []).filter((p) => p.name);
+  const shows = (k) => !searchKind || searchKind === k;
   const tagList = tags, albumList = albums.items || [];
   const placeList = (places.countries || []).flatMap((c) => [{ name: c.name, q: 'country=' + c.code }, ...(c.places || []).map((p) => ({ name: p.name, q: 'country=' + c.code + '&place=' + encodeURIComponent(p.name) }))]);
   const showList = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, leaveOver); };
@@ -593,17 +600,18 @@ async function searchBox() {
   const draw = () => {
     const q = input.value.trim().toLowerCase();
     const hit = (s) => !q || s.toLowerCase().includes(q);
-    const found = q ? lib.photos.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6) : [];
+    const found = q && !searchKind ? lib.photos.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6) : [];
     const year = new Date().getFullYear();
     results.style.flexDirection = 'column'; results.style.alignItems = 'stretch';
     results.replaceChildren(
-      ...(q ? [] : [h('div.chips', null, [chip('Recently Viewed', () => { closeLayer(); showSet('Recently Viewed', byId(new Set(store.get('viewed', []))), leaveOver); }), chip('Recently Shared', () => showShares('mine')), chip('Trips in ' + year, () => showList('Trips in ' + year, 'from=' + year + '-01-01T00:00:00Z'))])]),
-      ...group('Own places', own.places.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showOwnPlace(p, leaveOver)))),
-      ...group('Places', placeList.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showList(p.name, p.q)))),
-      ...group('Albums', (albumList || []).filter((a) => hit(albumTitle(a))).slice(0, 8).map((a) => chip(albumTitle(a), () => showAlbum(a)))),
-      ...group('Tags', (tagList || []).filter((t) => hit(t.name)).slice(0, 12).map((t) => chip(t.name, () => showList(t.name, 'tag=' + encodeURIComponent(t.name))))),
+      ...(q || searchKind ? [] : [h('div.chips', null, [chip('Recently Viewed', () => { closeLayer(); showSet('Recently Viewed', byId(new Set(store.get('viewed', []))), leaveOver); }), chip('Recently Shared', () => showShares('mine')), chip('Trips in ' + year, () => showList('Trips in ' + year, 'from=' + year + '-01-01T00:00:00Z'))])]),
+      ...group('People', people.filter((p) => shows('people') && (q || searchKind) && hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showPerson(p)))),
+      ...group('Own places', own.places.filter((p) => shows('places') && hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showOwnPlace(p, leaveOver)))),
+      ...group('Places', placeList.filter((p) => shows('places') && hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showList(p.name, p.q)))),
+      ...group('Albums', (albumList || []).filter((a) => shows('albums') && hit(albumTitle(a))).slice(0, 8).map((a) => chip(albumTitle(a), () => showAlbum(a)))),
+      ...group('Tags', (tagList || []).filter((t) => shows('tags') && hit(t.name)).slice(0, 12).map((t) => chip(t.name, () => showList(t.name, 'tag=' + encodeURIComponent(t.name))))),
       ...(found.length ? [h('small', null, 'Photos'), h('div.squares', null, found.map((p) => h('button.ph', { title: p.name, onclick: () => { closeLayer(); openViewer(found, found.indexOf(p)); } }, lazy(thumb(p.id, 'small')))))] : []));
-    if (q && !results.childElementCount) results.append(h('p', null, 'Nothing found.'));
+    if ((q || searchKind) && !results.childElementCount) results.append(h('p', null, 'Nothing found.'));
   };
   input.oninput = draw;
   if (box.isConnected) draw();
