@@ -38,7 +38,4 @@ suspend fun PhotoPackApi.setHidden(ids: List<String>, hidden: Boolean) = act("/p
 
 suspend fun PhotoPackApi.duplicate(ids: List<String>) = act("/photos/duplicate", ids)
 
-/** Moves the files to the recycle bin of their shared folder. */
-suspend fun PhotoPackApi.deletePhotos(ids: List<String>) = act("/photos/delete", ids)
-
 suspend fun PhotoPackApi.setDate(ids: List<String>, takenAt: String) = act("/photos/date", ids, mapOf("taken_at" to JsonPrimitive(takenAt)))
