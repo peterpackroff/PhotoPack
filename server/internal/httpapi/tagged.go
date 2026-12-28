@@ -80,14 +80,14 @@ func (s *Server) addPhotoPerson(w http.ResponseWriter, r *http.Request, u access
 		return
 	}
 	if req.FaceID == "" {
-		s.keepTagCrop(r, p, folder, tag)
+		s.keepCrop(r, p, folder, tag.FaceID, tag.Box)
 	}
 	writeJSON(w, http.StatusOK, toPhotoTagJSON(tag))
 }
 
-// keepTagCrop makes the small picture of a person that was put on by hand. It is best effort: without it the person has
-// no picture of this one.
-func (s *Server) keepTagCrop(r *http.Request, p store.Photo, folder store.Folder, tag people.Tag) {
+// keepCrop makes the small picture of a face, or of a person that was put on by hand. It is best effort: without it
+// there is no picture of this one.
+func (s *Server) keepCrop(r *http.Request, p store.Photo, folder store.Folder, faceID string, box people.Box) {
 	dir := s.deps.People.CropDir()
 	if dir == "" {
 		return
@@ -114,7 +114,6 @@ func (s *Server) keepTagCrop(r *http.Request, p store.Photo, folder store.Folder
 	if orientation >= 5 {
 		width, height = height, width
 	}
-	box := tag.Box
 	if box.W == 0 || box.H == 0 {
 		box = people.Box{W: 1, H: 1}
 	}
@@ -125,7 +124,7 @@ func (s *Server) keepTagCrop(r *http.Request, p store.Photo, folder store.Folder
 	if err != nil {
 		return
 	}
-	path := people.CropPath(dir, tag.FaceID)
+	path := people.CropPath(dir, faceID)
 	if os.MkdirAll(filepath.Dir(path), 0o750) == nil {
 		writeCache(path, data)
 	}
