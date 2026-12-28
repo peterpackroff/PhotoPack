@@ -191,6 +191,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var actionMessage by remember { mutableStateOf<String?>(null) }
     val copyImage = rememberImageCopier()
     var sortOpen by remember { mutableStateOf(false) }
+    var sortPart by remember { mutableStateOf(SortPart.All) }
     // What was last looked at and last shared, for the cards of the search page.
     var viewedIds by remember { mutableStateOf(services.store.read(RecentViewedKey)?.split(',').orEmpty()) }
     var sharedIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -754,6 +755,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             )
         }
 
+        if (!sortOpen) sortPart = SortPart.All
         if (searchOpen && !sortOpen) {
             val closeSearch = {
                 searchOpen = false
@@ -772,9 +774,25 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 thumbnails = thumbnails,
                 onRecent = { title, list -> foundList = title to list },
                 onSuggestion = { foundPhotos = it.title to it.filters },
-                onSort = { sortOpen = true },
+                onSort = {
+                    sortPart = SortPart.Order
+                    sortOpen = true
+                },
+                onFilter = {
+                    sortPart = SortPart.Filter
+                    sortOpen = true
+                },
+                sorting = false,
                 onClose = closeSearch,
-                header = { LibraryBar(onSort = { sortOpen = true }, onSearch = closeSearch) },
+                header = {
+                    LibraryBar(
+                        onSort = {
+                            sortPart = SortPart.All
+                            sortOpen = true
+                        },
+                        onSearch = closeSearch,
+                    )
+                },
             ) { resultsModifier ->
                 SearchResults(
                     text = searchText,
@@ -812,7 +830,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     view = it
                     selection = Selection()
                 },
-                onDismiss = { sortOpen = false },
+                onDismiss = {
+                    sortOpen = false
+                    sortPart = SortPart.All
+                },
+                part = sortPart,
                 header = if (tab == FooterTool.Photos) {
                     {
                         LibraryBar(
