@@ -664,3 +664,38 @@ func TestSettingsAndWipe(t *testing.T) {
 		t.Errorf("after the wipe and a new face: %+v", got)
 	}
 }
+
+func TestANameOutlivesANewReadingThatFindsNothing(t *testing.T) {
+	for _, failed := range []string{"", "could not read"} {
+		e := newEnv(t)
+		ids := e.record("open", "g", at(0, 10, 0.95))
+		g := e.people(open, "")[0]
+		if _, err := e.svc.Name(ctx, open, "u", g.ID, "Anna"); err != nil {
+			t.Fatal(err)
+		}
+		f, err := e.svc.db.Face(ctx, ids[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var size, mtime int64
+		if err := e.svc.db.db.QueryRowContext(ctx, `SELECT size, mtime FROM analyzed WHERE photo_id = ?`, f.PhotoID).Scan(&size, &mtime); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Record(ctx, Recording{
+			PhotoID: f.PhotoID, FolderID: "open", Scope: "g", TakenAt: f.TakenAt, Size: size, ModTime: time.Unix(mtime, 0),
+			Width: 1000, Height: 800, Error: failed,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.people(open, ""); len(got) != 1 || got[0].Name != "Anna" || got[0].Faces != 1 {
+			t.Fatalf("%q: the name must stay on the face: %+v", failed, got)
+		}
+		if err := e.svc.Forget(ctx, []string{f.PhotoID}); err != nil {
+			t.Fatal(err)
+		}
+		var named int
+		if err := e.svc.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM people WHERE name = 'Anna'`).Scan(&named); err != nil || named != 1 {
+			t.Fatalf("a name is never deleted on its own: %d %v", named, err)
+		}
+	}
+}

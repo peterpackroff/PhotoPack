@@ -531,17 +531,29 @@ function menu(...kids) { drop(...kids).firstChild.remove(); }
 function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
 const cancel = () => btn('Cancel', closeLayer, true);
 
-function filterBox() {
+// One field for every search: the magnifying glass, the text, and the filter inside it.
+function searchField(placeholder, filter, filtered) {
+  const input = h('input', { placeholder, type: 'text', ariaLabel: placeholder });
+  const el = h('div.sfield', null, svg('search', 24), input, h('button' + (filtered ? '.on' : ''), { title: 'Filter', ariaLabel: 'Filter', onclick: act(filter) }, svg('filter_list', 24)));
+  return { el, input };
+}
+// The whole box, or only its order or only its filter, as the two buttons of the search have it.
+function filterBox(part) {
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((t) => h('button' + (state.period === t ? '.on' : ''), { onclick: () => { state.period = t; closeLayer(); render(); } }, t)));
   const set = (key, value) => () => { state[key] = value; closeLayer(); render(); };
   const filter = (icon, label, value) => row(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
-  menu(seg,
-    h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added'), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured'), h('hr'),
-    h('small', null, 'Filter:'),
+  const order = [h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added'), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured')];
+  const filters = [h('small', null, 'Filter:'),
     filter('', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
     filter('share', 'Shared by Me', 'byme'), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
-    row('photo_library', 'Media Types', mediaBox, !!state.media, true), h('hr'),
-    row('', 'View Options', viewBox));
+    row('photo_library', 'Media Types', mediaBox, !!state.media, true)];
+  const view = row('', 'View Options', viewBox);
+  // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
+  const kind = (icon, label, value) => row(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
+  const kinds = [kind('person', 'People', 'people'), kind('location_on', 'Places', 'places'), kind('photo_album', 'Albums', 'albums'), kind('sell', 'Tags', 'tags'), h('hr')];
+  if (part === 'order') menu(...order, h('hr'), view);
+  else if (part === 'filter') menu(...kinds, ...filters);
+  else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
 }
 function mediaBox() {
   const media = (icon, label, value) => row(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
@@ -568,13 +580,18 @@ function accountMenu() {
 }
 
 // ---- search ----
+let searchKind = '';
 async function searchBox() {
-  const input = field('Search your library...');
+  const hint = { people: 'Search people', places: 'Search places', albums: 'Search albums', tags: 'Search tags' }[searchKind] || 'Search your library';
+  const { el, input } = searchField(hint, () => filterBox('filter'), !!searchKind);
   const results = h('div.tools');
-  const box = drop(input, results);
+  const box = drop(h('h2', null, 'Recents'), h('div.tools.find', null, el, round('swap_vert', 'Sort', () => filterBox('order'))), results);
+  box.classList.add('search');
   input.focus();
   const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => []), api('GET', 'albums').catch(() => ({ items: [] })), api('GET', 'places').catch(() => ({}))]);
   const own = await ownPlaces();
+  const people = ((await api('GET', 'people?limit=500').catch(() => ({}))).items || []).filter((p) => p.name);
+  const shows = (k) => !searchKind || searchKind === k;
   const tagList = tags, albumList = albums.items || [];
   const placeList = (places.countries || []).flatMap((c) => [{ name: c.name, q: 'country=' + c.code }, ...(c.places || []).map((p) => ({ name: p.name, q: 'country=' + c.code + '&place=' + encodeURIComponent(p.name) }))]);
   const showList = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, leaveOver); };
@@ -583,17 +600,18 @@ async function searchBox() {
   const draw = () => {
     const q = input.value.trim().toLowerCase();
     const hit = (s) => !q || s.toLowerCase().includes(q);
-    const found = q ? lib.photos.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6) : [];
+    const found = q && !searchKind ? lib.photos.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6) : [];
     const year = new Date().getFullYear();
     results.style.flexDirection = 'column'; results.style.alignItems = 'stretch';
     results.replaceChildren(
-      ...(q ? [] : group('Recents', [chip('Recently Viewed', () => { closeLayer(); showSet('Recently Viewed', byId(new Set(store.get('viewed', []))), leaveOver); }), chip('Recently Shared', () => showShares('mine')), chip('Trips in ' + year, () => showList('Trips in ' + year, 'from=' + year + '-01-01T00:00:00Z'))])),
-      ...group('Own places', own.places.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showOwnPlace(p, leaveOver)))),
-      ...group('Places', placeList.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showList(p.name, p.q)))),
-      ...group('Albums', (albumList || []).filter((a) => hit(albumTitle(a))).slice(0, 8).map((a) => chip(albumTitle(a), () => showAlbum(a)))),
-      ...group('Tags', (tagList || []).filter((t) => hit(t.name)).slice(0, 12).map((t) => chip(t.name, () => showList(t.name, 'tag=' + encodeURIComponent(t.name))))),
+      ...(q || searchKind ? [] : [h('div.chips', null, [chip('Recently Viewed', () => { closeLayer(); showSet('Recently Viewed', byId(new Set(store.get('viewed', []))), leaveOver); }), chip('Recently Shared', () => showShares('mine')), chip('Trips in ' + year, () => showList('Trips in ' + year, 'from=' + year + '-01-01T00:00:00Z'))])]),
+      ...group('People', people.filter((p) => shows('people') && (q || searchKind) && hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showPerson(p)))),
+      ...group('Own places', own.places.filter((p) => shows('places') && hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showOwnPlace(p, leaveOver)))),
+      ...group('Places', placeList.filter((p) => shows('places') && hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showList(p.name, p.q)))),
+      ...group('Albums', (albumList || []).filter((a) => shows('albums') && hit(albumTitle(a))).slice(0, 8).map((a) => chip(albumTitle(a), () => showAlbum(a)))),
+      ...group('Tags', (tagList || []).filter((t) => shows('tags') && hit(t.name)).slice(0, 12).map((t) => chip(t.name, () => showList(t.name, 'tag=' + encodeURIComponent(t.name))))),
       ...(found.length ? [h('small', null, 'Photos'), h('div.squares', null, found.map((p) => h('button.ph', { title: p.name, onclick: () => { closeLayer(); openViewer(found, found.indexOf(p)); } }, lazy(thumb(p.id, 'small')))))] : []));
-    if (q && !results.childElementCount) results.append(h('p', null, 'Nothing found.'));
+    if ((q || searchKind) && !results.childElementCount) results.append(h('p', null, 'Nothing found.'));
   };
   input.oninput = draw;
   if (box.isConnected) draw();
@@ -850,7 +868,7 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), 'New place') : null;
-  box('Geotags', leaveOver, [search, round('swap_vert', 'Sort', () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); drop(sort('Date', true), sort('A–Z', false)); }),
+  box('Geotags', leaveOver, [search, round('swap_vert', 'Sort', () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); menu(sort('Date', true), sort('A–Z', false)); }),
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), 'Map'), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
@@ -1361,9 +1379,9 @@ function albumCards(list, q) {
 }
 // Albums are searched in a box: the close cross at the top left, the field with the filter, and what is found.
 async function albumSearchBox(list) {
-  const input = field({ people: 'Search people', places: 'Search places', tags: 'Search tags' }[albumKind] || 'Search albums');
+  const { el, input } = searchField({ people: 'Search people', places: 'Search places', tags: 'Search tags' }[albumKind] || 'Search albums', () => albumFilterBox(list), !!albumKind);
   const results = h('div');
-  const box = drop(h('div.tools.find', null, input, round('filter_list', 'Filter', () => albumFilterBox(list), !!albumKind)), results);
+  const box = drop(h('div.tools.find', null, el), results);
   input.focus();
   const open = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, showAlbums); };
   const chip = (text, run) => h('button.chip', { onclick: act(run) }, text);

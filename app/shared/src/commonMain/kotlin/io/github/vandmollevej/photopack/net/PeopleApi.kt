@@ -16,7 +16,8 @@ import kotlinx.serialization.json.doubleOrNull
 /** A person, or a group of faces that nobody has named yet ([name] is then null). The counts are those of what the user may see. */
 data class Person(val id: String, val name: String?, val faces: Int, val photos: Int, val coverFaceId: String?)
 
-data class PeoplePage(val people: List<Person>, val nextCursor: String?)
+/** [total] is how many people all the pages hold together; an older server does not say. */
+data class PeoplePage(val people: List<Person>, val nextCursor: String?, val total: Int? = null)
 
 /**
  * How far the two face models are. The PhotoPack package does not carry them (it has to stay small): the server downloads them
@@ -204,7 +205,7 @@ suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: In
     ) { e ->
         val o = e as? JsonObject ?: return@peopleCall null
         val items = o["items"] as? JsonArray ?: return@peopleCall null
-        PeoplePage(items.mapNotNull(::parsePerson), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() })
+        PeoplePage(items.mapNotNull(::parsePerson), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() }, o["total"].asText()?.toIntOrNull())
     }
 
 /** One page of the photos that a person is in, newest first. */

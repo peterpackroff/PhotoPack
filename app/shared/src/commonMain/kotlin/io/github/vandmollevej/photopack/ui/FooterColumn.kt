@@ -494,7 +494,6 @@ internal fun AlbumSearchBox(
     results: @Composable (Modifier) -> Unit,
 ) {
     BoxOverlay(onClose, scrolls = false) {
-        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onClose, modifier = Modifier.align(Alignment.Start))
         SearchField(text, onText, kind?.hint ?: Res.string.footer_search_albums, filtered = kind != null, onFilter = onFilter, modifier = Modifier.fillMaxWidth())
         results(Modifier.weight(1f, fill = false))
     }

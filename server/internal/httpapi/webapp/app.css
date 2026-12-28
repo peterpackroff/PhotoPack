@@ -93,7 +93,11 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .chip{background:#F9F2E6;border:1px solid #E0D0C0;border-radius:18px;padding:6px 14px}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
 .albums{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding-top:8px}
 .album{background:none;border:0;padding:0;text-align:left}.album .ph{height:200px;border-radius:12px;width:100%;display:block}
-.find{flex-wrap:nowrap}.find .field{flex:1}.drop .albums{grid-template-columns:1fr 1fr}.drop .album .ph{height:auto;aspect-ratio:1}
+.find{flex-wrap:nowrap}.find .field{flex:1}
+.sfield{flex:1;min-width:0;height:44px;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;display:flex;align-items:center;gap:8px;padding:0 0 0 16px}
+.sfield:focus-within{border-color:#0255C9}.sfield>svg{flex:none}.sfield input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font:inherit;padding:0}
+.sfield button{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;color:inherit}.sfield button.on{color:#0255C9}
+.drop.search{bottom:24px;max-height:none}.drop.search h2{margin:0}.drop .albums{grid-template-columns:1fr 1fr}.drop .album .ph{height:auto;aspect-ratio:1}
 .faces{display:flex;flex-wrap:wrap;gap:16px;padding-top:8px}
 .face{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .face .ph{width:160px;height:160px;border-radius:50%}

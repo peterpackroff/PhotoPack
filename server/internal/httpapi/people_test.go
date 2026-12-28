@@ -165,6 +165,7 @@ func peopleCall(h http.Handler, method, path, user, body string) *httptest.Respo
 type peopleList struct {
 	Items      []personJSON `json:"items"`
 	NextCursor string       `json:"next_cursor"`
+	Total      int          `json:"total"`
 }
 
 func listPeopleAs(t *testing.T, h http.Handler, user, query string) peopleList {
@@ -176,6 +177,9 @@ func listPeopleAs(t *testing.T, h http.Handler, user, query string) peopleList {
 	var out peopleList
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
+	}
+	if out.NextCursor == "" && query == "" && out.Total != len(out.Items) {
+		t.Fatalf("%s: total %d, %d people", user, out.Total, len(out.Items))
 	}
 	return out
 }

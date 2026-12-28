@@ -68,6 +68,9 @@ internal fun CircleButton(
     selected: Boolean = false,
     size: Dp = TopButtonSize,
     iconSize: Dp = TopIconSize,
+    // Drawn across [icon], in the colour of the icon, with [gap] in the colour of the button between them.
+    mark: ImageVector? = null,
+    gap: ImageVector? = null,
 ) {
     val look = if (selected) {
         Modifier.glass(PhotoPackColors.RoyalBlue)
@@ -86,11 +89,12 @@ internal fun CircleButton(
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown,
-            modifier = Modifier.size(iconSize),
-        )
+        val tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        if (gap != null) {
+            val under = if (selected) PhotoPackColors.RoyalBlue else PhotoPackColors.Cream
+            Icon(imageVector = gap, contentDescription = null, tint = under, modifier = Modifier.size(iconSize))
+        }
+        if (mark != null) Icon(imageVector = mark, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
     }
 }

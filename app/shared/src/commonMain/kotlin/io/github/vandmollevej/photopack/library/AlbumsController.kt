@@ -29,6 +29,8 @@ data class AlbumsState(
     val photosLoading: Boolean = false,
     /** Why the last thing that was asked for did not work. */
     val failure: AlbumResult.Failed? = null,
+    /** Why the list of albums could not be read, until it is read again. Unlike [failure] it does not go away by itself. */
+    val listFailure: AlbumResult.Failed? = null,
     /** How many chosen photos are still being sent to an album. */
     val uploading: Int = 0,
     /** What the last upload did. */
@@ -62,8 +64,8 @@ class AlbumsController(
         listJob = scope.launch {
             mutableState.update { it.copy(loading = true) }
             when (val result = api.albums()) {
-                is AlbumResult.Ok -> mutableState.update { it.copy(albums = result.value, loading = false) }
-                is AlbumResult.Failed -> mutableState.update { it.copy(failure = result, loading = false) }
+                is AlbumResult.Ok -> mutableState.update { it.copy(albums = result.value, loading = false, listFailure = null) }
+                is AlbumResult.Failed -> mutableState.update { it.copy(failure = result, listFailure = result, loading = false) }
             }
         }
     }
