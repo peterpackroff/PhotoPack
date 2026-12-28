@@ -235,8 +235,6 @@
     <string name="share_address">Public address of links (https)</string>
     <string name="share_save">Save</string>
     <string name="share_saved">Saved</string>
-    <string name="shared_folder">Shared folder</string>
-    <string name="shared_folder_none">There are no photos in the shared folder.</string>
     <string name="shared_by_me">By me</string>
     <string name="shared_with_me">With me</string>
     <string name="shared_none">Nothing is shared.</string>

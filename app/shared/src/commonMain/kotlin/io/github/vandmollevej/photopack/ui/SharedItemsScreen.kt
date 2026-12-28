@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -27,14 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import io.github.vandmollevej.photopack.domain.Photo
-import io.github.vandmollevej.photopack.domain.Selection
-import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.net.Share
 import io.github.vandmollevej.photopack.net.SharingResult
-import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
-import io.github.vandmollevej.photopack.net.ThumbnailResult
 import io.github.vandmollevej.photopack.net.changeShare
 import io.github.vandmollevej.photopack.net.endShare
 import io.github.vandmollevej.photopack.net.parseRfc3339Millis
@@ -66,9 +60,6 @@ fun SharedItemsScreen(services: AppServices, onBack: () -> Unit) {
 @Composable
 internal fun SharedItemsList(services: AppServices, open: Share?, onOpen: (Share?) -> Unit, chooser: Boolean) {
     var withMe by remember { mutableStateOf(false) }
-    // With the chooser the list starts on the shared folder of the NAS: every photo in it.
-    var folder by remember { mutableStateOf(chooser) }
-    var viewing by remember { mutableStateOf<Photo?>(null) }
     var list by remember { mutableStateOf<List<Share>?>(null) }
     var failure by remember { mutableStateOf<SharingResult.Failed?>(null) }
     var changing by remember { mutableStateOf<String?>(null) }
@@ -91,7 +82,6 @@ internal fun SharedItemsList(services: AppServices, open: Share?, onOpen: (Share
         }
     }
     fun show(others: Boolean) {
-        folder = false
         if (withMe != others) {
             withMe = others
             list = null
@@ -105,44 +95,11 @@ internal fun SharedItemsList(services: AppServices, open: Share?, onOpen: (Share
             SharedPhotos(services, shown)
             return@run
         }
-        val chosen: @Composable () -> Unit = {
-            Choices {
-                Choice(stringResource(Res.string.shared_folder), folder) { folder = true }
-                Choice(stringResource(Res.string.shared_by_me), !folder && !withMe) { show(false) }
-                Choice(stringResource(Res.string.shared_with_me), !folder && withMe) { show(true) }
-            }
-        }
-        if (folder) {
-            val library by services.library.state.collectAsState()
-            val photos = remember(library.photos, library.folders) {
-                val shared = library.folders.filter { it.kind == "shared" }.map { it.id }.toSet()
-                library.photos.filter { it.folderId in shared && !it.hidden }
-            }
-            val one = viewing
-            if (one != null) {
-                FolderPicture(services, one.id) { viewing = null }
-                return@run
-            }
-            Column(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    chosen()
-                    if (photos.isEmpty()) Line(stringResource(Res.string.shared_folder_none))
-                }
-                Box(Modifier.weight(1f)) {
-                    PhotoOverview(
-                        photos = photos,
-                        mode = ViewMode.Squares,
-                        selection = Selection(),
-                        onSelectionChange = {},
-                        onOpen = { viewing = it },
-                        thumbnails = services.thumbnails,
-                    )
-                }
-            }
-            return@run
-        }
         Scrolling {
-            if (chooser) chosen()
+            if (chooser) Choices {
+                Choice(stringResource(Res.string.shared_by_me), !withMe) { show(false) }
+                Choice(stringResource(Res.string.shared_with_me), withMe) { show(true) }
+            }
             failure?.let { Failure(it) }
             if (list?.isEmpty() == true) Line(stringResource(Res.string.shared_none))
             list.orEmpty().forEach { share ->
@@ -213,18 +170,6 @@ private fun Change(services: AppServices, share: Share, act: (suspend () -> Shar
             { act { services.api.changeShare(share.id, password = "") } },
             Modifier.fillMaxWidth(),
         )
-    }
-}
-
-/** One photo of the shared folder, large. A tap goes back. */
-@Composable
-private fun FolderPicture(services: AppServices, photoId: String, onClick: () -> Unit) {
-    val image by produceState<ImageBitmap?>(initialValue = null, photoId) {
-        val reply = services.api.thumbnail(photoId, ThumbSize.Large, ThumbFit.Original)
-        value = (reply as? ThumbnailResult.Bytes)?.let { runCatching { decodeImage(it.data) }.getOrNull() }
-    }
-    Box(Modifier.fillMaxSize().clickable(onClick = onClick)) {
-        image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
     }
 }
 

@@ -267,7 +267,16 @@ async function go(tab) {
   state.tab = tab; state.marked.clear();
   if (tab === 'photos') render();
   else if (tab === 'albums') await showAlbums();
-  else await showShares('mine');
+  else showSharedFolder();
+}
+// Delte: every photo of the shared folders of the NAS, not those in a user's own home.
+function showSharedFolder() {
+  const shared = new Set(lib.folders.filter((f) => f.kind === 'shared').map((f) => f.id));
+  const list = lib.photos.filter((p) => shared.has(p.folder_id) && !p.hidden).sort((a, b) => (a.taken_at < b.taken_at ? 1 : -1));
+  state.tab = 'delte';
+  frame(rowBar(), h('main', null, list.length
+    ? h('div.squares', null, list.map((p, i) => h('button.ph', { title: p.name, onclick: act(() => openViewer(list, i)) }, lazy(thumb(p.id)))))
+    : btn('Share', () => showShares('mine'))));
 }
 const titleBar = (title, back, ...tools) => h('div.sub', null, h('div.tools', null, round('arrow_back', 'Back', back), h('h2', null, title)), h('div.tools', null, tools, round('menu', 'Menu', menuBox)));
 const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, round('menu', 'Menu', menuBox)));
@@ -805,11 +814,13 @@ async function upload(files, album) {
 
 // ---- sharing ----
 function shareBox(ids) {
-  let kind = 'link', hours = 168;
+  let kind = 'group', hours = 168, group = '', files = null;
+  // The phone's own share dialog; a browser without one does not offer the choice.
+  const canSend = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
   const draw = () => {
-    const kinds = h('div.chips', null, [['users', 'People'], ['group', 'Group'], ['link', 'Link']].map(([v, t]) => h('button.chip' + (kind === v ? '.on' : ''), { onclick: () => { kind = v; draw(); } }, t)));
+    const kinds = h('div.chips', null, [['group', 'Share with group'], canSend ? ['others', 'Share with others'] : null, ['link', 'Link']].filter(Boolean).map(([v, t]) => h('button.chip' + (kind === v ? '.on' : ''), { onclick: () => { kind = v; draw(); } }, t)));
     const times = h('div.chips', null, [[1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => h('button.chip' + (hours === v ? '.on' : ''), { onclick: (e) => { hours = v; times.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === e.target)); } }, t)));
-    const who = kind === 'users' ? field('User names, separated by commas') : kind === 'group' ? field('Group name') : null;
+    const who = kind === 'group' ? h('div.chips', null, (me.groups || []).map((g) => h('button.chip' + (group === g ? '.on' : ''), { onclick: () => { group = g; draw(); } }, g))) : null;
     const password = field('Password (optional, at least 6 characters)', '', 'password'); password.autocomplete = 'new-password';
     const download = check('Allow download', true);
     const once = check('One-time download', false);
@@ -817,8 +828,7 @@ function shareBox(ids) {
     const names = (input) => input.value.split(',').map((s) => s.trim()).filter(Boolean);
     const create = async () => {
       const body = { kind, photo_ids: ids.slice(0, 1000), expires_in_hours: hours };
-      if (kind === 'users') body.user_ids = names(who);
-      if (kind === 'group') body.group = who.value.trim();
+      if (kind === 'group') body.group = group;
       if (kind === 'link') Object.assign(body, { password: password.value, allow_download: download.box.checked, one_time_download: once.box.checked, recipients: names(invited) });
       const share = await api('POST', 'shares', body);
       state.marked.clear(); redraw();
@@ -826,7 +836,26 @@ function shareBox(ids) {
       const link = field('Link', new URL(share.url, location.origin).href);
       dialog('Copy the link now. It is not shown again.', link, btn('Copy link', async () => { await navigator.clipboard.writeText(link.value); say('Copied'); }), btn('OK', closeLayer, true));
     };
-    dialog('Share · ' + ids.length + ' selected', h('small', null, 'Share with'), kinds, who, h('hr'), h('small', null, 'Expires after'), times,
+    // The files are fetched first: the browser opens its share dialog only right after a press.
+    const fetchFiles = async () => {
+      const got = [];
+      for (const [i, id] of ids.entries()) {
+        say('Fetching photos, left: ' + (ids.length - i));
+        const blob = await (await request('GET', 'photos/' + encodeURIComponent(id) + '/original')).blob();
+        const photo = lib.photos.find((p) => p.id === id);
+        got.push(new File([blob], (photo && photo.name) || id + '.jpg', { type: blob.type }));
+      }
+      say('');
+      files = got;
+      draw();
+    };
+    const send = async () => {
+      try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') throw new Error('The photos could not be shared.'); return; }
+      state.marked.clear(); redraw(); closeLayer();
+    };
+    const heading = ['Share · ' + ids.length + ' selected', h('small', null, 'Share with'), kinds];
+    if (kind === 'others') { dialog(...heading, files ? btn('Share', send) : btn('Fetch photos', fetchFiles), cancel()); return; }
+    dialog(...heading, who, h('hr'), h('small', null, 'Expires after'), times,
       ...(kind === 'link' ? [password, download, once, invited] : []), btn(kind === 'link' ? 'Create link' : 'Share', create), cancel());
   };
   draw();
