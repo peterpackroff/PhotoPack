@@ -767,7 +767,7 @@ paths:
             schema:
               type: object
               properties:
-                expires_in_hours: { type: integer, minimum: 1, maximum: 8760 }
+                expires_in_hours: { type: integer, minimum: 0, maximum: 8760, description: "0 is never" }
                 password: { type: string, description: An empty string removes it. }
                 one_time_download: { type: boolean }
                 allow_download: { type: boolean }
@@ -1553,7 +1553,7 @@ components:
         folder_id: { type: string }
         photo_ids: { type: array, maxItems: 1000, items: { type: string } }
         title: { type: string, maxLength: 100 }
-        expires_in_hours: { type: integer, minimum: 1, maximum: 8760, default: 168 }
+        expires_in_hours: { type: integer, minimum: 0, maximum: 8760, default: 168, description: "0 is never" }
         password: { type: string, format: password, minLength: 6, maxLength: 128, description: Links only. }
         one_time_download: { type: boolean, description: Links only. }
         allow_download: { type: boolean, default: true, description: "Links only. When false the page only shows the photos. Cannot be false together with one_time_download." }

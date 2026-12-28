@@ -207,12 +207,14 @@
     <string name="share_selected">%1$d selected</string>
     <string name="share_no_folders">You may not share any folder.</string>
     <string name="share_with">Share with</string>
-    <string name="share_kind_link">Link</string>
+    <string name="share_kind_link">Share link</string>
     <string name="share_kind_group">Share with group</string>
     <string name="share_kind_others">Share with others</string>
     <string name="share_fetching">Fetching photos, left: %1$d</string>
     <string name="share_not_sent">The photos could not be shared.</string>
     <string name="share_expires_after">Expires after</string>
+    <string name="share_never">Never</string>
+    <string name="share_photos_selected">Photos (%1$d selected)</string>
     <string name="share_1_hour">1 hour</string>
     <string name="share_1_day">1 day</string>
     <string name="share_7_days">7 days</string>

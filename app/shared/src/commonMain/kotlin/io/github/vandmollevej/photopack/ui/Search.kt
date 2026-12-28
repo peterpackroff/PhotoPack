@@ -300,7 +300,7 @@ private fun OrderCell(icon: ImageVector, title: String, chosen: Boolean, modifie
 
 /** The name of a part of a box, as high and as large as the lines under it. */
 @Composable
-private fun MenuHeading(title: String) {
+internal fun MenuHeading(title: String) {
     Box(Modifier.fillMaxWidth().height(PillHeight), contentAlignment = Alignment.CenterStart) {
         Text(title, color = PhotoPackColors.Brown)
     }
