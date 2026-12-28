@@ -83,6 +83,7 @@ func main() {
 		station := dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{})
 		deps.Access = shares.WithShareRight(station, share)
 		deps.Trash = station
+		deps.Private = station
 		log.Printf("DSM login: on (%s, rights from %s)", cfg.AuthCGI, cfg.DSMURL)
 	} else {
 		log.Printf("DSM login: off, because %s is not on this machine, so the API stays closed", cfg.AuthCGI)

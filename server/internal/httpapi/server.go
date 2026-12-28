@@ -50,6 +50,7 @@ type Deps struct {
 	Models    ModelFetcher     // gets the face models when face recognition is switched on; may be nil (the models are then taken to be there)
 	Rename    *rename.Service  // may be nil: files cannot then be renamed (503)
 	Trash     Trash            // may be nil: nothing can then be deleted
+	Private   PrivateFolders   // may be nil: users then get no folder of their own
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -476,6 +477,7 @@ func (s *Server) mayReadFile(ctx context.Context, u access.User, p store.Photo) 
 }
 
 func (s *Server) folders(w http.ResponseWriter, r *http.Request, u access.User) {
+	s.attachPrivate(r.Context(), u)
 	out, err := s.visibleFolders(r, u)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list folders")

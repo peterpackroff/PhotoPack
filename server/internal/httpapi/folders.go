@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"regexp"
 	"strings"
@@ -252,4 +253,49 @@ func (s *Server) scans(w http.ResponseWriter, r *http.Request, u access.User) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// PrivateFolders gives the folder of a user in the user's own home, "" when there is none. dsm.FileStation is one.
+type PrivateFolders interface {
+	PrivateFolder(ctx context.Context, u access.User) (string, error)
+}
+
+// attachPrivate attaches the user's private folder the first time the user comes by. Nothing that goes wrong here may
+// keep the user from the other folders.
+func (s *Server) attachPrivate(ctx context.Context, u access.User) {
+	if s.deps.Private == nil {
+		return
+	}
+	dir, err := s.deps.Private.PrivateFolder(ctx, u)
+	if err != nil {
+		log.Printf("private folder: %v", err)
+		return
+	}
+	if dir == "" {
+		return
+	}
+	real, err := folders.Resolve(dir, s.cfg.AllowedRoots, s.cfg.DataDir)
+	if err != nil {
+		log.Printf("private folder: %v", err)
+		return
+	}
+	all, err := s.deps.Store.Folders(ctx)
+	if err != nil {
+		return
+	}
+	for _, f := range all {
+		if f.RootPath == real {
+			return
+		}
+	}
+	f := store.Folder{ID: store.NewID(), Name: "PhotoPack", RootPath: real}
+	if err := s.deps.Store.AddFolder(ctx, f); err != nil {
+		if !errors.Is(err, store.ErrExists) {
+			log.Printf("private folder: %v", err)
+		}
+		return
+	}
+	if s.deps.Scanner != nil {
+		s.deps.Scanner.Queue(f.ID)
+	}
 }
