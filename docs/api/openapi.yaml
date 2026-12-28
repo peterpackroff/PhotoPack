@@ -1077,6 +1077,7 @@ paths:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/Person" }
+                  total: { type: integer, description: "How many people all the pages hold together." }
                   next_cursor: { type: string }
         "503":
           description: Face recognition could not be started on this server (its database of faces could not be opened)

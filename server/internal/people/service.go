@@ -412,29 +412,7 @@ func (s *Service) listPeople(ctx context.Context, readable []string, one string,
 	if len(readable) == 0 {
 		return nil, nil
 	}
-	in, args := inList(readable)
-	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	where := `f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'` + hidden
-	args = append(args, hiddenArgs...)
-	if one != "" {
-		where += ` AND p.id = ?`
-		args = append(args, one)
-	}
-	having := ""
-	minPhotos := q.MinPhotos
-	if minPhotos <= 0 {
-		minPhotos = 3
-	}
-	if one == "" {
-		switch q.Filter {
-		case "named":
-			having = `HAVING p.name IS NOT NULL`
-		case "unnamed":
-			having = `HAVING p.name IS NULL AND COUNT(DISTINCT f.photo_id) >= ` + strconv.Itoa(minPhotos)
-		default:
-			having = `HAVING p.name IS NOT NULL OR COUNT(DISTINCT f.photo_id) >= ` + strconv.Itoa(minPhotos)
-		}
-	}
+	where, having, args := peopleSelection(ctx, readable, one, q)
 	limit := q.Limit
 	if limit <= 0 || limit > 501 { // 500 for the caller, and one more to see whether there is a next page
 		limit = 100
@@ -469,6 +447,42 @@ LIMIT ? OFFSET ?`
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// peopleSelection is which faces and which groups a list of people is made of.
+func peopleSelection(ctx context.Context, readable []string, one string, q PeopleQuery) (where, having string, args []any) {
+	in, args := inList(readable)
+	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
+	where = `f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'` + hidden
+	args = append(args, hiddenArgs...)
+	if one != "" {
+		return where + ` AND p.id = ?`, "", append(args, one)
+	}
+	minPhotos := q.MinPhotos
+	if minPhotos <= 0 {
+		minPhotos = 3
+	}
+	switch q.Filter {
+	case "named":
+		having = `HAVING p.name IS NOT NULL`
+	case "unnamed":
+		having = `HAVING p.name IS NULL AND COUNT(DISTINCT f.photo_id) >= ` + strconv.Itoa(minPhotos)
+	default:
+		having = `HAVING p.name IS NOT NULL OR COUNT(DISTINCT f.photo_id) >= ` + strconv.Itoa(minPhotos)
+	}
+	return where, having, args
+}
+
+// CountPeople is how many people the list holds, over all its pages.
+func (s *Service) CountPeople(ctx context.Context, readable []string, q PeopleQuery) (int, error) {
+	if len(readable) == 0 {
+		return 0, nil
+	}
+	where, having, args := peopleSelection(ctx, readable, "", q)
+	var n int
+	err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT p.id FROM people p JOIN faces f ON f.person_id = p.id WHERE `+
+		where+` GROUP BY p.id `+having+`)`, args...).Scan(&n)
+	return n, err
 }
 
 // People lists the people that the user can see.

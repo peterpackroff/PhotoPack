@@ -169,7 +169,12 @@ func (s *Server) peopleList(w http.ResponseWriter, r *http.Request, _ access.Use
 		writeError(w, http.StatusInternalServerError, "could not list people")
 		return
 	}
-	resp := map[string]any{}
+	total, err := s.deps.People.CountPeople(r.Context(), readable, people.PeopleQuery{Filter: filter, MinPhotos: minPhotos})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	resp := map[string]any{"total": total}
 	if len(items) > limit {
 		items = items[:limit]
 		resp["next_cursor"] = strconv.Itoa(offset + limit)
