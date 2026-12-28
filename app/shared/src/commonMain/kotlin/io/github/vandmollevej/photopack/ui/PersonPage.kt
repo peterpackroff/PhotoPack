@@ -426,7 +426,7 @@ private fun Pool(
 
 /**
  * Many faces of the person at once. The cross marks a face that is not the person; the reload button sends the marked ones
- * as "no" and fetches again. A face that is not marked is not answered.
+ * as "no" and the others that have been on the screen as "yes", and fetches again. Leaving the screen sends only the "no".
  */
 @Composable
 private fun GridCheck(
@@ -439,6 +439,8 @@ private fun GridCheck(
 ) {
     var shown by remember { mutableStateOf(emptyList<String>()) }
     var gone by remember { mutableStateOf(emptySet<String>()) }
+    // A face counts as "yes" only when the user has had it on the screen.
+    var seen by remember { mutableStateOf(emptySet<String>()) }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<Problem?>(null) }
 
@@ -459,6 +461,13 @@ private fun GridCheck(
             if (result is PeopleResult.Failed) problem = result.problem
         }
         gone = emptySet()
+    }
+    suspend fun confirm() {
+        (seen - gone).filter { it in shown }.forEach { id ->
+            val result = source.answerFace(id, person.id, true)
+            if (result is PeopleResult.Failed) problem = result.problem
+        }
+        seen = emptySet()
     }
     // What is marked is sent when the screen is left, too.
     val leave: () -> Unit = {
@@ -482,6 +491,7 @@ private fun GridCheck(
             ) {
                 items(shown, key = { it }) { id ->
                     val marked = id in gone
+                    LaunchedEffect(id) { seen = seen + id }
                     Box {
                         FaceCircle(id, faces, Modifier.fillMaxWidth().then(if (marked) Modifier.blur(BackgroundBlur) else Modifier))
                         if (marked) {
@@ -507,6 +517,7 @@ private fun GridCheck(
                     label = stringResource(Res.string.check_reload),
                     onClick = {
                         scope.launch {
+                            confirm()
                             send()
                             fetch()
                         }

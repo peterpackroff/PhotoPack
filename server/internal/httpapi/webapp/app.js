@@ -1287,10 +1287,14 @@ async function showSwipe(person) {
     h('div.pools', null, h('div', null, 'Yes', pools.yes), h('div'), h('div', null, 'No', pools.no))));
   draw();
 }
-// Many faces at once: the cross marks a face that is not the person, and reload sends the marked ones as "no".
+// Many faces at once: the cross marks a face that is not the person. Reload sends the marked ones as "no" and the others
+// that have been on the screen as "yes"; leaving sends only the "no".
 async function showCheckGrid(person) {
   const marked = new Set();
   const grid = h('div.faces');
+  const onScreen = new Set();
+  const watch = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) onScreen.add(e.target.dataset.id); }), { threshold: 0.5 });
+  const confirm = async () => { for (const id of onScreen) if (!marked.has(id)) await answerFace(person, id, true); onScreen.clear(); watch.disconnect(); };
   const send = async () => { for (const id of marked) await answerFace(person, id, false); marked.clear(); };
   const load = async () => {
     const ids = await checkFaces(person);
@@ -1300,11 +1304,13 @@ async function showCheckGrid(person) {
         if (!marked.delete(id)) marked.add(id);
         cell.classList.toggle('gone', marked.has(id));
       }));
+      cell.dataset.id = id;
+      watch.observe(cell);
       return cell;
     }) : [h('p', null, 'Nothing is left to ask about.')]));
   };
   await load();
-  box('People', async () => { await send(); await showPerson(person); }, [round('refresh', 'Reload', async () => { await send(); await load(); })],
+  box('People', async () => { await send(); await showPerson(person); }, [round('refresh', 'Reload', async () => { await confirm(); await send(); await load(); })],
     h('main', null, checkHead(person), grid));
 }
 async function showTraining() {
