@@ -194,10 +194,19 @@ private fun indexOf(sections: List<Section>, wanted: String, period: Zoom?): Int
 /** The key of the one section of a view without dates. */
 private const val OneRun = "all"
 
+private val MonthNames = listOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+/** A month is written by its name, "December 2026"; a year and a day as their keys. */
+private fun sectionTitle(key: String): String =
+    if (key.length == 7) "${MonthNames[key.substring(5).toInt() - 1]} ${key.take(4)}" else key
+
 @Composable
 private fun DayTitle(day: String) {
     Text(
-        day,
+        sectionTitle(day),
         color = PhotoPackColors.Brown,
         textAlign = TextAlign.Right,
         style = MaterialTheme.typography.titleLarge,
