@@ -574,9 +574,9 @@ async function searchBox() {
   const results = h('div.tools');
   const box = drop(input, results);
   input.focus();
-  const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => ({ items: [] })), api('GET', 'albums').catch(() => ({ items: [] })), api('GET', 'places').catch(() => ({}))]);
+  const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => []), api('GET', 'albums').catch(() => ({ items: [] })), api('GET', 'places').catch(() => ({}))]);
   const own = await ownPlaces();
-  const tagList = tags.items || [], albumList = albums.items || [];
+  const tagList = tags, albumList = albums.items || [];
   const placeList = (places.countries || []).flatMap((c) => [{ name: c.name, q: 'country=' + c.code }, ...(c.places || []).map((p) => ({ name: p.name, q: 'country=' + c.code + '&place=' + encodeURIComponent(p.name) }))]);
   const showList = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, leaveOver); };
   const group = (title, items) => items.length ? [h('small', null, title), h('div.chips', null, items)] : [];
@@ -671,7 +671,7 @@ function photoMenu(photos, afterDelete) {
 let tagWrites = Promise.resolve();
 async function tagBox(ids) {
   const [icons, first] = await Promise.all([symbols(), ids.length === 1 ? api('GET', 'photos/' + encodeURIComponent(ids[0])).catch(() => null) : null]);
-  let known = (await api('GET', 'tags').catch(() => ({ items: [] }))).items || [];
+  let known = await api('GET', 'tags').catch(() => []);
   const chosen = new Set(first ? first.tags || [] : []);
   const has = (name) => [...chosen].find((c) => c.toLowerCase() === name.toLowerCase());
   const iconOf = (name) => known.find((t) => t.name.toLowerCase() === name.toLowerCase() && t.icon)?.icon;
@@ -684,7 +684,7 @@ async function tagBox(ids) {
       const r = await api('POST', path, { photo_ids: ids.slice(0, 500), tags: [name] });
       const failed = (r.failed || []).length;
       if (failed) say(failed + ' files could not be tagged.');
-      known = (await api('GET', 'tags')).items || known;
+      known = await api('GET', 'tags');
       if (grid.isConnected) draw();
       done(true);
     }).catch((e) => say(e.message));
@@ -1288,7 +1288,7 @@ async function albumSearchBox(list) {
   let found = [];
   if (albumKind === 'people') found = ((await api('GET', 'people?limit=500')).items || []).filter((p) => p.name).map((p) => [p.name, () => showPerson(p)]);
   if (albumKind === 'places') found = ((await api('GET', 'places')).countries || []).flatMap((c) => [[c.name, () => open(c.name, 'country=' + c.code)], ...(c.places || []).map((p) => [p.name, () => open(p.name, 'country=' + c.code + '&place=' + encodeURIComponent(p.name))])]);
-  if (albumKind === 'tags') found = ((await api('GET', 'tags')).items || []).map((t) => [t.name, () => open(t.name, 'tag=' + encodeURIComponent(t.name))]);
+  if (albumKind === 'tags') found = (await api('GET', 'tags')).map((t) => [t.name, () => open(t.name, 'tag=' + encodeURIComponent(t.name))]);
   const draw = () => {
     const q = input.value.trim().toLowerCase();
     if (!albumKind || albumKind === 'albums') { results.className = 'albums'; results.replaceChildren(...albumCards(list, q)); }
@@ -1665,7 +1665,7 @@ function detailsList(p, symbolsRead, redrawn) {
   api('GET', 'photos/' + encodeURIComponent(p.id) + '/people').then((r) => people.replaceChildren(...[...new Set(r.items.map((t) => t.name).filter(Boolean))].map((n) => h('span.name', null, n)))).catch(() => {});
   const tags = h('div.tagrow', { onclick: (e) => e.stopPropagation() });
   // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
-  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...(all.items || []).sort((a, b) => b.count - a.count).map((t) => {
+  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...all.sort((a, b) => b.count - a.count).map((t) => {
     const on = (p.tags || []).some((x) => x.toLowerCase() === t.name.toLowerCase());
     return h('button.c.small' + (on ? '.on' : '') + (t.icon ? '' : '.named'), { title: t.name, ariaLabel: t.name, onclick: act(async () => {
       if (on) return;
