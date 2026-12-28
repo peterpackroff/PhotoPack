@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.text.input.VisualTransformation
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.sort_date
@@ -314,6 +315,12 @@ internal fun MenuHeading(title: String) {
     }
 }
 
+/** The mark of a choice, everywhere in the app: a tick on the chosen line only, and the same room on the others. */
+@Composable
+internal fun TickMark(chosen: Boolean) {
+    Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+}
+
 /**
  * One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
 @Composable
@@ -330,7 +337,7 @@ internal fun MenuRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+        TickMark(chosen)
         Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown) }
         Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
         if (more) {
@@ -368,9 +375,57 @@ internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modi
 }
 
 /**
- * The search field: a pill 44 dp high, as the iPhone's own, on both platforms. With [onFilter] the filter icon is inside
- * it, blue when [filtered]. With [onOpen] nothing is typed here: a touch opens the box that the search is made in.
+ * The text field of the app: a pill 44 dp high, blue frame while it is in use and the edge colour otherwise, with [hint]
+ * in it while it is empty. Every field of the app is this one (the owner, 2026-12-28). With [onOpen] nothing is typed
+ * here: a touch opens the box that the typing is done in.
  */
+@Composable
+internal fun PillField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val brown = PhotoPackColors.Brown
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(PillHeight)
+            .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
+            .background(PhotoPackColors.Cream, CircleShape)
+            .then(if (onOpen == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onOpen))
+            .padding(start = 16.dp, end = if (trailing == null) 16.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading?.invoke()
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (onOpen == null) BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
+                cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
+                visualTransformation = visualTransformation,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = hint },
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+/** The search field. With [onFilter] the filter icon is inside it, blue when [filtered]. */
 @Composable
 internal fun SearchField(
     text: String,
@@ -382,46 +437,37 @@ internal fun SearchField(
     onOpen: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
     val brown = PhotoPackColors.Brown
-    Row(
-        modifier
-            .height(PillHeight)
-            .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
-            .background(PhotoPackColors.Cream, CircleShape)
-            .then(if (onOpen == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onOpen))
-            .padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onFilter == null) Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp))
-        Box(Modifier.weight(1f)) {
-            if (text.isEmpty()) Text(stringResource(hint), color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (onOpen == null) BasicTextField(
-                value = text,
-                onValueChange = onText,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
-                cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-            )
-        }
-        val label = stringResource(Res.string.search_filter)
-        if (onFilter != null) Box(
-            Modifier
-                .size(PillHeight)
-                .clip(CircleShape)
-                .clickable(role = Role.Button) {
-                    focus.clearFocus()
-                    onFilter()
+    val label = stringResource(Res.string.search_filter)
+    PillField(
+        value = text,
+        onValueChange = onText,
+        hint = stringResource(hint),
+        modifier = modifier,
+        onOpen = onOpen,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        leading = if (onFilter != null) null else {
+            { Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp)) }
+        },
+        trailing = if (onFilter == null) null else {
+            {
+                Box(
+                    Modifier
+                        .size(PillHeight)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) {
+                            focus.clearFocus()
+                            onFilter()
+                        }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
                 }
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
-        }
-    }
+            }
+        },
+    )
 }
 
 /** What a screen reader calls a view. */
@@ -495,7 +541,7 @@ internal fun SearchResults(
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LineSpace),
     ) {
         if (people.isNotEmpty()) {
             item { SectionHeading(SearchKind.People.title) }
@@ -550,9 +596,9 @@ private fun <T> Cells(row: List<T>, columns: Int, cell: @Composable (T) -> Unit)
 
 @Composable
 private fun FoundRow(title: String, count: Int, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(LineSpace)) {
         Text("$title · $count", color = PhotoPackColors.Brown)
-        HorizontalDivider(color = PhotoPackColors.Edge)
+        BoxDivider(0.dp)
     }
 }
 

@@ -1,12 +1,16 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.BoxWithConstraints
+import io.github.vandmollevej.photopack.net.Address
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,16 +18,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -76,37 +74,38 @@ internal class PlaceDraft {
     }
 }
 
-/** A pill field as the search field is, without its icon. */
+/** The answers of the address search, over the map. */
 @Composable
-private fun PillField(text: String, hint: String, onText: (String) -> Unit, modifier: Modifier, onSearch: (() -> Unit)? = null) {
-    val focus = LocalFocusManager.current
-    val brown = PhotoPackColors.Brown
-    Box(
-        modifier
-            .height(PillHeight)
-            .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .background(PhotoPackColors.Cream, CircleShape)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (text.isEmpty()) Text(hint, color = brown, maxLines = 1)
-        BasicTextField(
-            value = text,
-            onValueChange = onText,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
-            cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
-            keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    focus.clearFocus()
-                    onSearch?.invoke()
-                },
-                onDone = { focus.clearFocus() },
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
+internal fun AddressList(addresses: List<Address>, onPick: (Address) -> Unit) {
+    LazyColumn(Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge)) {
+        items(addresses) { found ->
+            Text(
+                found.text,
+                color = PhotoPackColors.Brown,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(found) }.padding(12.dp),
+            )
+        }
     }
+}
+
+/** A field that is sent with the search key of the keyboard. */
+@Composable
+internal fun SubmitField(text: String, hint: String, onText: (String) -> Unit, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
+    val focus = LocalFocusManager.current
+    PillField(
+        text,
+        onText,
+        hint,
+        modifier,
+        keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done),
+        keyboardActions = KeyboardActions(
+            onSearch = {
+                focus.clearFocus()
+                onSearch?.invoke()
+            },
+            onDone = { focus.clearFocus() },
+        ),
+    )
 }
 
 /** The box where a place is made: its name, its icon, and the circle on the street map. */
@@ -134,7 +133,7 @@ internal fun NewPlaceBox(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                PillField(draft.name, stringResource(Res.string.places_name), { draft.name = it }, Modifier.weight(1f))
+                SubmitField(draft.name, stringResource(Res.string.places_name), { draft.name = it }, Modifier.weight(1f))
                 val chosen = icons?.icon(draft.icon.ifEmpty { "image" })
                 val label = stringResource(Res.string.places_icon)
                 Box(
@@ -163,7 +162,7 @@ internal fun NewPlaceBox(
                 )
                 // The search lies over the map, and so do its answers.
                 Column(Modifier.padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillField(
+                    SubmitField(
                         draft.query,
                         stringResource(Res.string.places_address),
                         { draft.query = it },
@@ -171,19 +170,11 @@ internal fun NewPlaceBox(
                         onSearch = { onSearch(draft.query) },
                     )
                     if (state.addresses.isNotEmpty()) {
-                        LazyColumn(Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge)) {
-                            items(state.addresses) { found ->
-                                Text(
-                                    found.text,
-                                    color = PhotoPackColors.Brown,
-                                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        draft.address = found.text
-                                        draft.query = found.text
-                                        draft.view = StreetView(found.position, 17.0)
-                                        onClearSearch()
-                                    }.padding(12.dp),
-                                )
-                            }
+                        AddressList(state.addresses) { found ->
+                            draft.address = found.text
+                            draft.query = found.text
+                            draft.view = StreetView(found.position, 17.0)
+                            onClearSearch()
                         }
                     }
                 }
@@ -192,9 +183,12 @@ internal fun NewPlaceBox(
     }
 }
 
+private const val IconsInRow = 4
+private val IconGap = 12.dp
+
 /**
- * The box where the icon of a place is chosen: a search field with the filter by Google's subjects in it, every icon
- * below, and OK at the bottom when one is marked. A tap on the marked one takes the mark away.
+ * The box where the icon of a place is chosen: a search field with the filter by Google's subjects in it, the icons
+ * below, a screen at a time to the side, and OK at the bottom when one is marked. A tap on the marked one takes the mark away.
  */
 @Composable
 internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Unit, onClose: () -> Unit) {
@@ -230,22 +224,31 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                         val shown = remember(icons, wanted, subject) {
                             icons.names.filter { it.contains(wanted) && (subject == null || icons.subject(it) == subject) }
                         }
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = EdgePadding, vertical = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(shown, key = { it }) { name ->
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    icons.icon(name)?.let { icon ->
-                                        CircleButton(
-                                            icon,
-                                            name.replace('_', ' '),
-                                            onClick = { marked = if (marked == name) "" else name },
-                                            selected = marked == name,
-                                            size = CircleSize,
-                                        )
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = EdgePadding, vertical = 12.dp)) {
+                            // As many whole rows as the height holds; the rest is on the pages to the side.
+                            val rows = ((maxHeight + IconGap) / (CircleSize + IconGap)).toInt().coerceAtLeast(1)
+                            val pages = remember(shown, rows) { shown.chunked(rows * IconsInRow) }
+                            val pager = rememberPagerState { pages.size }
+                            LaunchedEffect(shown) { pager.scrollToPage(0) }
+                            HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = EdgePadding, verticalAlignment = Alignment.Top) { page ->
+                                Column(verticalArrangement = Arrangement.spacedBy(IconGap)) {
+                                    pages.getOrNull(page).orEmpty().chunked(IconsInRow).forEach { row ->
+                                        Row(Modifier.fillMaxWidth()) {
+                                            row.forEach { name ->
+                                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                                    icons.icon(name)?.let { icon ->
+                                                        CircleButton(
+                                                            icon,
+                                                            name.replace('_', ' '),
+                                                            onClick = { marked = if (marked == name) "" else name },
+                                                            selected = marked == name,
+                                                            size = CircleSize,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            repeat(IconsInRow - row.size) { Box(Modifier.weight(1f)) }
+                                        }
                                     }
                                 }
                             }

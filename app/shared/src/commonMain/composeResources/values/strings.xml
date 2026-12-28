@@ -313,7 +313,7 @@
     <string name="search_recents">Recents</string>
     <string name="search_viewed">Recently Viewed</string>
     <string name="search_shared">Recently Shared</string>
-    <string name="search_library">Search your library...</string>
+    <string name="search_library">Search your library</string>
     <string name="season_winter">Winter</string>
     <string name="season_spring">Spring</string>
     <string name="season_summer">Summer</string>
@@ -344,7 +344,7 @@
     <string name="viewer_crop">Edit</string>
     <string name="people_on_photo_hint">Tap a face or drag a frame, then choose a name.</string>
     <string name="people_on_photo_name">Name</string>
-    <string name="people_on_photo_add">Add</string>
+    <string name="people_on_photo_add">+ Add</string>
     <string name="people_on_photo_remove">%1$s  ×</string>
     <string name="people_on_photo_failed">People cannot be added on this server.</string>
     <string name="edit_save">Save</string>
@@ -385,5 +385,30 @@
         <item>October</item>
         <item>November</item>
         <item>December</item>
+    </string-array>
+    <string name="action_person">Person</string>
+    <string name="action_move_album">Move to album</string>
+    <string name="details_add_person">+ Add person</string>
+    <string name="details_add_location">+ Add a location</string>
+    <string name="details_add_tags">+ Add tags</string>
+    <string name="details_add_caption">+ Add a caption</string>
+    <string name="details_caption">Caption</string>
+    <string name="details_name">File name</string>
+    <string name="details_screenshot">Screenshot</string>
+    <string name="details_not_saved">That could not be saved.</string>
+    <string name="details_size">%1$s MP • %2$d × %3$d</string>
+    <string name="tags_search">Search tags</string>
+    <string name="tags_create">+ Create tag</string>
+    <string name="tags_add_icon">+ Add icon</string>
+    <string name="tags_remove">Remove %1$s</string>
+    <string name="album_new_plus">+ New album</string>
+    <string-array name="viewer_weekdays">
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+        <item>Sunday</item>
     </string-array>
 </resources>

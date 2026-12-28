@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.net
 
+import io.ktor.http.HttpMethod
+import io.ktor.http.encodeURLPathPart
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -39,3 +42,44 @@ suspend fun PhotoPackApi.setHidden(ids: List<String>, hidden: Boolean) = act("/p
 suspend fun PhotoPackApi.duplicate(ids: List<String>) = act("/photos/duplicate", ids)
 
 suspend fun PhotoPackApi.setDate(ids: List<String>, takenAt: String) = act("/photos/date", ids, mapOf("taken_at" to JsonPrimitive(takenAt)))
+
+/** What the large view shows of one photo beyond what the library has. */
+data class PhotoDetails(
+    val name: String,
+    val width: Int,
+    val height: Int,
+    val tags: List<String>,
+    val caption: String,
+    val place: String?,
+)
+
+suspend fun PhotoPackApi.photoDetails(id: String): ApiResult<PhotoDetails> = getJson("/photos/${id.encodeURLPathPart()}") { element ->
+    val o = element as? JsonObject ?: return@getJson null
+    PhotoDetails(
+        name = o["name"].asText() ?: return@getJson null,
+        width = o["width"].asInt() ?: 0,
+        height = o["height"].asInt() ?: 0,
+        tags = (o["tags"] as? JsonArray).orEmpty().mapNotNull { it.asText() },
+        caption = o["caption"].asText().orEmpty(),
+        place = o["place"].asText()?.takeIf { it.isNotBlank() },
+    )
+}
+
+/** A change that is answered with nothing to read. Null when it was made, else the server's sentence, or "" without one. */
+internal suspend fun PhotoPackApi.change(path: String, body: JsonObject): String? {
+    val (status, bytes) = send(HttpMethod.Post, path, body = body.toString()) ?: return ""
+    if (status in 200..299) return null
+    val json = try {
+        Json.parseToJsonElement(bytes.decodeToString())
+    } catch (e: IllegalArgumentException) {
+        null
+    }
+    return (json as? JsonObject)?.get("error").asText().orEmpty()
+}
+
+suspend fun PhotoPackApi.setCaption(id: String, caption: String): String? =
+    change("/photos/${id.encodeURLPathPart()}/caption", JsonObject(mapOf("caption" to JsonPrimitive(caption))))
+
+/** Renames the file of the photo; the ending stays. */
+suspend fun PhotoPackApi.renamePhoto(id: String, name: String): String? =
+    change("/photos/${id.encodeURLPathPart()}/name", JsonObject(mapOf("name" to JsonPrimitive(name))))

@@ -257,6 +257,12 @@ func (s *Server) addresses(w http.ResponseWriter, r *http.Request, _ access.User
 		writeError(w, http.StatusBadGateway, "the address search did not answer")
 		return
 	}
+	// The searches give no country code, and a place is saved with one: it is found from the position, here.
+	if lookup, err := geo.Default(); err == nil {
+		for i := range out {
+			out[i].Country = lookup.Find(out[i].Latitude, out[i].Longitude).Country
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

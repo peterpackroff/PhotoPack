@@ -617,15 +617,8 @@ function showSet(title, items, back, ...tools) {
 
 // ---- actions on marked photos ----
 function selectionBar() {
-  const ids = () => [...state.marked];
-  const action = (icon, label, run) => h('button.act', { onclick: act(run) }, svg(icon), h('small', null, label));
-  const hidden = state.filter === 'hidden';
   return h('header.sel', null, round('close', 'Close', () => { state.marked.clear(); showMarks(); }), h('strong', null, state.marked.size + ' selected'), h('div.acts', null,
-    action('location_on', 'Location', () => placeBox(ids())), action('sell', 'Tags', () => tagBox(ids())),
-    action('content_copy', 'Copy', () => copyPhoto(ids()[0])), action('library_add', 'Duplicate', () => bulk('photos/duplicate', { photo_ids: ids() })),
-    action('visibility_off', hidden ? 'Unhide' : 'Hide', () => bulk('photos/hide', { photo_ids: ids(), hidden: !hidden })),
-    action('share', 'Share', () => shareBox(ids())), action('favorite', 'Favourite', () => bulk('photos/favorite', { photo_ids: ids(), favorite: !byId(state.marked).every((p) => p.favorite) })),
-    action('photo_album', '+ Add To', () => addToAlbum(ids())), action('info', 'Adjust Info', () => dateBox(ids())), action('delete', 'Delete', () => deleteBox(ids()))));
+    round('add', 'Add', () => photoMenu(byId(state.marked)))));
 }
 async function bulk(path, body) {
   let changed = 0, failed = 0;
@@ -636,36 +629,106 @@ async function bulk(path, body) {
   say(failed ? changed + ' changed, ' + failed + ' could not be.' : changed + ' changed.');
   done();
 }
-function done() { state.marked.clear(); closeLayer(); redraw(); loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
+function done(keep) { if (!keep) { state.marked.clear(); closeLayer(); redraw(); } loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
+const atEnd = (...kids) => h('div.end', null, kids);
 function deleteBox(ids, after) {
-  dialog('Move ' + ids.length + ' to the recycle bin?', iconBtn('delete', 'Delete', async () => {
+  dialog('Move ' + ids.length + ' to the recycle bin?', atEnd(iconBtn('delete', 'Delete', async () => {
     await bulk('photos/delete', { photo_ids: ids });
     for (const list of [lib.photos, currentList]) for (let i = list.length - 1; i >= 0; i--) if (ids.includes(list[i].id)) list.splice(i, 1);
     redraw();
     if (after) after();
-  }), cancel());
+  })));
 }
 function dateBox(ids) {
   const first = lib.photos.find((p) => p.id === ids[0]);
   const input = field('Date', first ? first.taken_at.slice(0, 16) : '', 'datetime-local');
-  dialog('Date', input, btn('Save', () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); }), cancel());
+  dialog('Date', input, atEnd(btn('Save', () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
 }
+
+// ---- the menu of the three dots ----
+// What is added to a photo at the top, then Move to album, Share and Favourite, Adjust Info, Copy and Duplicate, and Delete.
+function photoMenu(photos, afterDelete) {
+  const ids = photos.map((p) => p.id);
+  const one = photos.length === 1 ? photos[0] : null;
+  const top = (icon, label, run) => h('button.topact', { onclick: act(() => { closeLayer(); return run(); }) }, svg(icon), h('span', null, label));
+  const line = (icon, label, run) => row(icon, label, () => { closeLayer(); return run(); });
+  const favorite = photos.every((p) => p.favorite);
+  const adjust = h('div', { hidden: true }, row('', 'Date', () => dateBox(ids)));
+  const more = row('info', 'Adjust Info', () => { adjust.hidden = !adjust.hidden; more.classList.toggle('open', !adjust.hidden); }, false, true);
+  dialog('',
+    h('div.tops', null, one ? top('person', 'Person', () => peopleOnPhoto(one)) : null, top('location_on', 'Location', () => addLocation(ids)), top('sell', 'Tags', () => tagBox(ids))),
+    h('hr'), line('photo_album', 'Move to album', () => addToAlbum(ids)),
+    h('hr'), line('share', 'Share', () => shareBox(ids)),
+    line('favorite', favorite ? 'Unfavourite' : 'Favourite', () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
+    h('hr'), more, adjust,
+    h('hr'), h('div.tops', null, one ? top('content_copy', 'Copy', () => copyPhoto(one.id)) : null, top('library_add', 'Duplicate', () => bulk('photos/duplicate', { photo_ids: ids }))),
+    h('hr'), line('delete', 'Delete', () => deleteBox(ids, afterDelete)));
+}
+
+// ---- tags ----
+// The icons of the tags there are, the most used first; a tap gives the tag or takes it away. What the photos have stands
+// at the top beside the X.
+let tagWrites = Promise.resolve();
 async function tagBox(ids) {
-  const all = await api('GET', 'tags').catch(() => ({ items: [] }));
-  const chosen = new Set(ids.length === 1 ? (lib.photos.find((p) => p.id === ids[0])?.tags || []) : []);
-  const search = field('Search');
-  const chips = h('div.chips');
-  const names = new Set([...(all.items || []).map((t) => t.name), ...chosen]);
-  const draw = () => chips.replaceChildren(...[...names].filter((n) => n.toLowerCase().includes(search.value.toLowerCase())).map((n) => h('button.chip' + (chosen.has(n) ? '.on' : ''), { onclick: () => { if (!chosen.delete(n)) chosen.add(n); draw(); } }, n)));
-  search.oninput = draw; draw();
-  dialog('+ Add Keywords', search, chips, btn('+ New tag', () => { const n = search.value.trim(); if (n) { names.add(n); chosen.add(n); search.value = ''; draw(); } }, true),
-    btn('Save', async () => {
-      if (!chosen.size) { closeLayer(); return; }
-      const r = await api('POST', 'tags', { photo_ids: ids, tags: [...chosen] });
+  const [icons, first] = await Promise.all([symbols(), ids.length === 1 ? api('GET', 'photos/' + encodeURIComponent(ids[0])).catch(() => null) : null]);
+  let known = (await api('GET', 'tags').catch(() => ({ items: [] }))).items || [];
+  const chosen = new Set(first ? first.tags || [] : []);
+  const has = (name) => [...chosen].find((c) => c.toLowerCase() === name.toLowerCase());
+  const iconOf = (name) => known.find((t) => t.name.toLowerCase() === name.toLowerCase() && t.icon)?.icon;
+  const search = field('Search tags');
+  const grid = h('div.taggrid');
+  const mine = h('div.mine');
+  const write = (path, name, icon) => {
+    tagWrites = tagWrites.then(async () => {
+      if (icon) await api('POST', 'tags/icon', { name, icon });
+      const r = await api('POST', path, { photo_ids: ids.slice(0, 500), tags: [name] });
       const failed = (r.failed || []).length;
-      say(failed ? failed + ' files could not be tagged.' : r.tagged + ' files tagged.');
-      done();
-    }), cancel());
+      if (failed) say(failed + ' files could not be tagged.');
+      known = (await api('GET', 'tags')).items || known;
+      if (grid.isConnected) draw();
+      done(true);
+    }).catch((e) => say(e.message));
+  };
+  const toggle = (name) => {
+    const had = has(name);
+    if (had) { chosen.delete(had); write('tags/remove', name); } else { chosen.add(name); write('tags', name); }
+    draw();
+  };
+  const draw = () => {
+    mine.replaceChildren(...[...chosen].map((n) => h('button.has', { title: 'Remove ' + n, ariaLabel: 'Remove ' + n, onclick: () => toggle(n) }, h('span.c.small' + (iconOf(n) ? '' : '.named'), null, iconOf(n) ? icons.icon(iconOf(n), 24) : n), svg('close', 18))));
+    const wanted = search.value.trim().toLowerCase();
+    grid.replaceChildren(...known.filter((t) => t.name.toLowerCase().includes(wanted)).sort((a, b) => b.count - a.count).map((t) => {
+      let timer = 0, held = false;
+      const b = h('button.tag' + (has(t.name) ? '.on' : '') + (t.icon ? '' : '.text'), { title: t.name, ariaLabel: t.name }, t.icon ? icons.icon(t.icon, 26) : h('span', null, t.name), h('small', null, t.name));
+      b.onpointerdown = () => { held = false; timer = setTimeout(() => { held = true; b.classList.add('named'); }, 500); };
+      b.onpointerup = b.onpointerleave = b.onpointercancel = () => { clearTimeout(timer); b.classList.remove('named'); };
+      b.onclick = () => { if (!held) toggle(t.name); };
+      return b;
+    }));
+  };
+  search.oninput = draw;
+  const choose = () => {
+    const box = dialog('', search, grid, atEnd(btn('+ Create tag', () => newTag({ name: '', icon: '' }))));
+    box.firstChild.append(mine);
+    box.classList.add('full');
+    draw();
+  };
+  const newTag = (draft) => {
+    const name = field('New tag', draft.name);
+    name.oninput = () => { draft.name = name.value; };
+    const add = h('button.addicon.link', { onclick: act(() => { closeLayer(); return pickIcon(draft.icon, (icon) => { draft.icon = icon; newTag(draft); }, () => newTag(draft)); }) }, '+ Add icon');
+    dialog('New tag', name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(btn('Save', () => {
+      const tag = draft.name.trim();
+      if (!tag) return;
+      chosen.add(tag);
+      write('tags', tag, draft.icon);
+      choose();
+    })));
+    // The X of a new tag goes back to the tags.
+    const x = layer.lastChild.querySelector('.top .c');
+    x.onclick = act(choose);
+  };
+  choose();
 }
 async function copyPhoto(id) {
   const url = await picture(thumb(id, 'large'));
@@ -688,14 +751,14 @@ async function addToAlbum(ids) {
   };
   const draw = () => rows.replaceChildren(...list.filter((a) => a.name.toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', a.name, () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
-  dialog('+ Add to album', search, rows, btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)), true), cancel());
+  dialog('Move to album', search, rows, atEnd(btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)))));
 }
 function newAlbum(run) {
   const folders = lib.folders.filter((f) => f.rights.upload);
   if (!folders.length) { dialog('You may not make albums in any folder.', btn('OK', closeLayer)); return; }
   const where = h('select.field', null, folders.map((f) => h('option', { value: f.id }, f.name)));
   const name = field('Name');
-  dialog('New album', folders.length > 1 ? where : null, name, btn('Create', () => { if (name.value.trim()) return run(where.value, name.value.trim()); }), cancel());
+  dialog('New album', folders.length > 1 ? where : null, name, atEnd(btn('Create', () => { if (name.value.trim()) return run(where.value, name.value.trim()); })));
 }
 
 // ---- places ----
@@ -720,6 +783,37 @@ function placeBox(ids, after) {
   dialog('+ Add a location', search, rows, map, write, h('div.tools', null, cancel(), btn('OK', save))).classList.add('tall');
   search.focus();
   act(async () => { world = await worldMap(map); if (chosen) world.show(chosen.longitude, chosen.latitude); })();
+}
+async function addLocation(ids) {
+  const draft = { lat: 56, lon: 10.5, zoom: 6, radius: 20, pin: true };
+  let chosen = null;
+  const address = field('Search address');
+  const found = h('div.found');
+  const map = h('div.map.street', null, h('canvas'), h('span.pinpoint', null, svg('location_on', 40)), h('div.over-map', null, address, found));
+  const veil = h('div.veil.cover.top');
+  const el = h('div.box.top.locate');
+  const close = () => { veil.remove(); el.remove(); };
+  const ok = btn('OK', async () => {
+    // A place name is at most 100 characters.
+    const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: chosen.country || '', place: chosen.address.slice(0, 100).trim(), latitude: draft.lat, longitude: draft.lon });
+    close();
+    say('The place of ' + r.changed + ' photos was changed.');
+    done();
+  });
+  ok.hidden = true;
+  el.append(map, round('close', 'Close', close), h('div.bar', null, ok));
+  document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
+  const street = streetMap(map, draft);
+  // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter' || address.value.trim().length < 2) return;
+    const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
+    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
+      chosen = x; ok.hidden = false;
+      Object.assign(draft, { lat: x.latitude, lon: x.longitude, zoom: 17 });
+      address.value = x.address; found.replaceChildren(); street();
+    } }, x.address)) : [h('p', null, 'Nothing found.')]));
+  });
 }
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
@@ -910,7 +1004,7 @@ async function newPlace(kept) {
   });
   const ready = () => { save.disabled = !draft.name.trim() || !draft.icon; };
   name.oninput = () => { draft.name = name.value; ready(); };
-  const choose = h('button.c.small', { title: 'Icon', ariaLabel: 'Icon', onclick: act(() => pickIcon(draft)) }, icons.icon(draft.icon || 'image', 24));
+  const choose = h('button.c.small', { title: 'Icon', ariaLabel: 'Icon', onclick: act(() => pickIcon(draft.icon, (icon) => { draft.icon = icon; return newPlace(draft); }, () => newPlace(draft))) }, icons.icon(draft.icon || 'image', 24));
   box('New place', showPlaces, [save], h('div.fields', null, name, choose), map);
   ready();
   const street = streetMap(map, draft);
@@ -926,13 +1020,18 @@ async function newPlace(kept) {
   });
 }
 
-function pickIcon(draft) {
-  symbols().then((icons) => {
-    let marked = draft.icon, subject = '', shown = [], next = 0;
+function pickIcon(current, chosen, back) {
+  return symbols().then((icons) => {
+    let marked = current, subject = '', shown = [], next = 0;
     const search = field('Search');
     const grid = h('div.icons');
-    const main = h('main', null, grid);
-    const ok = btn('OK', () => { draft.icon = marked; return newPlace(draft); });
+    const main = h('main.pages', null, grid);
+    // The wheel of a mouse goes sideways too.
+    grid.onwheel = (e) => { if (e.deltaY) { e.preventDefault(); grid.scrollLeft += e.deltaY; } };
+    const veil = h('div.veil.cover.top');
+    const el = h('div.box.top');
+    const close = () => { veil.remove(); el.remove(); };
+    const ok = btn('OK', () => { close(); return chosen(marked); });
     ok.hidden = !marked;
     const more = () => {
       grid.append(...shown.slice(next, next + 200).map((n) => h('button.c' + (marked === n ? '.on' : ''), { title: n.replace(/_/g, ' '), ariaLabel: n.replace(/_/g, ' '), onclick: (e) => {
@@ -946,16 +1045,18 @@ function pickIcon(draft) {
     const draw = () => {
       const wanted = search.value.trim().toLowerCase().replace(/ /g, '_');
       shown = [...icons.all.keys()].filter((n) => n.includes(wanted) && (!subject || icons.all.get(n).subject === subject));
-      next = 0; grid.replaceChildren(); more(); main.scrollTop = 0;
+      next = 0; grid.replaceChildren(); more(); grid.scrollLeft = 0;
     };
-    main.onscroll = () => { if (next < shown.length && main.scrollTop + main.clientHeight > main.scrollHeight - 600) more(); };
+    grid.onscroll = () => { if (next < shown.length && grid.scrollLeft + grid.clientWidth * 2 > grid.scrollWidth) more(); };
     search.oninput = draw;
     const subjects = [...new Set([...icons.all.values()].map((x) => x.subject).filter(Boolean))].sort();
     const filter = () => {
       const pick = (value) => () => { subject = value; closeLayer(); draw(); };
       drop(row('', 'All', pick(''), !subject), ...subjects.map((x) => row('', x, pick(x), subject === x)));
     };
-    box('Icon', () => newPlace(draft), [ok], h('div.fields', null, search, round('filter_list', 'Filter', filter)), main);
+    const x = round('close', 'Close', () => { close(); return back(); });
+    el.append(h('div.sub', null, h('div.tools', null, x, h('h2', null, 'Icon'))), h('div.fields', null, search, round('filter_list', 'Filter', filter)), main, h('div.bar', null, ok));
+    document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
     draw();
   }).catch((e) => say(e.message));
 }
@@ -1089,6 +1190,7 @@ function streetMap(map, draft) {
       g.fillStyle = '#F9F2E6'; g.fillRect(x, y, g.measureText(name).width, 16);
       g.fillStyle = '#62200C'; g.fillText(name, x, y);
     }
+    if (draft.pin) return;
     const circle = draft.radius / perPixel();
     g.strokeStyle = '#0255C9'; g.fillStyle = '#0255C9'; g.lineWidth = 2;
     g.beginPath(); g.arc(width / 2, height / 2, circle, 0, 2 * Math.PI); g.stroke();
@@ -1113,7 +1215,7 @@ function streetMap(map, draft) {
     draft.lon = Math.max(0, Math.min(1, x)) * 360 - 180;
     draft.lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0, Math.min(1, y))))) * 180 / Math.PI;
   });
-  drag(knob, (dx) => { draft.radius = Math.max(20, Math.min(50000, draft.radius + dx * perPixel())); });
+  if (knob) drag(knob, (dx) => { draft.radius = Math.max(20, Math.min(50000, draft.radius + dx * perPixel())); });
   draw();
   return draw;
 }
@@ -1384,6 +1486,228 @@ async function showRecycle() {
   overlay.lastChild.querySelector(':scope > .bar').append(restore);
 }
 
+// ---- who is in a photo, and editing a picture (opened from the large view) ----
+// Both lie over the large view: the people in a box, the editing with its Save in the bar at the bottom.
+function panel(title, action, ...body) {
+  const veil = h('div.veil.cover.top');
+  const el = h('div.box.top');
+  const close = () => { veil.remove(); el.remove(); };
+  el.append(h('div.sub', null, h('div.tools', null, round('close', 'Close', close), h('h2', null, title))), ...body, h('div.bar', null, action));
+  document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
+  return close;
+}
+const loadImage = (url) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('This photo cannot be shown.')); i.src = url; });
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+// Where the pointer is, in fractions of the element.
+const spot = (e, el) => { const r = el.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
+const place = (el, b) => { el.style.left = b.x * 100 + '%'; el.style.top = b.y * 100 + '%'; el.style.width = b.w * 100 + '%'; el.style.height = b.h * 100 + '%'; };
+
+async function peopleOnPhoto(p) {
+  const path = 'photos/' + encodeURIComponent(p.id) + '/people';
+  let tags = [], face = '', mark = null;
+  const img = h('img', { alt: p.name, draggable: false });
+  const marks = h('div.marks');
+  const stage = h('div.marking-pic', null, img, marks);
+  const names = h('div.chips'), known = h('div.chips');
+  const name = field('Name');
+  const show = () => {
+    const boxes = tags.filter((t) => t.box.w > 0).map((t) => { const d = h('div.frame' + (t.face_id === face ? '.on' : ''), { title: t.name || '' }); place(d, t.box); return d; });
+    if (mark) { const d = h('div.frame.on'); place(d, mark); boxes.push(d); }
+    marks.replaceChildren(...boxes);
+    names.replaceChildren(...tags.filter((t) => t.name).map((t) => h('button.chip.on', { onclick: act(async () => { await api('POST', 'faces/' + t.face_id + '/unassign'); await load(); }) }, t.name + '  ×')));
+  };
+  const load = async () => { tags = (await api('GET', path)).items; show(); };
+  const add = async (who) => {
+    if (!who.trim()) return;
+    await api('POST', path, { name: who.trim(), face_id: face || undefined, box: !face && mark ? mark : undefined });
+    name.value = ''; face = ''; mark = null;
+    await load();
+  };
+  let from = null;
+  marks.onpointerdown = (e) => { from = spot(e, marks); marks.setPointerCapture(e.pointerId); face = ''; mark = null; };
+  marks.onpointermove = (e) => {
+    if (!from) return;
+    const to = spot(e, marks);
+    const b = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
+    mark = b.w >= 0.03 && b.h >= 0.03 ? b : null;
+    show();
+  };
+  marks.onpointerup = () => {
+    if (from && !mark) {
+      const hit = tags.find((t) => from.x >= t.box.x && from.x <= t.box.x + t.box.w && from.y >= t.box.y && from.y <= t.box.y + t.box.h);
+      face = hit ? hit.face_id : '';
+    }
+    from = null; show();
+  };
+  name.onkeydown = (e) => { if (e.key === 'Enter') act(() => add(name.value))(); };
+  img.src = await picture(thumb(p.id, 'large'));
+  await load();
+  const people = await api('GET', 'people?limit=500');
+  known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip', { onclick: act(() => add(x.name)) }, x.name)));
+  dialog('Add person', h('div.tagger', null, stage, h('p', null, 'Tap a face or drag a frame, then choose a name.'), names, known,
+    h('div.tools', null, name, btn('+ Add', () => add(name.value)))));
+}
+
+const FILTERS = [['Original', 1, 1, 1], ['B&W', 1, 1, 1, true], ['Warm', 1.1, 1, 0.9], ['Cool', 0.9, 1, 1.1]];
+// The same numbers as the app and the server.
+function colorMatrix(brightness, contrast, saturation, filter) {
+  const [name, red, green, blue, mono] = filter;
+  if (!brightness && !contrast && !saturation && name === 'Original') return null;
+  const s = mono ? 0 : 1 + saturation, c = 1 + contrast / 2, add = 128 * (1 - c) + brightness * 100;
+  const luma = [0.2126, 0.7152, 0.0722], gain = [red, green, blue], out = new Array(20).fill(0);
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) out[row * 5 + col] = gain[row] * c * (luma[col] * (1 - s) + (row === col ? s : 0));
+    out[row * 5 + 4] = gain[row] * add;
+  }
+  out[18] = 1;
+  return out;
+}
+async function editPicture(p, saved) {
+  if (p.media === 'video') { say('Videos cannot be edited.'); return; }
+  const source = await loadImage(await picture(thumb(p.id, 'large')));
+  const whole = () => ({ x: 0, y: 0, w: 1, h: 1 });
+  const s = { rotate: 0, flip: false, angle: 0, crop: whole(), brightness: 0, contrast: 0, saturation: 0, filter: FILTERS[0], light: false };
+  const canvas = h('canvas'), frame = h('div.frame.on.crop', null, h('i.nw'), h('i.ne'), h('i.sw'), h('i.se'));
+  const stage = h('div.marking-pic.cropping', null, canvas, frame);
+  const tools = h('div.edit-tools');
+  const paint = () => {
+    const side = s.rotate % 180 !== 0;
+    const w = side ? source.naturalHeight : source.naturalWidth, height = side ? source.naturalWidth : source.naturalHeight;
+    canvas.width = w; canvas.height = height;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    const rad = s.angle * Math.PI / 180;
+    const zoom = Math.cos(rad) + Math.abs(Math.sin(rad)) * Math.max(w / height, height / w);
+    g.translate(w / 2, height / 2); g.rotate(rad); g.scale(zoom * (s.flip ? -1 : 1), zoom); g.rotate(s.rotate * Math.PI / 180);
+    g.drawImage(source, -source.naturalWidth / 2, -source.naturalHeight / 2);
+    const m = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
+    if (m) {
+      const data = g.getImageData(0, 0, w, height), d = data.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], gr = d[i + 1], b = d[i + 2];
+        d[i] = m[0] * r + m[1] * gr + m[2] * b + m[4];
+        d[i + 1] = m[5] * r + m[6] * gr + m[7] * b + m[9];
+        d[i + 2] = m[10] * r + m[11] * gr + m[12] * b + m[14];
+      }
+      g.putImageData(data, 0, 0);
+    }
+    place(frame, s.crop);
+  };
+  // A corner of the frame is dragged, or the whole frame.
+  let held = null;
+  frame.onpointerdown = (e) => { held = { corner: e.target === frame ? '' : e.target.className, last: spot(e, stage) }; frame.setPointerCapture(e.pointerId); };
+  frame.onpointerup = () => { held = null; };
+  frame.onpointermove = (e) => {
+    if (!held) return;
+    const now = spot(e, stage), dx = now.x - held.last.x, dy = now.y - held.last.y;
+    held.last = now;
+    let x0 = s.crop.x, y0 = s.crop.y, x1 = x0 + s.crop.w, y1 = y0 + s.crop.h;
+    const c = held.corner;
+    if (c) {
+      if (c[1] === 'w') x0 = clamp(x0 + dx, 0, x1 - 0.1); else x1 = clamp(x1 + dx, x0 + 0.1, 1);
+      if (c[0] === 'n') y0 = clamp(y0 + dy, 0, y1 - 0.1); else y1 = clamp(y1 + dy, y0 + 0.1, 1);
+    } else {
+      const mx = clamp(dx, -x0, 1 - x1), my = clamp(dy, -y0, 1 - y1);
+      x0 += mx; x1 += mx; y0 += my; y1 += my;
+    }
+    s.crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    place(frame, s.crop);
+  };
+  const slider = (label, key, limit, step) => {
+    const input = h('input', { type: 'range', min: -limit, max: limit, step, value: s[key], ariaLabel: label });
+    input.oninput = () => { s[key] = Number(input.value); paint(); };
+    return h('label.amount', null, h('span', null, label), input);
+  };
+  const choice = (label, on, run) => h('button.chip' + (on ? '.on' : ''), { onclick: act(run) }, label);
+  const controls = () => {
+    tools.replaceChildren(...(s.light
+      ? [slider('Brightness', 'brightness', 1, 0.01), slider('Contrast', 'contrast', 1, 0.01), slider('Colour', 'saturation', 1, 0.01),
+        h('div.chips', null, FILTERS.map((f) => choice(f[0], s.filter === f, () => { s.filter = f; controls(); paint(); })))]
+      : [slider('Straighten', 'angle', 45, 0.5), h('div.chips', null,
+        // The server turns before it mirrors: a mirrored picture is turned the other way there.
+        choice('Rotate', false, () => { s.rotate = (s.rotate + (s.flip ? 270 : 90)) % 360; s.crop = whole(); paint(); }),
+        choice('Mirror', false, () => { s.flip = !s.flip; s.angle = -s.angle; s.crop.x = 1 - s.crop.x - s.crop.w; controls(); paint(); }),
+        choice('Reset', false, () => { Object.assign(s, { rotate: 0, flip: false, angle: 0, crop: whole() }); controls(); paint(); }))]),
+      h('div.chips', null, choice('Crop', !s.light, () => { s.light = false; controls(); }), choice('Light and colour', s.light, () => { s.light = true; controls(); })));
+  };
+  let close = null;
+  const save = () => {
+    const color = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
+    const c = s.crop, cropped = c.x > 0.001 || c.y > 0.001 || c.w < 0.999 || c.h < 0.999;
+    if (!s.rotate && !s.flip && !s.angle && !cropped && !color) return;
+    const send = async (mode) => {
+      closeLayer();
+      await api('POST', 'photos/' + encodeURIComponent(p.id) + '/edit', { mode, rotate: s.rotate, flip: s.flip, angle: s.angle, crop: cropped ? c : undefined, color: color || undefined });
+      close();
+      if (mode === 'overwrite') await forgetPictures(p.id);
+      say('Saved.');
+      await saved();
+    };
+    dialog('Overwriting cannot be undone.', btn('Save as a copy', () => send('copy')), btn('Overwrite the original', () => send('overwrite'), true));
+  };
+  controls(); paint();
+  close = panel('Edit', btn('Save', save), h('main.tagger', null, stage, tools));
+}
+// The file has changed: its pictures are fetched anew, past what the browser has kept.
+async function forgetPictures(id) {
+  const start = 'photos/' + encodeURIComponent(id) + '/';
+  for (const key of [...pictures.keys()]) if (key.startsWith(start)) pictures.delete(key);
+  for (const path of [thumb(id, 'small'), thumb(id), thumb(id, 'large'), start + 'original']) {
+    await fetch(base + 'api/v1/' + path, { headers: token ? { 'X-SYNO-TOKEN': token } : {}, cache: 'reload' }).catch(() => {});
+  }
+}
+
+// ---- the details under the large picture ----
+const clock = (iso) => iso.slice(11, 16).replace(':', '.');
+function detailsList(p, symbolsRead, redrawn) {
+  const card = (run, ...kids) => h('div.card.detail-card', run ? { onclick: act(run) } : {}, ...kids);
+  const link = (text) => h('span.link.right', null, text);
+  const people = h('div.who');
+  api('GET', 'photos/' + encodeURIComponent(p.id) + '/people').then((r) => people.replaceChildren(...[...new Set(r.items.map((t) => t.name).filter(Boolean))].map((n) => h('span.name', null, n)))).catch(() => {});
+  const tags = h('div.tagrow', { onclick: (e) => e.stopPropagation() });
+  // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
+  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...(all.items || []).sort((a, b) => b.count - a.count).map((t) => {
+    const on = (p.tags || []).some((x) => x.toLowerCase() === t.name.toLowerCase());
+    return h('button.c.small' + (on ? '.on' : '') + (t.icon ? '' : '.named'), { title: t.name, ariaLabel: t.name, onclick: act(async () => {
+      if (on) return;
+      const r = await api('POST', 'tags', { photo_ids: [p.id], tags: [t.name] });
+      if ((r.failed || []).length) { say('The tag could not be saved.'); return; }
+      Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
+      redrawn();
+      loadPhotos();
+    }) }, t.icon ? icons.icon(t.icon, 24) : t.name);
+  }))).catch(() => {});
+
+  const caption = field('Caption', p.caption || '');
+  caption.hidden = true;
+  const captionText = p.caption ? h('span.grow', null, p.caption) : link('+ Add a caption');
+  caption.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter') return;
+    await api('POST', 'photos/' + encodeURIComponent(p.id) + '/caption', { caption: caption.value });
+    p.caption = caption.value;
+    redrawn();
+  });
+
+  const dot = p.name.lastIndexOf('.');
+  const stem = dot > 0 ? p.name.slice(0, dot) : p.name;
+  const name = field('File name', stem);
+  name.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter' || !name.value.trim() || name.value.trim() === stem) return;
+    await api('POST', 'photos/' + encodeURIComponent(p.id) + '/name', { name: name.value.trim() });
+    Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
+    redrawn();
+    loadPhotos();
+  });
+  const taken = new Date(p.taken_at);
+  const when = taken.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
+  return h('div.details', null,
+    card(() => addToAlbum([p.id]), svg('photo_album', 26), link('Move to album')),
+    card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, '+ Add person')),
+    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link('+ Add a location')),
+    card(() => tagBox([p.id]), svg('sell', 26), tags, link('+ Add tags')),
+    card(() => { caption.hidden = false; captionText.hidden = true; caption.focus(); }, svg('edit', 26), captionText, caption),
+    h('div.card', null, h('span', null, when), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null));
+}
+
 // ---- the large view ----
 function openViewer(list, at) {
   let actual = false, side = '';
@@ -1393,7 +1717,7 @@ function openViewer(list, at) {
   const keys = (e) => {
     if (!view.isConnected) { document.removeEventListener('keydown', keys); return; }
     if (layer.childElementCount || e.target.tagName === 'INPUT' || document.querySelector('.box.top')) return;
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') { if (side) { side = ''; draw(); } else close(); }
     if (e.key === 'ArrowLeft') move(-1);
     if (e.key === 'ArrowRight') move(1);
   };
@@ -1430,27 +1754,30 @@ function openViewer(list, at) {
       round('person', 'Add person', () => peopleOnPhoto(p)),
       round('crop', 'Edit', () => editPicture(p, async () => { await loadPhotos(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); })),
       round('aspect_ratio', 'Actual size', () => { actual = !actual; draw(); }, actual),
-      round('info', 'Info', () => { side = side ? '' : 'info'; draw(); }, !!side),
       round('delete', 'Delete', () => deleteBox([p.id], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } })));
-    const taken = new Date(p.taken_at);
     const when = day(p.taken_at) + ' · ' + p.taken_at.slice(11, 16);
-    const info = side ? h('aside') : null;
-    if (info) {
-      const size = h('span');
-      request('HEAD', 'photos/' + p.id + '/original').then((a) => { const n = Number(a.headers.get('Content-Length')); if (n) size.textContent = ' • ' + (n / 1048576).toFixed(1) + ' MB'; }).catch(() => {});
-      const after = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) Object.assign(p, fresh); draw(); };
-      info.append(
-        h('button.card.link', { onclick: act(() => tagBox([p.id])) }, p.tags.length ? p.tags.join(', ') : '+ Add Keywords'),
-        h('div.card', null, h('span', null, taken.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ' · ' + when), h('button.r.link', { onclick: act(() => { dateBox([p.id]); }) }, 'Adjust'), h('span', null, p.name)),
-        h('div.card', null, h('span', null, p.width ? (p.width * p.height / 1e6).toFixed(0) + ' MP • ' + p.width + ' × ' + p.height : '', size)),
-        h('button.card.link', { onclick: act(() => placeBox([p.id], after)) }, p.place || p.country || '+ Add a location'));
-    }
+    // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
+    const show = (on) => { if (!!side !== on) { side = on ? 'info' : ''; draw(); } };
+    let from = null;
+    pic.onpointerdown = (e) => { from = { x: e.clientX, y: e.clientY }; };
+    pic.onpointerup = (e) => {
+      if (!from || actual) return;
+      const dx = e.clientX - from.x, dy = e.clientY - from.y;
+      from = null;
+      if (Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
+    };
+    img.draggable = false;
+    pic.onwheel = (e) => { if (!actual && e.deltaY) show(e.deltaY > 0); };
+    if (side && p.screenshot) pic.append(h('span.shot', null, 'Screenshot'));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
+    const more = round('more_horiz', 'More', () => photoMenu([p], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } }));
+    more.classList.add('dots');
+    view.classList.toggle('open', !!side);
     view.replaceChildren(
-      h('header', null, round('close', 'Close', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || '')),
+      h('header', null, round('close', 'Close', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || ''), more),
       account(),
-      h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', 'Back'), pic, nav(1, 'chevron_right', 'Next')), info),
-      strip, h('div.bar', null, bar));
+      h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', 'Back'), pic, nav(1, 'chevron_right', 'Next'))),
+      side ? detailsList(p, symbols(), draw) : strip, h('div.bar', null, bar));
   };
   document.body.insertBefore(view, layer);
   document.addEventListener('keydown', keys);

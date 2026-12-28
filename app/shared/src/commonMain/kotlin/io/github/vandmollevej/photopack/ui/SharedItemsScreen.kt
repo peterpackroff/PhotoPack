@@ -117,11 +117,11 @@ internal fun SharedItemsList(services: AppServices, open: Share?, onOpen: (Share
                             if (share.passwordProtected) Line(stringResource(Res.string.shared_protected))
                             if (share.kind == "link") Line(stringResource(Res.string.shared_downloads, share.downloads))
                             if (share.live) {
-                                Choices {
-                                    Choice(stringResource(Res.string.shared_change), changing == share.id) {
-                                        changing = if (changing == share.id) null else share.id
-                                    }
-                                }
+                                QuietPill(
+                                    Res.string.shared_change,
+                                    { changing = if (changing == share.id) null else share.id },
+                                    Modifier.fillMaxWidth(),
+                                )
                             }
                             if (changing == share.id) Change(services, share, ::act)
                             PillButton(
@@ -154,7 +154,7 @@ private fun Change(services: AppServices, share: Share, act: (suspend () -> Shar
     Line(stringResource(Res.string.share_expires_after))
     Choices {
         Lifetimes.forEach { (hours, label) ->
-            Choice(stringResource(label), false) { act { services.api.changeShare(share.id, expiresInHours = hours) } }
+            QuietPill(label, { act { services.api.changeShare(share.id, expiresInHours = hours) } })
         }
     }
     if (share.kind != "link") return

@@ -225,6 +225,56 @@ func Copy(root, file, video string) (Moved, error) {
 	return to, nil
 }
 
+// Rename gives the file of a photo, and the video of a Live Photo (video may be empty), the name stem in the folder they
+// are in. The endings stay. It never writes over a file; when the video cannot be renamed, the picture gets its name back.
+func Rename(root, file, video, stem string) (Moved, error) {
+	if !ValidName(stem) {
+		return Moved{}, ErrName
+	}
+	if !fs.ValidPath(file) || (video != "" && !fs.ValidPath(video)) {
+		return Moved{}, ErrNotFound
+	}
+	to := Moved{File: path.Join(path.Dir(file), stem+path.Ext(file))}
+	if video != "" {
+		to.Video = path.Join(path.Dir(video), stem+path.Ext(video))
+	}
+	r, err := pathsafe.OpenRoot(root)
+	if err != nil {
+		return Moved{}, mapError(err)
+	}
+	defer r.Close()
+	// Both new names must be free before either file is touched.
+	for _, pair := range [][2]string{{file, to.File}, {video, to.Video}} {
+		if pair[0] == "" {
+			continue
+		}
+		from, err := r.Lstat(pair[0])
+		if err != nil {
+			return Moved{}, mapError(err)
+		}
+		if !from.Mode().IsRegular() {
+			return Moved{}, ErrNotFound
+		}
+		there, err := r.Lstat(pair[1])
+		switch {
+		case err == nil && !os.SameFile(from, there): // the same file under other capitals is fine
+			return Moved{}, ErrExists
+		case err != nil && !errors.Is(err, fs.ErrNotExist):
+			return Moved{}, mapError(err)
+		}
+	}
+	if err := r.Rename(file, to.File); err != nil {
+		return Moved{}, mapError(err)
+	}
+	if video != "" {
+		if err := r.Rename(video, to.Video); err != nil {
+			_ = r.Rename(to.File, file)
+			return Moved{}, mapError(err)
+		}
+	}
+	return to, nil
+}
+
 // freeNames finds names in the album that no file has, the same for the picture and its video.
 func freeNames(target *os.Root, m Move) (Moved, error) {
 	ext := path.Ext(m.File)

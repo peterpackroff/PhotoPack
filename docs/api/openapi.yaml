@@ -279,12 +279,40 @@ paths:
       tags: [photos]
       summary: List the tags in the files of the photos the user may see
       responses:
-        "200": { description: "items: [{name, count}]" }
+        "200": { description: "items: [{name, count, icon?}]" }
     post:
       tags: [photos]
       summary: Write tags into the files of photos (XMP, and IPTC keywords in a JPEG that has them). Body {photo_ids, tags}
       responses:
         "200": { description: "{tagged, failed: [{photo_id, error}]}" }
+  /tags/remove:
+    post:
+      tags: [photos]
+      summary: Take tags out of the files of photos. Body {photo_ids, tags}
+      responses:
+        "200": { description: "{tagged, failed: [{photo_id, error}]}" }
+  /tags/icon:
+    post:
+      tags: [photos]
+      summary: Give a tag its icon, the name of a Material Symbol; an empty one takes it away. Body {name, icon}
+      responses:
+        "204": { description: Saved }
+  /photos/{id}/caption:
+    post:
+      tags: [photos]
+      summary: Write the text of a photo (kept by PhotoPack, the file is not touched). Body {caption}
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Saved }
+  /photos/{id}/name:
+    post:
+      tags: [photos]
+      summary: Rename the file of a photo in its folder; the ending stays, nothing is written over. Body {name}
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "{name}" }
   /albums:
     get:
       tags: [photos]
@@ -1495,6 +1523,7 @@ components:
         latitude: { type: number, nullable: true }
         longitude: { type: number, nullable: true }
         favorite: { type: boolean, description: Favorite of the caller. }
+        caption: { type: string, description: The text a person wrote for the photo. Left out when there is none. }
         hidden: { type: boolean, description: Hidden by the caller. }
         added_at: { type: string, format: date-time, description: When PhotoPack first indexed the item. }
         edited: { type: boolean, description: "Date, place or tags were changed through PhotoPack." }

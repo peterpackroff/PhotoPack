@@ -137,16 +137,7 @@ internal fun AlbumGrid(
 internal fun AlbumSortRow(sort: AlbumSort, onSort: (AlbumSort) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for ((choice, label) in listOf(AlbumSort.Name to Res.string.sort_name, AlbumSort.Date to Res.string.sort_date)) {
-            val chosen = choice == sort
-            Box(
-                Modifier.height(44.dp).clip(CircleShape)
-                    .background(if (chosen) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge)
-                    .selectable(selected = chosen, role = Role.RadioButton, onClick = { onSort(choice) })
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(label), color = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown)
-            }
+            Choice(stringResource(label), choice == sort) { onSort(choice) }
         }
     }
 }

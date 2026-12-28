@@ -202,7 +202,7 @@ Approved by the owner as an HTML sketch; this replaces the earlier look of the G
 - "New place" (with `add`) is at the bottom right of the list, for users who may make places. Own places stand above the countries with their icon; countries with addresses have a thin arrow (1.5 dp strokes) that folds them, the top one open to begin with; under them the addresses used last by anyone.
 - New place: a box with a pill field for the name, a round 44 dp button for the icon (`image` until one is chosen), and a street map with a search field over it. The circle lies in the middle of the map; the blue knob (28 dp) on its right side changes its size. "Save" at the bottom right.
 - The street map is drawn by the app from vector tiles (OpenStreetMap data from OpenFreeMap, fetched by the NAS): land cream, water and buildings edge, roads brown (6, 4, 2 and 1 dp), the circle royal blue.
-- Icon: a box with a search field (the filter of Google's subjects in it, in the box of the sorting icon), all outlined Material Symbols in four columns, "OK" at the bottom right once one is marked. Icons: Material Symbols, Apache License 2.0, in `files/symbols.txt`.
+- Icon: a box with a search field (the filter of Google's subjects in it, in the box of the sorting icon), all outlined Material Symbols in four columns, a screen high and paged sideways (also for the icon of a tag), "OK" at the bottom right once one is marked. Icons: Material Symbols, Apache License 2.0, in `files/symbols.txt`.
 - Permissions are set in DSM ("PhotoPack Permissions", `/photopack/permissions`), not in the app.
 
 The web page has own places as described above for the app: the same list, New place with the street map, the circle and the icons.

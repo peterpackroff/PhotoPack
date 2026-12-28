@@ -94,3 +94,27 @@ func TestMoveStaysInsideTheFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestRenameKeepsTheEndingAndNeverWritesOver(t *testing.T) {
+	root := t.TempDir()
+	for _, n := range []string{"a.jpg", "a.mov", "b.jpg"} {
+		if err := os.WriteFile(filepath.Join(root, n), []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Rename(root, "a.jpg", "a.mov", "b"); !errors.Is(err, ErrExists) {
+		t.Fatal("a file was written over", err)
+	}
+	if _, err := Rename(root, "a.jpg", "a.mov", "../c"); !errors.Is(err, ErrName) {
+		t.Fatal("a path was taken as a name", err)
+	}
+	got, err := Rename(root, "a.jpg", "a.mov", "c")
+	if err != nil || got.File != "c.jpg" || got.Video != "c.mov" {
+		t.Fatal(got, err)
+	}
+	for _, n := range []string{"c.jpg", "c.mov", "b.jpg"} {
+		if _, err := os.Stat(filepath.Join(root, n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
