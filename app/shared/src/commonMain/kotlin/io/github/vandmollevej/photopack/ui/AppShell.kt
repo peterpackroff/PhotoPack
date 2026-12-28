@@ -716,6 +716,25 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             FoundPhotos(services, title, emptyList(), mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
         }
 
+        val targets = (state.photos + shown).distinctBy { it.id }.filter { it.id in actionIds }
+        val writable = state.folders.filter { it.rights.upload }
+        // Does something with the photos on the server, says how it went and reads the library again.
+        fun act(action: suspend (List<String>) -> ApiResult<ActionResult>) {
+            val ids = actionIds.toList()
+            selection = Selection()
+            plusBox = null
+            scope.launch {
+                actionMessage = when (val result = action(ids)) {
+                    is ApiResult.Ok -> if (result.value.failed == 0) {
+                        getString(Res.string.action_done, result.value.changed)
+                    } else {
+                        getString(Res.string.action_failed, result.value.changed, result.value.failed)
+                    }
+                    is ApiResult.Failed -> getString(result.problem.sentence())
+                }
+                library.reload()
+            }
+        }
         viewing?.let { start ->
             val list = if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos else view.apply(state.photos).map { s -> state.photos.first { it.id == s.id } }
             val countries = searchable.places?.countries.orEmpty()
@@ -762,25 +781,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             )
         }
 
-        val targets = (state.photos + shown).distinctBy { it.id }.filter { it.id in actionIds }
-        val writable = state.folders.filter { it.rights.upload }
-        // Does something with the photos on the server, says how it went and reads the library again.
-        fun act(action: suspend (List<String>) -> ApiResult<ActionResult>) {
-            val ids = actionIds.toList()
-            selection = Selection()
-            plusBox = null
-            scope.launch {
-                actionMessage = when (val result = action(ids)) {
-                    is ApiResult.Ok -> if (result.value.failed == 0) {
-                        getString(Res.string.action_done, result.value.changed)
-                    } else {
-                        getString(Res.string.action_failed, result.value.changed, result.value.failed)
-                    }
-                    is ApiResult.Failed -> getString(result.problem.sentence())
-                }
-                library.reload()
-            }
-        }
         when (plusBox) {
             PlusBox.Actions -> {
                 val favorite = targets.isNotEmpty() && targets.all { it.favorite }
@@ -794,7 +794,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                 selection = Selection()
                                 scope.launch {
                                     val reply = services.api.thumbnail(photo.id, ThumbSize.Large, ThumbFit.Original)
-                                    val done = reply is ThumbnailResult.Bytes && copyImage(reply.bytes)
+                                    val done = reply is ThumbnailResult.Bytes && copyImage(reply.data)
                                     actionMessage = getString(if (done) Res.string.action_copied else Res.string.action_not_copied)
                                 }
                             }
@@ -819,7 +819,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     ),
                 )
             }
-            PlusBox.Delete -> DeleteBox(actionIds.size, onDismiss = { plusBox = null }, onDelete = { act { services.api.deletePhotos(it) } })
+            PlusBox.Delete -> DeleteBox(actionIds.size, onDismiss = { plusBox = null }, onDelete = {
+                act { ids ->
+                    val result = services.api.deletePhotos(ids)
+                    if (result == null) {
+                        ApiResult.Failed(Problem.ServerFailed)
+                    } else {
+                        ApiResult.Ok(ActionResult(result.deleted.size, ids.size - result.deleted.size, result.reason))
+                    }
+                }
+            })
             PlusBox.Date -> DateBox(
                 current = targets.firstOrNull()?.takenAtEpochMillis ?: 0L,
                 onDismiss = { plusBox = null },

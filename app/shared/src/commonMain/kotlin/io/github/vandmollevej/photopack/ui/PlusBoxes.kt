@@ -67,6 +67,12 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList) {
     var adjust by remember { mutableStateOf(false) }
     BoxOverlay(onDismiss) {
         Column(Modifier.fillMaxWidth()) {
+            // The owner's choice: what is added to a photo is at the top, and the iPhone's three icons come under it.
+            Row(Modifier.fillMaxWidth()) {
+                TopAction(Symbols.LocationOn, stringResource(Res.string.action_location), Modifier.weight(1f), actions.onLocation)
+                TopAction(SearchSymbols.Tag, stringResource(Res.string.search_group_tags), Modifier.weight(1f), actions.onTags)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
             Row(Modifier.fillMaxWidth()) {
                 actions.onCopy?.let { TopAction(SearchSymbols.Copy, stringResource(Res.string.action_copy), Modifier.weight(1f), it) }
                 TopAction(SearchSymbols.Duplicate, stringResource(Res.string.action_duplicate), Modifier.weight(1f), actions.onDuplicate)
@@ -89,12 +95,10 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList) {
             if (add) {
                 MenuRow(stringResource(Res.string.album_add_to), onClick = actions.onAlbum)
                 MenuRow(stringResource(Res.string.album_new), onClick = actions.onNewAlbum)
-                MenuRow(stringResource(Res.string.search_group_tags), onClick = actions.onTags)
             }
             MenuRow(stringResource(Res.string.action_adjust), icon = SearchSymbols.Info, more = true) { adjust = !adjust }
             if (adjust) {
                 MenuRow(stringResource(Res.string.action_date), onClick = actions.onDate)
-                MenuRow(stringResource(Res.string.action_location), onClick = actions.onLocation)
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
             MenuRow(stringResource(Res.string.action_delete), icon = SearchSymbols.Delete, onClick = actions.onDelete)
