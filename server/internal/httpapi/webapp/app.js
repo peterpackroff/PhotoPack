@@ -603,11 +603,29 @@ function dateBox(ids) {
 }
 async function tagBox(ids) {
   const all = await api('GET', 'tags').catch(() => ({ items: [] }));
-  const chosen = new Set(ids.length === 1 ? (lib.photos.find((p) => p.id === ids[0])?.tags || []) : []);
+  // The tags that the one photo has: each gets a cross that takes it off.
+  const one = ids.length === 1 ? await api('GET', 'photos/' + ids[0]).catch(() => null) : null;
+  const has = new Set(one?.tags || []);
+  const chosen = new Set(has);
   const search = field('Search');
   const chips = h('div.chips');
-  const names = new Set([...(all.items || []).map((t) => t.name), ...chosen]);
-  const draw = () => chips.replaceChildren(...[...names].filter((n) => n.toLowerCase().includes(search.value.toLowerCase())).map((n) => h('button.chip' + (chosen.has(n) ? '.on' : ''), { onclick: () => { if (!chosen.delete(n)) chosen.add(n); draw(); } }, n)));
+  // GET tags answers with a list.
+  const names = new Set([...(Array.isArray(all) ? all : all.items || []).map((t) => t.name), ...chosen]);
+  const draw = () => chips.replaceChildren(...[...names].filter((n) => n.toLowerCase().includes(search.value.toLowerCase())).map((n) => h('button.chip' + (chosen.has(n) ? '.on' : ''), { onclick: () => { if (!chosen.delete(n)) chosen.add(n); draw(); } }, n, has.has(n) ? cut(n) : null)));
+  const cut = (n) => h('span', { title: 'Remove', ariaLabel: 'Remove', onclick: act(() => remove(n)) }, svg('close', 18));
+  const remove = async (n) => {
+    const r = await api('POST', 'tags/remove', { photo_ids: ids, tags: [n] });
+    if ((r.failed || []).length) { say('The tag could not be removed.'); return; }
+    has.delete(n);
+    chosen.delete(n);
+    // A tag that no other photo has is gone.
+    const left = await api('GET', 'tags');
+    if (!(Array.isArray(left) ? left : left.items || []).some((t) => t.name === n)) names.delete(n);
+    const photo = lib.photos.find((p) => p.id === ids[0]);
+    if (photo) photo.tags = (photo.tags || []).filter((t) => t !== n);
+    draw();
+    if (afterChange && document.querySelector('.viewer')) afterChange();
+  };
   search.oninput = draw; draw();
   dialog('+ Add Keywords', search, chips, btn('+ New tag', () => { const n = search.value.trim(); if (n) { names.add(n); chosen.add(n); search.value = ''; draw(); } }, true),
     btn('Save', async () => {

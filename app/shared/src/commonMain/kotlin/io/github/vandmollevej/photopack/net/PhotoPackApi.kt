@@ -482,5 +482,6 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         sharedWithMe = o["shared_with_me"].asBool() == true,
         sharedByMe = o["shared_by_me"].asBool() == true,
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
+        tags = (o["tags"] as? JsonArray)?.mapNotNull { it.asText() }.orEmpty(),
     )
 }

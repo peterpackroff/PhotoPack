@@ -42,3 +42,15 @@ suspend fun PhotoPackApi.addTags(photoIds: List<String>, tags: List<String>): Ap
     }
     return ApiResult.Ok(total)
 }
+
+/** Takes [tag] off a photo; a tag that no photo has any more is gone. True when the file was written. */
+suspend fun PhotoPackApi.removeTag(photoId: String, tag: String): ApiResult<Boolean> {
+    val body = buildJsonObject {
+        put("photo_ids", JsonArray(listOf(JsonPrimitive(photoId))))
+        put("tags", JsonArray(listOf(JsonPrimitive(tag))))
+    }
+    return postJson("/tags/remove", body.toString()) { element ->
+        val o = element as? JsonObject ?: return@postJson null
+        (o["failed"] as? JsonArray).orEmpty().isEmpty()
+    }
+}

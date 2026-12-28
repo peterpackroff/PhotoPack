@@ -86,3 +86,24 @@ func TestAnAdministratorMergesTagsAndTakesItBack(t *testing.T) {
 		t.Fatalf("%q %q", a, c)
 	}
 }
+
+func TestATagThatIsTakenOffTheLastPhotoIsGone(t *testing.T) {
+	h, _ := filesLibrary(t, true)
+	if rec := postAs(h, "/api/v1/tags", "parent", `{"photo_ids":["ph-a.jpg","ph-b.jpg"],"tags":["Beach"]}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	remove := func(user, id string) string {
+		return postAs(h, "/api/v1/tags/remove", user, `{"photo_ids":["`+id+`"],"tags":["beach"]}`).Body.String()
+	}
+	if got := remove("guest", "ph-a.jpg"); !strings.Contains(got, "not allowed") {
+		t.Fatal(got)
+	}
+	remove("parent", "ph-a.jpg")
+	if tags, _ := settled(t, h); len(tags) != 1 || tags[0] != (tagJSON{"Beach", 1}) {
+		t.Fatalf("%+v", tags)
+	}
+	remove("parent", "ph-b.jpg")
+	if tags, _ := settled(t, h); len(tags) != 0 {
+		t.Fatalf("%+v", tags)
+	}
+}

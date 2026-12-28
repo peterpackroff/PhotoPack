@@ -317,7 +317,11 @@
     <string name="search_nothing">Nothing found.</string>
     <string name="search_results">Search</string>
     <string name="search_failed">The photos could not be loaded.</string>
-    <string name="tag_new">New tag</string>
+    <string name="tag_new">+ New tag</string>
+    <string name="tag_title">+ Add Keywords</string>
+    <string name="tag_search">Search</string>
+    <string name="tag_remove">Remove</string>
+    <string name="tag_not_removed">The tag could not be removed.</string>
     <string name="tag_save">Save</string>
     <string name="tag_saved">%1$d files tagged.</string>
     <string name="tag_not_saved">%1$d files could not be tagged.</string>

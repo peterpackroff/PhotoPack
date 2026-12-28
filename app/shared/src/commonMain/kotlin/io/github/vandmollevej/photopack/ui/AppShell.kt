@@ -43,6 +43,7 @@ import io.github.vandmollevej.photopack.resources.album_not_moved
 import io.github.vandmollevej.photopack.resources.back
 import io.github.vandmollevej.photopack.resources.share_big
 import io.github.vandmollevej.photopack.resources.tag_no_write
+import io.github.vandmollevej.photopack.resources.tag_not_removed
 import io.github.vandmollevej.photopack.resources.tag_not_saved
 import io.github.vandmollevej.photopack.resources.tag_saved
 import io.github.vandmollevej.photopack.net.Person
@@ -888,7 +889,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             )
             PlusBox.Tags -> TagBox(
                 api = services.api,
+                photo = targets.singleOrNull(),
                 onDismiss = { plusBox = null },
+                onRemoved = { library.reload() },
+                onNotRemoved = { problem ->
+                    scope.launch { tagMessage = getString(problem?.sentence() ?: Res.string.tag_not_removed) }
+                },
                 onSave = { tags ->
                     val ids = actionIds.toList()
                     selection = Selection()

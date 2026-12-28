@@ -85,7 +85,7 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .vbar{display:flex;justify-content:center;gap:16px;padding:0 0 16px;flex:none}
 .vbar .c{width:64px;height:64px}.vbar svg{width:28px;height:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{background:#F9F2E6;border:1px solid #E0D0C0;border-radius:18px;padding:6px 14px}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:18px;padding:6px 14px}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
 .albums{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding-top:8px}
 .album{background:none;border:0;padding:0;text-align:left}.album .ph{height:200px;border-radius:12px;width:100%;display:block}
 .faces{display:flex;flex-wrap:wrap;gap:16px;padding-top:8px}
