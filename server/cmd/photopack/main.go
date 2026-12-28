@@ -44,6 +44,12 @@ func main() {
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		log.Fatalf("data folder: %v", err)
 	}
+	// Before a new build touches the databases, they are copied: what users have made must outlive every update.
+	for _, name := range []string{"photopack.sqlite", "faces.sqlite"} {
+		if err := store.Backup(filepath.Join(cfg.DataDir, name), version.Version); err != nil {
+			log.Fatalf("could not copy %s before starting: %v", name, err)
+		}
+	}
 	st, err := store.Open(filepath.Join(cfg.DataDir, "photopack.sqlite"))
 	if err != nil {
 		log.Fatalf("index: %v", err)

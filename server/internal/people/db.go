@@ -295,7 +295,7 @@ func (d *DB) DefaultFolderMode(ctx context.Context, folderID, mode string) error
 	return err
 }
 
-// deleteFolderFaces removes the faces of a folder, the record of what was read, and the people that are left empty.
+// deleteFolderFaces removes the faces of a folder, the record of what was read, and the people without a name that are left empty.
 func deleteFolderFaces(ctx context.Context, x execer, folderID string) error {
 	for _, q := range []string{
 		`DELETE FROM rejections WHERE face_id IN (SELECT id FROM faces WHERE folder_id = ?)`,
@@ -306,8 +306,7 @@ func deleteFolderFaces(ctx context.Context, x execer, folderID string) error {
 			return err
 		}
 	}
-	_, err := x.ExecContext(ctx, `DELETE FROM people WHERE NOT EXISTS (SELECT 1 FROM faces WHERE faces.person_id = people.id)`)
-	return err
+	return deleteEmptyPeople(ctx, x)
 }
 
 // inList makes the placeholders of an IN list and the arguments for it.
