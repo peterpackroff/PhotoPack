@@ -1,11 +1,14 @@
 package httpapi
 
-// What lies in the recycle bin of the shared folders (DSM's "#recycle"), for looking at. PhotoPack changes nothing
-// there. Who may see it in a folder: whoever may delete in it, and may read the folder that a file came from.
+// What a user has deleted through PhotoPack and that still lies in the recycle bin of its shared folder (DSM's
+// "#recycle"). Each user sees, and can put back, only what that user deleted. It also takes the right to delete in the
+// folder and to read the folder that a file came from; putting back takes the right to upload too.
 
 import (
 	"context"
+	"errors"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path"
@@ -16,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/albums"
 	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 	"github.com/Vandmollevej/PhotoPack/server/internal/thumb"
@@ -25,8 +29,6 @@ const maxRecycled = 500
 
 var shareRootPattern = regexp.MustCompile(`^(/volume[0-9]+/[^/]+)(/.*)?$`)
 
-var recycledTypes = []string{".jpg", ".jpeg", ".png", ".gif", ".heic", ".heif", ".tif", ".tiff", ".webp", ".mp4", ".mov"}
-
 type recycledJSON struct {
 	FolderID  string `json:"folder_id"`
 	Path      string `json:"path"` // as it lay below the attached folder
@@ -34,9 +36,28 @@ type recycledJSON struct {
 	DeletedAt string `json:"deleted_at"`
 }
 
+type restoreRequest struct {
+	Items []struct {
+		FolderID string `json:"folder_id"`
+		Path     string `json:"path"`
+	} `json:"items"`
+}
+
+type restoreFailedJSON struct {
+	FolderID string `json:"folder_id"`
+	Path     string `json:"path"`
+	Error    string `json:"error"`
+}
+
+type restoreResultJSON struct {
+	Restored int                 `json:"restored"`
+	Failed   []restoreFailedJSON `json:"failed"`
+}
+
 func (s *Server) recycleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/recycle", s.withUser(s.recycleList))
 	mux.HandleFunc("GET /api/v1/recycle/thumbnail", s.withUser(s.recycleThumbnail))
+	mux.HandleFunc("POST /api/v1/recycle/restore", s.withUser(s.recycleRestore))
 }
 
 // recycleRoot is where the deleted files of an attached folder lie: the recycle bin is at the root of the shared
@@ -49,110 +70,190 @@ func recycleRoot(root string) string {
 	return filepath.Join(filepath.FromSlash(m[1]), "#recycle", filepath.FromSlash(m[2]))
 }
 
-// deletedReadable says which of the folders, that files were deleted from, the user may not read.
-func (s *Server) deletedDenied(ctx context.Context, u access.User, folderID string, dirs []string) ([]string, error) {
-	return access.Denied(ctx, s.deps.Access, u, access.FolderID(folderID), dirs, true)
+// deletionOf notes what is about to be deleted, while the file is still there to be measured. Nil when it cannot be.
+func deletionOf(u access.User, f store.Folder, name, video string) *store.Recycled {
+	info, err := os.Lstat(filepath.Join(f.RootPath, filepath.FromSlash(name)))
+	if err != nil {
+		return nil
+	}
+	return &store.Recycled{FolderID: f.ID, RelPath: name, VideoPath: video, UserID: u.ID, Size: info.Size(), MTime: info.ModTime().Unix()}
+}
+
+func (s *Server) rememberDeleted(ctx context.Context, r *store.Recycled) {
+	if r == nil {
+		return
+	}
+	r.DeletedAt = s.now()
+	if err := s.deps.Store.SaveRecycled(ctx, *r); err != nil {
+		log.Printf("recycle bin: could not remember a deletion: %v", err)
+	}
+}
+
+// inBin says whether the file that was deleted still lies in the recycle bin.
+func inBin(f store.Folder, r store.Recycled) bool {
+	if !fs.ValidPath(r.RelPath) {
+		return false
+	}
+	root, err := pathsafe.OpenRoot(recycleRoot(f.RootPath))
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	info, err := root.Lstat(r.RelPath)
+	return err == nil && info.Mode().IsRegular() && info.Size() == r.Size && info.ModTime().Unix() == r.MTime
+}
+
+// ownDeleted returns what the user deleted, is still in the recycle bin and may still be seen by the user.
+func (s *Server) ownDeleted(ctx context.Context, u access.User) ([]store.Recycled, map[string]store.Folder, map[string]access.Rights, error) {
+	all, err := s.deps.Store.RecycledBy(ctx, u.ID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	folders, rights := map[string]store.Folder{}, map[string]access.Rights{}
+	var out []store.Recycled
+	for _, r := range all {
+		f, ok := folders[r.FolderID]
+		if !ok {
+			if f, err = s.deps.Store.Folder(ctx, r.FolderID); errors.Is(err, store.ErrNotFound) {
+				continue
+			} else if err != nil {
+				return nil, nil, nil, err
+			}
+			got, err := s.deps.Access.Rights(ctx, u, access.FolderID(f.ID))
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			folders[f.ID], rights[f.ID] = f, got
+		}
+		if !rights[f.ID].Read || !rights[f.ID].Delete || !inBin(f, r) {
+			continue
+		}
+		if dir := path.Dir(r.RelPath); dir != "." {
+			denied, err := access.Denied(ctx, s.deps.Access, u, access.FolderID(f.ID), []string{dir}, true)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			if len(denied) > 0 {
+				continue
+			}
+		}
+		if out = append(out, r); len(out) == maxRecycled {
+			break
+		}
+	}
+	return out, folders, rights, nil
 }
 
 func (s *Server) recycleList(w http.ResponseWriter, r *http.Request, u access.User) {
-	all, err := s.deps.Store.Folders(r.Context())
+	own, _, _, err := s.ownDeleted(r.Context(), u)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not list folders")
+		writeError(w, http.StatusInternalServerError, "could not list the recycle bin")
 		return
 	}
 	out := []recycledJSON{}
-	for _, f := range all {
-		rights, err := s.deps.Access.Rights(r.Context(), u, access.FolderID(f.ID))
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not check the rights")
-			return
-		}
-		if !rights.Read || !rights.Delete {
-			continue
-		}
-		found, dirs := recycled(f)
-		denied, err := s.deletedDenied(r.Context(), u, f.ID, dirs)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not check the rights")
-			return
-		}
-		for _, item := range found {
-			if !underAny(path.Dir(item.Path), denied) {
-				out = append(out, item)
-			}
-		}
-	}
-	slices.SortFunc(out, func(a, b recycledJSON) int { return strings.Compare(b.DeletedAt, a.DeletedAt) })
-	if len(out) > maxRecycled {
-		out = out[:maxRecycled]
+	for _, item := range own {
+		out = append(out, recycledJSON{FolderID: item.FolderID, Path: item.RelPath, Name: path.Base(item.RelPath),
+			DeletedAt: item.DeletedAt.UTC().Format(time.RFC3339)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
-func underAny(dir string, denied []string) bool {
-	for _, d := range denied {
-		if dir == d || strings.HasPrefix(dir, d+"/") {
-			return true
-		}
+// recycleRestore puts files that the user deleted back where they lay. A file that has taken the name since is kept,
+// and the returning one gets a number after its name.
+func (s *Server) recycleRestore(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req restoreRequest
+	if !decodeBigJSON(w, r, &req) {
+		return
 	}
-	return false
+	if len(req.Items) == 0 || len(req.Items) > maxDeleted {
+		writeError(w, http.StatusBadRequest, "items must name 1 to 500 files")
+		return
+	}
+	s.moveMu.Lock()
+	defer s.moveMu.Unlock()
+	ctx := context.WithoutCancel(r.Context())
+	own, folders, rights, err := s.ownDeleted(ctx, u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list the recycle bin")
+		return
+	}
+	found := map[string]store.Recycled{}
+	for _, item := range own {
+		found[item.FolderID+"/"+item.RelPath] = item
+	}
+	result := restoreResultJSON{Failed: []restoreFailedJSON{}}
+	for _, want := range req.Items {
+		key := want.FolderID + "/" + want.Path
+		item, ok := found[key]
+		why := "not found"
+		switch {
+		case ok && !rights[item.FolderID].Upload:
+			why = "not allowed"
+		case ok:
+			why = s.restoreOne(ctx, folders[item.FolderID], item)
+		}
+		if why != "" {
+			result.Failed = append(result.Failed, restoreFailedJSON{FolderID: want.FolderID, Path: want.Path, Error: why})
+			continue
+		}
+		delete(found, key)
+		result.Restored++
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
-// recycled reads the photos and videos in the recycle bin of a folder, and the folders that they came from.
-func recycled(f store.Folder) (items []recycledJSON, dirs []string) {
-	root := recycleRoot(f.RootPath)
-	seen := map[string]bool{}
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // what cannot be read is not shown
-		}
-		if d.IsDir() {
-			if p != root && (strings.HasPrefix(d.Name(), "@") || strings.HasPrefix(d.Name(), ".")) {
-				return fs.SkipDir
+// restoreOne moves one file, and the video of its Live Photo, back and tells why it could not, or "".
+func (s *Server) restoreOne(ctx context.Context, f store.Folder, item store.Recycled) string {
+	root, err := pathsafe.OpenRoot(f.RootPath)
+	if err != nil {
+		return "could not restore"
+	}
+	defer root.Close()
+	// The folder that the file came from may have been removed since.
+	dir := path.Dir(item.RelPath)
+	if dir != "." {
+		made := ""
+		for _, part := range strings.Split(dir, "/") {
+			made = path.Join(made, part)
+			if err := root.Mkdir(made, 0o755); errors.Is(err, fs.ErrPermission) {
+				return "no write access"
+			} else if err != nil && !errors.Is(err, fs.ErrExist) {
+				return "could not restore"
 			}
-			return nil
 		}
-		if !d.Type().IsRegular() || !slices.Contains(recycledTypes, strings.ToLower(path.Ext(d.Name()))) {
-			return nil
+	}
+	bin := recycleRoot(f.RootPath)
+	video := item.VideoPath
+	if video != "" {
+		if _, err := os.Lstat(filepath.Join(bin, filepath.FromSlash(video))); err != nil {
+			video = ""
 		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		rel, err := filepath.Rel(root, p)
-		if err != nil {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		if dir := path.Dir(rel); dir != "." && !seen[dir] {
-			seen[dir] = true
-			dirs = append(dirs, dir)
-		}
-		items = append(items, recycledJSON{FolderID: f.ID, Path: rel, Name: d.Name(), DeletedAt: info.ModTime().UTC().Format(time.RFC3339)})
-		return nil
-	})
-	return items, dirs
+	}
+	moved, err := albums.Run(albums.Move{SourceRoot: bin, File: item.RelPath, Video: video, TargetRoot: f.RootPath, Dir: dir})
+	switch {
+	case errors.Is(err, albums.ErrNoAccess):
+		return "no write access"
+	case errors.Is(err, albums.ErrNotFound):
+		return "not found"
+	case err != nil:
+		log.Printf("recycle bin: could not restore a file: %v", err)
+		return "could not restore"
+	}
+	if err := s.deps.Store.ForgetRecycled(ctx, f.ID, item.RelPath); err != nil {
+		log.Printf("recycle bin: could not forget a deletion: %v", err)
+	}
+	s.indexUpload(ctx, f, root, moved.File)
+	return ""
 }
 
 func (s *Server) recycleThumbnail(w http.ResponseWriter, r *http.Request, u access.User) {
 	folderID, rel := r.URL.Query().Get("folder_id"), r.URL.Query().Get("path")
-	f, err := s.deps.Store.Folder(r.Context(), folderID)
-	if err != nil {
+	own, folders, _, err := s.ownDeleted(r.Context(), u)
+	if err != nil || !slices.ContainsFunc(own, func(i store.Recycled) bool { return i.FolderID == folderID && i.RelPath == rel }) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	rights, err := s.deps.Access.Rights(r.Context(), u, access.FolderID(f.ID))
-	if err != nil || !rights.Read || !rights.Delete {
-		writeError(w, http.StatusNotFound, "not found")
-		return
-	}
-	if dir := path.Dir(rel); dir != "." {
-		denied, err := s.deletedDenied(r.Context(), u, f.ID, []string{dir})
-		if err != nil || len(denied) > 0 {
-			writeError(w, http.StatusNotFound, "not found")
-			return
-		}
-	}
+	f := folders[folderID]
 	file, err := pathsafe.Open(recycleRoot(f.RootPath), rel)
 	if err != nil {
 		fileError(w, err)

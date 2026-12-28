@@ -315,7 +315,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen
+    // The recycle bin is a box over the app, so the app is blurred behind it too.
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || route == Route.RecycleBin
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -955,6 +956,7 @@ private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String
         Route.People -> PeopleScreen(services, onBack)
         Route.FaceTraining -> FaceTrainingScreen(services, onBack)
         Route.Settings -> SettingsScreen(services, onBack)
+        Route.RecycleBin -> RecycleScreen(services, onBack)
     }
 }
 

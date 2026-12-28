@@ -118,6 +118,16 @@ CREATE TABLE IF NOT EXISTS meta(
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recycled(
+  folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  rel_path TEXT NOT NULL,
+  video_path TEXT NOT NULL DEFAULT '',
+  user_id TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  PRIMARY KEY(folder_id, rel_path)
+);
 `
 
 // Open opens (and creates) the database file at path. It uses a write-ahead log, so that listing photos does not wait
@@ -801,4 +811,46 @@ func (s *Store) ForgetPhoto(ctx context.Context, id string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// Recycled is a file that a user deleted through PhotoPack. Size and MTime tell it from another file that later lands at
+// the same place in the recycle bin.
+type Recycled struct {
+	FolderID, RelPath, VideoPath, UserID string
+	Size, MTime                          int64
+	DeletedAt                            time.Time
+}
+
+// SaveRecycled remembers who deleted a file. A later deletion from the same place takes over.
+func (s *Store) SaveRecycled(ctx context.Context, r Recycled) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO recycled(folder_id, rel_path, video_path, user_id, size, mtime, deleted_at)
+VALUES(?, ?, ?, ?, ?, ?, ?)`, r.FolderID, r.RelPath, r.VideoPath, r.UserID, r.Size, r.MTime, r.DeletedAt.Unix())
+	return err
+}
+
+// RecycledBy returns what the user has deleted, newest first.
+func (s *Store) RecycledBy(ctx context.Context, userID string) ([]Recycled, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT folder_id, rel_path, video_path, size, mtime, deleted_at FROM recycled
+WHERE user_id = ? ORDER BY deleted_at DESC, rel_path`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Recycled
+	for rows.Next() {
+		r := Recycled{UserID: userID}
+		var at int64
+		if err := rows.Scan(&r.FolderID, &r.RelPath, &r.VideoPath, &r.Size, &r.MTime, &at); err != nil {
+			return nil, err
+		}
+		r.DeletedAt = time.Unix(at, 0)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ForgetRecycled drops the memory of a deletion, when the file is out of the recycle bin again.
+func (s *Store) ForgetRecycled(ctx context.Context, folderID, relPath string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM recycled WHERE folder_id = ? AND rel_path = ?`, folderID, relPath)
+	return err
 }
