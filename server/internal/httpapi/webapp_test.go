@@ -36,7 +36,7 @@ func TestBrowserNeedsThePasskey(t *testing.T) {
 	var cookies []*http.Cookie
 	call := func(method, path, body string, browser bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Header.Set("X-Test-User", "alice")
+		req.Header.Set("X-Test-User", "parent")
 		if browser {
 			req.Header.Set("Sec-Fetch-Site", "same-origin")
 		}
