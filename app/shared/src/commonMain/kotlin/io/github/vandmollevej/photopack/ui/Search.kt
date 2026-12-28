@@ -1,6 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.ui.text.input.VisualTransformation
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.resources.sort_name
+import io.github.vandmollevej.photopack.resources.sort_date
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -373,7 +376,8 @@ internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modi
 
 /**
  * The text field of the app: a pill 44 dp high, blue frame while it is in use and the edge colour otherwise, with [hint]
- * in it while it is empty. Every field of the app is this one (the owner, 2026-12-28).
+ * in it while it is empty. Every field of the app is this one (the owner, 2026-12-28). With [onOpen] nothing is typed
+ * here: a touch opens the box that the typing is done in.
  */
 @Composable
 internal fun PillField(
@@ -387,6 +391,7 @@ internal fun PillField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val brown = PhotoPackColors.Brown
@@ -396,13 +401,14 @@ internal fun PillField(
             .height(PillHeight)
             .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
             .background(PhotoPackColors.Cream, CircleShape)
+            .then(if (onOpen == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onOpen))
             .padding(start = 16.dp, end = if (trailing == null) 16.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke()
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text(hint, color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
+            if (onOpen == null) BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 enabled = enabled,
@@ -428,6 +434,7 @@ internal fun SearchField(
     filtered: Boolean,
     onFilter: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val brown = PhotoPackColors.Brown
@@ -437,6 +444,7 @@ internal fun SearchField(
         onValueChange = onText,
         hint = stringResource(hint),
         modifier = modifier,
+        onOpen = onOpen,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
         leading = if (onFilter != null) null else {
@@ -471,10 +479,14 @@ internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
     ViewMode.Detail -> Res.string.view_detail
 }
 
-/** The box of the filter: what to search among. A tap on the chosen one takes the choice away. */
+/**
+ * The box of the filter: what to search among, and at the bottom, on its own, how the albums are ordered (the owner,
+ * 2026-12-28). A tap on the chosen kind takes the choice away.
+ */
 @Composable
-internal fun FilterBox(chosen: SearchKind?, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
+internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort) -> Unit, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
     BoxOverlay(onDismiss) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
         SearchKind.entries.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { kind ->
@@ -487,6 +499,11 @@ internal fun FilterBox(chosen: SearchKind?, onDismiss: () -> Unit, onChoose: (Se
                     IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }
                 }
             }
+        }
+        BoxDivider(0.dp)
+        Column(Modifier.fillMaxWidth()) {
+            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
+            MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
         }
     }
 }
