@@ -67,6 +67,7 @@ type Server struct {
 	thumbKeys  keyLock
 	zipSem     chan struct{} // limits how many zip files are sent at the same time
 	tagMu      sync.Mutex    // one change of tags at a time
+	prints     printQueue    // the files that wait to be hashed for finding duplicates
 	tagJobs    sync.WaitGroup
 	moveMu     sync.Mutex // one move of photos at a time, so that two of them cannot take the same name
 	keyMu      sync.Mutex
@@ -87,6 +88,7 @@ func New(cfg config.Config, deps Deps) *Server {
 	s := &Server{
 		cfg: cfg, deps: deps, thumbSem: make(chan struct{}, maxThumbJobs),
 		warmSem: make(chan struct{}, 1), warmPace: 1, warmFailed: map[string]struct{}{},
+		prints: printQueue{wake: make(chan struct{}, 1)},
 	}
 	if cfg.DataDir != "" {
 		s.thumbDir = filepath.Join(cfg.DataDir, "thumbs")
@@ -129,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/photos/{id}/live", s.withUser(s.live))
 	s.albumRoutes(mux)
 	s.tagRoutes(mux)
+	s.duplicateRoutes(mux)
 	s.uploadRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
