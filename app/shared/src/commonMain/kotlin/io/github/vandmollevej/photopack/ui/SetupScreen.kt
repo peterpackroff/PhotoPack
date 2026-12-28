@@ -1,5 +1,23 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.semantics.Role
+import io.github.vandmollevej.photopack.resources.setup_help_folder_title
+import io.github.vandmollevej.photopack.resources.setup_help_folder
+import io.github.vandmollevej.photopack.resources.setup_help_access_title
+import io.github.vandmollevej.photopack.resources.setup_help_access
+import io.github.vandmollevej.photopack.resources.setup_help_auto_title
+import io.github.vandmollevej.photopack.resources.setup_help_auto
+import io.github.vandmollevej.photopack.resources.setup_help_scope_title
+import io.github.vandmollevej.photopack.resources.setup_help_scope
+import io.github.vandmollevej.photopack.resources.setup_help_delete_title
+import io.github.vandmollevej.photopack.resources.setup_help_delete
+import io.github.vandmollevej.photopack.resources.setup_learn_more
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -33,6 +51,7 @@ import io.github.vandmollevej.photopack.resources.setup_later
 import io.github.vandmollevej.photopack.resources.setup_next
 import io.github.vandmollevej.photopack.resources.setup_title
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,20 +91,24 @@ internal fun SetupScreen(services: AppServices) {
     val albums by services.albums.state.collectAsState()
     LaunchedEffect(services.albums) { services.albums.refresh() }
 
+    var help by remember { mutableStateOf(false) }
+
     Column(
         Modifier
             .fillMaxSize()
+            .then(if (help) Modifier.blur(BackgroundBlur) else Modifier)
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
             .safeDrawingPadding()
             .imePadding(),
     ) {
         // The questions in a box of the same form as the other boxes; the buttons on a line of their own under it.
-        Box(Modifier.weight(1f).fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 70.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 70.dp)) {
             val shape = RoundedCornerShape(28.dp)
             key(at) {
                 Column(
                     Modifier
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
                         .border(1.dp, PhotoPackColors.Edge, shape)
                         .clip(shape)
@@ -108,6 +131,17 @@ internal fun SetupScreen(services: AppServices) {
                     }
                 }
             }
+            // Right under the box, at the right: the longer explanation of the questions on the first page.
+            if (at == 0) {
+                Row(
+                    Modifier.align(Alignment.End).clickable(role = Role.Button) { help = true }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(stringResource(Res.string.setup_learn_more), color = PhotoPackColors.Brown)
+                    Icon(SearchSymbols.Info, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize))
+                }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(EdgePadding), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -124,4 +158,23 @@ internal fun SetupScreen(services: AppServices) {
             )
         }
     }
+
+    if (help) SetupHelp { help = false }
+}
+
+@Composable
+private fun SetupHelp(onClose: () -> Unit) = BoxOverlay(onClose) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        HelpSection(Res.string.setup_help_folder_title, Res.string.setup_help_folder)
+        HelpSection(Res.string.setup_help_access_title, Res.string.setup_help_access)
+        HelpSection(Res.string.setup_help_auto_title, Res.string.setup_help_auto)
+        HelpSection(Res.string.setup_help_scope_title, Res.string.setup_help_scope)
+        HelpSection(Res.string.setup_help_delete_title, Res.string.setup_help_delete)
+    }
+}
+
+@Composable
+private fun HelpSection(title: StringResource, text: StringResource) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+    Text(stringResource(text), color = PhotoPackColors.Brown)
 }

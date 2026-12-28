@@ -214,17 +214,20 @@ internal fun ScreenshotChoice(settings: SyncSettings, choose: (SyncSettings) -> 
     CheckRow(Res.string.sync_screenshots, settings.screenshotsApart) { choose(settings.copy(screenshotsApart = it)) }
     if (!settings.screenshotsApart) return
     var name by remember { mutableStateOf(settings.screenshotFolder) }
-    Line(Res.string.sync_screenshot_folder)
-    LoginField(
-        value = name,
-        onValueChange = {
-            name = it
-            choose(settings.copy(screenshotFolder = it))
-        },
-        label = Res.string.sync_screenshot_folder,
-        enabled = true,
-        keyboardType = KeyboardType.Text,
-    )
+    // The name of a field stands right above it.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line(Res.string.sync_screenshot_folder)
+        LoginField(
+            value = name,
+            onValueChange = {
+                name = it
+                choose(settings.copy(screenshotFolder = it))
+            },
+            label = Res.string.sync_screenshot_folder,
+            enabled = true,
+            keyboardType = KeyboardType.Text,
+        )
+    }
     CheckRow(Res.string.sync_move_screenshots, settings.moveScreenshots) { choose(settings.copy(moveScreenshots = it)) }
 }
 
@@ -265,15 +268,17 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
 @Composable
 private fun NumberField(label: StringResource, value: Int, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(if (value == 0) "" else value.toString()) }
-    Line(label)
-    LoginField(
-        value = text,
-        onValueChange = { typed ->
-            text = typed.filter { it in '0'..'9' }.take(6)
-            onChange(text.toIntOrNull() ?: 0)
-        },
-        label = label,
-        enabled = true,
-        keyboardType = KeyboardType.Number,
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Line(label)
+        LoginField(
+            value = text,
+            onValueChange = { typed ->
+                text = typed.filter { it in '0'..'9' }.take(6)
+                onChange(text.toIntOrNull() ?: 0)
+            },
+            label = label,
+            enabled = true,
+            keyboardType = KeyboardType.Number,
+        )
+    }
 }

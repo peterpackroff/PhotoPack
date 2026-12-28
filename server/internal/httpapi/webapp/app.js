@@ -1482,7 +1482,7 @@ function showSettings() {
   state.tab = 'settings';
   const saved = store.get('upload', {});
   const tree = folderTree(saved, () => save());
-  const shots = check('Put screenshots in a folder of their own', saved.screenshots);
+  const shots = check('Place screenshots in their own folder', saved.screenshots);
   const shotFolder = field('Name of the folder', saved.screenshotFolder || 'Screenshots');
   const dated = check('Put the date in the file name', saved.dateInName);
   const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked }); };
