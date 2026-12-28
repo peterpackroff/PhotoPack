@@ -45,6 +45,7 @@ import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
 import io.github.vandmollevej.photopack.resources.people_photos_count
 import io.github.vandmollevej.photopack.resources.training_done
+import io.github.vandmollevej.photopack.resources.training_ignore_person
 import io.github.vandmollevej.photopack.resources.training_name_hint
 import io.github.vandmollevej.photopack.resources.training_not_a_face
 import io.github.vandmollevej.photopack.resources.training_not_this
@@ -173,6 +174,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             QuietPill(Res.string.training_skip, controller::skip, Modifier.weight(1f), enabled = canAnswer)
             QuietPill(Res.string.training_not_a_face, controller::notAFace, Modifier.weight(1f), enabled = canAnswer)
         }
+        QuietPill(Res.string.training_ignore_person, controller::ignorePerson, Modifier.widthIn(max = 420.dp).fillMaxWidth(), enabled = canAnswer)
         state.message?.let { Text(it, color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
         state.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
     }

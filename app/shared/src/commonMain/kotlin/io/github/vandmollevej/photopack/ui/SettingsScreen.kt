@@ -21,7 +21,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.library.CacheSettings
+import io.github.vandmollevej.photopack.net.PeopleResult
+import io.github.vandmollevej.photopack.net.Problem
+import io.github.vandmollevej.photopack.net.resetPeopleChoices
+import io.github.vandmollevej.photopack.resources.people_cancel
+import io.github.vandmollevej.photopack.resources.settings_reset
+import io.github.vandmollevej.photopack.resources.settings_reset_people
+import io.github.vandmollevej.photopack.resources.settings_reset_people_note
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.settings_cache_size
 import io.github.vandmollevej.photopack.resources.settings_clear
@@ -110,8 +121,39 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                SectionHeading(Res.string.menu_people)
+                ResetPeople(services)
             }
     }
+}
+
+/** Takes back the names, the yes and no and the ignored ones that this user has chosen. It asks once before it does. */
+@Composable
+private fun ResetPeople(services: AppServices) {
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    if (!asking) {
+        QuietPill(Res.string.settings_reset_people, { asking = true }, Modifier.fillMaxWidth())
+    } else {
+        Text(stringResource(Res.string.settings_reset_people_note), color = PhotoPackColors.Brown)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuietPill(Res.string.people_cancel, { asking = false }, Modifier.weight(1f))
+            PillButton(
+                Res.string.settings_reset,
+                {
+                    scope.launch {
+                        val result = services.api.resetPeopleChoices()
+                        problem = (result as? PeopleResult.Failed)?.problem
+                        asking = false
+                    }
+                },
+                Modifier.weight(1f),
+            )
+        }
+    }
+    problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
 }
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */

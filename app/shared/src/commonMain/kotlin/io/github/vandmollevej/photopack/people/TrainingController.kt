@@ -187,6 +187,9 @@ class TrainingController(
     /** "I do not know": the group is left alone for a day. */
     fun skip() = answer { item -> source.skip(item.personId) }
 
+    /** "Ignore person": the group is never asked about or shown again. */
+    fun ignorePerson() = answer { item -> source.ignorePerson(item.personId) }
+
     /** "This is not a face": the clearest face of the group is no longer asked about or shown. */
     fun notAFace() = answer { item ->
         val face = item.faceIds.firstOrNull()

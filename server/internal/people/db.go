@@ -123,6 +123,11 @@ func Open(path string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("update schema: %w", err)
 	}
+	// An ignored person keeps gathering their faces, so they are never asked about again, but is not shown.
+	if _, err := db.Exec(`ALTER TABLE people ADD COLUMN ignored INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		db.Close()
+		return nil, fmt.Errorf("update schema: %w", err)
+	}
 	return &DB{db: db}, nil
 }
 
