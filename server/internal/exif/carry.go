@@ -71,3 +71,38 @@ func upright(b []byte) {
 	}
 	bo.PutUint32(b[end:], 0)
 }
+
+// WithTIFF gives a newly made JPEG picture the EXIF data (TIFF data, as other kinds of file hold it) and the colour
+// profile of the picture it was made from. The new picture stands upright. Either may be empty.
+func WithTIFF(made, tiff, icc []byte) []byte {
+	if len(made) < 2 || made[0] != 0xFF || made[1] != 0xD8 {
+		return made
+	}
+	var added []byte
+	segment := func(marker byte, parts ...[]byte) {
+		length := 2
+		for _, p := range parts {
+			length += len(p)
+		}
+		added = append(added, 0xFF, marker, byte(length>>8), byte(length))
+		for _, p := range parts {
+			added = append(added, p...)
+		}
+	}
+	if isTIFFHeader(tiff) && len(tiff) <= 0xFFFF-8 {
+		t := bytes.Clone(tiff)
+		upright(t)
+		segment(0xE1, []byte("Exif\x00\x00"), t)
+	}
+	// A profile that does not fit one segment is cut into numbered pieces.
+	const piece = 0xFFFF - 16
+	if n := (len(icc) + piece - 1) / piece; n > 0 && n <= 255 {
+		for i := range n {
+			segment(0xE2, []byte("ICC_PROFILE\x00"), []byte{byte(i + 1), byte(n)}, icc[i*piece:min(len(icc), (i+1)*piece)])
+		}
+	}
+	out := make([]byte, 0, len(made)+len(added))
+	out = append(out, made[:2]...)
+	out = append(out, added...)
+	return append(out, made[2:]...)
+}

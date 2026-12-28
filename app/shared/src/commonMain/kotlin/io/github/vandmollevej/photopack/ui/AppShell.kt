@@ -316,7 +316,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
     // The recycle bin is a box over the app, so the app is blurred behind it too.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || route == Route.RecycleBin
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || route == Route.RecycleBin
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -656,7 +656,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             )
         }
 
-        if (searchOpen) {
+        if (searchOpen && !sortOpen) {
             val closeSearch = {
                 searchOpen = false
                 searchText = ""
@@ -676,6 +676,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 onSuggestion = { foundPhotos = it.title to it.filters },
                 onSort = { sortOpen = true },
                 onClose = closeSearch,
+                header = { LibraryBar(onSort = { sortOpen = true }, onSearch = closeSearch) },
             ) { resultsModifier ->
                 SearchResults(
                     text = searchText,
@@ -711,7 +712,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     selection = Selection()
                 },
                 onDismiss = { sortOpen = false },
-                header = if (!searchOpen && tab == FooterTool.Photos) {
+                header = if (tab == FooterTool.Photos) {
                     {
                         LibraryBar(
                             onSort = { sortOpen = false },
@@ -722,14 +723,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             },
                             sorting = true,
                         )
-                        PeriodPill(
-                            period,
-                            onPeriod = {
-                                period = it
-                                sortOpen = false
-                            },
-                            Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
-                        )
+                        if (!searchOpen) {
+                            PeriodPill(
+                                period,
+                                onPeriod = {
+                                    period = it
+                                    sortOpen = false
+                                },
+                                Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
+                            )
+                        }
                     }
                 } else {
                     null
