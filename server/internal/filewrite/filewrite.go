@@ -156,6 +156,9 @@ func rewrite(dir, rel string, change func(old []byte) ([]byte, error), also ...s
 	if err != nil {
 		return err
 	}
+	if bytes.Equal(fresh, old) {
+		return nil
+	}
 
 	// The new file is made next to the old one: a name that starts with a dot is not a photo, and the scanner does not look at it.
 	var suffix [8]byte
@@ -292,4 +295,10 @@ func NewBeside(dir, rel, ext string, plain bool, data []byte, modTime time.Time)
 		return name, nil
 	}
 	return "", ErrFailed
+}
+
+// Metadata changes what a JPEG, HEIC or PNG file rel inside dir says about itself. change gets the whole file and gives
+// the new one; giving the same back writes nothing. The time of the file stays.
+func Metadata(dir, rel string, change func(old []byte) ([]byte, error)) error {
+	return rewrite(dir, rel, change, ".heic", ".heif", ".png")
 }

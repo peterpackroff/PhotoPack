@@ -61,11 +61,11 @@ func writeKeywords(data []byte, all []string, exact bool) ([]byte, error) {
 	var err error
 	switch {
 	case len(data) > 2 && data[0] == 0xFF && data[1] == 0xD8:
-		out, err = jpegWithKeywords(data, all, exact)
+		out, err = jpegWithKeywords(data, all, exact, nil)
 	case bytes.HasPrefix(data, []byte(pngMagic)):
-		out, err = pngWithKeywords(data, all)
+		out, err = pngWithKeywords(data, all, nil)
 	case len(data) > 12 && string(data[4:8]) == "ftyp":
-		out, err = heifWithKeywords(data, all)
+		out, err = heifWithKeywords(data, all, nil)
 	default:
 		return nil, ErrNotJPEG
 	}
@@ -112,7 +112,7 @@ func segment(marker byte, magic string, body []byte) ([]byte, error) {
 	return append(seg, body...), nil
 }
 
-func jpegWithKeywords(data []byte, all []string, exact bool) ([]byte, error) {
+func jpegWithKeywords(data []byte, all []string, exact bool, edit xmpEdit) ([]byte, error) {
 	parts, err := jpegParts(data)
 	if err != nil {
 		return nil, err
@@ -135,7 +135,7 @@ func jpegWithKeywords(data []byte, all []string, exact bool) ([]byte, error) {
 	if xmpPart != nil {
 		old = data[xmpPart.start+4+len(xmpMagic) : xmpPart.end]
 	}
-	packet, err := withSubjects(old, all)
+	packet, err := edit.or(all)(old)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func jpegWithKeywords(data []byte, all []string, exact bool) ([]byte, error) {
 	} else {
 		cuts = append(cuts, cut{insertAt, insertAt, xmpSeg})
 	}
-	if psPart != nil {
+	if psPart != nil && edit == nil {
 		ps, changed := psWithKeywords(data[psPart.start+4+len(photoshop):psPart.end], all, exact)
 		if changed {
 			seg, err := segment(0xED, photoshop, ps)
@@ -242,7 +242,7 @@ func withoutKeywords(sets []dataset, body []byte, all []string) (out []byte, rem
 	return append(out, body[at:]...), removed
 }
 
-func pngWithKeywords(data []byte, all []string) ([]byte, error) {
+func pngWithKeywords(data []byte, all []string, edit xmpEdit) ([]byte, error) {
 	off := 8
 	start, end := -1, -1
 	insertAt := -1
@@ -271,7 +271,7 @@ func pngWithKeywords(data []byte, all []string) ([]byte, error) {
 	if start < 0 {
 		return nil, ErrDamaged
 	}
-	packet, err := withSubjects(old, all)
+	packet, err := edit.or(all)(old)
 	if err != nil {
 		return nil, err
 	}
