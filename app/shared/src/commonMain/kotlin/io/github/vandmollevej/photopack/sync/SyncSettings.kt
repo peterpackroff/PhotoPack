@@ -44,6 +44,10 @@ data class SyncSettings(
     val maxGigabytes: Int = 0,
     /** The limits count: without this every uploaded photo goes, when [remove] is on. */
     val useLimits: Boolean = false,
+    /** A photo deleted in PhotoPack is deleted on the server too; without this only from the phone. */
+    val deleteFromServer: Boolean = true,
+    /** Says what that means before each delete in PhotoPack, until the user has had enough. */
+    val warnOnDelete: Boolean = true,
     /** With [maxCount] for the pictures: the same for the videos. */
     val maxVideos: Int = 0,
     /** Screenshots go to a folder of their own below the chosen folder (requirement R60). */
@@ -90,6 +94,8 @@ data class SyncSettings(
             put("maxGigabytes", maxGigabytes)
             put("maxVideos", maxVideos)
             put("useLimits", useLimits)
+            put("deleteFromServer", deleteFromServer)
+            put("warnOnDelete", warnOnDelete)
             put("screenshotsApart", screenshotsApart)
             put("screenshotFolder", screenshotFolder)
             put("moveScreenshots", moveScreenshots)
@@ -132,6 +138,8 @@ data class SyncSettings(
                 maxCount = number("maxCount"),
                 maxGigabytes = number("maxGigabytes"),
                 maxVideos = number("maxVideos"),
+                deleteFromServer = flag("deleteFromServer", true),
+                warnOnDelete = flag("warnOnDelete", true),
                 // Limits typed before there was a square for them count as before.
                 useLimits = flag("useLimits", number("maxDays") + number("maxCount") + number("maxGigabytes") > 0),
                 // Somebody who set the upload up before this choice was there has not been asked: nothing moves.

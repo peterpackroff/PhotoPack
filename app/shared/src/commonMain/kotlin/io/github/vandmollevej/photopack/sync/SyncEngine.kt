@@ -329,14 +329,20 @@ class SyncEngine(
     suspend fun uploadedOnPhone(): List<String> =
         library.assets().map { it.id }.filter { id -> ledger[id]?.let { it.confirmed && it.photoId.isNotEmpty() } == true }
 
+    /** The phone's copies of these photos of the server. */
+    suspend fun onPhone(photoIds: Collection<String>): List<String> =
+        library.assets().map { it.id }.filter { ledger[it]?.photoId in photoIds }
+
     /** Removes uploaded photos from the phone, because the user has asked for it now. They stay on the server. */
-    suspend fun clear(ids: List<String>) = lock.withLock {
+    suspend fun clear(ids: List<String>): Boolean = lock.withLock {
         // Marked before the phone deletes, so that they are not taken for photos the user deleted.
         val before = ids.mapNotNull { id -> ledger[id]?.let { id to it } }
         before.forEach { (id, e) -> ledger[id] = e.copy(gone = true) }
         ledger.save()
-        if (!library.delete(ids)) before.forEach { (id, e) -> ledger[id] = e }
+        val deleted = library.delete(ids)
+        if (!deleted) before.forEach { (id, e) -> ledger[id] = e }
         ledger.save()
+        deleted
     }
 
     private fun fail(problem: Problem, message: String?) {

@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.sync_delete_from_server
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.runtime.collectAsState
@@ -255,6 +256,7 @@ internal fun UploadChoice(
     TwoChoices(Res.string.sync_delete_on_server, Res.string.sync_yes, Res.string.sync_no, !settings.deleteOnServer) {
         choose(settings.copy(deleteOnServer = !it))
     }
+    CheckRow(Res.string.sync_delete_from_server, settings.deleteFromServer) { choose(settings.copy(deleteFromServer = it)) }
 }
 
 /** Whether screenshots have a folder of their own, its name, and whether those on the NAS are moved there (requirement R60). */
@@ -515,14 +517,18 @@ internal fun ClearUploaded(sync: SyncController) {
             scope.launch {
                 val ids = sync.engine.uploadedOnPhone()
                 if (ids.isEmpty()) return@launch
-                if (sync.library.mayDeleteWithoutAsking()) asking = ids else sync.engine.clear(ids)
+                if (sync.library.mayDeleteWithoutAsking()) {
+                    asking = ids
+                } else {
+                    sync.engine.clear(ids)
+                }
             }
         },
         modifier = Modifier.fillMaxWidth(),
     )
     if (asking.isEmpty()) return
     Dialog(onDismissRequest = { asking = emptyList() }) {
-        DeleteBox(asking.size, onDismiss = { asking = emptyList() }) {
+        DeleteBox(asking.size, onDismiss = { asking = emptyList() }) { _ ->
             val ids = asking
             asking = emptyList()
             scope.launch { sync.engine.clear(ids) }

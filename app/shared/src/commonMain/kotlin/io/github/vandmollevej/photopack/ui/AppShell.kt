@@ -955,16 +955,26 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     ),
                 )
             }
-            PlusBox.Delete -> DeleteBox(actionIds.size, onDismiss = { plusBox = null }, onDelete = {
-                act { ids ->
-                    val result = services.api.deletePhotos(ids)
-                    if (result == null) {
-                        ApiResult.Failed(Problem.ServerFailed)
-                    } else {
-                        ApiResult.Ok(ActionResult(result.deleted.size, ids.size - result.deleted.size, result.reason))
+            PlusBox.Delete -> {
+                val chosen = services.sync.settings.value
+                DeleteBox(actionIds.size, onDismiss = { plusBox = null }, warn = chosen.deleteFromServer && chosen.warnOnDelete) { doNotWarn ->
+                    if (doNotWarn) services.sync.choose(chosen.copy(warnOnDelete = false))
+                    act { ids ->
+                        if (!chosen.deleteFromServer) {
+                            // Only the phone's copies go; the server keeps the photos.
+                            val here = services.sync.engine.onPhone(ids)
+                            val gone = here.isEmpty() || services.sync.engine.clear(here)
+                            return@act ApiResult.Ok(ActionResult(if (gone) here.size else 0, if (gone) 0 else here.size, null))
+                        }
+                        val result = services.api.deletePhotos(ids)
+                        if (result == null) {
+                            ApiResult.Failed(Problem.ServerFailed)
+                        } else {
+                            ApiResult.Ok(ActionResult(result.deleted.size, ids.size - result.deleted.size, result.reason))
+                        }
                     }
                 }
-            })
+            }
             PlusBox.Date -> DateBox(
                 current = targets.firstOrNull()?.takenAtEpochMillis ?: 0L,
                 onDismiss = { plusBox = null },

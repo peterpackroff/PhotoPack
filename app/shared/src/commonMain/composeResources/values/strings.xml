@@ -165,6 +165,8 @@
     <string name="sync_not_set">Not set</string>
     <string name="sync_one_day">1 day</string>
     <string name="sync_days">%1$d days</string>
+    <string name="sync_delete_from_server">Images deleted from within the PhotoPack app will also be deleted from the server</string>
+    <string name="delete_do_not_warn">Do not warn me again</string>
     <string name="sync_clear_uploaded">Clear photos uploaded from phone</string>
     <string name="sync_videos">Also upload videos</string>
     <string name="sync_videos_wifi">Upload videos only on Wi-Fi</string>
