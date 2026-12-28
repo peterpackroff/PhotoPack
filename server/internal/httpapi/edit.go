@@ -15,7 +15,7 @@ import (
 	"path"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
-	"github.com/Vandmollevej/PhotoPack/server/internal/edit"
+	picedit "github.com/Vandmollevej/PhotoPack/server/internal/edit"
 	"github.com/Vandmollevej/PhotoPack/server/internal/exif"
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 	"github.com/Vandmollevej/PhotoPack/server/internal/filewrite"
@@ -58,9 +58,9 @@ func (s *Server) editPhoto(w http.ResponseWriter, r *http.Request, u access.User
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	spec := edit.Spec{Rotate: req.Rotate, Flip: req.Flip, Angle: req.Angle, Color: req.Color}
+	spec := picedit.Spec{Rotate: req.Rotate, Flip: req.Flip, Angle: req.Angle, Color: req.Color}
 	if c := req.Crop; c != nil {
-		spec.Crop = &edit.Crop{X: c.X, Y: c.Y, W: c.W, H: c.H}
+		spec.Crop = &picedit.Crop{X: c.X, Y: c.Y, W: c.W, H: c.H}
 	}
 	if (req.Mode != editCopy && req.Mode != editOverwrite) || spec.Check() != nil {
 		writeError(w, http.StatusBadRequest, "the change is not possible")
@@ -120,7 +120,7 @@ func (s *Server) editPhoto(w http.ResponseWriter, r *http.Request, u access.User
 }
 
 // saveEdit makes the new picture and writes it; it returns the path of the file that has it.
-func saveEdit(folder store.Folder, p store.Photo, spec edit.Spec, turn int, mode string) (string, error) {
+func saveEdit(folder store.Folder, p store.Photo, spec picedit.Spec, turn int, mode string) (string, error) {
 	f, err := pathsafe.Open(folder.RootPath, p.RelPath)
 	if err != nil {
 		return "", err
@@ -145,7 +145,7 @@ func saveEdit(folder store.Folder, p store.Photo, spec edit.Spec, turn int, mode
 		upright := image.NewRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
 		draw.Draw(upright, upright.Bounds(), src, src.Bounds().Min, draw.Src)
 		upright = thumb.Orient(upright, facecv.Turned(orientation, turn))
-		out := edit.Apply(upright, spec, thumb.Orient)
+		out := picedit.Apply(upright, spec, thumb.Orient)
 		var buf bytes.Buffer
 		if format == "png" {
 			err = png.Encode(&buf, out)
