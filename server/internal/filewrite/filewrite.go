@@ -213,3 +213,60 @@ func mapAccess(err error) error {
 	}
 	return err
 }
+
+// Replace puts a changed picture in the place of the file rel inside dir, as carefully as the other writes, and with the
+// time of now, so that the file is read again.
+func Replace(dir, rel string, change func(old []byte) ([]byte, error)) error {
+	exts := []string{".png"}
+	if err := rewrite(dir, rel, change, exts...); err != nil {
+		return err
+	}
+	root, err := openRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return mapAccess(root.Chtimes(filepath.FromSlash(rel), time.Now(), time.Now()))
+}
+
+// NewBeside writes data as a new file next to rel inside dir, named after it with " (redigeret)" and, when that is
+// taken, a number. Nothing that is there is overwritten. It returns the path of the new file, relative to dir.
+func NewBeside(dir, rel string, data []byte, modTime time.Time) (string, error) {
+	if !fs.ValidPath(rel) || rel == "." || strings.ContainsRune(rel, 0) {
+		return "", errors.New("path is outside the attached folder")
+	}
+	root, err := openRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	ext := path.Ext(rel)
+	stem := strings.TrimSuffix(rel, ext)
+	for n := 1; n < 1000; n++ {
+		name := stem + " (redigeret)" + ext
+		if n > 1 {
+			name = stem + " (redigeret " + strconv.Itoa(n) + ")" + ext
+		}
+		f, err := root.OpenFile(filepath.FromSlash(name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", mapAccess(err)
+		}
+		_, err = f.Write(data)
+		if err == nil {
+			err = f.Sync()
+		}
+		if closed := f.Close(); err == nil {
+			err = closed
+		}
+		if err != nil {
+			root.Remove(filepath.FromSlash(name)) // the file was made by this call
+			return "", mapAccess(err)
+		}
+		_ = root.Chtimes(filepath.FromSlash(name), time.Now(), modTime)
+		return name, nil
+	}
+	return "", ErrFailed
+}

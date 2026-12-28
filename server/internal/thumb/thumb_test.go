@@ -78,7 +78,7 @@ func TestOrientMovesTheTopLeftCorner(t *testing.T) {
 		7: {1, 2}, // transversed: bottom-right of the 2 x 3 picture
 		8: {0, 2}, // turned 90 counter-clockwise: bottom-left of the 2 x 3 picture
 	} {
-		out := orient(img, o)
+		out := Orient(img, o)
 		if got := out.At(want.X, want.Y); got != (color.RGBA{255, 0, 0, 255}) {
 			t.Errorf("orientation %d: the red pixel is not at %v", o, want)
 		}

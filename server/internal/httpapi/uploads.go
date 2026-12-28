@@ -48,6 +48,7 @@ func (s *Server) uploadRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/photos/favorite", s.withUser(s.favoritePhotos))
 	mux.HandleFunc("POST /api/v1/photos/hide", s.withUser(s.hidePhotos))
 	mux.HandleFunc("POST /api/v1/photos/duplicate", s.withUser(s.duplicatePhotos))
+	mux.HandleFunc("POST /api/v1/photos/{id}/edit", s.withUser(s.editPhoto))
 	mux.HandleFunc("POST /api/v1/photos/date", s.withUser(s.datePhotos))
 }
 

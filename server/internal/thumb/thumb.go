@@ -86,7 +86,7 @@ func RenderAll(src io.ReadSeeker, orientation int, opts []Options) ([][]byte, er
 	for _, o := range opts {
 		// Shrink first and turn afterwards: turning a small picture is cheap, and cutting the middle square
 		// of a picture gives the same pixels whether it is turned before or after.
-		small := orient(shrink(img, o), orientation)
+		small := Orient(shrink(img, o), orientation)
 		var buf bytes.Buffer
 		if err := jpeg.Encode(&buf, small, &jpeg.Options{Quality: 82}); err != nil {
 			return nil, err
@@ -127,7 +127,8 @@ func shrink(img image.Image, o Options) *image.RGBA {
 // orient turns a picture upright, given its EXIF orientation:
 // 1 upright, 2 mirrored, 3 turned 180, 4 mirrored upside down, 5 transposed, 6 turned 90 clockwise,
 // 7 transversed, 8 turned 90 counter-clockwise.
-func orient(img *image.RGBA, o int) *image.RGBA {
+// Orient turns and mirrors a picture as an EXIF orientation (2 to 8) says.
+func Orient(img *image.RGBA, o int) *image.RGBA {
 	if o < 2 || o > 8 {
 		return img
 	}
