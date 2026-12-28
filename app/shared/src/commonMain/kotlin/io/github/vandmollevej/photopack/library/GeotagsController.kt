@@ -2,6 +2,8 @@ package io.github.vandmollevej.photopack.library
 
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.net.Address
+import io.github.vandmollevej.photopack.net.OwnPlaces
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.CityMatch
 import io.github.vandmollevej.photopack.net.CountryName
@@ -45,6 +47,8 @@ data class OpenPlace(
     val last: String,
     /** The photos of a pin of the map: those taken inside this box. */
     val area: MapArea? = null,
+    /** A place that a person made. */
+    val ownPlace: String? = null,
 )
 
 internal const val DAY_MILLIS = 86_400_000L
@@ -102,6 +106,12 @@ data class GeotagsState(
     val phase: GeotagsPhase = GeotagsPhase.Loading,
     val problem: Problem? = null,
     val summary: PlacesSummary? = null,
+    /** The places that people made, or null while they are not known. */
+    val own: OwnPlaces? = null,
+    /** What the last address search found. */
+    val addresses: List<Address> = emptyList(),
+    /** Why a place could not be saved or an address searched. */
+    val ownProblem: Problem? = null,
     /** The pins of the map, or null while they are not known. */
     val points: List<MapPoint>? = null,
     val pointsProblem: Problem? = null,
@@ -155,6 +165,49 @@ class GeotagsController(
     fun start() {
         loadSummary()
         loadPoints()
+        loadOwn()
+    }
+
+    fun loadOwn() {
+        scope.launch {
+            when (val result = api.ownPlaces()) {
+                is ApiResult.Failed -> if (result.problem == Problem.SessionEnded) onSessionEnded()
+                is ApiResult.Ok -> mutableState.update { it.copy(own = result.value) }
+            }
+        }
+    }
+
+    fun searchAddresses(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.length < 2) return
+        scope.launch {
+            mutableState.update { it.copy(ownProblem = null) }
+            when (val result = api.addresses(trimmed)) {
+                is ApiResult.Failed -> mutableState.update { it.copy(ownProblem = result.problem) }
+                is ApiResult.Ok -> mutableState.update { it.copy(addresses = result.value) }
+            }
+        }
+    }
+
+    fun clearAddresses() = mutableState.update { it.copy(addresses = emptyList(), ownProblem = null) }
+
+    /** Saves a new place; [onSaved] is called when the server has it. */
+    fun createPlace(name: String, icon: String, position: PlacePosition, radius: Double, address: String?, onSaved: () -> Unit) {
+        if (mutableState.value.working) return
+        scope.launch {
+            mutableState.update { it.copy(working = true, ownProblem = null) }
+            when (val result = api.addOwnPlace(name, icon, position, radius, address)) {
+                is ApiResult.Failed -> {
+                    mutableState.update { it.copy(working = false, ownProblem = result.problem) }
+                    if (result.problem == Problem.SessionEnded) onSessionEnded()
+                }
+                is ApiResult.Ok -> {
+                    mutableState.update { it.copy(working = false, addresses = emptyList()) }
+                    loadOwn()
+                    onSaved()
+                }
+            }
+        }
     }
 
     /** Reads again what failed: the photos of the open place, or else the list of places. */
@@ -412,7 +465,8 @@ class GeotagsController(
         PhotoFilter(
             country = open.country,
             place = open.place,
-            noPlace = open.country == null && open.area == null,
+            noPlace = open.country == null && open.area == null && open.ownPlace == null,
+            ownPlace = open.ownPlace,
             from = period?.from,
             to = period?.to,
             area = open.area,

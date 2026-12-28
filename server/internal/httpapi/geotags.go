@@ -202,6 +202,14 @@ func (s *Server) editGeotags(w http.ResponseWriter, r *http.Request, u access.Us
 		return
 	}
 
+	if allowed, err := s.permission(r.Context(), u); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	} else if !allowed.EditShared {
+		writeError(w, http.StatusForbidden, "you may not change shared photos")
+		return
+	}
+
 	check := &changeCheck{s: s, r: r, u: u, byFolder: map[string]error{}}
 	result := geotagResultJSON{Failed: []failedJSON{}, NotWritten: []failedJSON{}}
 	var allowed []string
