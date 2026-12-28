@@ -566,7 +566,7 @@ function selectionBar() {
     action('content_copy', 'Copy', () => copyPhoto(ids()[0])), action('library_add', 'Duplicate', () => bulk('photos/duplicate', { photo_ids: ids() })),
     action('visibility_off', hidden ? 'Unhide' : 'Hide', () => bulk('photos/hide', { photo_ids: ids(), hidden: !hidden })),
     action('share', 'Share', () => shareBox(ids())), action('favorite', 'Favourite', () => bulk('photos/favorite', { photo_ids: ids(), favorite: !byId(state.marked).every((p) => p.favorite) })),
-    action('photo_album', 'Add To', () => addToAlbum(ids())), action('info', 'Adjust Info', () => dateBox(ids())), action('delete', 'Delete', () => deleteBox(ids()))));
+    action('photo_album', '+ Add To', () => addToAlbum(ids())), action('info', 'Adjust Info', () => dateBox(ids())), action('delete', 'Delete', () => deleteBox(ids()))));
 }
 async function bulk(path, body) {
   let changed = 0, failed = 0;
@@ -599,7 +599,7 @@ async function tagBox(ids) {
   const names = new Set([...(all.items || []).map((t) => t.name), ...chosen]);
   const draw = () => chips.replaceChildren(...[...names].filter((n) => n.toLowerCase().includes(search.value.toLowerCase())).map((n) => h('button.chip' + (chosen.has(n) ? '.on' : ''), { onclick: () => { if (!chosen.delete(n)) chosen.add(n); draw(); } }, n)));
   search.oninput = draw; draw();
-  dialog('Add Keywords', search, chips, btn('+ New tag', () => { const n = search.value.trim(); if (n) { names.add(n); chosen.add(n); search.value = ''; draw(); } }, true),
+  dialog('+ Add Keywords', search, chips, btn('+ New tag', () => { const n = search.value.trim(); if (n) { names.add(n); chosen.add(n); search.value = ''; draw(); } }, true),
     btn('Save', async () => {
       if (!chosen.size) { closeLayer(); return; }
       const r = await api('POST', 'tags', { photo_ids: ids, tags: [...chosen] });
@@ -629,7 +629,7 @@ async function addToAlbum(ids) {
   };
   const draw = () => rows.replaceChildren(...list.filter((a) => a.name.toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', a.name, () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
-  dialog('Add to album', search, rows, btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)), true), cancel());
+  dialog('+ Add to album', search, rows, btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)), true), cancel());
 }
 function newAlbum(run) {
   const folders = lib.folders.filter((f) => f.rights.upload);
@@ -658,7 +658,7 @@ function placeBox(ids, after) {
       if (world) world.show(c.longitude, c.latitude);
     })));
   });
-  dialog('Add a location…', search, rows, map, write, h('div.tools', null, cancel(), btn('OK', save))).classList.add('tall');
+  dialog('+ Add a location', search, rows, map, write, h('div.tools', null, cancel(), btn('OK', save))).classList.add('tall');
   search.focus();
   act(async () => { world = await worldMap(map); if (chosen) world.show(chosen.longitude, chosen.latitude); })();
 }
@@ -957,7 +957,7 @@ function showSettings() {
     h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where new photos go'), folder, shots, shotFolder, dated),
     h('br'), h('div.card', null, h('h3', null, 'Cache'), h('span', null, 'Maximum cache size'), cache, btn('Clear cache', () => { pictures.clear(); say('Clear cache'); }, true)),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'),
-      btn('Add another device', async () => { await register(); say('Saved'); }, true),
+      btn('+ Add another device', async () => { await register(); say('Saved'); }, true),
       btn('Remove Face ID', async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
 }
 async function showRecycle() {
@@ -1022,10 +1022,10 @@ function openViewer(list, at) {
       request('HEAD', 'photos/' + p.id + '/original').then((a) => { const n = Number(a.headers.get('Content-Length')); if (n) size.textContent = ' • ' + (n / 1048576).toFixed(1) + ' MB'; }).catch(() => {});
       const after = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) Object.assign(p, fresh); draw(); };
       info.append(
-        h('button.card.link', { onclick: act(() => tagBox([p.id])) }, p.tags.length ? p.tags.join(', ') : 'Add Keywords'),
+        h('button.card.link', { onclick: act(() => tagBox([p.id])) }, p.tags.length ? p.tags.join(', ') : '+ Add Keywords'),
         h('div.card', null, h('span', null, taken.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ' · ' + when), h('button.r.link', { onclick: act(() => { dateBox([p.id]); }) }, 'Adjust'), h('span', null, p.name)),
         h('div.card', null, h('span', null, p.width ? (p.width * p.height / 1e6).toFixed(0) + ' MP • ' + p.width + ' × ' + p.height : '', size)),
-        h('button.card.link', { onclick: act(() => placeBox([p.id], after)) }, p.place || p.country || 'Add a location…'));
+        h('button.card.link', { onclick: act(() => placeBox([p.id], after)) }, p.place || p.country || '+ Add a location'));
     }
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
     view.replaceChildren(
