@@ -1291,9 +1291,20 @@ paths:
   /recycle:
     get:
       tags: [photos]
-      summary: The photos and videos in the recycle bins of the folders where the user may delete (newest first, at most 500)
+      summary: The photos and videos that the user deleted through PhotoPack and that still lie in the recycle bin (newest first, at most 500)
       responses:
         "200": { description: "items [{folder_id, path, name, deleted_at}]; the picture is at /recycle/thumbnail?folder_id=&path=" }
+  /recycle/restore:
+    post:
+      tags: [photos]
+      summary: Put back files that the user deleted through PhotoPack (takes the Delete and Upload rights in the folder)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { items: { type: array, items: { type: object, properties: { folder_id: { type: string }, path: { type: string } } } } } }
+      responses:
+        "200": { description: "restored and failed [{folder_id, path, error}]; a file that has taken the name is kept, and the returning one gets a number" }
   /web/passkey:
     get:
       tags: [settings]
