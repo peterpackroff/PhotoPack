@@ -43,7 +43,7 @@ const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel:
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const field = (placeholder, value, type) => h('input.field', { placeholder, value: value || '', type: type || 'text', ariaLabel: placeholder });
 const check = (label, on) => { const box = h('input', { type: 'checkbox', checked: !!on }); const l = h('label', null, box, label); l.box = box; return l; };
-const row = (icon, label, run, ticked, end, radio) => h('button.r', { onclick: act(run) }, h('b', null, radio ? h('i.radio' + (ticked ? '.on' : '')) : ticked ? svg('check', 20) : ''), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
+const row = (icon, label, run, ticked, end) => h('button.r', { onclick: act(run) }, h('b', null, ticked ? svg('check', 20) : ''), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
 const say = (text) => { note.textContent = text; note.hidden = !text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 6000); };
 // Every action says what went wrong in one place.
@@ -496,17 +496,17 @@ const cancel = () => btn('Cancel', closeLayer, true);
 function filterBox() {
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((t) => h('button' + (state.period === t ? '.on' : ''), { onclick: () => { state.period = t; closeLayer(); render(); } }, t)));
   const set = (key, value) => () => { state[key] = value; closeLayer(); render(); };
-  const filter = (icon, label, value) => row(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media, false, true);
+  const filter = (icon, label, value) => row(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
   drop(seg,
-    h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added', false, true), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured', false, true), h('hr'),
+    h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added'), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured'), h('hr'),
     h('small', null, 'Filter:'),
-    filter('grid_view', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
+    filter('', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
     filter('share', 'Shared by Me', 'byme'), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
     row('photo_library', 'Media Types', mediaBox, !!state.media, true), filter('visibility_off', 'Hidden', 'hidden'), h('hr'),
-    row('', 'View Options', viewBox, false, true));
+    row('', 'View Options', viewBox));
 }
 function mediaBox() {
-  const media = (icon, label, value) => row(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value, false, true);
+  const media = (icon, label, value) => row(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
   drop(media('photo_library', 'Photos', 'photo'), media('motion_photos_on', 'Live Photos', 'live'), media('play_arrow', 'Videos', 'video'), media('screenshot', 'Screenshots', 'screenshot'));
 }
 function viewBox() {

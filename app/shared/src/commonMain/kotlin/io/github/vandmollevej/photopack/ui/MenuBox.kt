@@ -241,16 +241,6 @@ internal fun BoxDivider(space: Dp = LineSpace) {
     HorizontalDivider(Modifier.padding(vertical = space), color = PhotoPackColors.Edge)
 }
 
-/** The radio button of the app: a brown ring, and a thick blue one when chosen. */
-@Composable
-internal fun RadioDot(chosen: Boolean) {
-    Box(
-        Modifier
-            .size(20.dp)
-            .border(if (chosen) 6.dp else 2.dp, if (chosen) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown, CircleShape),
-    )
-}
-
 /** The symbol of a menu item. */
 private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.Sharing -> Symbols.Share
