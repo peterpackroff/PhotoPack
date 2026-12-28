@@ -38,6 +38,8 @@ const h = (tag, props, ...kids) => {
   return e;
 };
 const btn = (text, run, plain) => h('button.btn' + (plain ? '.o' : ''), { onclick: act(run) }, text);
+// Delete and Share are always shown as their icons, never as the words alone.
+const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const field = (placeholder, value, type) => h('input.field', { placeholder, value: value || '', type: type || 'text', ariaLabel: placeholder });
 const check = (label, on) => { const box = h('input', { type: 'checkbox', checked: !!on }); const l = h('label', null, box, label); l.box = box; return l; };
@@ -116,9 +118,25 @@ function forget() {
   sessionStorage.removeItem('pp.token'); localStorage.removeItem('pp.token');
   cookie('', '; Max-Age=0');
 }
+// The bottom of every screen is kept for buttons, on a bar, always at the same place. The buttons of the row at the top
+// are moved down to it; Back, Close, the search fields and the choice of tabs stay where they are.
+function dock(root) {
+  const bar = h('div.bar');
+  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== 'Back' && b.title !== 'Close') bar.append(b); });
+  root.querySelectorAll(':scope > .sub').forEach((s) => { if (!s.querySelector('button, input, h2')) s.remove(); });
+  root.append(bar);
+  const head = root.querySelector(':scope > .sel, :scope > .selhost > .sel');
+  if (head) dockActions(head, bar);
+}
+// The actions on marked photos are in the bar too; what is marked and the X stay at the top.
+function dockActions(head, bar) {
+  bar.querySelector('.acts')?.remove();
+  const acts = head?.querySelector('.acts');
+  if (acts) bar.append(acts);
+}
 function screen(...kids) {
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
-  page.replaceChildren(h('div.center', null, ...kids));
+  page.replaceChildren(h('div.center', null, ...kids), h('div.bar'));
 }
 const logo = () => h('img', { src: 'web/logo.png', alt: 'PhotoPack', width: 96 });
 function showLogin() {
@@ -148,7 +166,7 @@ function showLogin() {
     } catch (err) { say(err.message); }
   };
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
-  page.replaceChildren(form);
+  page.replaceChildren(form, h('div.bar'));
 }
 
 let starting = false;
@@ -243,6 +261,7 @@ function shown() {
       case 'favourites': return p.favorite;
       case 'edited': return p.edited;
       case 'shared': return p.shared_with_me;
+      case 'byme': return p.shared_by_me;
       case 'mine': return p.mine;
       case 'unfiled': return !p.in_album;
       default: return true;
@@ -263,6 +282,7 @@ function frame(...kids) {
   closeOver(); closeLayer(); seen.disconnect();
   topBar = h('header', null, h('img', { src: 'web/logo.png', alt: 'PhotoPack' }), h('nav', null, tab('photos', 'Photos'), tab('albums', 'Albums'), tab('delte', 'Delte')));
   page.replaceChildren(state.marked.size ? selectionBar() : topBar, account(), ...kids.filter(Boolean));
+  dock(page);
 }
 async function go(tab) {
   state.tab = tab; state.marked.clear();
@@ -276,7 +296,7 @@ const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, roun
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
   const view = btn(VIEW_NAMES[state.view], () => { state.view = VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS.length]; store.set('view', state.view); refresh(); }, true);
-  return h('div.sub', null, h('div.tools', null, round('add', 'Upload', () => pickUpload()), round('search', 'Search', searchBox), view, round('menu', 'Menu', menuBox), round('filter_list', 'Sort and filter', filterBox)));
+  return h('div.sub', null, h('div.tools', null, round('add', 'Upload', () => pickUpload()), view, round('menu', 'Menu', menuBox), round('search', 'Search', searchBox), round('filter_list', 'Sort and filter', filterBox)));
 }
 let currentList = [];
 let currentMain = null;
@@ -416,8 +436,10 @@ function showMarks() {
   currentMain?.querySelectorAll('.ph[data-id]').forEach((e) => e.classList.toggle('marked', state.marked.has(e.dataset.id)));
   currentMain?.classList.toggle('marking', state.marked.size > 0);
   const host = overlay.querySelector('.selhost');
-  if (host) host.replaceChildren(...(state.marked.size ? [selectionBar()] : []));
-  else page.firstChild.replaceWith(state.marked.size ? selectionBar() : topBar);
+  const head = state.marked.size ? selectionBar() : null;
+  if (host) host.replaceChildren(...(head ? [head] : []));
+  else page.firstChild.replaceWith(head || topBar);
+  dockActions(head, (host ? host.parentElement : page).querySelector(':scope > .bar'));
 }
 
 // A screen that lies over the page, as a box of the app: rounded, the page blurred behind it, closed with an X.
@@ -437,8 +459,9 @@ function box(title, close, tools, ...body) {
   closeLayer();
   overlay.replaceChildren(h('div.veil.cover'), h('div.box', null,
     h('div.selhost', null, state.marked.size ? selectionBar() : null),
-    h('div.sub', null, h('h2', null, title), h('div.tools', null, tools, round('close', 'Close', () => { state.marked.clear(); return close(); }))),
+    h('div.sub', null, h('div.tools', null, round('close', 'Close', () => { state.marked.clear(); return close(); }), h('h2', null, title)), h('div.tools', null, tools)),
     ...body));
+  dock(overlay.lastChild);
 }
 let redraw = () => refresh();
 let keepScroll = 0;
@@ -446,8 +469,10 @@ let afterChange = null;
 
 // ---- boxes ----
 function closeLayer() { layer.replaceChildren(); }
-function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, ...kids)); return layer.lastChild; }
-function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, title ? h('p', null, title) : null, ...kids)); return layer.lastChild; }
+// The X of a box is always at the same place: its top left corner.
+const cross = () => round('close', 'Close', closeLayer);
+function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
+function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
 const cancel = () => btn('Cancel', closeLayer, true);
 
 function filterBox() {
@@ -458,7 +483,7 @@ function filterBox() {
     h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added'), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured'), h('hr'),
     h('small', null, 'Filter:'),
     filter('grid_view', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
-    row('share', 'Shared by Me', () => showShares('mine')), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
+    filter('share', 'Shared by Me', 'byme'), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
     row('photo_library', 'Media Types', mediaBox, !!state.media, true), filter('visibility_off', 'Hidden', 'hidden'), h('hr'),
     row('', 'View Options', viewBox, false, true));
 }
@@ -542,7 +567,7 @@ function selectionBar() {
     action('content_copy', 'Copy', () => copyPhoto(ids()[0])), action('library_add', 'Duplicate', () => bulk('photos/duplicate', { photo_ids: ids() })),
     action('visibility_off', hidden ? 'Unhide' : 'Hide', () => bulk('photos/hide', { photo_ids: ids(), hidden: !hidden })),
     action('share', 'Share', () => shareBox(ids())), action('favorite', 'Favourite', () => bulk('photos/favorite', { photo_ids: ids(), favorite: !byId(state.marked).every((p) => p.favorite) })),
-    action('photo_album', 'Add To', () => addToAlbum(ids())), action('info', 'Adjust Info', () => dateBox(ids())), action('delete', 'Delete', () => deleteBox(ids()))));
+    action('photo_album', '+ Add To', () => addToAlbum(ids())), action('info', 'Adjust Info', () => dateBox(ids())), action('delete', 'Delete', () => deleteBox(ids()))));
 }
 async function bulk(path, body) {
   let changed = 0, failed = 0;
@@ -555,7 +580,7 @@ async function bulk(path, body) {
 }
 function done() { state.marked.clear(); closeLayer(); redraw(); loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
 function deleteBox(ids, after) {
-  dialog('Move ' + ids.length + ' to the recycle bin?', btn('Delete', async () => {
+  dialog('Move ' + ids.length + ' to the recycle bin?', iconBtn('delete', 'Delete', async () => {
     await bulk('photos/delete', { photo_ids: ids });
     for (const list of [lib.photos, currentList]) for (let i = list.length - 1; i >= 0; i--) if (ids.includes(list[i].id)) list.splice(i, 1);
     redraw();
@@ -575,7 +600,7 @@ async function tagBox(ids) {
   const names = new Set([...(all.items || []).map((t) => t.name), ...chosen]);
   const draw = () => chips.replaceChildren(...[...names].filter((n) => n.toLowerCase().includes(search.value.toLowerCase())).map((n) => h('button.chip' + (chosen.has(n) ? '.on' : ''), { onclick: () => { if (!chosen.delete(n)) chosen.add(n); draw(); } }, n)));
   search.oninput = draw; draw();
-  dialog('Add Keywords', search, chips, btn('+ New tag', () => { const n = search.value.trim(); if (n) { names.add(n); chosen.add(n); search.value = ''; draw(); } }, true),
+  dialog('+ Add Keywords', search, chips, btn('+ New tag', () => { const n = search.value.trim(); if (n) { names.add(n); chosen.add(n); search.value = ''; draw(); } }, true),
     btn('Save', async () => {
       if (!chosen.size) { closeLayer(); return; }
       const r = await api('POST', 'tags', { photo_ids: ids, tags: [...chosen] });
@@ -605,7 +630,7 @@ async function addToAlbum(ids) {
   };
   const draw = () => rows.replaceChildren(...list.filter((a) => a.name.toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', a.name, () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
-  dialog('Add to album', search, rows, btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)), true), cancel());
+  dialog('+ Add to album', search, rows, btn('+ New album', () => newAlbum((folder, name) => move(folder, name, true)), true), cancel());
 }
 function newAlbum(run) {
   const folders = lib.folders.filter((f) => f.rights.upload);
@@ -620,15 +645,23 @@ function placeBox(ids, after) {
   const search = field('Search a city');
   const rows = h('div');
   const write = check('Also write the place into the photo files', false);
+  const map = h('div.map', null, h('canvas'));
+  let world = null, chosen = null;
+  const save = async () => {
+    if (!chosen) throw new Error('Choose a city first.');
+    const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: chosen.country, place: chosen.name, latitude: chosen.latitude, longitude: chosen.longitude, write_files: write.box.checked });
+    say('The place of ' + r.changed + ' photos was changed.'); done(); if (after) after(r);
+  };
   search.oninput = act(async () => {
-    const found = search.value.trim().length < 2 ? [] : await api('GET', 'cities?limit=8&q=' + encodeURIComponent(search.value.trim()));
-    rows.replaceChildren(...found.map((c) => row('location_on', c.name + ', ' + c.country_name, async () => {
-      const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: c.country, place: c.name, latitude: c.latitude, longitude: c.longitude, write_files: write.box.checked });
-      say('The place of ' + r.changed + ' photos was changed.'); done(); if (after) after(r);
+    const found = search.value.trim().length < 2 ? [] : await api('GET', 'cities?limit=5&q=' + encodeURIComponent(search.value.trim()));
+    rows.replaceChildren(...found.map((c) => row('location_on', c.name + ', ' + c.country_name, () => {
+      chosen = c; search.value = c.name; rows.replaceChildren();
+      if (world) world.show(c.longitude, c.latitude);
     })));
   });
-  dialog('Add a location…', search, rows, write, cancel());
+  dialog('+ Add a location', search, rows, map, write, h('div.tools', null, cancel(), btn('OK', save))).classList.add('tall');
   search.focus();
+  act(async () => { world = await worldMap(map); if (chosen) world.show(chosen.longitude, chosen.latitude); })();
 }
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
@@ -674,9 +707,10 @@ async function showPlace(country, place, from, to) {
     btn('Remove place', () => change('clear'), true), btn('Reset place', () => change('reset'), true));
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
-async function showMap() {
-  const [points, raw] = await Promise.all([api('GET', 'places/map'), fetch('web/world.bin').then((a) => a.arrayBuffer())]);
-  const v = new DataView(raw);
+let borders = null;
+async function worldMap(map, points, open) {
+  borders = borders || await fetch('web/world.bin').then((a) => a.arrayBuffer());
+  const v = new DataView(borders);
   let at = 0;
   const rings = [];
   for (let n = v.getUint32(at), i = (at += 4, 0); i < n; i++) {
@@ -687,13 +721,11 @@ async function showMap() {
   }
   const wx = (lon) => (lon + 180) / 360 * 1000;
   const wy = (lat) => { const r = Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(Math.PI / 4 + r / 2)) / Math.PI) / 2 * 1000; };
-  const canvas = h('canvas');
-  const map = h('div.map', null, canvas);
-  state.tab = 'geotags';
-  box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
+  const canvas = map.querySelector('canvas');
   const width = map.clientWidth, height = map.clientHeight;
   canvas.width = width; canvas.height = height;
   let scale = width / 1000, ox = 0, oy = (height - width) / 2;
+  let marked = null;
   const draw = () => {
     const g = canvas.getContext('2d');
     g.fillStyle = '#E0D0C0'; g.fillRect(0, 0, width, height);
@@ -703,6 +735,11 @@ async function showMap() {
       ring.forEach(([lon, lat], i) => g[i ? 'lineTo' : 'moveTo'](ox + wx(lon) * scale, oy + wy(lat) * scale));
       g.closePath(); g.fill(); g.stroke();
     }
+    if (marked) {
+      g.fillStyle = '#0255C9'; g.beginPath();
+      g.arc(ox + wx(marked[0]) * scale, oy + wy(marked[1]) * scale, 8, 0, 2 * Math.PI); g.fill();
+    }
+    if (!points) return;
     const groups = new Map();
     for (const p of points) {
       const x = ox + wx(p.longitude) * scale, y = oy + wy(p.latitude) * scale;
@@ -714,7 +751,7 @@ async function showMap() {
     }
     map.querySelectorAll('.pin').forEach((e) => e.remove());
     for (const c of groups.values()) {
-      const pin = h('button.pin', { onclick: act(async () => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); }) }, String(c.n));
+      const pin = h('button.pin', { onclick: act(() => open(c)) }, String(c.n));
       pin.style.left = c.x / c.n + 'px'; pin.style.top = c.y / c.n + 'px';
       map.append(pin);
     }
@@ -727,6 +764,16 @@ async function showMap() {
   canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); let x = e.clientX, y = e.clientY; canvas.onpointermove = (m) => { ox += m.clientX - x; oy += m.clientY - y; x = m.clientX; y = m.clientY; draw(); }; };
   canvas.onpointerup = () => { canvas.onpointermove = null; };
   draw();
+  return {
+    show(lon, lat) { marked = [lon, lat]; scale = width / 1000 * 40; ox = width / 2 - wx(lon) * scale; oy = height / 2 - wy(lat) * scale; draw(); },
+  };
+}
+async function showMap() {
+  const points = await api('GET', 'places/map');
+  const map = h('div.map', null, h('canvas'));
+  state.tab = 'geotags';
+  box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); });
 }
 
 // ---- people ----
@@ -854,7 +901,7 @@ function shareBox(ids) {
       dialog('Copy the link now. It is not shown again.', link, btn('Copy link', async () => { await navigator.clipboard.writeText(link.value); say('Copied'); }), btn('OK', closeLayer, true));
     };
     dialog('Share · ' + ids.length + ' selected', h('small', null, 'Share with'), kinds, who, h('hr'), h('small', null, 'Expires after'), times,
-      ...(kind === 'link' ? [password, download, once, invited] : []), btn(kind === 'link' ? 'Create link' : 'Share', create), cancel());
+      ...(kind === 'link' ? [password, download, once, invited] : []), kind === 'link' ? btn('Create link', create) : iconBtn('share', 'Share', create), cancel());
   };
   draw();
 }
@@ -911,7 +958,7 @@ function showSettings() {
     h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where new photos go'), folder, shots, shotFolder, dated),
     h('br'), h('div.card', null, h('h3', null, 'Cache'), h('span', null, 'Maximum cache size'), cache, btn('Clear cache', () => { pictures.clear(); say('Clear cache'); }, true)),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'),
-      btn('Add another device', async () => { await register(); say('Saved'); }, true),
+      btn('+ Add another device', async () => { await register(); say('Saved'); }, true),
       btn('Remove Face ID', async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
 }
 async function showRecycle() {
@@ -1148,17 +1195,17 @@ function openViewer(list, at) {
       request('HEAD', 'photos/' + p.id + '/original').then((a) => { const n = Number(a.headers.get('Content-Length')); if (n) size.textContent = ' • ' + (n / 1048576).toFixed(1) + ' MB'; }).catch(() => {});
       const after = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) Object.assign(p, fresh); draw(); };
       info.append(
-        h('button.card.link', { onclick: act(() => tagBox([p.id])) }, p.tags.length ? p.tags.join(', ') : 'Add Keywords'),
+        h('button.card.link', { onclick: act(() => tagBox([p.id])) }, p.tags.length ? p.tags.join(', ') : '+ Add Keywords'),
         h('div.card', null, h('span', null, taken.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) + ' · ' + when), h('button.r.link', { onclick: act(() => { dateBox([p.id]); }) }, 'Adjust'), h('span', null, p.name)),
         h('div.card', null, h('span', null, p.width ? (p.width * p.height / 1e6).toFixed(0) + ' MP • ' + p.width + ' × ' + p.height : '', size)),
-        h('button.card.link', { onclick: act(() => placeBox([p.id], after)) }, p.place || p.country || 'Add a location…'));
+        h('button.card.link', { onclick: act(() => placeBox([p.id], after)) }, p.place || p.country || '+ Add a location'));
     }
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
     view.replaceChildren(
-      h('header', null, round('arrow_back', 'Back', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || '')),
+      h('header', null, round('close', 'Close', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || '')),
       account(),
       h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', 'Back'), pic, nav(1, 'chevron_right', 'Next')), info),
-      strip, bar);
+      strip, h('div.bar', null, bar));
   };
   document.body.insertBefore(view, layer);
   document.addEventListener('keydown', keys);

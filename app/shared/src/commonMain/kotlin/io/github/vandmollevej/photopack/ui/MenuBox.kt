@@ -130,6 +130,8 @@ internal fun BoxOverlay(
     scrolls: Boolean = true,
     /** Given for a wide box that ends above this height, so that what is below it stays visible. */
     bottom: Dp? = null,
+    /** Given for a box that hangs from the top of the screen, under this. */
+    header: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val close = stringResource(Res.string.menu_close)
@@ -145,13 +147,7 @@ internal fun BoxOverlay(
                     onClick = onDismiss,
                 ),
         )
-        val area = if (bottom == null) {
-            Modifier.fillMaxSize().safeDrawingPadding()
-        } else {
-            Modifier.fillMaxWidth().height(bottom)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-        }
-        Box(area, contentAlignment = Alignment.Center) {
+        val box: @Composable () -> Unit = {
             Column(
                 Modifier
                     .padding(EdgePadding)
@@ -162,7 +158,7 @@ internal fun BoxOverlay(
                     .pointerInput(Unit) { detectTapGestures { } }
                     // Not so wide that nothing is left to close it on.
                     .widthIn(max = 420.dp)
-                    .then(if (bottom == null) Modifier else Modifier.fillMaxWidth())
+                    .then(if (bottom == null && header == null) Modifier else Modifier.fillMaxWidth())
                     // A box with a list of its own scrolls that list instead.
                     .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(BoxPadding),
@@ -170,6 +166,20 @@ internal fun BoxOverlay(
                 verticalArrangement = Arrangement.spacedBy(ButtonGap),
                 content = content,
             )
+        }
+        if (header != null) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                header()
+                Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = Alignment.TopCenter) { box() }
+            }
+        } else {
+            val area = if (bottom == null) {
+                Modifier.fillMaxSize().safeDrawingPadding()
+            } else {
+                Modifier.fillMaxWidth().height(bottom)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            }
+            Box(area, contentAlignment = Alignment.Center) { box() }
         }
     }
 }
