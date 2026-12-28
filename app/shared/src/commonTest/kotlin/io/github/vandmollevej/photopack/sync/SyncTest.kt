@@ -27,10 +27,10 @@ class SyncTest {
     @Test
     fun aPhotoGoesWhenOneLimitIsPassed() {
         assertEquals(listOf("1", "10", "50"), removed(SyncSettings(remove = true)))
-        assertEquals(listOf("50"), removed(SyncSettings(remove = true, maxDays = 30)))
-        assertEquals(listOf("10", "50"), removed(SyncSettings(remove = true, maxCount = 1)))
-        assertEquals(listOf("50"), removed(SyncSettings(remove = true, maxGigabytes = 2)))
-        assertEquals(listOf("10", "50"), removed(SyncSettings(remove = true, maxDays = 30, maxCount = 1)))
+        assertEquals(listOf("50"), removed(SyncSettings(remove = true, useLimits = true, maxDays = 30)))
+        assertEquals(listOf("10", "50"), removed(SyncSettings(remove = true, useLimits = true, maxCount = 1)))
+        assertEquals(listOf("50"), removed(SyncSettings(remove = true, useLimits = true, maxGigabytes = 2)))
+        assertEquals(listOf("10", "50"), removed(SyncSettings(remove = true, useLimits = true, maxDays = 30, maxCount = 1)))
     }
 
     @Test
@@ -46,7 +46,7 @@ class SyncTest {
         assertEquals(false, d.remove)
         assertEquals(false, d.dateInName)
         assertEquals(true, d.mobileData)
-        val chosen = d.copy(enabled = true, maxGigabytes = 50, folderId = "f", setupSeen = true)
+        val chosen = d.copy(enabled = true, useLimits = true, maxGigabytes = 50, folderId = "f", setupSeen = true)
         chosen.save(store)
         assertEquals(chosen, SyncSettings.load(store))
     }

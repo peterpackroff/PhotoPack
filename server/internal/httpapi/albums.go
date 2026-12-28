@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log"
 	"net/http"
 	"path"
@@ -13,6 +14,8 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/albums"
 	"github.com/Vandmollevej/PhotoPack/server/internal/indexer"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
+	"github.com/Vandmollevej/PhotoPack/server/internal/rename"
 )
 
 // maxMovedPhotos is how many photos one request may move: a copy between shared folders takes a while, and a request that
@@ -23,6 +26,7 @@ func (s *Server) albumRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/albums", s.withUser(s.listAlbums))
 	mux.HandleFunc("POST /api/v1/albums", s.withUser(s.createAlbum))
 	mux.HandleFunc("POST /api/v1/albums/move", s.withUser(s.moveToAlbum))
+	mux.HandleFunc("POST /api/v1/photos/rename", s.withUser(s.renamePhotos))
 }
 
 // albumJSON is an album: a folder below an attached folder (requirement R68). Count and Covers (the ids of the newest four
@@ -289,4 +293,97 @@ func (s *Server) moveOne(ctx context.Context, id, targetID, targetRoot, dir stri
 		}
 	}
 	return p.ID, ""
+}
+
+type renameItem struct {
+	PhotoID string `json:"photo_id"`
+	// Name is the new name without its ending: the file keeps the ending it has.
+	Name    string `json:"name"`
+}
+
+type renameItemsRequest struct {
+	Items []renameItem `json:"items"`
+}
+
+type renameItemsJSON struct {
+	Renamed int          `json:"renamed"`
+	Failed  []failedJSON `json:"failed"`
+}
+
+// renamePhotos gives photos a new name where they are. It takes the right to write there, never writes over another file,
+// and a photo keeps its id.
+func (s *Server) renamePhotos(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req renameItemsRequest
+	if !decodeBigJSON(w, r, &req) {
+		return
+	}
+	if len(req.Items) == 0 || len(req.Items) > maxMovedPhotos {
+		writeError(w, http.StatusBadRequest, "items must name 1 to 500 photos")
+		return
+	}
+	s.moveMu.Lock()
+	defer s.moveMu.Unlock()
+	// A request that is cut off must not leave a renamed file that the index does not know of.
+	ctx := context.WithoutCancel(r.Context())
+	check := &changeCheck{s: s, r: r, u: u, byFolder: map[string]error{}}
+	result := renameItemsJSON{Failed: []failedJSON{}}
+	for _, item := range req.Items {
+		why, err := check.check(item.PhotoID)
+		if err != nil {
+			why = "could not rename"
+		}
+		changed := false
+		if why == "" {
+			changed, why = s.renameOne(ctx, item.PhotoID, item.Name)
+		}
+		if why != "" {
+			result.Failed = append(result.Failed, failedJSON{PhotoID: item.PhotoID, Error: why})
+		} else if changed {
+			result.Renamed++
+		}
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// renameOne renames one photo, and tells in a word why it could not.
+func (s *Server) renameOne(ctx context.Context, id, name string) (bool, string) {
+	p, err := s.deps.Store.PhotoByID(ctx, id)
+	if err != nil {
+		return false, "not found"
+	}
+	folder, err := s.deps.Store.Folder(ctx, p.FolderID)
+	if err != nil {
+		return false, "not found"
+	}
+	file := name + path.Ext(p.RelPath)
+	if !validFileName(file) {
+		return false, "not a valid name"
+	}
+	to, video := path.Join(path.Dir(p.RelPath), file), ""
+	if p.VideoPath != "" {
+		video = path.Join(path.Dir(p.VideoPath), name+path.Ext(p.VideoPath))
+	}
+	if to == p.RelPath {
+		return false, ""
+	}
+	root, err := pathsafe.OpenRoot(folder.RootPath)
+	if err != nil {
+		return false, "could not rename"
+	}
+	defer root.Close()
+	switch err := rename.MovePair(root, p.RelPath, to, p.VideoPath, video); {
+	case errors.Is(err, fs.ErrExist):
+		return false, "exists"
+	case errors.Is(err, fs.ErrPermission):
+		return false, "no write access"
+	case errors.Is(err, fs.ErrNotExist):
+		return false, "not found"
+	case err != nil:
+		log.Printf("rename: could not rename a photo: %v", err)
+		return false, "could not rename"
+	}
+	if err := s.deps.Store.RenamePhoto(ctx, id, to, video); err != nil {
+		log.Printf("rename: the index could not be told: %v", err) // the next reading of the folder finds the file
+	}
+	return true, ""
 }

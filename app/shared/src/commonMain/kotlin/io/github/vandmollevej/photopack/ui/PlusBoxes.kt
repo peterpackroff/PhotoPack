@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.sync_delete_from_server
+import io.github.vandmollevej.photopack.resources.delete_do_not_warn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import io.github.vandmollevej.photopack.resources.places_address
 import io.github.vandmollevej.photopack.resources.places_ok
 import org.jetbrains.compose.resources.StringResource
@@ -124,9 +128,26 @@ private fun TopAction(icon: ImageVector, title: String, modifier: Modifier, onCl
 
 /** Asks before anything is deleted. */
 @Composable
-internal fun DeleteBox(count: Int, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    BoxOverlay(onDismiss, bar = { IconPill(SearchSymbols.Delete, Res.string.action_delete, onDelete) }) {
-        Text(stringResource(Res.string.action_delete_question, count), color = PhotoPackColors.Brown)
+internal fun DeleteBox(count: Int, onDismiss: () -> Unit, warn: Boolean = false, onDelete: (doNotWarn: Boolean) -> Unit) {
+    var doNotWarn by remember { mutableStateOf(false) }
+    BoxOverlay(onDismiss, bar = { IconPill(SearchSymbols.Delete, Res.string.action_delete, { onDelete(doNotWarn) }) }) {
+        if (!warn) {
+            Text(stringResource(Res.string.action_delete_question, count), color = PhotoPackColors.Brown)
+            return@BoxOverlay
+        }
+        // The warning says what the delete does; the square at the bottom silences it.
+        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Text(stringResource(Res.string.sync_delete_from_server), color = PhotoPackColors.Brown)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = PillHeight)
+                    .toggleable(value = doNotWarn, role = Role.Checkbox) { doNotWarn = it },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TickBox(doNotWarn)
+                Text(stringResource(Res.string.delete_do_not_warn), color = PhotoPackColors.Brown)
+            }
+        }
     }
 }
 

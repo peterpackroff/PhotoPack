@@ -11,6 +11,7 @@ data class LocalAsset(
     val stamp: String,
     val isLive: Boolean = false,
     val isScreenshot: Boolean = false,
+    val isVideo: Boolean = false,
 )
 
 /** A file of an asset, copied to the app so that it can be sent. [release] removes the copy. */
@@ -57,6 +58,9 @@ interface PhotoLibrary {
 
     /** True when the phone lets the app delete without asking each time (Android's media management). */
     fun canDeleteWithoutAsking(): Boolean = false
+
+    /** Android: the user has let the app delete without asking. */
+    fun mayDeleteWithoutAsking(): Boolean = false
 
     /** Android: opens the page of the phone where the user lets the app delete without asking. */
     fun askToDeleteWithoutAsking() {}

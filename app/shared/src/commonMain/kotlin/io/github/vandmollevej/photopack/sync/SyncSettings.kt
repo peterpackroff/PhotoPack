@@ -18,7 +18,7 @@ data class SyncSettings(
     val folderId: String = "",
     /** The folder below that one that new photos go to, such as "2026/Summer"; "" is the folder itself. */
     val folderPath: String = "",
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     /** Only photos that came after the upload was set up; false sends the ones that were there already too. */
     val onlyNew: Boolean = false,
     /** A photo deleted on the phone outside PhotoPack is deleted on the server too, without asking. */
@@ -26,6 +26,14 @@ data class SyncSettings(
     val mobileData: Boolean = true,
     val dateInName: Boolean = false,
     val keepLive: Boolean = true,
+    val videos: Boolean = true,
+    val videosOnlyWifi: Boolean = false,
+    /** How a name with the date looks, with [dateInName]. */
+    val nameFormat: NameFormat = NameFormat.DateFirst,
+    /** With [dateInName]: the photos that are on the server already get such a name too. */
+    val renameUploaded: Boolean = false,
+    /** What happens when the name of a photo is taken on the server by another file. */
+    val onConflict: ConflictPolicy = ConflictPolicy.Ask,
     /** Uploaded photos are removed from the phone. */
     val remove: Boolean = false,
     /** With [remove]: only new photos. */
@@ -34,6 +42,14 @@ data class SyncSettings(
     val maxDays: Int = 0,
     val maxCount: Int = 0,
     val maxGigabytes: Int = 0,
+    /** The limits count: without this every uploaded photo goes, when [remove] is on. */
+    val useLimits: Boolean = false,
+    /** A photo deleted in PhotoPack is deleted on the server too; without this only from the phone. */
+    val deleteFromServer: Boolean = true,
+    /** Says what that means before each delete in PhotoPack, until the user has had enough. */
+    val warnOnDelete: Boolean = true,
+    /** With [maxCount] for the pictures: the same for the videos. */
+    val maxVideos: Int = 0,
     /** Screenshots go to a folder of their own below the chosen folder (requirement R60). */
     val screenshotsApart: Boolean = true,
     val screenshotFolder: String = SCREENSHOTS,
@@ -44,7 +60,7 @@ data class SyncSettings(
     /** The step the setup was left at, so that it goes on from there. */
     val setupStep: Int = 0,
 ) {
-    val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxGigabytes > 0
+    val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxVideos > 0 || maxGigabytes > 0
 
     /** The folder that screenshots go to, below the chosen one, or "" for none. */
     val screenshotAlbum: String
@@ -66,11 +82,20 @@ data class SyncSettings(
             put("mobileData", mobileData)
             put("dateInName", dateInName)
             put("keepLive", keepLive)
+            put("videos", videos)
+            put("videosOnlyWifi", videosOnlyWifi)
+            put("nameFormat", nameFormat.name)
+            put("renameUploaded", renameUploaded)
+            put("onConflict", onConflict.name)
             put("remove", remove)
             put("removeOnlyNew", removeOnlyNew)
             put("maxDays", maxDays)
             put("maxCount", maxCount)
             put("maxGigabytes", maxGigabytes)
+            put("maxVideos", maxVideos)
+            put("useLimits", useLimits)
+            put("deleteFromServer", deleteFromServer)
+            put("warnOnDelete", warnOnDelete)
             put("screenshotsApart", screenshotsApart)
             put("screenshotFolder", screenshotFolder)
             put("moveScreenshots", moveScreenshots)
@@ -102,11 +127,21 @@ data class SyncSettings(
                 mobileData = flag("mobileData", d.mobileData),
                 dateInName = flag("dateInName", d.dateInName),
                 keepLive = flag("keepLive", d.keepLive),
+                videos = flag("videos", d.videos),
+                videosOnlyWifi = flag("videosOnlyWifi", d.videosOnlyWifi),
+                nameFormat = NameFormat.entries.firstOrNull { it.name == (o["nameFormat"] as? JsonPrimitive)?.content } ?: d.nameFormat,
+                renameUploaded = flag("renameUploaded", d.renameUploaded),
+                onConflict = ConflictPolicy.entries.firstOrNull { it.name == (o["onConflict"] as? JsonPrimitive)?.content } ?: d.onConflict,
                 remove = flag("remove", d.remove),
                 removeOnlyNew = flag("removeOnlyNew", d.removeOnlyNew),
                 maxDays = number("maxDays"),
                 maxCount = number("maxCount"),
                 maxGigabytes = number("maxGigabytes"),
+                maxVideos = number("maxVideos"),
+                deleteFromServer = flag("deleteFromServer", true),
+                warnOnDelete = flag("warnOnDelete", true),
+                // Limits typed before there was a square for them count as before.
+                useLimits = flag("useLimits", number("maxDays") + number("maxCount") + number("maxGigabytes") > 0),
                 // Somebody who set the upload up before this choice was there has not been asked: nothing moves.
                 screenshotsApart = flag("screenshotsApart", !flag("setupSeen", false)),
                 screenshotFolder = (o["screenshotFolder"] as? JsonPrimitive)?.content ?: d.screenshotFolder,
@@ -117,3 +152,20 @@ data class SyncSettings(
         }
     }
 }
+
+/** A name with the date: the date before the name, the date and the time before it, or the date after it. */
+enum class NameFormat {
+    DateFirst, DateTimeFirst, DateLast;
+
+    /** [stamp] is when the photo was taken, as 2026-12-27_14.05.09, and [name] the name on the phone. */
+    fun apply(stamp: String, name: String): String = when (this) {
+        DateFirst -> "${stamp.take(10)} $name"
+        DateTimeFirst -> "${stamp.take(16)} $name"
+        DateLast -> {
+            val dot = name.lastIndexOf('.')
+            if (dot <= 0) "$name ${stamp.take(10)}" else "${name.take(dot)} ${stamp.take(10)}${name.drop(dot)}"
+        }
+    }
+}
+
+enum class ConflictPolicy { Ask, KeepBoth, KeepNewest, Ignore }

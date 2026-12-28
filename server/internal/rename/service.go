@@ -271,6 +271,11 @@ func move(root *os.Root, from, to string) error {
 	return root.Rename(from, to)
 }
 
+// MovePair renames a picture and its video, if it has one, and never over another file.
+func MovePair(root *os.Root, from, to, videoFrom, videoTo string) error {
+	return movePair(root, from, to, videoFrom, videoTo)
+}
+
 // movePair renames a picture and, for a Live Photo, its video. Both move or neither does.
 func movePair(root *os.Root, from, to, videoFrom, videoTo string) error {
 	if err := move(root, from, to); err != nil {

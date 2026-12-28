@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import android.widget.NumberPicker
+import androidx.compose.ui.viewinterop.AndroidView
 import android.Manifest
 import android.app.Activity
 import android.os.Build
@@ -66,4 +68,27 @@ actual fun rememberPhotoAccess(library: PhotoLibrary): PhotoAccessRequest {
     // Read again after every answer.
     val access = remember(answered) { library.access() }
     return PhotoAccessRequest(access) { launcher.launch(permissions()) }
+}
+
+@Composable
+actual fun NumberWheel(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    AndroidView(
+        factory = { context ->
+            NumberPicker(context).apply {
+                descendantFocusability = NumberPicker.FOCUS_BLOCK_DESCENDANTS
+                minValue = 0
+                maxValue = labels.lastIndex
+                displayedValues = labels.toTypedArray()
+                value = selected
+                wrapSelectorWheel = false
+                setOnValueChangedListener { _, _, new -> onSelect(new) }
+            }
+        },
+    )
+}
+
+@Composable
+actual fun appVersion(): String {
+    val context = LocalContext.current
+    return remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
 }

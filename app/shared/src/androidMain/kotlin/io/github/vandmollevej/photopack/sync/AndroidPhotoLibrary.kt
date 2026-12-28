@@ -81,7 +81,7 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
                 val taken = c.getLong(2).takeIf { it > 0 } ?: (c.getLong(3) * 1000)
                 val prefix = if (c.getInt(5) == video) "v:" else "i:"
                 val screenshot = c.getInt(5) == image && c.getString(6)?.equals("Screenshots", ignoreCase = true) == true
-                out += LocalAsset(prefix + c.getLong(0), name, taken, c.getLong(4), format.format(Date(taken)), isScreenshot = screenshot)
+                out += LocalAsset(prefix + c.getLong(0), name, taken, c.getLong(4), format.format(Date(taken)), isScreenshot = screenshot, isVideo = prefix == "v:")
             }
         }
         out
@@ -175,6 +175,8 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
     }
 
     override fun canDeleteWithoutAsking(): Boolean = Build.VERSION.SDK_INT >= 31 && !MediaStore.canManageMedia(context)
+
+    override fun mayDeleteWithoutAsking(): Boolean = Build.VERSION.SDK_INT >= 31 && MediaStore.canManageMedia(context)
 
     override fun askToDeleteWithoutAsking() {
         if (Build.VERSION.SDK_INT >= 31) {

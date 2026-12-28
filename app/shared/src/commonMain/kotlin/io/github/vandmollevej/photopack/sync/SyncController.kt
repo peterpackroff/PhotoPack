@@ -37,8 +37,10 @@ class SyncController(
         val before = mutableSettings.value
         next.save(store)
         mutableSettings.value = next
-        if (before.enabled != next.enabled || before.mobileData != next.mobileData) {
-            library.schedule(next.enabled, next.mobileData)
+        // Nothing is scheduled before the setup is done with, though the upload is on to begin with.
+        val on = next.setupSeen && next.enabled
+        if ((before.setupSeen && before.enabled) != on || before.mobileData != next.mobileData) {
+            library.schedule(on, next.mobileData)
         }
         wake.trySend(Unit)
     }
