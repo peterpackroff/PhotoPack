@@ -93,3 +93,15 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 #note{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#F9F2E6;border:1px solid #0255C9;border-radius:22px;padding:10px 20px;z-index:30}
 @media (max-width:700px){.box{inset:8px}aside{position:absolute;inset:72px 0 0;width:auto;background:#F9F2E6;z-index:3}nav{gap:12px;margin:0}header{padding:8px 12px}header img{height:32px}.sub{padding-right:84px;padding-left:12px}main{padding:0 12px 24px}.scrub{display:none}.seg button{min-width:0}}
 .pic .c,.pic .kind{z-index:1}.pic .c{position:relative}
+.veil.cover.top{z-index:13}.box.top{z-index:14}
+.tagger{display:flex;flex-direction:column;align-items:center;gap:12px}.tagger p{margin:0}
+.marking-pic{position:relative;flex:none;touch-action:none;user-select:none}
+.marking-pic img,.marking-pic canvas{display:block;max-width:100%;max-height:52vh}
+.marks{position:absolute;inset:0}
+.frame{position:absolute;border:2px solid #F9F2E6;pointer-events:none}.frame.on{border-color:#0255C9}
+.frame.crop{pointer-events:auto;cursor:move}
+.frame i{position:absolute;width:16px;height:16px;border-radius:50%;background:#0255C9}
+.frame i.nw{left:-8px;top:-8px;cursor:nwse-resize}.frame i.ne{right:-8px;top:-8px;cursor:nesw-resize}.frame i.sw{left:-8px;bottom:-8px;cursor:nesw-resize}.frame i.se{right:-8px;bottom:-8px;cursor:nwse-resize}
+.cropping{overflow:visible}
+.edit-tools{display:flex;flex-direction:column;align-items:center;gap:10px;width:420px;max-width:100%}
+.amount{width:100%}.amount span{width:96px;flex:none}.amount input{flex:1;accent-color:#0255C9}
