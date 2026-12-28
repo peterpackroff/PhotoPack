@@ -100,7 +100,12 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 		x, y, w, h        float64
 	}
 	var olds []old
-	rows, err := tx.QueryContext(ctx, `SELECT id, x, y, w, h, COALESCE(person_id, ''), state FROM faces WHERE photo_id = ? AND state != ?`, r.PhotoID, StateManual)
+	query := `SELECT id, x, y, w, h, COALESCE(person_id, ''), state FROM faces WHERE photo_id = ? AND state != ?`
+	// A picture that could not be read says nothing about its faces: they all stay.
+	if r.Error != "" {
+		query += ` AND 0`
+	}
+	rows, err := tx.QueryContext(ctx, query, r.PhotoID, StateManual)
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +122,9 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 	was, err := turnBefore(ctx, tx, r.PhotoID)
 	if err != nil {
 		return nil, err
+	}
+	if r.Error != "" {
+		r.Turn = was
 	}
 	for i := range olds {
 		o := &olds[i]
@@ -135,8 +143,23 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 			return nil, err
 		}
 	}
-	if len(olds) > 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM faces WHERE photo_id = ? AND state != ?`, r.PhotoID, StateManual); err != nil {
+	// When only the program is new, not the file, what a user confirmed stays, also where the face is not found again.
+	var sameFile bool
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) > 0 FROM analyzed WHERE photo_id = ? AND size = ? AND mtime = ?`,
+		r.PhotoID, r.Size, r.ModTime.Unix()).Scan(&sameFile); err != nil {
+		return nil, err
+	}
+	confirmed := map[string]Face{}
+	for _, o := range olds {
+		if sameFile && o.state == StateConfirmed && o.person != "" {
+			f, err := scanFace(tx.QueryRowContext(ctx, `SELECT `+faceColumns+` FROM faces WHERE id = ?`, o.id))
+			if err != nil {
+				return nil, err
+			}
+			f.X, f.Y, f.W, f.H = o.x, o.y, o.w, o.h
+			confirmed[o.id] = f
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM faces WHERE id = ?`, o.id); err != nil {
 			return nil, err
 		}
 	}
@@ -162,6 +185,7 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 			err := tx.QueryRowContext(ctx, `SELECT scope FROM people WHERE id = ?`, o.person).Scan(&scope)
 			if err == nil && scope == r.Scope {
 				f.PersonID, f.State = o.person, StateConfirmed
+				delete(confirmed, o.id)
 				for _, p := range rejectedBefore[o.id] {
 					if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO rejections(face_id, person_id) VALUES(?, ?)`, f.ID, p); err != nil {
 						return nil, err
@@ -183,6 +207,17 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 		s.dirty[f.PersonID] = true
 		ids[i] = f.ID
 	}
+	// The confirmed faces that were not found again are put back as they were.
+	for id, f := range confirmed {
+		if err := insertFace(ctx, tx, f); err != nil {
+			return nil, err
+		}
+		for _, p := range rejectedBefore[id] {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO rejections(face_id, person_id) VALUES(?, ?)`, id, p); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `
 INSERT INTO analyzed(photo_id, folder_id, size, mtime, model_version, face_count, error, at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(photo_id) DO UPDATE SET folder_id = excluded.folder_id, size = excluded.size, mtime = excluded.mtime,
@@ -201,7 +236,9 @@ ON CONFLICT(photo_id) DO UPDATE SET folder_id = excluded.folder_id, size = exclu
 	}
 	committed = true
 	for _, o := range olds {
-		s.removeCrops(o.id)
+		if _, kept := confirmed[o.id]; !kept {
+			s.removeCrops(o.id)
+		}
 	}
 	return ids, nil
 }
@@ -216,8 +253,9 @@ func overlapRatio(ax, ay, aw, ah, bx, by, bw, bh float64) float64 {
 	return inter / (aw*ah + bw*bh - inter)
 }
 
+// A person with a name is never deleted on its own: a user made the name. Without faces the person is not shown.
 func deleteEmptyPeople(ctx context.Context, x execer) error {
-	_, err := x.ExecContext(ctx, `DELETE FROM people WHERE NOT EXISTS (SELECT 1 FROM faces WHERE faces.person_id = people.id)`)
+	_, err := x.ExecContext(ctx, `DELETE FROM people WHERE name IS NULL AND NOT EXISTS (SELECT 1 FROM faces WHERE faces.person_id = people.id)`)
 	return err
 }
 
