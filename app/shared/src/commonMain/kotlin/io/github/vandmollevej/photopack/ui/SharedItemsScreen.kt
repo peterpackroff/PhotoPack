@@ -221,7 +221,7 @@ private fun Change(services: AppServices, share: Share, act: (suspend () -> Shar
 private fun FolderPicture(services: AppServices, photoId: String, onClick: () -> Unit) {
     val image by produceState<ImageBitmap?>(initialValue = null, photoId) {
         val reply = services.api.thumbnail(photoId, ThumbSize.Large, ThumbFit.Original)
-        value = (reply as? ThumbnailResult.Bytes)?.let { runCatching { decodeImage(it.bytes) }.getOrNull() }
+        value = (reply as? ThumbnailResult.Bytes)?.let { runCatching { decodeImage(it.data) }.getOrNull() }
     }
     Box(Modifier.fillMaxSize().clickable(onClick = onClick)) {
         image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
