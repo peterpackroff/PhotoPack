@@ -4,6 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.semantics.selected
+import io.github.vandmollevej.photopack.domain.Zoom
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -38,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -109,29 +111,65 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 }
 
 /**
- * The free row at the top of Photos: the search field with the filter icon inside it, and beside it the icon that changes
- * the view (requirement R71). Nothing else is in the row.
+ * The free row at the top of Photos, laid out as the bar of the iPhone's own Library (the owner's choice, 2026-12-28): the
+ * icon that changes the view (requirement R71), the choice of period, and the magnifying glass. The glass turns the row into
+ * the search field, with a button that closes the search again.
  */
 @Composable
 internal fun SearchBar(
+    searching: Boolean,
+    onSearching: (Boolean) -> Unit,
     text: String,
     onText: (String) -> Unit,
     kind: SearchKind?,
     onFilter: () -> Unit,
+    period: Zoom?,
+    onPeriod: (Zoom?) -> Unit,
     mode: ViewMode,
     onMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val focus = LocalFocusManager.current
-    val brown = PhotoPackColors.Brown
     Row(
         modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = EdgePadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SearchField(text, onText, kind?.hint ?: Res.string.search_all, filtered = kind != null, onFilter = onFilter, modifier = Modifier.weight(1f))
-        val (icon, label) = viewIcon(mode)
-        CircleButton(icon, stringResource(label), onMode)
+        if (searching) {
+            SearchField(text, onText, kind?.hint ?: Res.string.search_all, filtered = kind != null, onFilter = onFilter, modifier = Modifier.weight(1f))
+            CircleButton(PeopleSymbols.Close, stringResource(Res.string.back), { onSearching(false) }, size = CircleSize, iconSize = IconSize)
+        } else {
+            CircleButton(SearchSymbols.FilterList, stringResource(viewLabel(mode)), onMode, size = CircleSize, iconSize = IconSize)
+            PeriodPicker(period, onPeriod, Modifier.weight(1f))
+            CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), { onSearching(true) }, size = CircleSize, iconSize = IconSize)
+        }
+    }
+}
+
+/** Years, Months or All in one pill, as high as the round buttons beside it; the chosen one is blue. */
+@Composable
+private fun PeriodPicker(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modifier) {
+    Row(
+        modifier
+            .height(CircleSize)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape)
+            .background(PhotoPackColors.Cream, CircleShape)
+            .padding(4.dp),
+    ) {
+        listOf(Zoom.Year to Res.string.period_years, Zoom.Month to Res.string.period_months, null to Res.string.period_all).forEach { (value, title) ->
+            val chosen = value == period
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
+                    .semantics { selected = chosen }
+                    .clickable(role = Role.Tab) { onPeriod(value) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(title), color = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -189,13 +227,13 @@ internal fun SearchField(
     }
 }
 
-/** The icon of a view, and what a screen reader calls it. */
-internal fun viewIcon(mode: ViewMode): Pair<ImageVector, StringResource> = when (mode) {
-    ViewMode.Filled -> SearchSymbols.Apps to Res.string.view_filled
-    ViewMode.Squares -> SearchSymbols.GridView to Res.string.view_squares
-    ViewMode.ActualSize -> SearchSymbols.Photo to Res.string.view_actual_size
-    ViewMode.Adapted -> SearchSymbols.CropFree to Res.string.view_adapted
-    ViewMode.Detail -> SearchSymbols.ViewAgenda to Res.string.view_detail
+/** What a screen reader calls a view. */
+internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
+    ViewMode.Filled -> Res.string.view_filled
+    ViewMode.Squares -> Res.string.view_squares
+    ViewMode.ActualSize -> Res.string.view_actual_size
+    ViewMode.Adapted -> Res.string.view_adapted
+    ViewMode.Detail -> Res.string.view_detail
 }
 
 /** The box of the filter: what to search among. A tap on the chosen one takes the choice away. */

@@ -251,6 +251,9 @@
     <string name="shared_new_password">New password</string>
     <string name="shared_set_password">Set password</string>
     <string name="shared_remove_password">Remove password</string>
+    <string name="period_years">Years</string>
+    <string name="period_months">Months</string>
+    <string name="period_all">All</string>
     <string name="search_all">Search</string>
     <string name="search_people">Search people</string>
     <string name="search_places">Search places</string>

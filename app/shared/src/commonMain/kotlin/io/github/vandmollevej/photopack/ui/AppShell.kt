@@ -105,6 +105,7 @@ import io.github.vandmollevej.photopack.domain.MenuState
 import io.github.vandmollevej.photopack.domain.Route
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
+import io.github.vandmollevej.photopack.domain.Zoom
 import io.github.vandmollevej.photopack.library.LibraryPhase
 import io.github.vandmollevej.photopack.library.LibraryState
 import io.github.vandmollevej.photopack.net.Problem
@@ -161,6 +162,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var foundPhotos by remember { mutableStateOf<Pair<String, PhotoFilter>?>(null) }
     var tagMessage by remember { mutableStateOf<String?>(null) }
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var period by remember { mutableStateOf<Zoom?>(null) }
     val searching = searchText.isNotBlank() || searchKind != null
     val searchable = rememberSearchable(services, searching)
     val scope = rememberCoroutineScope()
@@ -300,6 +303,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         // Everything behind a box is blurred while it is open.
         val back = openAlbum?.takeIf { tab == FooterTool.Albums }
         if (back != null) SystemBack { closeAlbum(back) }
+        if (searchOpen && tab == FooterTool.Photos) {
+            SystemBack {
+                searchOpen = false
+                searchText = ""
+                searchKind = null
+            }
+        }
         val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
         Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
             // The photos and the buttons above them stay clear of the status bar, or the buttons cannot be reached.
@@ -308,6 +318,17 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 if (tab == FooterTool.Photos) {
                     Column(Modifier.fillMaxSize()) {
                         SearchBar(
+                            searching = searchOpen,
+                            onSearching = {
+                                searchOpen = it
+                                if (!it) {
+                                    searchText = ""
+                                    searchKind = null
+                                }
+                                selection = Selection()
+                            },
+                            period = period,
+                            onPeriod = { period = it },
                             text = searchText,
                             onText = {
                                 searchText = it
@@ -348,6 +369,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                         onOpen = { viewing = it },
                                         bottomPadding = footerHeight,
                                         modifier = Modifier.weight(1f),
+                                        period = period,
                                     )
                                 }
                             } else {
@@ -721,8 +743,7 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
 /** The icon that steps through the views (requirement R71). */
 @Composable
 private fun ViewModeButton(mode: ViewMode, onClick: () -> Unit, modifier: Modifier) {
-    val (icon, label) = viewIcon(mode)
-    CircleButton(icon, stringResource(label), onClick, modifier)
+    CircleButton(SearchSymbols.FilterList, stringResource(viewLabel(mode)), onClick, modifier)
 }
 
 /** The big plus in the middle of the Shared tab, with "Del" under it: a new share. As big as the camera button. */

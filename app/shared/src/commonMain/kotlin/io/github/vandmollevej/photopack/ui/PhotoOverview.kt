@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -59,7 +61,7 @@ import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 /**
- * The overview of all photos, newest first, in one section per day when [mode] says so (requirements R7, R39, R40, R43 and R71).
+ * The overview of all photos, newest at the bottom, in one section per [period] when one is chosen, else per day when [mode] says so (requirements R7, R39, R40, R43 and R71).
  * Nothing is marked to begin with, and a tap opens the photo through [onOpen]. Holding a finger on a photo starts marking: every
  * photo then shows a circle at its top left, a tap marks or unmarks, and unmarking the last one ends the marking. With
  * [tapSelects] the circles are always there and a tap always marks (for screens that pick photos).
@@ -77,13 +79,15 @@ fun PhotoOverview(
     tapSelects: Boolean = false,
     bottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
+    period: Zoom? = null,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
-    val sections by produceState(emptyList<Section>(), photos, mode.byDay) {
+    val sections by produceState(emptyList<Section>(), photos, mode.byDay, period) {
         value = withContext(Dispatchers.Default) {
             when {
                 photos.isEmpty() -> emptyList()
+                period != null -> groupTimeline(photos, period)
                 mode.byDay -> groupTimeline(photos, Zoom.Day)
                 else -> listOf(Section(OneRun, photos.sortedByDescending { it.takenAtEpochMillis }))
             }
@@ -106,37 +110,52 @@ fun PhotoOverview(
             )
         }
     }
-    // The rows fill from the right, away from the buttons at the left (the owner's choice); each cell is still left to right.
+    // As the iPhone's own Library (the owner's choice, 2026-12-28): the newest photo is at the bottom right, older ones are
+    // above it, and the overview opens at the bottom. The list is newest first and laid out from the bottom up and from the
+    // right, so pages of older photos that arrive later do not move what is on the screen. Each cell is still left to right.
+    // A new period starts at the bottom again.
+    val gridState = remember(period) { LazyGridState() }
+    val staggeredState = remember(period) { LazyStaggeredGridState() }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
         if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) {
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(columns),
+                state = staggeredState,
+                reverseLayout = true,
                 contentPadding = padding,
                 modifier = modifier.fillMaxSize(),
                 verticalItemSpacing = 4.dp,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                // The first item is the lowest one.
+                if (sections.isNotEmpty()) item(key = "end", span = StaggeredGridItemSpan.FullLine) { EndLine() }
                 sections.forEach { section ->
                     items(section.photos, key = { it.id }) { cell(it) }
+                    if (section.key != OneRun) {
+                        item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key) }
+                    }
                 }
-                if (sections.isNotEmpty()) item(key = "end", span = StaggeredGridItemSpan.FullLine) { EndLine() }
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
+                state = gridState,
+                reverseLayout = true,
                 contentPadding = padding,
                 modifier = modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                // A few photos stay at the top.
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Top),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                // The first item is the lowest one, so a section's title comes after its photos to stand above them.
+                if (sections.isNotEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) { EndLine() }
                 sections.forEach { section ->
+                    gridItems(section.photos, key = { it.id }) { cell(it) }
                     if (section.key != OneRun) {
                         item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key) }
                     }
-                    gridItems(section.photos, key = { it.id }) { cell(it) }
                 }
-                if (sections.isNotEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) { EndLine() }
             }
         }
     }
