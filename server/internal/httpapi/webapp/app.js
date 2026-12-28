@@ -116,9 +116,25 @@ function forget() {
   sessionStorage.removeItem('pp.token'); localStorage.removeItem('pp.token');
   cookie('', '; Max-Age=0');
 }
+// The bottom of every screen is kept for buttons, on a bar, always at the same place. The buttons of the row at the top
+// are moved down to it; Back, Close, the search fields and the choice of tabs stay where they are.
+function dock(root) {
+  const bar = h('div.bar');
+  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== 'Back' && b.title !== 'Close') bar.append(b); });
+  root.querySelectorAll(':scope > .sub').forEach((s) => { if (!s.querySelector('button, input, h2')) s.remove(); });
+  root.append(bar);
+  const head = root.querySelector(':scope > .sel, :scope > .selhost > .sel');
+  if (head) dockActions(head, bar);
+}
+// The actions on marked photos are in the bar too; what is marked and the X stay at the top.
+function dockActions(head, bar) {
+  bar.querySelector('.acts')?.remove();
+  const acts = head?.querySelector('.acts');
+  if (acts) bar.append(acts);
+}
 function screen(...kids) {
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
-  page.replaceChildren(h('div.center', null, ...kids));
+  page.replaceChildren(h('div.center', null, ...kids), h('div.bar'));
 }
 const logo = () => h('img', { src: 'web/logo.png', alt: 'PhotoPack', width: 96 });
 function showLogin() {
@@ -148,7 +164,7 @@ function showLogin() {
     } catch (err) { say(err.message); }
   };
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
-  page.replaceChildren(form);
+  page.replaceChildren(form, h('div.bar'));
 }
 
 let starting = false;
@@ -263,6 +279,7 @@ function frame(...kids) {
   closeOver(); closeLayer(); seen.disconnect();
   topBar = h('header', null, h('img', { src: 'web/logo.png', alt: 'PhotoPack' }), h('nav', null, tab('photos', 'Photos'), tab('albums', 'Albums'), tab('delte', 'Delte')));
   page.replaceChildren(state.marked.size ? selectionBar() : topBar, account(), ...kids.filter(Boolean));
+  dock(page);
 }
 async function go(tab) {
   state.tab = tab; state.marked.clear();
@@ -416,8 +433,10 @@ function showMarks() {
   currentMain?.querySelectorAll('.ph[data-id]').forEach((e) => e.classList.toggle('marked', state.marked.has(e.dataset.id)));
   currentMain?.classList.toggle('marking', state.marked.size > 0);
   const host = overlay.querySelector('.selhost');
-  if (host) host.replaceChildren(...(state.marked.size ? [selectionBar()] : []));
-  else page.firstChild.replaceWith(state.marked.size ? selectionBar() : topBar);
+  const head = state.marked.size ? selectionBar() : null;
+  if (host) host.replaceChildren(...(head ? [head] : []));
+  else page.firstChild.replaceWith(head || topBar);
+  dockActions(head, (host ? host.parentElement : page).querySelector(':scope > .bar'));
 }
 
 // A screen that lies over the page, as a box of the app: rounded, the page blurred behind it, closed with an X.
@@ -439,6 +458,7 @@ function box(title, close, tools, ...body) {
     h('div.selhost', null, state.marked.size ? selectionBar() : null),
     h('div.sub', null, h('h2', null, title), h('div.tools', null, tools, round('close', 'Close', () => { state.marked.clear(); return close(); }))),
     ...body));
+  dock(overlay.lastChild);
 }
 let redraw = () => refresh();
 let keepScroll = 0;
@@ -986,7 +1006,7 @@ function openViewer(list, at) {
       h('header', null, round('arrow_back', 'Back', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || '')),
       account(),
       h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', 'Back'), pic, nav(1, 'chevron_right', 'Next')), info),
-      strip, bar);
+      strip, h('div.bar', null, bar));
   };
   document.body.insertBefore(view, layer);
   document.addEventListener('keydown', keys);
