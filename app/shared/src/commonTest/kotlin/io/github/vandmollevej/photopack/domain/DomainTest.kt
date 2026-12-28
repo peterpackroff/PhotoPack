@@ -7,6 +7,17 @@ import kotlin.test.assertTrue
 
 class DomainTest {
     @Test
+    fun aFolderOfAMonthGoesByTheNameOfTheMonth() {
+        fun album(path: String) = Album("f", path, path.substringAfterLast('/'))
+        assertEquals("April", album("2026/04").title)
+        assertEquals("May", album("05").title)
+        assertEquals("04", album("Holiday/04").title)
+        assertEquals("13", album("2026/13").title)
+        val months = listOf(album("2026/05"), album("2026/04")).sortedFor(AlbumSort.Name)
+        assertEquals(listOf("April", "May"), months.map { it.title })
+    }
+
+    @Test
     fun viewModeStepsThroughAllFiveAndStartsOver() {
         var mode = ViewMode.Filled
         val seen = mutableListOf(mode)

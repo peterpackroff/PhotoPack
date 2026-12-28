@@ -303,7 +303,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     // Back goes one folder up, and from a folder at the top to the list of albums.
     fun closeAlbum(album: FooterItem.Pinned) {
         val parent = albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path.substringBeforeLast('/', "") }
-        if (parent == null) show(FooterTool.Albums) else openPinned(FooterItem.Pinned(parent.folderId, parent.path, parent.name, parent.covers.firstOrNull()))
+        if (parent == null) show(FooterTool.Albums) else openPinned(FooterItem.Pinned(parent.folderId, parent.path, parent.title, parent.covers.firstOrNull()))
     }
     fun keep(next: Footer) {
         if (next != footer) {
@@ -448,7 +448,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             AlbumGrid(
                                 inside,
                                 thumbnails,
-                                onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
+                                onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = if (albumsState.photos.isEmpty()) footerHeight else 16.dp),
                             )
@@ -506,7 +506,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         AlbumGrid(
                             albumsState.albums.topLevel().sortedFor(albumSort),
                             thumbnails,
-                            onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
+                            onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
                             modifier = Modifier.fillMaxSize().padding(top = EdgePadding),
                             contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
                         )
@@ -766,7 +766,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     },
                     onAlbum = {
                         closeSearch()
-                        openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull()))
+                        openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull()))
                     },
                     onTag = { foundPhotos = it.name to listOf(PhotoFilter(tag = it.name)) },
                     modifier = resultsModifier,

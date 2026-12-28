@@ -258,7 +258,7 @@ internal fun PickAlbum(
             Text(stringResource(if (loading) Res.string.album_loading else Res.string.album_none), color = PhotoPackColors.Brown)
         } else {
             // Every folder can be chosen here, so each is named with the folders it lies in.
-            AlbumGrid(writable.sortedBy { it.path.lowercase() }, thumbnails, onPick, Modifier.weight(1f, fill = false), label = { it.path })
+            AlbumGrid(writable.sortedBy { it.path.lowercase() }, thumbnails, onPick, Modifier.weight(1f, fill = false), label = { it.titlePath })
         }
     }
 }
