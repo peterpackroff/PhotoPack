@@ -14,7 +14,9 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
+import io.ktor.http.ContentDisposition
 import io.ktor.http.HttpHeaders
+import io.ktor.http.decodeURLPart
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
@@ -40,6 +42,19 @@ data class FolderRights(val read: Boolean, val upload: Boolean, val delete: Bool
  * A folder the user may see. [reading] is the server saying that the first reading of the folder is not done: the photos
  * come as they are found, so the list of them is not whole yet.
  */
+/** A file of the server, under its own name. */
+class OriginalFile(val name: String, val bytes: ByteArray)
+
+/** The name in a Content-Disposition header, without any path; null when there is none. */
+internal fun fileName(header: String?): String? {
+    if (header == null) return null
+    val parsed = runCatching { ContentDisposition.parse(header) }.getOrNull() ?: return null
+    // Go writes a name with other letters than the English ones as filename*=utf-8''..., percent encoded.
+    val encoded = parsed.parameter("filename*")?.substringAfter("''", "")?.takeIf { it.isNotEmpty() }
+    val name = encoded?.let { runCatching { it.decodeURLPart() }.getOrNull() } ?: parsed.parameter("filename")
+    return name?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotBlank() && it != "." && it != ".." }
+}
+
 data class LibraryFolder(val id: String, val name: String, val kind: String, val rights: FolderRights, val reading: Boolean = false)
 
 /** One page of the photo list, newest first. [nextCursor] is null on the last page. */
@@ -203,6 +218,26 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
             404, 415, 422 -> ThumbnailResult.None
             else -> ThumbnailResult.Failed(problemForStatus(reply.status) ?: Problem.Unexpected)
         }
+    }
+
+    /** The file of a photo as it lies on the server, with its name; null when it cannot be had. */
+    suspend fun original(photoId: String): OriginalFile? = try {
+        val response = http.get(base + "/photos/${photoId.encodeURLPathPart()}/original") {
+            header(HttpHeaders.Cookie, "id=${session.sid}")
+            session.synoToken?.let { header("X-SYNO-TOKEN", it) }
+            // A big video takes longer than any other request.
+            timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
+        }
+        if (response.status.value != 200) {
+            null
+        } else {
+            OriginalFile(fileName(response.headers[HttpHeaders.ContentDisposition]) ?: "$photoId.jpg", response.body<ByteArray>())
+        }
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        null
+    } catch (e: Exception) {
+        null
     }
 
     private suspend fun fetch(path: String, query: List<Pair<String, String>>, accept: String): Fetched = try {

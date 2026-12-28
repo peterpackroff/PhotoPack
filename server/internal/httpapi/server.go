@@ -399,7 +399,7 @@ func (s *Server) visibleFolders(r *http.Request, u access.User) ([]folderJSON, e
 			hidden[f.ID] = dirs
 		}
 		out = append(out, folderJSON{
-			ID: f.ID, Name: f.Name, Kind: "shared",
+			ID: f.ID, Name: f.Name, Kind: folderKind(f.RootPath),
 			Rights: rightsJSON{Read: rights.Read, Upload: rights.Upload, Delete: rights.Delete, Share: rights.Share},
 		})
 	}

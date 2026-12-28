@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -21,6 +22,17 @@ const unreadableMessage = "PhotoPack is not allowed to read this folder: in DSM,
 
 // maxBody keeps a request from using memory without limit. These bodies are a few hundred bytes.
 const maxBody = 1 << 16
+
+// homeFolders is where DSM keeps the folders of the users themselves.
+var homeFolders = regexp.MustCompile(`(?i)^(/volume[0-9]+|/var/services)/homes(/|$)`)
+
+// folderKind is "personal" for a folder in a user's own home, and "shared" for any other.
+func folderKind(root string) string {
+	if homeFolders.MatchString(root) {
+		return "personal"
+	}
+	return "shared"
+}
 
 // requireAdmin answers 403 unless the caller is a DSM administrator. Being an administrator is only about
 // setting up PhotoPack (which folders it shows): it gives no access to what is in them.
@@ -111,7 +123,7 @@ func (s *Server) attachFolder(w http.ResponseWriter, r *http.Request, u access.U
 		return
 	}
 	writeJSON(w, http.StatusCreated, folderJSON{
-		ID: f.ID, Name: f.Name, Kind: "shared",
+		ID: f.ID, Name: f.Name, Kind: folderKind(f.RootPath),
 		Rights:  rightsJSON{Read: rights.Read, Upload: rights.Upload, Delete: rights.Delete, Share: rights.Share},
 		Reading: s.deps.Scanner != nil, // its first reading has just been queued
 	})
