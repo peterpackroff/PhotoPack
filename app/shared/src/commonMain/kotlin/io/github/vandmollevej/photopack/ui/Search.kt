@@ -128,19 +128,18 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 }
 
 /**
- * The free row at the top of Photos, laid out as the bar of the iPhone's own Library (the owner's choice, 2026-12-28): the
- * sorting icon that opens [SortMenu], the choice of period, and the magnifying glass that opens [SearchPage].
+ * The free row at the top of Photos (the owner's choice, 2026-12-28): at the right the magnifying glass that opens
+ * [SearchPage], and furthest right the sorting icon that opens [SortMenu]; blue while that is open.
  */
 @Composable
-internal fun LibraryBar(period: Zoom?, onPeriod: (Zoom?) -> Unit, onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
     Row(
         modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = EdgePadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
-        CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort, size = CircleSize, iconSize = IconSize)
-        PeriodPicker(period, onPeriod, Modifier.weight(1f))
         CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), onSearch, size = CircleSize, iconSize = IconSize)
+        CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort, selected = sorting, size = CircleSize, iconSize = IconSize)
     }
 }
 
@@ -150,6 +149,7 @@ internal enum class ItemFilter(val title: StringResource) {
     Favourites(Res.string.items_favourites),
     Edited(Res.string.items_edited),
     SharedWithYou(Res.string.items_shared),
+    SharedByMe(Res.string.items_shared_by_me),
     CapturedByMe(Res.string.items_mine),
     NotInAlbum(Res.string.items_no_album),
     Photos(Res.string.items_photos),
@@ -166,6 +166,7 @@ internal enum class ItemFilter(val title: StringResource) {
         Favourites -> photo.favorite
         Edited -> photo.edited
         SharedWithYou -> photo.sharedWithMe
+        SharedByMe -> photo.sharedByMe
         CapturedByMe -> photo.mine
         NotInAlbum -> !photo.inAlbum
         Photos -> photo.kind == MediaKind.Photo && !photo.isScreenshot
@@ -210,6 +211,8 @@ internal fun SortMenu(
     onDismiss: () -> Unit,
     kind: SearchKind? = null,
     onKind: ((SearchKind?) -> Unit)? = null,
+    /** What stands over the box, at the top of the screen; without it the box is in the middle. */
+    header: (@Composable () -> Unit)? = null,
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var options by remember { mutableStateOf(false) }
@@ -217,7 +220,7 @@ internal fun SortMenu(
         onView(view.copy(filter = filter))
         onDismiss()
     }
-    BoxOverlay(onDismiss) {
+    BoxOverlay(onDismiss, header = header) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OrderCell(SearchSymbols.Added, stringResource(Res.string.sort_added), view.byAdded, Modifier.weight(1f)) {
@@ -238,6 +241,7 @@ internal fun SortMenu(
                 ItemFilter.Favourites to SearchSymbols.Favorite,
                 ItemFilter.Edited to SearchSymbols.Tune,
                 ItemFilter.SharedWithYou to Symbols.Group,
+                ItemFilter.SharedByMe to Symbols.Share,
                 ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
                 ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
             ).forEach { (filter, icon) ->
@@ -308,9 +312,9 @@ internal fun MenuRow(title: String, chosen: Boolean = false, icon: ImageVector? 
     }
 }
 
-/** Years, Months or All in one pill, as high as the round buttons beside it; the chosen one is blue. */
+/** Years, Months or All in one pill on a line of its own, as high as the round buttons; the chosen one is blue. */
 @Composable
-private fun PeriodPicker(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modifier) {
+internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modifier) {
     Row(
         modifier
             .height(CircleSize)

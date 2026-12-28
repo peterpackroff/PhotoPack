@@ -1477,6 +1477,7 @@ components:
         mine: { type: boolean, description: "Uploaded by the caller through PhotoPack, or in the caller's home folder." }
         in_album: { type: boolean, description: In a folder below the attached folder. }
         shared_with_me: { type: boolean, description: Part of a working share that names the caller. }
+        shared_by_me: { type: boolean, description: Part of a working share that the caller has made. }
         tags:
           type: array
           items: { type: string }

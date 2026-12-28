@@ -445,6 +445,7 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         mine = o["mine"].asBool() == true,
         inAlbum = o["in_album"].asBool() == true,
         sharedWithMe = o["shared_with_me"].asBool() == true,
+        sharedByMe = o["shared_by_me"].asBool() == true,
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
     )
 }
