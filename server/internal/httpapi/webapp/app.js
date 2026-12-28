@@ -1284,7 +1284,7 @@ async function showSwipe(person) {
     draw();
   };
   box('People', () => showPerson(person), [], h('main.check', null, checkHead(person), stage,
-    h('div.pools', null, h('div', null, 'Yes', pools.yes), h('div'), h('div', null, 'No', pools.no))));
+    h('div.pools', null, pools.yes, h('div'), pools.no)));
   draw();
 }
 // Many faces at once: the cross marks a face that is not the person. Reload sends the marked ones as "no" and the others

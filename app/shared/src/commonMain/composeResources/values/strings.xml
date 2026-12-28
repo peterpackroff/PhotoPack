@@ -73,8 +73,6 @@
     <string name="check_is_this">Is this %1$s?</string>
     <string name="check_faces">Check faces</string>
     <string name="check_swipe">Swipe faces</string>
-    <string name="check_yes">Yes</string>
-    <string name="check_no">No</string>
     <string name="check_remove">Not this person</string>
     <string name="check_reload">Reload</string>
     <string name="settings_reset_people">Reset my people choices</string>

@@ -168,7 +168,7 @@ main.pages .icons>*{scroll-snap-align:start}
 .who{display:flex;align-items:center;gap:12px}.who .ph{width:72px;height:72px;flex:none;border-radius:50%}
 .check{display:flex;flex-direction:column;gap:12px}.stage{flex:1;display:flex;align-items:center;justify-content:center}
 .card{width:300px;max-width:70vw;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab}
-.pools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.pools .list{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:4px}
+.pools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.pools .list{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;align-content:start}
 .pools .ph{aspect-ratio:1;border-radius:50%;cursor:pointer}
 .cell{position:relative}.cell .ph{display:block;width:160px;height:160px;border-radius:50%}.cell .c{position:absolute;top:0;right:0;width:44px;height:44px}
 .cell.gone .ph{filter:blur(20px)}

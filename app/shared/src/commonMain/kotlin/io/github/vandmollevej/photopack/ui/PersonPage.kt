@@ -13,18 +13,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import io.github.vandmollevej.photopack.resources.check_faces
 import io.github.vandmollevej.photopack.resources.check_is_this
-import io.github.vandmollevej.photopack.resources.check_no
 import io.github.vandmollevej.photopack.resources.check_reload
 import io.github.vandmollevej.photopack.resources.check_remove
 import io.github.vandmollevej.photopack.resources.check_swipe
-import io.github.vandmollevej.photopack.resources.check_yes
 import io.github.vandmollevej.photopack.resources.training_done
 import io.github.vandmollevej.photopack.net.PeopleResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -393,11 +390,11 @@ private fun SwipeCheck(
                     Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
                 }
             }
-            // Yes in the first third, nothing in the middle, no in the last third.
+            // The latest chosen in the first third, nothing in the middle, the latest refused in the last third.
             Row(Modifier.fillMaxWidth().padding(EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pool(Res.string.check_yes, yes, faces, ::again, Modifier.weight(1f))
+                Pool(yes, faces, ::again, Modifier.weight(1f))
                 Spacer(Modifier.weight(1f))
-                Pool(Res.string.check_no, no, faces, ::again, Modifier.weight(1f))
+                Pool(no, faces, ::again, Modifier.weight(1f))
             }
         }
     }
@@ -405,14 +402,12 @@ private fun SwipeCheck(
 
 @Composable
 private fun Pool(
-    title: StringResource,
     ids: List<String>,
     faces: FaceImageLoader<ImageBitmap>,
     onAgain: (String) -> Unit,
     modifier: Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(title), color = PhotoPackColors.Brown)
         ids.chunked(Kept / 2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { id ->
