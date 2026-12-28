@@ -107,6 +107,7 @@ import io.github.vandmollevej.photopack.domain.Route
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
+import io.github.vandmollevej.photopack.domain.groupTimeline
 import io.github.vandmollevej.photopack.net.ActionResult
 import io.github.vandmollevej.photopack.net.PlaceAction
 import io.github.vandmollevej.photopack.net.ThumbFit
@@ -180,6 +181,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var period by remember { mutableStateOf<Zoom?>(null) }
+    var jumpTo by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf(LibraryView()) }
     // What the plus box works on: the marked photos, or the one that is open.
     var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -315,8 +317,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    // The recycle bin is a box over the app, so the app is blurred behind it too.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || route == Route.RecycleBin
+    // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || route == Route.Geotags || route == Route.RecycleBin
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -389,7 +391,18 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                         selection = selection,
                                         onSelectionChange = { selection = it },
                                         thumbnails = thumbnails,
-                                        onOpen = { photo -> viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo },
+                                        onOpen = { photo ->
+                                            // As on the iPhone: a year opens its months, and a month all photos at that place.
+                                            val at = period
+                                            if (at == null) {
+                                                viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo
+                                            } else {
+                                                jumpTo = groupTimeline(listOf(photo), at).first().key
+                                                period = if (at == Zoom.Year) Zoom.Month else null
+                                            }
+                                        },
+                                        jumpTo = jumpTo,
+                                        onJumped = { jumpTo = null },
                                         bottomPadding = footerHeight,
                                         modifier = Modifier.weight(1f),
                                         period = period,
@@ -547,7 +560,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (plusBox != null || route == Route.Geotags) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -687,7 +700,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     faces = faces,
                     bottomPadding = 0.dp,
                     onPerson = { foundPerson = it },
-                    onPlace = { foundPhotos = it.title to listOf(PhotoFilter(country = it.country, place = it.place)) },
+                    onPlace = {
+                        val filter = if (it.ownPlace != null) PhotoFilter(ownPlace = it.ownPlace) else PhotoFilter(country = it.country, place = it.place)
+                        foundPhotos = it.title to listOf(filter)
+                    },
                     onAlbum = {
                         closeSearch()
                         openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull()))
@@ -728,6 +744,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                 period,
                                 onPeriod = {
                                     period = it
+                                    jumpTo = null
                                     sortOpen = false
                                 },
                                 Modifier.fillMaxWidth().padding(horizontal = EdgePadding),

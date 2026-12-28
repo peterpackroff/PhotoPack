@@ -76,6 +76,9 @@ type Query struct {
 	// Only the photos that were taken inside this area.
 	Area *Area
 
+	// Only the photos that were taken in this place that a person made.
+	OwnPlace *OwnPlace
+
 	// Only the photos that have this tag.
 	Tag string
 
@@ -150,6 +153,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateState(db) },
 		func() error { _, err := db.Exec(passkeySchema); return err },
 		func() error { _, err := db.Exec(geoView); return err },
+		func() error { _, err := db.Exec(ownPlaceSchema); return err },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -469,11 +473,16 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		args = append(args, q.Tag)
 	}
 	from := "photos"
-	if q.Country != "" || q.NoPlace || q.Area != nil {
+	if q.Country != "" || q.NoPlace || q.Area != nil || q.OwnPlace != nil {
 		from = "photos LEFT JOIN photo_place ON photo_place.photo_id = photos.id"
 		if q.Area != nil {
 			where = append(where, "photo_place.lat BETWEEN ? AND ? AND photo_place.lon BETWEEN ? AND ?")
 			args = append(args, q.Area.South, q.Area.North, q.Area.West, q.Area.East)
+		}
+		if q.OwnPlace != nil {
+			cond, more := q.OwnPlace.within()
+			where = append(where, cond)
+			args = append(args, more...)
 		}
 		if q.NoPlace {
 			where = append(where, "photo_place.country IS NULL")

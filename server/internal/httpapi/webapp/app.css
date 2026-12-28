@@ -63,7 +63,7 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .r b{width:22px;display:flex;flex:none}.r span{flex:1}
 hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 /* The same room above and below a line: a heading in a menu is as high as a row. */
-.drop>small{display:flex;align-items:center;min-height:36px;flex:none}
+.drop>small{display:flex;align-items:center;min-height:36px;flex:none;font-size:inherit}
 .sel{gap:8px}.sel strong{white-space:nowrap}
 .acts{margin-left:auto;display:flex;gap:4px;overflow:auto}
 .act{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;text-align:center;background:none;border:0;padding:0}
@@ -111,3 +111,16 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .cropping{overflow:visible}
 .edit-tools{display:flex;flex-direction:column;align-items:center;gap:10px;width:420px;max-width:100%}
 .amount{width:100%}.amount span{width:96px;flex:none}.amount input{flex:1;accent-color:#0255C9}
+/* Own places: the list, the street map and the icons. */
+div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;padding:12px 0;text-align:left}
+.fold{width:44px;height:44px;border-radius:50%;background:none;border:0;display:flex;align-items:center;justify-content:center;flex:none}
+.address{padding-left:36px}
+.fields{display:flex;align-items:center;gap:12px;padding:0 24px 12px;flex:none}.fields .field{flex:1}
+.c.small{width:44px;height:44px}
+.over-map{position:absolute;top:12px;left:24px;right:24px;max-width:480px;display:flex;flex-direction:column;gap:8px;max-height:calc(100% - 24px)}
+.found{background:#F9F2E6;border:1px solid #E0D0C0;overflow:auto}.found:empty{display:none}.found>*{padding:12px}
+.knob{position:absolute;width:28px;height:28px;border-radius:50%;background:#0255C9;border:0;transform:translate(-50%,-50%);touch-action:none;cursor:ew-resize}
+.street canvas{touch-action:none}
+.metres{position:absolute;transform:translateX(-50%);pointer-events:none}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:12px;justify-items:center;padding:12px 0}
+.btn:disabled{opacity:1;background:#F9F2E6;color:#62200C;border-color:#E0D0C0;cursor:default}
