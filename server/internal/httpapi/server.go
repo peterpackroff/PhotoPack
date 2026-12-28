@@ -65,7 +65,9 @@ type Server struct {
 	now        func() time.Time
 	thumbKeys  keyLock
 	zipSem     chan struct{} // limits how many zip files are sent at the same time
-	moveMu     sync.Mutex    // one move of photos at a time, so that two of them cannot take the same name
+	tagMu      sync.Mutex    // one change of tags at a time
+	tagJobs    sync.WaitGroup
+	moveMu     sync.Mutex // one move of photos at a time, so that two of them cannot take the same name
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
 	// Limits on what can be tried (see package ratelimit).
@@ -126,6 +128,7 @@ func (s *Server) Handler() http.Handler {
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
 	s.renameRoutes(mux)
+	s.tagAdminRoutes(mux)
 	return secureHeaders(mux)
 }
 
