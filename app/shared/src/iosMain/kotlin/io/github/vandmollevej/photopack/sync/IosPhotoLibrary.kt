@@ -50,6 +50,8 @@ import platform.Photos.PHPhotoLibrary
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.darwin.dispatch_queue_create
 import platform.posix.memcpy
+import platform.Photos.PHAuthorizationStatusDenied
+import platform.Photos.PHAuthorizationStatusRestricted
 
 /** The photos of an iPhone (PhotoKit). iOS itself asks the user before anything is deleted. */
 class IosPhotoLibrary : PhotoLibrary {
@@ -66,6 +68,10 @@ class IosPhotoLibrary : PhotoLibrary {
     }
 
     override val hasLivePhotos: Boolean get() = true
+
+    override fun accessDenied(): Boolean = PHPhotoLibrary.authorizationStatusForAccessLevel(PHAccessLevelReadWrite).let {
+        it == PHAuthorizationStatusDenied || it == PHAuthorizationStatusRestricted
+    }
 
     override fun access(): PhotoAccess = when (PHPhotoLibrary.authorizationStatusForAccessLevel(PHAccessLevelReadWrite)) {
         PHAuthorizationStatusAuthorized -> PhotoAccess.Full

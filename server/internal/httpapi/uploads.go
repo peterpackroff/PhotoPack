@@ -69,7 +69,7 @@ func validFileName(name string) bool {
 
 type checkItem struct {
 	Name string `json:"name"`
-	// Album is a folder directly in the folder, such as the one for screenshots; empty is the folder itself.
+	// Album is a folder below the folder, such as the one for screenshots; empty is the folder itself.
 	Album     string   `json:"album,omitempty"`
 	Latitude  *float64 `json:"latitude,omitempty"`
 	Longitude *float64 `json:"longitude,omitempty"`
@@ -110,7 +110,7 @@ func (s *Server) checkUploads(w http.ResponseWriter, r *http.Request, u access.U
 	out := make([]checkedJSON, 0, len(req.Items))
 	for _, it := range req.Items {
 		c := checkedJSON{Name: it.Name, Album: it.Album}
-		if validFileName(it.Name) && (it.Album == "" || albums.ValidName(it.Album)) {
+		if validFileName(it.Name) && (it.Album == "" || albums.ValidPath(it.Album)) {
 			rel := path.Join(it.Album, it.Name)
 			readable, err := s.mayReadFile(r.Context(), u, store.Photo{FolderID: folder.ID, RelPath: rel})
 			if err != nil {
@@ -194,7 +194,7 @@ type uploadedJSON struct {
 	PhotoID string `json:"photo_id,omitempty"`
 }
 
-// upload stores the body as a file in the folder, or with album in that folder directly below it, which is made when it
+// upload stores the body as a file in the folder, or with album in that folder below it, which is made when it
 // is not there. The query says its name, when it was taken (which becomes the time of the file) and what to do when another file has the name: fail (the default), keep both, or replace, which moves the old
 // file to the recycle bin and takes the Delete right too.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
@@ -209,7 +209,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 		return
 	}
 	album := q.Get("album")
-	if album != "" && !albums.ValidName(album) {
+	if album != "" && !albums.ValidPath(album) {
 		writeError(w, http.StatusBadRequest, "album must be the name of a folder")
 		return
 	}
@@ -323,29 +323,38 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 // openAlbum makes the folder of an upload when it is not there, and answers the request itself when the user may not use
 // it: DSM can deny a user a folder below one that the user may write in.
 func (s *Server) openAlbum(w http.ResponseWriter, r *http.Request, u access.User, f store.Folder, album string) bool {
-	switch err := albums.Create(f.RootPath, album); {
-	case errors.Is(err, albums.ErrName):
+	if !albums.ValidPath(album) {
 		writeError(w, http.StatusBadRequest, "album must be the name of a folder")
 		return false
-	case errors.Is(err, albums.ErrNoAccess):
-		writeError(w, http.StatusForbidden, noWriteMessage)
-		return false
-	case err != nil && !errors.Is(err, albums.ErrExists):
-		writeError(w, http.StatusInternalServerError, "could not make the album")
-		return false
 	}
-	if !albums.IsAlbum(f.RootPath, album) {
-		writeError(w, http.StatusConflict, "a file has the name of the album")
-		return false
-	}
-	denied, err := access.Denied(r.Context(), s.deps.Access, u, access.FolderID(f.ID), []string{album}, true)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not check the rights")
-		return false
-	}
-	if len(denied) > 0 {
-		writeError(w, http.StatusForbidden, "you may not change this folder")
-		return false
+	// One level at a time, so that nothing is made below a folder that the user may not change.
+	parts := strings.Split(album, "/")
+	for i := range parts {
+		rel := strings.Join(parts[:i+1], "/")
+		switch err := albums.Mkdir(f.RootPath, rel); {
+		case errors.Is(err, albums.ErrName):
+			writeError(w, http.StatusBadRequest, "album must be the name of a folder")
+			return false
+		case errors.Is(err, albums.ErrNoAccess):
+			writeError(w, http.StatusForbidden, noWriteMessage)
+			return false
+		case err != nil && !errors.Is(err, albums.ErrExists):
+			writeError(w, http.StatusInternalServerError, "could not make the album")
+			return false
+		}
+		if !albums.IsAlbum(f.RootPath, rel) {
+			writeError(w, http.StatusConflict, "a file has the name of the album")
+			return false
+		}
+		denied, err := access.Denied(r.Context(), s.deps.Access, u, access.FolderID(f.ID), []string{rel}, true)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check the rights")
+			return false
+		}
+		if len(denied) > 0 {
+			writeError(w, http.StatusForbidden, "you may not change this folder")
+			return false
+		}
 	}
 	return true
 }

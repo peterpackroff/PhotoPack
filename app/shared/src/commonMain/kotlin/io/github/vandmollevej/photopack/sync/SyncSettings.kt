@@ -16,11 +16,13 @@ import kotlinx.serialization.json.put
 data class SyncSettings(
     /** The attached folder that new photos go to. */
     val folderId: String = "",
+    /** The folder below that one that new photos go to, such as "2026/Summer"; "" is the folder itself. */
+    val folderPath: String = "",
     val enabled: Boolean = false,
     /** Only photos that came after the upload was set up; false sends the ones that were there already too. */
     val onlyNew: Boolean = false,
-    /** Deleting a photo on the phone asks about the server: only for new photos when this is true. */
-    val deleteOnlyNew: Boolean = false,
+    /** A photo deleted on the phone outside PhotoPack is deleted on the server too, without asking. */
+    val deleteOnServer: Boolean = false,
     val mobileData: Boolean = true,
     val dateInName: Boolean = false,
     val keepLive: Boolean = true,
@@ -44,21 +46,23 @@ data class SyncSettings(
 ) {
     val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxGigabytes > 0
 
-    /** The folder below the chosen one that screenshots go to, or "" for none. */
+    /** The folder that screenshots go to, below the chosen one, or "" for none. */
     val screenshotAlbum: String
         get() = if (!screenshotsApart) {
             ""
         } else {
             screenshotFolder.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("")
                 .trimStart('.', '@', '#').trim().take(100).trim().ifEmpty { SCREENSHOTS }
+                .let { if (folderPath.isEmpty()) it else "$folderPath/$it" }
         }
 
     fun save(store: SecureStore) {
         val json = buildJsonObject {
             put("folder", folderId)
+            put("folderPath", folderPath)
             put("enabled", enabled)
             put("onlyNew", onlyNew)
-            put("deleteOnlyNew", deleteOnlyNew)
+            put("deleteOnServer", deleteOnServer)
             put("mobileData", mobileData)
             put("dateInName", dateInName)
             put("keepLive", keepLive)
@@ -91,9 +95,10 @@ data class SyncSettings(
             fun number(name: String) = (o[name] as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0) ?: 0
             return SyncSettings(
                 folderId = (o["folder"] as? JsonPrimitive)?.content.orEmpty(),
+                folderPath = (o["folderPath"] as? JsonPrimitive)?.content.orEmpty(),
                 enabled = flag("enabled", d.enabled),
                 onlyNew = flag("onlyNew", d.onlyNew),
-                deleteOnlyNew = flag("deleteOnlyNew", d.deleteOnlyNew),
+                deleteOnServer = flag("deleteOnServer", d.deleteOnServer),
                 mobileData = flag("mobileData", d.mobileData),
                 dateInName = flag("dateInName", d.dateInName),
                 keepLive = flag("keepLive", d.keepLive),

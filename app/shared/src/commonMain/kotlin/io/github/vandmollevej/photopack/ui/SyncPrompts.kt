@@ -41,9 +41,6 @@ import io.github.vandmollevej.photopack.resources.conflict_on_server
 import io.github.vandmollevej.photopack.resources.conflict_replace
 import io.github.vandmollevej.photopack.resources.conflict_skip
 import io.github.vandmollevej.photopack.resources.conflict_title
-import io.github.vandmollevej.photopack.resources.deleted_delete
-import io.github.vandmollevej.photopack.resources.deleted_keep
-import io.github.vandmollevej.photopack.resources.deleted_title
 import io.github.vandmollevej.photopack.sync.Conflict
 import io.github.vandmollevej.photopack.sync.ConflictChoice
 import io.github.vandmollevej.photopack.sync.rfc3339
@@ -53,16 +50,12 @@ import org.jetbrains.compose.resources.stringResource
 
 // UNSPECIFIED: no look has been given for these questions. Each is a full screen made of what the app has.
 
-/** The questions of the sync that wait for the user: a name that is taken, and photos deleted on the phone. */
+/** The questions of the sync that wait for the user: a name that is taken. */
 @Composable
 internal fun SyncPrompts(services: AppServices) {
     val state by services.sync.engine.state.collectAsState()
     val conflict = state.conflicts.firstOrNull()
-    if (conflict != null) {
-        ConflictScreen(services, conflict)
-    } else if (state.deleted.isNotEmpty()) {
-        DeletedScreen(services, state.deleted)
-    }
+    if (conflict != null) ConflictScreen(services, conflict)
 }
 
 @Composable
@@ -134,29 +127,3 @@ private fun RowScope.Side(title: String, image: ImageBitmap?, date: String, plac
     }
 }
 
-@Composable
-private fun DeletedScreen(services: AppServices, ids: List<String>) {
-    val scope = rememberCoroutineScope()
-    fun answer(alsoOnServer: Boolean) {
-        scope.launch { services.sync.engine.answerDeleted(ids, alsoOnServer) }
-    }
-    PromptFrame {
-        Text(stringResource(Res.string.deleted_title, ids.size), color = PhotoPackColors.Brown)
-        ids.take(12).chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { id ->
-                    val photoId = services.sync.photoIdOf(id)
-                    val image by produceState<ImageBitmap?>(null, photoId) {
-                        value = photoId?.let { services.thumbnails.load(it, ThumbSize.Medium, ThumbFit.Square) }
-                    }
-                    Box(Modifier.weight(1f).aspectRatio(1f).border(1.dp, PhotoPackColors.Edge)) {
-                        image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                    }
-                }
-                repeat(3 - row.size) { Box(Modifier.weight(1f)) }
-            }
-        }
-        QuietPill(Res.string.deleted_delete, { answer(true) }, Modifier.fillMaxWidth())
-        PillButton(Res.string.deleted_keep, { answer(false) }, Modifier.fillMaxWidth())
-    }
-}

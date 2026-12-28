@@ -255,7 +255,7 @@ internal fun SortMenu(
             ).forEach { (filter, icon) ->
                 MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
             }
-            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
+            MenuRow(stringResource(Res.string.items_media), chosen = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
             if (media) {
                 ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
             }
@@ -310,10 +310,23 @@ internal fun MenuHeading(title: String) {
     }
 }
 
-/** The mark of a choice, everywhere in the app: a tick on the chosen line only, and the same room on the others. */
+/** The mark of a choice, everywhere in the app: a square with a thin line, blue with a cream tick when chosen. */
 @Composable
-internal fun TickMark(chosen: Boolean) {
-    Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+internal fun TickBox(chosen: Boolean) {
+    val shape = RoundedCornerShape(2.dp)
+    Box(
+        Modifier.size(18.dp)
+            .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue, shape) else Modifier.border(1.dp, PhotoPackColors.Edge, shape)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** The room of the mark in a line of a box, with [TickBox] at its left; empty for a line that is not a choice (null). */
+@Composable
+internal fun TickMark(chosen: Boolean?) {
+    Box(Modifier.size(TopIconSize), contentAlignment = Alignment.CenterStart) { if (chosen != null) TickBox(chosen) }
 }
 
 /**
@@ -321,14 +334,14 @@ internal fun TickMark(chosen: Boolean) {
 @Composable
 internal fun MenuRow(
     title: String,
-    chosen: Boolean = false,
+    chosen: Boolean? = null,
     icon: ImageVector? = null,
     more: Boolean = false,
     open: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen },
+        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

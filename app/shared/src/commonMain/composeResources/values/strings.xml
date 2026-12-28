@@ -108,7 +108,9 @@
     <string name="sync_access_limited">PhotoPack sees only the photos you have chosen. Photos deleted on the phone are then not noticed.</string>
     <string name="sync_enabled">Upload new photos automatically</string>
     <string name="sync_scope">Which photos are uploaded?</string>
-    <string name="sync_delete_scope">When you delete a photo on the phone, you are asked whether to delete it here too. For which photos?</string>
+    <string name="sync_delete_on_server">Do you want photos deleted on your iPhone and not through PhotoPack to also be deleted on the server, if already synced?</string>
+    <string name="sync_yes">Yes</string>
+    <string name="sync_no">No</string>
     <string name="sync_all">All photos</string>
     <string name="sync_only_new">Only new ones</string>
     <string name="sync_screenshots">Put screenshots in a folder of their own</string>
@@ -135,9 +137,6 @@
     <string name="conflict_keep_both">Keep both</string>
     <string name="conflict_replace">Replace the uploaded one</string>
     <string name="conflict_skip">Skip</string>
-    <string name="deleted_title">Deleted on this phone: %1$d. Delete them in PhotoPack too? They go to the recycle bin.</string>
-    <string name="deleted_delete">Delete here too</string>
-    <string name="deleted_keep">Keep them</string>
     <string name="empty_screen">Nothing here yet</string>
     <string name="view_filled">Filled</string>
     <string name="view_squares">Squares</string>

@@ -20,7 +20,6 @@ import io.github.vandmollevej.photopack.resources.sync_access_denied
 import io.github.vandmollevej.photopack.resources.sync_access_limited
 import io.github.vandmollevej.photopack.resources.sync_all
 import io.github.vandmollevej.photopack.resources.sync_date_in_name
-import io.github.vandmollevej.photopack.resources.sync_delete_scope
 import io.github.vandmollevej.photopack.resources.sync_delete_silently
 import io.github.vandmollevej.photopack.resources.sync_enabled
 import io.github.vandmollevej.photopack.resources.sync_folder
@@ -46,46 +45,153 @@ import io.github.vandmollevej.photopack.sync.SyncSettings
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.vandmollevej.photopack.domain.Album
+import io.github.vandmollevej.photopack.domain.inside
+import io.github.vandmollevej.photopack.resources.sync_delete_on_server
+import io.github.vandmollevej.photopack.resources.sync_no
+import io.github.vandmollevej.photopack.resources.sync_yes
 
 // The choices of the upload, each used both by the setup at the first login and by Settings, so that the two say the same.
-// Nothing new in look: brown text, the checkbox and the fields of the login, and the tick of the app.
+// Nothing new in look: brown text, the fields of the login and the mark of the app.
 
 @Composable
 private fun Line(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) {
+private fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
     Line(title)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Choice(stringResource(Res.string.sync_all), !onlyNew, Modifier.weight(1f)) { onChoose(false) }
-        Choice(stringResource(Res.string.sync_only_new), onlyNew, Modifier.weight(1f)) { onChoose(true) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Choice(stringResource(first), !secondChosen) { onChoose(false) }
+        Choice(stringResource(second), secondChosen) { onChoose(true) }
     }
 }
 
-/** The folder of the server that new photos go to (requirement R62). */
 @Composable
-internal fun FolderChoice(folders: List<LibraryFolder>, settings: SyncSettings, choose: (SyncSettings) -> Unit) {
+private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) =
+    TwoChoices(title, Res.string.sync_all, Res.string.sync_only_new, onlyNew, onChoose)
+
+/**
+ * The folder of the server that new photos go to (requirement R62), however deep. Closed it shows the chosen one; a tap
+ * unfolds the folders below, and the arrow of a folder unfolds what is in it.
+ */
+@Composable
+internal fun FolderChoice(
+    folders: List<LibraryFolder>,
+    albums: List<Album>,
+    settings: SyncSettings,
+    choose: (SyncSettings) -> Unit,
+) {
     Line(Res.string.sync_folder)
     val writable = folders.filter { it.rights.upload }
-    if (writable.isEmpty()) Line(Res.string.sync_no_folder)
-    writable.forEach { folder ->
-        Choice(folder.name, folder.id == settings.folderId, Modifier.fillMaxWidth()) { choose(settings.copy(folderId = folder.id)) }
+    if (writable.isEmpty()) {
+        Line(Res.string.sync_no_folder)
+        return
+    }
+    var unfolded by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(emptySet<String>()) }
+    if (!unfolded) {
+        val chosen = writable.firstOrNull { it.id == settings.folderId } ?: writable.first()
+        val name = settings.folderPath.substringAfterLast('/').ifEmpty { chosen.name }
+        FolderRow(name, depth = 0, chosen = true, more = true, open = false, onChoose = null) {
+            unfolded = true
+            // Every folder above the chosen one is unfolded, so that it is in sight.
+            val parts = settings.folderPath.split('/').dropLast(1)
+            open = if (settings.folderPath.isEmpty()) emptySet() else
+                (0..parts.size).mapTo(HashSet()) { "${chosen.id}/${parts.take(it).joinToString("/")}" }
+        }
+        return
+    }
+
+    @Composable
+    fun folder(folderId: String, path: String, name: String, depth: Int, mayChoose: Boolean) {
+        val key = "$folderId/$path"
+        val inside = albums.inside(folderId, path).sortedBy { it.name.lowercase() }
+        val isOpen = key in open
+        FolderRow(
+            name,
+            depth,
+            chosen = settings.folderId == folderId && settings.folderPath == path,
+            more = inside.isNotEmpty(),
+            open = isOpen,
+            onChoose = if (mayChoose) ({ choose(settings.copy(folderId = folderId, folderPath = path)) }) else null,
+        ) { open = if (isOpen) open - key else open + key }
+        if (isOpen) inside.forEach { folder(folderId, it.path, it.name, depth + 1, it.writable) }
+    }
+    writable.forEach { folder(it.id, "", it.name, 0, true) }
+}
+
+/** One folder: the mark, the folder, its name and the arrow. Without [onChoose] a tap on the line unfolds it. */
+@Composable
+private fun FolderRow(
+    name: String,
+    depth: Int,
+    chosen: Boolean,
+    more: Boolean,
+    open: Boolean,
+    onChoose: (() -> Unit)?,
+    onOpen: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(PillHeight)
+            .clickable(role = Role.Button, onClick = onChoose ?: onOpen)
+            .semantics { selected = chosen },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TickMark(chosen)
+        if (depth > 0) Spacer(Modifier.width(TopIconSize * depth))
+        Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
+        Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (more) {
+            Box(Modifier.size(PillHeight).clickable(role = Role.Button, onClick = onOpen), contentAlignment = Alignment.CenterEnd) {
+                Icon(
+                    SearchSymbols.ChevronRight,
+                    contentDescription = name,
+                    tint = PhotoPackColors.Brown,
+                    modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f),
+                )
+            }
+        }
     }
 }
 
-/** Upload on or off, with the permission of the phone, and whether the photos that are there already are sent too. */
+/** Upload on or off, with the permission of the phone, and what happens to photos deleted on the phone. */
 @Composable
-internal fun UploadChoice(access: PhotoAccess, onAskAccess: () -> Unit, settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    Line(Res.string.sync_access)
-    if (access == PhotoAccess.None) {
-        Line(Res.string.sync_access_denied)
+internal fun UploadChoice(
+    access: PhotoAccess,
+    denied: Boolean,
+    onAskAccess: () -> Unit,
+    settings: SyncSettings,
+    choose: (SyncSettings) -> Unit,
+) {
+    // One sentence, never both: what is needed, or after a no where it is changed.
+    Line(if (access == PhotoAccess.None && denied) Res.string.sync_access_denied else Res.string.sync_access)
+    if (access == PhotoAccess.None && !denied) {
         PillButton(Res.string.sync_access_ask, onAskAccess, Modifier.fillMaxWidth())
     } else if (access == PhotoAccess.Limited) {
         Line(Res.string.sync_access_limited)
     }
     CheckRow(Res.string.sync_enabled, settings.enabled, enabled = access != PhotoAccess.None) { choose(settings.copy(enabled = it)) }
     AllOrNew(Res.string.sync_scope, settings.onlyNew) { choose(settings.copy(onlyNew = it)) }
-    AllOrNew(Res.string.sync_delete_scope, settings.deleteOnlyNew) { choose(settings.copy(deleteOnlyNew = it)) }
+    TwoChoices(Res.string.sync_delete_on_server, Res.string.sync_yes, Res.string.sync_no, !settings.deleteOnServer) {
+        choose(settings.copy(deleteOnServer = !it))
+    }
 }
 
 /** Whether screenshots have a folder of their own, its name, and whether those on the NAS are moved there (requirement R60). */

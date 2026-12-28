@@ -57,6 +57,7 @@ class SyncTest {
         assertEquals("Screenshots", SyncSettings(screenshotFolder = " ").screenshotAlbum)
         assertEquals("a_b", SyncSettings(screenshotFolder = "a/b").screenshotAlbum)
         assertEquals("", SyncSettings(screenshotsApart = false).screenshotAlbum)
+        assertEquals("2026/Summer/Screenshots", SyncSettings(folderPath = "2026/Summer").screenshotAlbum)
         val store = MemorySecureStore()
         store.write("settings.sync", """{"setupSeen":true}""")
         assertEquals(false, SyncSettings.load(store).screenshotsApart)

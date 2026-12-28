@@ -29,8 +29,6 @@ data class SyncState(
     /** How many are waiting to be sent. */
     val waiting: Int = 0,
     val conflicts: List<Conflict> = emptyList(),
-    /** Photos deleted on the phone that are still on the server: the user is asked every time. */
-    val deleted: List<String> = emptyList(),
     val problem: Problem? = null,
     /** What the server said was wrong, such as that it may not write in the folder. */
     val message: String? = null,
@@ -40,12 +38,13 @@ private const val DAY = 24L * 60 * 60 * 1000
 private const val GIGABYTE = 1024L * 1024 * 1024
 private const val CHECK_AT_A_TIME = 100
 private const val MOVE_AT_A_TIME = 500
+private const val DELETE_AT_A_TIME = 500
 
 /** One round at a time, in the app and in the background. */
 private val lock = Mutex()
 
 /**
- * Sends the photos of the phone to the server, and removes from the phone what the user has chosen. Nothing is removed
+ * Sends the photos of the phone to the server, and removes what the user has chosen. Nothing is removed
  * from either side without the user's choice, and nothing from the phone that the server has not confirmed.
  */
 class SyncEngine(
@@ -94,22 +93,38 @@ class SyncEngine(
     }
 
     /**
-     * A photo that was uploaded and is not on the phone any more has been deleted there. With only part of the photos
-     * visible (iPhone's limited access) a missing photo says nothing, and neither does a library that looks empty.
+     * A photo that was uploaded and is not on the phone any more has been deleted there, and is deleted on the server
+     * too when the user has said so. With only part of the photos visible (iPhone's limited access) a missing photo says
+     * nothing, and neither does a library that looks empty, or one where nothing known is left (a new or restored
+     * phone gives every photo a new id).
      */
-    private fun findDeleted(assets: List<LocalAsset>, access: PhotoAccess, chosen: SyncSettings) {
+    private suspend fun findDeleted(assets: List<LocalAsset>, access: PhotoAccess, chosen: SyncSettings) {
         if (access != PhotoAccess.Full || assets.isEmpty()) return
         val present = assets.mapTo(HashSet()) { it.id }
-        val missing = ledger.all().filter { (id, e) -> e.confirmed && !e.gone && id !in present }
+        val all = ledger.all()
         val old = ledger.old.orEmpty()
-        val asked = missing.filter { (id, e) -> e.photoId.isNotEmpty() && (!chosen.deleteOnlyNew || id !in old) }.keys.toList()
-        // The others are not asked about; they are only noted as gone.
-        (missing.keys - asked.toSet()).forEach { id -> ledger[id]?.let { ledger[id] = it.copy(gone = true) } }
-        mutableState.update { it.copy(deleted = asked) }
+        if (old.none { it in present } && all.keys.none { it in present }) return
+        val missing = all.filter { (id, e) -> e.confirmed && !e.gone && id !in present }
+        val doomed = if (chosen.deleteOnServer) missing.filter { it.value.photoId.isNotEmpty() } else emptyMap()
+        // The others stay on the server; they are only noted as gone.
+        (missing.keys - doomed.keys).forEach { id -> ledger[id]?.let { ledger[id] = it.copy(gone = true) } }
+        for (group in doomed.entries.chunked(DELETE_AT_A_TIME)) {
+            val result = api.deletePhotos(group.map { it.value.photoId }) ?: return fail(Problem.Unreachable, null)
+            group.filter { it.value.photoId in result.deleted }.forEach { ledger.remove(it.key) }
+            // What could not be deleted is not tried again.
+            group.forEach { (id, _) -> ledger[id]?.let { ledger[id] = it.copy(gone = true) } }
+            ledger.save()
+            if (result.reason != null) fail(Problem.Unexpected, result.reason)
+            onChanged()
+        }
     }
 
     /** The folder below the chosen one that the asset belongs in, or "". */
-    private fun albumOf(asset: LocalAsset, chosen: SyncSettings): String = if (asset.isScreenshot) chosen.screenshotAlbum else ""
+    private fun albumOf(asset: LocalAsset, chosen: SyncSettings): String =
+        if (asset.isScreenshot && chosen.screenshotsApart) chosen.screenshotAlbum else chosen.folderPath
+
+    /** True when the asset goes to the folder of the screenshots. */
+    private fun isApart(asset: LocalAsset, chosen: SyncSettings): Boolean = asset.isScreenshot && chosen.screenshotsApart
 
     /** Moves the screenshots that are on the server already into their folder, when the user has chosen that. */
     private suspend fun moveScreenshots(assets: List<LocalAsset>, chosen: SyncSettings) {
@@ -199,7 +214,7 @@ class SyncEngine(
                     return false
                 }
                 if (asset.isLive && chosen.keepLive && !sendLivePart(asset, result.file.name, chosen)) return false
-                ledger[asset.id] = LedgerEntry(result.file.photoId, apart = albumOf(asset, chosen).isNotEmpty())
+                ledger[asset.id] = LedgerEntry(result.file.photoId, apart = isApart(asset, chosen))
             }
             // The name was taken since the check: the user is asked at the next round.
             UploadResult.Conflict -> Unit
@@ -231,7 +246,7 @@ class SyncEngine(
     /** The photo is on the server already, byte for byte: the video of a Live Photo is sent if it is missing. */
     private suspend fun confirm(asset: LocalAsset, photoId: String, name: String, chosen: SyncSettings) {
         if (asset.isLive && chosen.keepLive && !sendLivePart(asset, name, chosen)) return
-        ledger[asset.id] = LedgerEntry(photoId, apart = albumOf(asset, chosen).isNotEmpty())
+        ledger[asset.id] = LedgerEntry(photoId, apart = isApart(asset, chosen))
     }
 
     private suspend fun resolve(asset: LocalAsset, name: String, choice: ConflictChoice, chosen: SyncSettings): Boolean {
@@ -264,25 +279,6 @@ class SyncEngine(
             }
             onChanged()
         }
-    }
-
-    /** What the user answered about photos deleted on the phone. */
-    suspend fun answerDeleted(ids: List<String>, alsoOnServer: Boolean) = lock.withLock {
-        val entries = ids.mapNotNull { id -> ledger[id]?.let { id to it } }
-        if (alsoOnServer) {
-            val result = api.deletePhotos(entries.map { it.second.photoId })
-            if (result == null) {
-                fail(Problem.Unreachable, null)
-                return@withLock
-            }
-            entries.filter { it.second.photoId in result.deleted }.forEach { ledger.remove(it.first) }
-            if (result.reason != null) fail(Problem.Unexpected, result.reason)
-            onChanged()
-        }
-        // What is kept, and what could not be deleted, is not asked about again.
-        entries.forEach { (id, _) -> ledger[id]?.let { ledger[id] = it.copy(gone = true) } }
-        ledger.save()
-        mutableState.update { it.copy(deleted = it.deleted - ids.toSet(), uploaded = ledger.uploaded) }
     }
 
     private suspend fun removeFromPhone(assets: List<LocalAsset>, chosen: SyncSettings) {

@@ -19,9 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -778,16 +776,9 @@ private fun PlaceChooser(
                     .fillMaxWidth()
                     .toggleable(value = writeFiles, role = Role.Checkbox, onValueChange = { writeFiles = it }),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Checkbox(
-                    checked = writeFiles,
-                    onCheckedChange = null,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = PhotoPackColors.RoyalBlue,
-                        uncheckedColor = PhotoPackColors.Edge,
-                        checkmarkColor = PhotoPackColors.Cream,
-                    ),
-                )
+                TickBox(writeFiles)
                 Text(stringResource(Res.string.geotags_write_files), color = PhotoPackColors.Brown)
             }
             Text(stringResource(Res.string.geotags_write_hint), color = PhotoPackColors.Brown)
