@@ -42,8 +42,10 @@ const btn = (text, run, plain) => h('button.btn' + (plain ? '.o' : ''), { onclic
 const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const field = (placeholder, value, type) => h('input.field', { placeholder, value: value || '', type: type || 'text', ariaLabel: placeholder });
+// The mark of a choice: a square with a thin line, blue with a cream tick when chosen. Lines that are not a choice have none.
+const tick = (on) => h('i.tick' + (on ? '.on' : ''), null, on ? svg('check', 16) : null);
 const check = (label, on) => { const box = h('input', { type: 'checkbox', checked: !!on }); const l = h('label', null, box, label); l.box = box; return l; };
-const row = (icon, label, run, ticked, end) => h('button.r', { onclick: act(run) }, h('b', null, ticked ? svg('check', 20) : ''), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
+const row = (icon, label, run, ticked, end) => h('button.r', { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
 const say = (text) => { note.textContent = text; note.hidden = !text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 6000); };
 // Every action says what went wrong in one place.
@@ -652,7 +654,7 @@ function photoMenu(photos, afterDelete) {
   const line = (icon, label, run) => row(icon, label, () => { closeLayer(); return run(); });
   const favorite = photos.every((p) => p.favorite);
   const adjust = h('div', { hidden: true }, row('', 'Date', () => dateBox(ids)));
-  const more = row('info', 'Adjust Info', () => { adjust.hidden = !adjust.hidden; more.classList.toggle('open', !adjust.hidden); }, false, true);
+  const more = row('info', 'Adjust Info', () => { adjust.hidden = !adjust.hidden; more.classList.toggle('open', !adjust.hidden); }, undefined, true);
   dialog('',
     h('div.tops', null, one ? top('person', 'Person', () => peopleOnPhoto(one)) : null, top('location_on', 'Location', () => addLocation(ids)), top('sell', 'Tags', () => tagBox(ids))),
     h('hr'), line('photo_album', 'Move to album', () => addToAlbum(ids)),
@@ -1337,7 +1339,9 @@ async function upload(files, album) {
     say('Uploading, left: ' + (files.length - i));
     const taken = new Date(file.lastModified);
     const shot = /screenshot|screen shot/i.test(file.name);
-    const into = album ? album.path : settings.screenshots && shot ? settings.screenshotFolder || 'Screenshots' : '';
+    // The chosen folder may lie deep below the attached one; screenshots go to their own folder below it.
+    const chosen = folder === settings.folder ? settings.path || '' : '';
+    const into = album ? album.path : settings.screenshots && shot ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
     const name = settings.dateInName && !/^\d{4}-\d\d-\d\d/.test(file.name) ? taken.toISOString().slice(0, 10) + ' ' + file.name : file.name;
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
     if (into) query.set('album', into);
@@ -1438,20 +1442,53 @@ function showShared(share, items, scope) {
 }
 
 // ---- settings and recycle bin ----
+// The folder that new photos go to, however deep: closed it shows the chosen one, a tap unfolds the folders below, and
+// the arrow of a folder unfolds what is in it. The choice is written into "saved".
+function folderTree(saved, changed) {
+  const rows = h('div');
+  const folders = lib.folders.filter((f) => f.rights.upload);
+  if (!folders.length) return h('span', null, 'You may not upload to any folder yet.');
+  if (!folders.some((f) => f.id === saved.folder)) { saved.folder = folders[0].id; saved.path = ''; }
+  saved.path = saved.path || '';
+  const open = new Set();
+  let albums = [];
+  const inside = (id, path) => albums.filter((a) => a.folder_id === id && a.path.split('/').slice(0, -1).join('/') === path)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const line = (id, path, name, depth, may) => {
+    const key = id + '/' + path, under = inside(id, path), isOpen = open.has(key);
+    const unfold = () => { if (isOpen) open.delete(key); else open.add(key); draw(); };
+    const el = row('folder', name, may ? () => { saved.folder = id; saved.path = path; changed(); draw(); } : unfold, saved.folder === id && saved.path === path, under.length > 0);
+    el.children[1].style.marginLeft = depth * 34 + 'px';
+    if (under.length) { el.lastChild.onclick = act(unfold); el.classList.toggle('open', isOpen); }
+    return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
+  };
+  const draw = () => rows.replaceChildren(...folders.flatMap((f) => line(f.id, '', f.name, 0, true)));
+  const closed = () => {
+    const name = saved.path.split('/').pop() || folders.find((f) => f.id === saved.folder).name;
+    rows.replaceChildren(row('folder', name, async () => {
+      albums = (await api('GET', 'albums')).items || [];
+      const parts = saved.path ? saved.path.split('/') : [];
+      parts.forEach((_, i) => open.add(saved.folder + '/' + parts.slice(0, i).join('/')));
+      draw();
+    }, true, true));
+  };
+  closed();
+  return rows;
+}
 function showSettings() {
   closeLayer();
   state.tab = 'settings';
   const saved = store.get('upload', {});
-  const folder = h('select.field', null, lib.folders.filter((f) => f.rights.upload).map((f) => h('option', { value: f.id, selected: f.id === saved.folder }, f.name)));
+  const tree = folderTree(saved, () => save());
   const shots = check('Put screenshots in a folder of their own', saved.screenshots);
   const shotFolder = field('Name of the folder', saved.screenshotFolder || 'Screenshots');
   const dated = check('Put the date in the file name', saved.dateInName);
-  const save = () => { store.set('upload', { folder: folder.value, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked }); };
-  [folder, shots.box, shotFolder, dated.box].forEach((e) => { e.onchange = save; });
+  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked }); };
+  [shots.box, shotFolder, dated.box].forEach((e) => { e.onchange = save; });
   const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, n + ' photos')));
   cache.onchange = () => store.set('cache', Number(cache.value));
   box('Settings', leaveOver, [], h('main', null,
-    h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where new photos go'), folder, shots, shotFolder, dated),
+    h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where new photos go'), tree, shots, shotFolder, dated),
     h('br'), h('div.card', null, h('h3', null, 'Cache'), h('span', null, 'Maximum cache size'), cache, btn('Clear cache', () => { pictures.clear(); say('Clear cache'); }, true)),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'),
       btn('+ Add another device', async () => { await register(); say('Saved'); }, true),

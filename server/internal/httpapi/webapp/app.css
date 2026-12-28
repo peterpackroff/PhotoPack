@@ -21,7 +21,10 @@ h2{margin:8px 0;font-size:22px}h3{margin:0}h4{margin:12px 0 8px;font-weight:600}
 .btn.o{background:#F9F2E6;color:#62200C;border-color:#E0D0C0}
 .field{height:44px;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;padding:0 16px;flex:none;min-width:0}
 .field:focus{outline:1px solid #0255C9;border-color:#0255C9}
-input[type=checkbox]{accent-color:#0255C9;width:18px;height:18px}
+.tick,input[type=checkbox]{width:18px;height:18px;flex:none;margin:0;border:1px solid #E0D0C0;border-radius:2px;background:#F9F2E6;display:inline-flex;align-items:center;justify-content:center}
+input[type=checkbox]{appearance:none;-webkit-appearance:none}
+.tick.on,input[type=checkbox]:checked{background:#0255C9;border-color:#0255C9;color:#F9F2E6}
+input[type=checkbox]:checked::after{content:'✓';color:#F9F2E6;font-size:13px}
 label{display:flex;gap:8px;align-items:center;min-height:28px}
 .seg{display:flex;height:48px;border:1px solid #E0D0C0;border-radius:24px;padding:4px}
 .seg button{border:0;background:none;min-width:88px;padding:0 16px;border-radius:20px}
