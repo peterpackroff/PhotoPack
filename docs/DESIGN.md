@@ -183,3 +183,5 @@ Screens that lie over the page (Geotags, People, Face training, Settings, Recycl
 The bottom of every screen of the web page is a cream bar (96 px, edge-coloured line above) kept for buttons, always at the same place, also under maps and photos; boxes open just above it (the owner, 2026-12-28).
 
 The X that closes is at the top left of every box and overlay, the large view too (the owner, 2026-12-28).
+
+Every box that does not reach the top starts at the same height, 80 px from the top: the height of the box of the three-dots button in the mockup the owner has seen (the owner, 2026-12-28).
