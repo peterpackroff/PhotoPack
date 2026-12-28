@@ -66,7 +66,7 @@ internal fun PhotoViewer(photo: Photo, thumbnails: ThumbnailLoader<ImageBitmap>,
                 bitmap = it,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(top = CircleSize + EdgePadding * 2),
+                modifier = Modifier.fillMaxSize().padding(top = TopButtonSize + EdgePadding * 2),
             )
         }
         CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack, Modifier.align(Alignment.TopStart).padding(EdgePadding))

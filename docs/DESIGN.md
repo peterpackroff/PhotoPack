@@ -149,3 +149,11 @@ The owner's choices:
 The search field is a pill 44 dp high, as the iPhone's own, on both platforms (the owner's choice, 2026-12-28). In the editor of the left column, the Albums part has the same field with the filter (albums, people, places or tags, any of which can become a shortcut) and the Name and Date sorting of the Albums tab.
 
 Placeholders: the filter box and the tag box are the boxes of the plus; a place or a tag is a brown line with its count and a line in the edge colour under it.
+
+## Proportions of the iPhone's Photos app (2026-12-28)
+
+The owner's choice, replacing the 64 dp of earlier sections: the proportions of the Library of the iPhone's own Photos app, measured on his picture of it (920 px for 402 pt).
+
+- Buttons at the top (back, view, plus of Sharing): 44 dp, icon 26 dp, 16 dp from the edge. Pills stay 44 dp.
+- Buttons at the bottom (left column and camera): 48 dp, icon 30 dp, 12 dp apart, 28 dp from the side and from the bottom edge of the screen (on an iPhone over the home indicator, on Android above the navigation buttons).
+- The left column is glass: the photos behind a button are blurred (20 dp, Haze library; Android before version 12 cannot blur) under the colour of the button, 25 % see-through. The camera button stays solid. The colours are still the app's own, not the grey of Apple.

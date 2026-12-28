@@ -66,7 +66,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -76,6 +75,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.tappableElement
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import io.github.vandmollevej.photopack.domain.Photo
@@ -265,7 +268,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val boxOpen = menuState.isOpen || plusBox != null || filterOpen
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
-    val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + EdgePadding * 2
+    val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
 
     // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the
     // top one: a new album on Albums, and what can be done with the marked photos.
@@ -289,6 +292,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         },
     )
+    // The buttons at the bottom are glass: they blur the photos behind them.
+    val glass = rememberHazeState()
+    // Over the home indicator of an iPhone as the iPhone's own buttons are, but above the navigation buttons of Android.
+    val underButtons = WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)
     Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream).onGloballyPositioned { shellAt = it.boundsInRoot().topLeft }) {
         // Everything behind a box is blurred while it is open.
         val back = openAlbum?.takeIf { tab == FooterTool.Albums }
@@ -296,7 +303,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
         Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
             // The photos and the buttons above them stay clear of the status bar, or the buttons cannot be reached.
-            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+            Box(Modifier.fillMaxSize().hazeSource(glass).background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                 val album = openAlbum
                 if (tab == FooterTool.Photos) {
                     Column(Modifier.fillMaxSize()) {
@@ -382,7 +389,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         thumbnails = thumbnails,
                         onOpen = { viewing = it },
                         bottomPadding = footerHeight,
-                        modifier = Modifier.padding(top = CircleSize + EdgePadding * 2),
+                        modifier = Modifier.padding(top = TopButtonSize + EdgePadding * 2),
                     )
                     Row(
                         Modifier.align(Alignment.TopStart).padding(EdgePadding),
@@ -462,10 +469,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         color = PhotoPackColors.Brown,
                         textAlign = TextAlign.End,
                         modifier = Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
-                            .padding(end = EdgePadding, bottom = EdgePadding * 2 + 64.dp).widthIn(max = 260.dp),
+                            .windowInsetsPadding(underButtons).padding(end = BottomPadding, bottom = BottomPadding + CircleSize + EdgePadding).widthIn(max = 260.dp),
                     )
                 }
-                CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.padding(EdgePadding), onClick = openCamera)
+                CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
             }
         }
 
@@ -481,22 +488,25 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null) Modifier.blur(BackgroundBlur) else Modifier).safeDrawingPadding(),
+            Modifier.fillMaxSize().then(if (plusBox != null) Modifier.blur(BackgroundBlur) else Modifier)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
         ) {
             // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
             val places = 1 + (if (plus != null) 1 else 0) +
                 if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
-            val shrunk = ((maxHeight - EdgePadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
+            val shrunk = ((maxHeight - BottomPadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
             val size = CircleSize * shrunk
             val gap = 12.dp * shrunk
             Column(
                 Modifier
                     .onGloballyPositioned { columnTop = it.boundsInRoot().top - shellAt.y }
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .padding(EdgePadding),
+                    .padding(BottomPadding),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
+                CompositionLocalProvider(LocalGlass provides glass) {
                 plus?.let { (label, box) ->
                     CircleButton(
                         Symbols.Add,
@@ -552,6 +562,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     onRemove = { keep(footer.remove(it)) },
                     onDrop = { drop(reach) },
                 )
+                }
             }
         }
 
@@ -736,7 +747,7 @@ private fun CameraButton(modifier: Modifier, onClick: () -> Unit) {
     val label = stringResource(Res.string.camera)
     Box(
         modifier
-            .size(64.dp)
+            .size(CircleSize)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
@@ -748,7 +759,7 @@ private fun CameraButton(modifier: Modifier, onClick: () -> Unit) {
             imageVector = Symbols.PhotoCamera,
             contentDescription = null,
             tint = PhotoPackColors.RoyalBlue,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(IconSize),
         )
     }
 }

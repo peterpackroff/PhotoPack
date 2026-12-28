@@ -187,19 +187,19 @@ internal fun FooterFace(
 ) {
     val shrunk = size / CircleSize
     val look = if (selected) {
-        Modifier.background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha))
+        Modifier.glass(PhotoPackColors.RoyalBlue)
     } else {
-        Modifier.background(PhotoPackColors.Cream.copy(alpha = ButtonAlpha)).border(1.dp, PhotoPackColors.Edge, CircleShape)
+        Modifier.glass(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
     val tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown
     Box(modifier.size(size).clip(CircleShape).then(look), contentAlignment = Alignment.Center) {
         when (item) {
             is FooterItem.Tool -> Icon(item.tool.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize * shrunk))
             is FooterItem.Found -> Icon(item.kind.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize * shrunk))
-            is FooterItem.Pinned -> Box(Modifier.size(37.dp * shrunk), contentAlignment = Alignment.Center) {
-                Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(37.dp * shrunk))
+            is FooterItem.Pinned -> Box(Modifier.size(28.dp * shrunk), contentAlignment = Alignment.Center) {
+                Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp * shrunk))
                 // The photo covers the inside of the album symbol (240..720 across and 160..800 down, of 960).
-                if (item.cover != null) Thumb(item.cover, thumbnails, Modifier.size(width = 19.dp * shrunk, height = 25.dp * shrunk))
+                if (item.cover != null) Thumb(item.cover, thumbnails, Modifier.size(width = 14.dp * shrunk, height = 19.dp * shrunk))
             }
         }
     }
