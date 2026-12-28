@@ -242,6 +242,7 @@ function shown() {
       case 'favourites': return p.favorite;
       case 'edited': return p.edited;
       case 'shared': return p.shared_with_me;
+      case 'byme': return p.shared_by_me;
       case 'mine': return p.mine;
       case 'unfiled': return !p.in_album;
       default: return true;
@@ -275,7 +276,7 @@ const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, roun
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
   const view = btn(VIEW_NAMES[state.view], () => { state.view = VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS.length]; store.set('view', state.view); refresh(); }, true);
-  return h('div.sub', null, h('div.tools', null, round('add', 'Upload', () => pickUpload()), round('search', 'Search', searchBox), view, round('menu', 'Menu', menuBox), round('filter_list', 'Sort and filter', filterBox)));
+  return h('div.sub', null, h('div.tools', null, round('add', 'Upload', () => pickUpload()), view, round('menu', 'Menu', menuBox), round('search', 'Search', searchBox), round('filter_list', 'Sort and filter', filterBox)));
 }
 let currentList = [];
 let currentMain = null;
@@ -434,7 +435,7 @@ function filterBox() {
     h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added'), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured'), h('hr'),
     h('small', null, 'Filter:'),
     filter('grid_view', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
-    row('share', 'Shared by Me', () => showShares('mine')), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
+    filter('share', 'Shared by Me', 'byme'), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
     row('photo_library', 'Media Types', mediaBox, !!state.media, true), filter('visibility_off', 'Hidden', 'hidden'), h('hr'),
     row('', 'View Options', viewBox, false, true));
 }
