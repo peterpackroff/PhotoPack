@@ -456,7 +456,7 @@ function box(title, close, tools, ...body) {
   closeLayer();
   overlay.replaceChildren(h('div.veil.cover'), h('div.box', null,
     h('div.selhost', null, state.marked.size ? selectionBar() : null),
-    h('div.sub', null, h('h2', null, title), h('div.tools', null, tools, round('close', 'Close', () => { state.marked.clear(); return close(); }))),
+    h('div.sub', null, h('div.tools', null, round('close', 'Close', () => { state.marked.clear(); return close(); }), h('h2', null, title)), h('div.tools', null, tools)),
     ...body));
   dock(overlay.lastChild);
 }
@@ -466,8 +466,10 @@ let afterChange = null;
 
 // ---- boxes ----
 function closeLayer() { layer.replaceChildren(); }
-function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, ...kids)); return layer.lastChild; }
-function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, title ? h('p', null, title) : null, ...kids)); return layer.lastChild; }
+// The X of a box is always at the same place: its top left corner.
+const cross = () => round('close', 'Close', closeLayer);
+function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
+function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
 const cancel = () => btn('Cancel', closeLayer, true);
 
 function filterBox() {
@@ -1003,7 +1005,7 @@ function openViewer(list, at) {
     }
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
     view.replaceChildren(
-      h('header', null, round('arrow_back', 'Back', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || '')),
+      h('header', null, round('close', 'Close', close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || '')),
       account(),
       h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', 'Back'), pic, nav(1, 'chevron_right', 'Next')), info),
       strip, h('div.bar', null, bar));

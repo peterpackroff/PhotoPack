@@ -181,3 +181,5 @@ The owner approved a mockup on 2026-12-28: the layout of Synology Photos on the 
 Screens that lie over the page (Geotags, People, Face training, Settings, Recycle bin, search results, shared photos) are boxes like the sorting box of the app: rounded (28 px), cream with the edge-coloured border, the page blurred (20 px) behind, and closed with an X, not a back arrow (the owner, 2026-12-28).
 
 The bottom of every screen of the web page is a cream bar (96 px, edge-coloured line above) kept for buttons, always at the same place, also under maps and photos; boxes open just above it (the owner, 2026-12-28).
+
+The X that closes is at the top left of every box and overlay, the large view too (the owner, 2026-12-28).
