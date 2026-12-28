@@ -333,13 +333,12 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
                             if (selection.isSelecting) stringResource(Res.string.share_photos_selected, selection.ids.size)
                             else stringResource(Res.string.share_photos),
                             chosen = photos,
-                            radio = true,
                         ) {
                             folderId = null
                             if (marked.isEmpty()) page = Page.Pick
                         }
                         folders.forEach { f ->
-                            MenuRow(f.name, chosen = folderId == f.id, radio = true) {
+                            MenuRow(f.name, chosen = folderId == f.id) {
                                 folderId = f.id
                                 // A whole folder is not sent file by file through the phone.
                                 if (kind == "others") kind = "group"
@@ -347,16 +346,16 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
                         }
                         BoxDivider()
                         MenuHeading(stringResource(Res.string.share_with))
-                        MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group", radio = true) { kind = "group" }
+                        MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group") { kind = "group" }
                         if (kind == "group") {
                             Column(Modifier.padding(start = 32.dp)) {
-                                library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g, radio = true) { group = g } }
+                                library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g) { group = g } }
                             }
                         }
                         if (photos) {
-                            MenuRow(stringResource(Res.string.share_kind_others), chosen = kind == "others", radio = true) { kind = "others" }
+                            MenuRow(stringResource(Res.string.share_kind_others), chosen = kind == "others") { kind = "others" }
                         }
-                        MenuRow(stringResource(Res.string.share_kind_link), chosen = kind == "link", radio = true) { kind = "link" }
+                        MenuRow(stringResource(Res.string.share_kind_link), chosen = kind == "link") { kind = "link" }
 
                         if (kind == "link") {
                             BoxDivider()
@@ -372,7 +371,7 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
                         if (kind != "others") {
                             BoxDivider()
                             MenuHeading(stringResource(Res.string.share_expires_after))
-                            Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h, radio = true) { hours = h } }
+                            Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h) { hours = h } }
                         }
 
                         failure?.let { Failure(it) }

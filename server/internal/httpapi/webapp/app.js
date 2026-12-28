@@ -907,12 +907,12 @@ function shareBox(ids) {
   const once = check('One-time download', false);
   const invited = field('Who is it for? (name, email or phone)');
   const draw = () => {
-    // One radio row for each choice, as in the other boxes; the groups stand in under their choice.
-    const choose = (value, label) => row('', label, () => { kind = value; draw(); }, kind === value, false, true);
+    // One ticked row for each choice, as in the other boxes; the groups stand in under their choice.
+    const choose = (value, label) => row('', label, () => { kind = value; draw(); }, kind === value);
     const kinds = [choose('group', 'Share with group'),
-      kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = g; draw(); }, group === g, false, true))) : null,
+      kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = g; draw(); }, group === g))) : null,
       canSend ? choose('others', 'Share with others') : null, choose('link', 'Share link')];
-    const times = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => row('', t, () => { hours = v; draw(); }, hours === v, false, true));
+    const times = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => row('', t, () => { hours = v; draw(); }, hours === v));
     const names = (input) => input.value.split(',').map((s) => s.trim()).filter(Boolean);
     const create = async () => {
       const body = { kind, photo_ids: ids.slice(0, 1000), expires_in_hours: hours };
