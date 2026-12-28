@@ -8,6 +8,7 @@ import (
 	"embed"
 	"net/http"
 
+	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/web"
 )
 
@@ -42,7 +43,16 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	file("/web/app.css", "app.css", "text/css; charset=utf-8")
 	file("/web/app.js", "app.js", "text/javascript; charset=utf-8")
 	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
-	file("/web/world.bin", "world.bin", "application/octet-stream")
+	mux.HandleFunc("GET /web/world.bin", func(w http.ResponseWriter, _ *http.Request) {
+		data, err := geo.Borders()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the map")
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		_, _ = w.Write(data)
+	})
 	file("/web/logo.png", "logo.png", "image/png")
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
 		// Relative, so it keeps whatever path the web server in front has PhotoPack under.
