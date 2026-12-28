@@ -198,3 +198,5 @@ Approved by the owner as an HTML sketch; this replaces the earlier look of the G
 - The street map is drawn by the app from vector tiles (OpenStreetMap data from OpenFreeMap, fetched by the NAS): land cream, water and buildings edge, roads brown (6, 4, 2 and 1 dp), the circle royal blue.
 - Icon: a box with a search field (the filter of Google's subjects in it, in the box of the sorting icon), all outlined Material Symbols in four columns, "OK" at the bottom right once one is marked. Icons: Material Symbols, Apache License 2.0, in `files/symbols.txt`.
 - Permissions are set in DSM ("PhotoPack Permissions", `/photopack/permissions`), not in the app.
+
+The web page has own places as described above for the app: the same list, New place with the street map, the circle and the icons.
