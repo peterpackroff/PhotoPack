@@ -23,6 +23,16 @@ func check(t *testing.T, data []byte) []byte {
 	if want := []string{"Ferie", "Søen & <mor>", "Jul"}; !slices.Equal(got, want) {
 		t.Fatalf("tags %q", got)
 	}
+	// Exactly these tags: the others go, and none at all is possible.
+	for _, set := range [][]string{{"jul", "Vinter"}, {}} {
+		changed, err := SetKeywords(out, set)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ReadKeywords(bytes.NewReader(changed), int64(len(changed))); !SameKeywords(got, set) {
+			t.Fatalf("tags %q, not %q", got, set)
+		}
+	}
 	return out
 }
 
@@ -69,5 +79,34 @@ func TestKeywordsHEIC(t *testing.T) {
 	ext, ok := itemExtents(children(body[4:])["iloc"], 1)
 	if !ok || !bytes.Equal(out[ext[0].offset:ext[0].offset+ext[0].length], picture) {
 		t.Fatal("the picture moved")
+	}
+}
+
+// A keyword that is taken out goes from the IPTC data too, or it would be read again.
+func TestSetKeywordsTakesThemOutOfIPTC(t *testing.T) {
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	iptc := []byte("\x1c\x02\x19\x00\x03old\x1c\x02\x19\x00\x04stay\x1c\x02\x78\x00\x07caption")
+	ps := append([]byte("8BIM\x04\x04\x00\x00\x00\x00\x00"), byte(len(iptc)))
+	ps = append(ps, iptc...)
+	if len(iptc)%2 != 0 {
+		ps = append(ps, 0)
+	}
+	seg, err := segment(0xED, photoshop, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := slices.Concat(b.Bytes()[:2], seg, b.Bytes()[2:])
+	out, err := SetKeywords(data, []string{"stay", "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadKeywords(bytes.NewReader(out), int64(len(out))); !SameKeywords(got, []string{"stay", "new"}) {
+		t.Fatalf("tags %q", got)
+	}
+	if bytes.Contains(out, []byte("\x00\x03old")) || !bytes.Contains(out, []byte("caption")) {
+		t.Fatal("the IPTC data is not what it should be")
 	}
 }

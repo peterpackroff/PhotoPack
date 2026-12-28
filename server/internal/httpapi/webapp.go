@@ -1,0 +1,64 @@
+package httpapi
+
+// The web page of the library, which DSM's web server shows at /photopack/web. It is the app in a browser: the same
+// folders, rights and API. A browser has to prove itself twice: the DSM login, and a passkey (Face ID, Touch ID,
+// Windows Hello or a security key).
+
+import (
+	"embed"
+	"net/http"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
+	"github.com/Vandmollevej/PhotoPack/server/web"
+)
+
+//go:embed webapp
+var webApp embed.FS
+
+// webAppPolicy lets the page load its own script, style and pictures, and talk to this address only.
+const webAppPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; " +
+	"connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+
+func (s *Server) webRoutes(mux *http.ServeMux) {
+	file := func(route, name, contentType string) {
+		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, _ *http.Request) {
+			var data []byte
+			var err error
+			if name == "logo.png" {
+				data, err = web.Static.ReadFile("static/logo.png")
+			} else {
+				data, err = webApp.ReadFile("webapp/" + name)
+			}
+			if err != nil {
+				writeError(w, http.StatusNotFound, "not found")
+				return
+			}
+			w.Header().Set("Content-Type", contentType)
+			w.Header().Set("Content-Security-Policy", webAppPolicy)
+			w.Header().Set("Cache-Control", "no-cache")
+			_, _ = w.Write(data)
+		})
+	}
+	file("/web", "index.html", "text/html; charset=utf-8")
+	file("/web/app.css", "app.css", "text/css; charset=utf-8")
+	file("/web/app.js", "app.js", "text/javascript; charset=utf-8")
+	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
+	mux.HandleFunc("GET /web/world.bin", func(w http.ResponseWriter, _ *http.Request) {
+		data, err := geo.Borders()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the map")
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		_, _ = w.Write(data)
+	})
+	file("/web/logo.png", "logo.png", "image/png")
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+		// Relative, so it keeps whatever path the web server in front has PhotoPack under.
+		w.Header().Set("Location", "web")
+		w.WriteHeader(http.StatusFound)
+	})
+	s.passkeyRoutes(mux)
+	s.recycleRoutes(mux)
+}
