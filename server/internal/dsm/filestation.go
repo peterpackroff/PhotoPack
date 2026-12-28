@@ -103,7 +103,7 @@ func (p *FileStation) Rights(ctx context.Context, u access.User, id access.Folde
 	if err != nil {
 		return access.Rights{}, err
 	}
-	virtual, ok := fileStationPath(folder.RootPath)
+	virtual, ok := virtualPathFor(u.Name, folder.RootPath)
 	if !ok {
 		return access.Rights{}, nil
 	}
@@ -270,7 +270,7 @@ func (p *FileStation) Denied(ctx context.Context, u access.User, id access.Folde
 	if err != nil {
 		return nil, err
 	}
-	virtual, ok := fileStationPath(folder.RootPath)
+	virtual, ok := virtualPathFor(u.Name, folder.RootPath)
 	if !ok {
 		return paths, nil
 	}

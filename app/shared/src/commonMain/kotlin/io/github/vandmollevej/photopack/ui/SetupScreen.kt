@@ -112,11 +112,12 @@ internal fun SetupScreen(services: AppServices) {
     val pages = Pages.map { page -> page.filter { it != Step.Live || sync.library.hasLivePhotos } }
     val at = settings.setupStep.coerceIn(0, pages.lastIndex)
 
-    // The folder called photo to begin with (requirement R62), else the first one the user may upload to.
+    // The user's own PhotoPack folder to begin with (requirement R62), else the one called photo, else the first one.
     val writable = library.folders.filter { it.rights.upload }
     LaunchedEffect(writable, settings.folderId) {
         if (settings.folderId.isEmpty() && writable.isNotEmpty()) {
-            val folder = writable.firstOrNull { it.name.equals("photo", ignoreCase = true) } ?: writable.first()
+            val folder = writable.firstOrNull { it.kind == "personal" && it.name == "PhotoPack" }
+                ?: writable.firstOrNull { it.name.equals("photo", ignoreCase = true) } ?: writable.first()
             sync.choose(settings.copy(folderId = folder.id))
         }
     }

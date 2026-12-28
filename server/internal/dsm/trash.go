@@ -33,7 +33,7 @@ func (p *FileStation) Trash(ctx context.Context, u access.User, realPaths []stri
 	}
 	virtual := make([]string, len(realPaths))
 	for i, real := range realPaths {
-		v, ok := fileStationPath(real)
+		v, ok := virtualPathFor(u.Name, real)
 		if !ok {
 			return access.ErrForbidden
 		}

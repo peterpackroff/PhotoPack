@@ -1332,7 +1332,7 @@ function takesDrops(main, album) {
 async function upload(files, album) {
   const settings = store.get('upload', {});
   const folders = lib.folders.filter((f) => f.rights.upload);
-  const folder = album ? album.folder_id : (folders.find((f) => f.id === settings.folder) || folders[0])?.id;
+  const folder = album ? album.folder_id : (folders.find((f) => f.id === settings.folder) || ownFolder(folders) || folders[0])?.id;
   if (!folder) throw new Error('You may not upload to any folder yet.');
   let ok = 0, failed = 0;
   for (const [i, file] of files.entries()) {
@@ -1453,11 +1453,14 @@ function datedName(format, iso, name) {
 }
 // The folder that new photos go to, however deep: closed it shows the chosen one, a tap unfolds the folders below, and
 // the arrow of a folder unfolds what is in it. The choice is written into "saved".
+// The user's own PhotoPack folder is where new photos go until another is chosen.
+const ownFolder = (folders) => folders.find((f) => f.kind === 'personal' && f.name === 'PhotoPack');
+
 function folderTree(saved, changed) {
   const rows = h('div');
   const folders = lib.folders.filter((f) => f.rights.upload);
   if (!folders.length) return h('span', null, 'You may not upload to any folder yet.');
-  if (!folders.some((f) => f.id === saved.folder)) { saved.folder = folders[0].id; saved.path = ''; }
+  if (!folders.some((f) => f.id === saved.folder)) { saved.folder = (ownFolder(folders) || folders[0]).id; saved.path = ''; }
   saved.path = saved.path || '';
   const open = new Set();
   let albums = [];
