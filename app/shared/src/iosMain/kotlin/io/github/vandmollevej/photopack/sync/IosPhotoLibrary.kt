@@ -41,7 +41,9 @@ import platform.Photos.PHAssetResourceTypePairedVideo
 import platform.Photos.PHAssetResourceTypePhoto
 import platform.Photos.PHAssetResourceTypeVideo
 import platform.Photos.PHAuthorizationStatusAuthorized
+import platform.Photos.PHAuthorizationStatusDenied
 import platform.Photos.PHAuthorizationStatusLimited
+import platform.Photos.PHAuthorizationStatusRestricted
 import platform.Photos.PHImageContentModeAspectFit
 import platform.Photos.PHImageManager
 import platform.Photos.PHImageRequestOptions
@@ -66,6 +68,10 @@ class IosPhotoLibrary : PhotoLibrary {
     }
 
     override val hasLivePhotos: Boolean get() = true
+
+    override fun accessDenied(): Boolean = PHPhotoLibrary.authorizationStatusForAccessLevel(PHAccessLevelReadWrite).let {
+        it == PHAuthorizationStatusDenied || it == PHAuthorizationStatusRestricted
+    }
 
     override fun access(): PhotoAccess = when (PHPhotoLibrary.authorizationStatusForAccessLevel(PHAccessLevelReadWrite)) {
         PHAuthorizationStatusAuthorized -> PhotoAccess.Full

@@ -26,6 +26,9 @@ enum class PhotoAccess { None, Limited, Full }
 interface PhotoLibrary {
     fun access(): PhotoAccess
 
+    /** True when the user has said no, as far as the phone can tell. */
+    fun accessDenied(): Boolean = false
+
     /** Only iPhone has Live Photos with a video of their own. */
     val hasLivePhotos: Boolean get() = false
 

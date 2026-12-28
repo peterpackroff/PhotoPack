@@ -19,12 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -44,9 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MapCamera
@@ -58,8 +56,8 @@ import io.github.vandmollevej.photopack.library.GeotagsState
 import io.github.vandmollevej.photopack.library.OpenPlace
 import io.github.vandmollevej.photopack.library.Period
 import io.github.vandmollevej.photopack.library.pickerStart
-import io.github.vandmollevej.photopack.net.MapArea
 import io.github.vandmollevej.photopack.net.CityMatch
+import io.github.vandmollevej.photopack.net.MapArea
 import io.github.vandmollevej.photopack.net.PlaceAction
 import io.github.vandmollevej.photopack.net.PlacePosition
 import io.github.vandmollevej.photopack.net.Problem
@@ -73,27 +71,27 @@ import io.github.vandmollevej.photopack.resources.geotags_choose_country
 import io.github.vandmollevej.photopack.resources.geotags_count_many
 import io.github.vandmollevej.photopack.resources.geotags_count_one
 import io.github.vandmollevej.photopack.resources.geotags_file_place
-import io.github.vandmollevej.photopack.resources.geotags_loading
 import io.github.vandmollevej.photopack.resources.geotags_list
+import io.github.vandmollevej.photopack.resources.geotags_loading
 import io.github.vandmollevej.photopack.resources.geotags_map
-import io.github.vandmollevej.photopack.resources.geotags_no_match
-import io.github.vandmollevej.photopack.resources.geotags_on_map
-import io.github.vandmollevej.photopack.resources.geotags_search
-import io.github.vandmollevej.photopack.resources.geotags_sort_date
-import io.github.vandmollevej.photopack.resources.geotags_sort_name
 import io.github.vandmollevej.photopack.resources.geotags_marked
+import io.github.vandmollevej.photopack.resources.geotags_no_city
+import io.github.vandmollevej.photopack.resources.geotags_no_match
 import io.github.vandmollevej.photopack.resources.geotags_no_place
 import io.github.vandmollevej.photopack.resources.geotags_not_changed
 import io.github.vandmollevej.photopack.resources.geotags_not_written
-import io.github.vandmollevej.photopack.resources.geotags_no_city
 import io.github.vandmollevej.photopack.resources.geotags_nothing
 import io.github.vandmollevej.photopack.resources.geotags_ok
+import io.github.vandmollevej.photopack.resources.geotags_on_map
 import io.github.vandmollevej.photopack.resources.geotags_place_name
 import io.github.vandmollevej.photopack.resources.geotags_remove_place
 import io.github.vandmollevej.photopack.resources.geotags_save
+import io.github.vandmollevej.photopack.resources.geotags_search
 import io.github.vandmollevej.photopack.resources.geotags_search_city
 import io.github.vandmollevej.photopack.resources.geotags_select_all
 import io.github.vandmollevej.photopack.resources.geotags_set_place
+import io.github.vandmollevej.photopack.resources.geotags_sort_date
+import io.github.vandmollevej.photopack.resources.geotags_sort_name
 import io.github.vandmollevej.photopack.resources.geotags_undo
 import io.github.vandmollevej.photopack.resources.geotags_write_files
 import io.github.vandmollevej.photopack.resources.geotags_write_hint
@@ -778,16 +776,9 @@ private fun PlaceChooser(
                     .fillMaxWidth()
                     .toggleable(value = writeFiles, role = Role.Checkbox, onValueChange = { writeFiles = it }),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Checkbox(
-                    checked = writeFiles,
-                    onCheckedChange = null,
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = PhotoPackColors.RoyalBlue,
-                        uncheckedColor = PhotoPackColors.Edge,
-                        checkmarkColor = PhotoPackColors.Cream,
-                    ),
-                )
+                TickBox(writeFiles)
                 Text(stringResource(Res.string.geotags_write_files), color = PhotoPackColors.Brown)
             }
             Text(stringResource(Res.string.geotags_write_hint), color = PhotoPackColors.Brown)

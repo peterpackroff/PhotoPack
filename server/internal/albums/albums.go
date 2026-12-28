@@ -49,6 +49,33 @@ func ValidName(name string) bool {
 	return true
 }
 
+// ValidPath reports whether rel can be a folder below an attached folder, however deep: each part is a name that
+// ValidName accepts.
+func ValidPath(rel string) bool {
+	for _, part := range strings.Split(rel, "/") {
+		if !ValidName(part) {
+			return false
+		}
+	}
+	return true
+}
+
+// Mkdir makes the folder rel below root. The folder it lies in must be there already.
+func Mkdir(root, rel string) error {
+	if !ValidPath(rel) {
+		return ErrName
+	}
+	r, err := pathsafe.OpenRoot(root)
+	if err != nil {
+		return mapError(err)
+	}
+	defer r.Close()
+	if err := r.Mkdir(rel, 0o777); err != nil {
+		return mapError(err)
+	}
+	return nil
+}
+
 // Dir is a folder below an attached folder.
 type Dir struct {
 	Path  string // relative and slash-separated

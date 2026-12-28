@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -15,14 +16,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -154,39 +151,21 @@ internal fun LoginField(
     )
 }
 
-/** True where the owner wants the choices centred (the setup). */
-internal val LocalCentred = staticCompositionLocalOf { false }
-
 /**
- * "Remember me on this device": the platform's checkbox with the label next to it, and the whole line is one switch (so
- * a screen reader reads it as a checkbox with its label). Ticked it is blue with a cream tick; not ticked it has the
- * edge-coloured frame of an unselected button. The disabled colours are the same, as those of the fields are.
- * A checkbox that does not handle taps itself has no room around it, so it is given the platform's own size for a
- * touch target, which is also the space between it and the label (the same as a checkbox that handles its own taps).
+ * A box with its label next to it, and the whole line is one switch (so a screen reader reads it as a checkbox with its
+ * label). The mark is the app's own [TickBox], at the left edge like every other.
  */
 @Composable
 internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .heightIn(min = PillHeight)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
-        horizontalArrangement = if (LocalCentred.current) Arrangement.Center else Arrangement.Start,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-            modifier = Modifier.minimumInteractiveComponentSize(),
-            enabled = enabled,
-            colors = CheckboxDefaults.colors(
-                checkedColor = PhotoPackColors.RoyalBlue,
-                uncheckedColor = PhotoPackColors.Edge,
-                checkmarkColor = PhotoPackColors.Cream,
-                disabledCheckedColor = PhotoPackColors.RoyalBlue,
-                disabledUncheckedColor = PhotoPackColors.Edge,
-                disabledIndeterminateColor = PhotoPackColors.RoyalBlue,
-            ),
-        )
+        TickBox(checked)
         Text(stringResource(label), color = PhotoPackColors.Brown)
     }
 }

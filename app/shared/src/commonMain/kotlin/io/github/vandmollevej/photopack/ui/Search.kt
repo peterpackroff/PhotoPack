@@ -1,91 +1,91 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.ui.text.input.VisualTransformation
-import io.github.vandmollevej.photopack.domain.AlbumSort
-import io.github.vandmollevej.photopack.resources.sort_name
-import io.github.vandmollevej.photopack.resources.sort_date
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import io.github.vandmollevej.photopack.domain.MediaKind
-import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
-import io.github.vandmollevej.photopack.net.OwnPlace
-import io.github.vandmollevej.photopack.net.ThumbFit
-import io.github.vandmollevej.photopack.net.ThumbSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.ui.semantics.selected
-import io.github.vandmollevej.photopack.domain.Zoom
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.vandmollevej.photopack.domain.Album
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
+import io.github.vandmollevej.photopack.domain.Zoom
+import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.ApiResult
+import io.github.vandmollevej.photopack.net.OwnPlace
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.Person
 import io.github.vandmollevej.photopack.net.PhotoFilter
 import io.github.vandmollevej.photopack.net.PlacesSummary
 import io.github.vandmollevej.photopack.net.TagCount
+import io.github.vandmollevej.photopack.net.ThumbFit
+import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.net.people
 import io.github.vandmollevej.photopack.net.tags
 import io.github.vandmollevej.photopack.people.FaceImageLoader
 import io.github.vandmollevej.photopack.resources.*
+import io.github.vandmollevej.photopack.resources.sort_date
+import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -257,7 +257,7 @@ internal fun SortMenu(
             ).forEach { (filter, icon) ->
                 MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
             }
-            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
+            MenuRow(stringResource(Res.string.items_media), chosen = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
             if (media) {
                 ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
             }
@@ -315,10 +315,23 @@ internal fun MenuHeading(title: String) {
     }
 }
 
-/** The mark of a choice, everywhere in the app: a tick on the chosen line only, and the same room on the others. */
+/** The mark of a choice, everywhere in the app: a square with a thin line, blue with a cream tick when chosen. */
 @Composable
-internal fun TickMark(chosen: Boolean) {
-    Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+internal fun TickBox(chosen: Boolean) {
+    val shape = RoundedCornerShape(2.dp)
+    Box(
+        Modifier.size(18.dp)
+            .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue, shape) else Modifier.border(1.dp, PhotoPackColors.Edge, shape)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** The room of the mark in a line of a box, with [TickBox] at its left; empty for a line that is not a choice (null). */
+@Composable
+internal fun TickMark(chosen: Boolean?) {
+    Box(Modifier.size(TopIconSize), contentAlignment = Alignment.CenterStart) { if (chosen != null) TickBox(chosen) }
 }
 
 /**
@@ -326,14 +339,14 @@ internal fun TickMark(chosen: Boolean) {
 @Composable
 internal fun MenuRow(
     title: String,
-    chosen: Boolean = false,
+    chosen: Boolean? = null,
     icon: ImageVector? = null,
     more: Boolean = false,
     open: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen },
+        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

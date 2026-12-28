@@ -228,7 +228,7 @@ func (s *Server) moveToAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 		}
 		seen[id] = true
 		if req.UnsortedOnly {
-			if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && (p.FolderID != target.ID || path.Dir(p.RelPath) != ".") {
+			if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && (p.FolderID != target.ID || path.Dir(p.RelPath) != path.Dir(req.Path)) {
 				continue
 			}
 		}

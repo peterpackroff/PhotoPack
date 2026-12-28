@@ -4,24 +4,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.library.CacheSettings
 import io.github.vandmollevej.photopack.resources.Res
@@ -60,25 +56,22 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     val syncState by sync.engine.state.collectAsState()
     val library by services.library.state.collectAsState()
     val photos = rememberPhotoAccess(sync.library)
+    val albums by services.albums.state.collectAsState()
+    LaunchedEffect(services.albums) { services.albums.refresh() }
     DisposableEffect(sync) {
         sync.editing = true
         onDispose { sync.editing = false }
     }
     ScreenFrame(Res.string.menu_settings, onBack) {
-        CompositionLocalProvider(
-            LocalCentred provides true,
-            LocalTextStyle provides LocalTextStyle.current.copy(textAlign = TextAlign.Center),
-        ) {
             Column(
                 Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 SectionHeading(Res.string.settings_section_upload)
                 Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown)
                 syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown) }
-                FolderChoice(library.folders, chosen, sync::choose)
-                UploadChoice(photos.access, photos.ask, chosen, sync::choose)
+                FolderChoice(library.folders, albums.albums, chosen, sync::choose)
+                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
                 NetworkChoice(chosen, sync::choose)
                 SectionHeading(Res.string.settings_section_screenshots)
                 ScreenshotChoice(chosen, sync::choose)
@@ -114,7 +107,6 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
     }
 }
 
