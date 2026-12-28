@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import io.github.vandmollevej.photopack.resources.details_screenshot
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,6 +108,11 @@ data class ViewerActions(
     val onDelete: (Photo) -> Unit,
     val onMore: (Photo) -> Unit,
     val placeOf: (Photo) -> String?,
+    val onAlbum: (Photo) -> Unit,
+    val onLocation: (Photo) -> Unit,
+    val onTags: (Photo) -> Unit,
+    /** Goes up when something about a photo has been changed, so that the details are read again. */
+    val revision: Int = 0,
 )
 
 // The layout is that of the iPhone's own Photos viewer, in the app's colours, with the owner's changes: taller thumbnails
@@ -114,6 +123,10 @@ private val ThumbGap = 2.dp
 private val CurrentThumbGap = EdgePadding / 2
 private val SmallIconSize = 18.dp
 private const val MaxZoom = 5f
+
+/** How far a finger goes up or down before the details come or go, and the share of the screen the picture keeps. */
+private val SwipeDistance = 48.dp
+private const val PictureShare = 0.4f
 
 /** Just above the middle, so that the picture does not sit low under an empty space. */
 private val PictureAlignment = BiasAlignment(0f, -0.5f)
@@ -133,11 +146,15 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
     val strip = rememberLazyListState(initialFirstVisibleItemIndex = first)
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
+    // A swipe up on the picture shows what is known of the photo; a swipe down puts it away again.
+    var details by remember { mutableStateOf(false) }
+    val swipeDistance = with(LocalDensity.current) { SwipeDistance.toPx() }
+    val canSwipe by rememberUpdatedState(!zoomed)
 
     val cache = rememberCacheFolder() + "-viewer"
     DisposableEffect(cache) { onDispose { deleteFiles(cache) } }
 
-    SystemBack(onBack)
+    SystemBack { if (details) details = false else onBack() }
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(list.isEmpty()) { if (list.isEmpty()) leave() }
     val photo = list.getOrNull(pager.currentPage) ?: list.lastOrNull() ?: return
@@ -152,10 +169,20 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
             .pointerInput(Unit) { detectTapGestures { } }
             .safeDrawingPadding(),
     ) {
-        TopRow(photo, onBack, onMore = { actions.onMore(photo) })
+        if (!details) TopRow(photo, onBack, onMore = { actions.onMore(photo) })
         HorizontalPager(
             state = pager,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            // The picture moves up and gives the lower part of the screen to the details.
+            modifier = Modifier.weight(if (details) PictureShare else 1f).fillMaxWidth().pointerInput(Unit) {
+                var moved = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { moved = 0f },
+                    onDragEnd = {
+                        if (canSwipe && moved < -swipeDistance) details = true
+                        if (canSwipe && moved > swipeDistance) details = false
+                    },
+                ) { _, amount -> moved += amount }
+            },
             reverseLayout = true,
             userScrollEnabled = !zoomed,
             pageSpacing = EdgePadding,
@@ -169,9 +196,12 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
                 services = services,
                 cache = cache,
                 onZoomed = { zoomed = it },
+                screenshotTag = details && shown.isScreenshot,
             )
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding / 2)) {
+        if (details) {
+            PhotoDetailsList(photo, services, actions, Modifier.weight(1f - PictureShare).fillMaxWidth())
+        } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding / 2)) {
             // Room at both ends, so that also the first and the last thumbnail can stand in the middle.
             val side = ((maxWidth - ThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
             LazyRow(
@@ -312,6 +342,7 @@ private fun Page(
     services: AppServices,
     cache: String,
     onZoomed: (Boolean) -> Unit,
+    screenshotTag: Boolean,
 ) {
     // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
     var loading by remember(photo.id) { mutableStateOf(true) }
@@ -351,6 +382,19 @@ private fun Page(
     }
 
     Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = PictureAlignment) {
+        if (screenshotTag) {
+            Text(
+                stringResource(Res.string.details_screenshot),
+                color = PhotoPackColors.Brown,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .zIndex(1f)
+                    .padding(EdgePadding / 2)
+                    .pill()
+                    .padding(horizontal = EdgePadding * 3 / 4, vertical = EdgePadding / 4),
+            )
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (!place.isNullOrBlank()) {
                 Row(
@@ -553,7 +597,7 @@ private fun deleteFiles(folder: String) {
 }
 
 /** Material Symbols outlined, 24 px (see [Symbols]). */
-private object ViewerSymbols {
+internal object ViewerSymbols {
     val More: ImageVector by lazy {
         materialSymbol("more_horiz", "M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z")
     }

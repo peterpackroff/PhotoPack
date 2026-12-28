@@ -48,7 +48,6 @@ import io.github.vandmollevej.photopack.resources.tag_saved
 import io.github.vandmollevej.photopack.net.Person
 import io.github.vandmollevej.photopack.net.PhotoFilter
 import io.github.vandmollevej.photopack.net.TagChange
-import io.github.vandmollevej.photopack.net.addTags
 import io.github.vandmollevej.photopack.people.ApiPeopleSource
 import io.github.vandmollevej.photopack.people.FaceImageLoader
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,7 +116,6 @@ import io.github.vandmollevej.photopack.net.deletePhotos
 import io.github.vandmollevej.photopack.net.duplicate
 import io.github.vandmollevej.photopack.net.setDate
 import io.github.vandmollevej.photopack.net.setFavorite
-import io.github.vandmollevej.photopack.net.setHidden
 import io.github.vandmollevej.photopack.net.SharingResult
 import io.github.vandmollevej.photopack.net.sharePhotoIds
 import io.github.vandmollevej.photopack.net.shares
@@ -172,6 +170,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var tagging by remember { mutableStateOf<Photo?>(null) }
     var cropping by remember { mutableStateOf<Photo?>(null) }
+    // Goes up after every change of a photo, so that the details under the large picture are read again.
+    var revision by remember { mutableStateOf(0) }
     // The search at the top of Photos: what is typed, what is searched among, and what of the found is open.
     var searchText by remember { mutableStateOf("") }
     var searchKind by remember { mutableStateOf<SearchKind?>(null) }
@@ -785,6 +785,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     is ApiResult.Failed -> getString(result.problem.sentence())
                 }
                 library.reload()
+                revision++
             }
         }
         viewing?.let { start ->
@@ -814,12 +815,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     onDelete = { open(it, PlusBox.Delete) },
                     onMore = { open(it, PlusBox.Actions) },
                     placeOf = { it.place },
+                    onAlbum = { open(it, PlusBox.PickAlbum) },
+                    onLocation = { open(it, PlusBox.Location) },
+                    onTags = { open(it, PlusBox.Tags) },
+                    revision = revision,
                 ),
                 onBack = { viewing = null },
             )
         }
 
-        tagging?.let { PhotoPeopleScreen(it, services, faces, onBack = { tagging = null }) }
+        tagging?.let {
+            PhotoPeopleScreen(it, services, faces, onBack = {
+                tagging = null
+                revision++
+            })
+        }
         cropping?.let { photo ->
             PhotoEditScreen(
                 photo,
@@ -836,10 +846,17 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         when (plusBox) {
             PlusBox.Actions -> {
                 val favorite = targets.isNotEmpty() && targets.all { it.favorite }
-                val hidden = targets.isNotEmpty() && targets.all { it.hidden }
                 PlusActions(
                     onDismiss = { plusBox = null },
+                    overViewer = viewing != null,
                     actions = PhotoActionList(
+                        onPerson = targets.singleOrNull()?.let { photo ->
+                            {
+                                plusBox = null
+                                selection = Selection()
+                                tagging = photo
+                            }
+                        },
                         onCopy = targets.singleOrNull()?.let { photo ->
                             {
                                 plusBox = null
@@ -852,8 +869,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             }
                         },
                         onDuplicate = { act { services.api.duplicate(it) } },
-                        hidden = hidden,
-                        onHide = { act { services.api.setHidden(it, !hidden) } },
                         onShare = {
                             sharing = actionIds
                             selection = Selection()
@@ -863,7 +878,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         favorite = favorite,
                         onFavorite = { act { services.api.setFavorite(it, !favorite) } },
                         onAlbum = { plusBox = PlusBox.PickAlbum },
-                        onNewAlbum = { plusBox = PlusBox.NewAlbum },
                         onTags = { plusBox = PlusBox.Tags },
                         onDate = { plusBox = PlusBox.Date },
                         onLocation = { plusBox = PlusBox.Location },
@@ -894,26 +908,23 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     }
                 }
             })
-            PlusBox.Info -> InfoBox(
-                lines = targets.firstOrNull()?.let { photo ->
-                    listOfNotNull(photo.place, rfc3339(photo.takenAtEpochMillis).replace('T', ' ').take(16), "${photo.width} x ${photo.height}")
-                }.orEmpty(),
-                onDismiss = { plusBox = null },
-            )
             PlusBox.Tags -> TagBox(
                 api = services.api,
-                onDismiss = { plusBox = null },
-                onSave = { tags ->
-                    val ids = actionIds.toList()
-                    selection = Selection()
+                photoIds = actionIds.toList(),
+                scope = scope,
+                onDismiss = {
                     plusBox = null
-                    scope.launch {
-                        when (val result = services.api.addTags(ids, tags)) {
-                            is ApiResult.Ok -> tagChange = result.value
-                            is ApiResult.Failed -> tagMessage = getString(result.problem.sentence())
-                        }
-                        library.reload()
+                    selection = Selection()
+                    library.reload()
+                    revision++
+                },
+                onChanged = { result ->
+                    when (result) {
+                        is ApiResult.Ok -> if (result.value.failed > 0) tagChange = result.value
+                        is ApiResult.Failed -> scope.launch { tagMessage = getString(result.problem.sentence()) }
                     }
+                    library.reload()
+                    revision++
                 },
             )
             PlusBox.PickAlbum -> PickAlbum(
@@ -926,6 +937,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     selection = Selection()
                     plusBox = null
                 },
+                onNew = { plusBox = PlusBox.NewAlbum },
             )
             PlusBox.NewAlbum -> NewAlbum(
                 folders = writable,

@@ -298,7 +298,7 @@
     <string name="search_recents">Recents</string>
     <string name="search_viewed">Recently Viewed</string>
     <string name="search_shared">Recently Shared</string>
-    <string name="search_library">Search your library...</string>
+    <string name="search_library">Search your library</string>
     <string name="season_winter">Winter</string>
     <string name="season_spring">Spring</string>
     <string name="season_summer">Summer</string>
@@ -329,7 +329,7 @@
     <string name="viewer_crop">Edit</string>
     <string name="people_on_photo_hint">Tap a face or drag a frame, then choose a name.</string>
     <string name="people_on_photo_name">Name</string>
-    <string name="people_on_photo_add">Add</string>
+    <string name="people_on_photo_add">+ Add</string>
     <string name="people_on_photo_remove">%1$s  ×</string>
     <string name="people_on_photo_failed">People cannot be added on this server.</string>
     <string name="edit_save">Save</string>
