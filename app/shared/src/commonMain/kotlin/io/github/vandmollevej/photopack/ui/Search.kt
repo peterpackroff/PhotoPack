@@ -517,11 +517,10 @@ internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort)
     }
 }
 
-/** The box of the sort icon: the cross, and one line for each order, the chosen one ticked. */
+/** The box of the sort icon: no cross (the owner, 2026-12-28), one line for each order, the chosen one ticked. */
 @Composable
 internal fun SortBox(orders: List<Pair<String, Boolean>>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
-    BoxOverlay(onDismiss) {
-        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
+    BoxOverlay(onDismiss, cross = false) {
         Column(Modifier.fillMaxWidth()) {
             orders.forEachIndexed { index, (name, chosen) -> MenuRow(name, chosen = chosen) { onChoose(index) } }
         }

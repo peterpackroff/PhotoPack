@@ -850,7 +850,7 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), 'New place') : null;
-  box('Geotags', leaveOver, [search, round('swap_vert', 'Sort', () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); drop(sort('Date', true), sort('A–Z', false)); }),
+  box('Geotags', leaveOver, [search, round('swap_vert', 'Sort', () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); menu(sort('Date', true), sort('A–Z', false)); }),
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), 'Map'), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
