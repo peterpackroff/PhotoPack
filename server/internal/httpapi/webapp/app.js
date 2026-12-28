@@ -821,7 +821,7 @@ async function showPlaces() {
   const search = field('Search');
   const rows = h('div');
   const folded = {};
-  let byDate = false;
+  let byDate = true;
   const summary = (n) => n.count + ' photos' + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
@@ -850,7 +850,8 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), 'New place') : null;
-  box('Geotags', leaveOver, [search, btn('A–Z', () => { byDate = false; draw(); }, true), btn('Date', () => { byDate = true; draw(); }, true), btn('Map', showMap, true), create], h('main', null, rows));
+  box('Geotags', leaveOver, [search, round('swap_vert', 'Sort', () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); drop(sort('Date', true), sort('A–Z', false)); }),
+    h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), 'Map'), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
   let query = PLACE_PARAMS(country, place);
@@ -896,7 +897,9 @@ async function worldMap(map, points, open, own) {
   const canvas = map.querySelector('canvas');
   const width = map.clientWidth, height = map.clientHeight;
   canvas.width = width; canvas.height = height;
-  let scale = width / 1000, ox = 0, oy = (height - width) / 2;
+  // It opens zoomed in so that it fills the whole box, around Europe (10° east, 50° north).
+  const clamp = (v, low) => Math.min(0, Math.max(low, v));
+  let scale = Math.max(width, height) / 1000, ox = clamp(width / 2 - wx(10) * scale, width - 1000 * scale), oy = clamp(height / 2 - wy(50) * scale, height - 1000 * scale);
   let marked = null;
   const draw = () => {
     const g = canvas.getContext('2d');
@@ -949,7 +952,7 @@ async function showMap() {
   const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
-  box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
+  box('Geotags', leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), 'List')], map);
   await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('', data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
@@ -1313,7 +1316,7 @@ function albumFilterBox(list) {
   }, albumKind === value);
   const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
   drop(kind('person', 'People', 'people'), kind('location_on', 'Places', 'places'), kind('photo_album', 'Albums', 'albums'), kind('sell', 'Tags', 'tags'),
-    h('hr'), sort('Name', 'name'), sort('Date created', 'created'));
+    h('hr'), sort('Date created', 'created'), sort('Name', 'name'));
 }
 async function showAlbum(a) {
   closeLayer();

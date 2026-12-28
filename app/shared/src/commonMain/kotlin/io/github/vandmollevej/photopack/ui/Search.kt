@@ -511,8 +511,19 @@ internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort)
         }
         BoxDivider(0.dp)
         Column(Modifier.fillMaxWidth()) {
-            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
             MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
+            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
+        }
+    }
+}
+
+/** The box of the sort icon: the cross, and one line for each order, the chosen one ticked. */
+@Composable
+internal fun SortBox(orders: List<Pair<String, Boolean>>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    BoxOverlay(onDismiss) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
+        Column(Modifier.fillMaxWidth()) {
+            orders.forEachIndexed { index, (name, chosen) -> MenuRow(name, chosen = chosen) { onChoose(index) } }
         }
     }
 }
