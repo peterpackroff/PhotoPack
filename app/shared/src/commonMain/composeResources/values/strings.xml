@@ -11,6 +11,16 @@
     <string name="loading_content">Loading content</string>
     <string name="geotags_loading">Loading places…</string>
     <string name="geotags_nothing">There are no photos to sort by place yet.</string>
+    <string name="places_new">New place</string>
+    <string name="places_name">Name, e.g. Home</string>
+    <string name="places_address">Search address</string>
+    <string name="places_save">Save</string>
+    <string name="places_icon">Icon</string>
+    <string name="places_search_icon">Search</string>
+    <string name="places_all">All</string>
+    <string name="places_ok">OK</string>
+    <string name="places_fold">Fold</string>
+    <string name="places_unfold">Unfold</string>
     <string name="geotags_map">Map</string>
     <string name="geotags_list">List</string>
     <string name="geotags_search">Search</string>

@@ -121,6 +121,20 @@ func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User
 		writeError(w, http.StatusBadRequest, "tags must name 1 to 20 tags")
 		return
 	}
+	allowed, err := s.permission(r.Context(), u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	}
+	if !allowed.CreateTags {
+		if unknown, err := s.hasNewTag(r, u, tags); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list tags")
+			return
+		} else if unknown {
+			writeError(w, http.StatusForbidden, "you may not create new tags")
+			return
+		}
+	}
 	// A request that is cut off must not leave a changed file that the index does not know of.
 	ctx := context.WithoutCancel(r.Context())
 	check := &changeCheck{s: s, r: r, u: u, byFolder: map[string]error{}}

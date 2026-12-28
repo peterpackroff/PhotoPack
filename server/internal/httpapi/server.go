@@ -133,6 +133,7 @@ func (s *Server) Handler() http.Handler {
 	s.peopleRoutes(mux)
 	s.renameRoutes(mux)
 	s.tagAdminRoutes(mux)
+	s.ownPlaceRoutes(mux)
 	s.webRoutes(mux)
 	return secureHeaders(mux)
 }
@@ -401,10 +402,14 @@ type userJSON struct {
 }
 
 // me tells the app who is logged in, and so whether to show the setup of PhotoPack. It never hands back the session.
-func (s *Server) me(w http.ResponseWriter, _ *http.Request, u access.User) {
+func (s *Server) me(w http.ResponseWriter, r *http.Request, u access.User) {
 	groups := u.Groups
 	if groups == nil {
 		groups = []string{}
+	}
+	// An administrator chooses the permissions of those who have been here; a failure to note it is no failure of the call.
+	if s.deps.Store != nil {
+		_ = s.deps.Store.SeeUser(r.Context(), u.ID, u.Name)
 	}
 	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups})
 }
@@ -543,6 +548,18 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 			return
 		}
 		query.InAlbum, query.Album = true, album
+	}
+	if id := q.Get("own_place"); id != "" {
+		place, found, err := s.deps.Store.OwnPlaceByID(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the place")
+			return
+		}
+		if !found {
+			writeError(w, http.StatusNotFound, "not found")
+			return
+		}
+		query.OwnPlace = &place
 	}
 	if msg := placeFilter(q, &query); msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
