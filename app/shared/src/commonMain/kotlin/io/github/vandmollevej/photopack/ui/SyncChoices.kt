@@ -131,12 +131,21 @@ private fun TwoChoices(title: StringResource, first: StringResource, second: Str
 private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) =
     TwoChoices(title, Res.string.sync_all, Res.string.sync_only_new, onlyNew, onChoose)
 
+// One block, so that the heading stands right above its folder, as above every other choice.
+@Composable
+internal fun FolderChoice(
+    folders: List<LibraryFolder>,
+    albums: List<Album>,
+    settings: SyncSettings,
+    choose: (SyncSettings) -> Unit,
+) = Column { FolderTree(folders, albums, settings, choose) }
+
 /**
  * The folder of the server that new photos go to (requirement R62), however deep. Closed it shows the chosen one; a tap
  * unfolds the folders below, and the arrow of a folder unfolds what is in it.
  */
 @Composable
-internal fun FolderChoice(
+private fun FolderTree(
     folders: List<LibraryFolder>,
     albums: List<Album>,
     settings: SyncSettings,
