@@ -25,6 +25,9 @@ internal val CircleSize = 64.dp
 internal val EdgePadding = 16.dp
 internal val IconSize = 28.dp
 
+// The owner's choice (2026-12-28): the background behind an icon is 25 % see-through; the icon itself is not.
+internal const val ButtonAlpha = 0.75f
+
 /**
  * A round button with only an icon, as the burger button and the footer buttons are (requirements R38 and R65). [selected]
  * is the blue circle with a cream icon; otherwise it is a ring in the edge colour with a brown icon. Nothing is written on
@@ -41,9 +44,9 @@ internal fun CircleButton(
     iconSize: Dp = IconSize,
 ) {
     val look = if (selected) {
-        Modifier.background(PhotoPackColors.RoyalBlue)
+        Modifier.background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha))
     } else {
-        Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
+        Modifier.background(PhotoPackColors.Cream.copy(alpha = ButtonAlpha)).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
     Box(
         modifier

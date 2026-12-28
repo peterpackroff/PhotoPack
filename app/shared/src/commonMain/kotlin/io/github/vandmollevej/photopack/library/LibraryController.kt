@@ -114,7 +114,9 @@ class LibraryController(
             mutableState.update {
                 it.copy(
                     phase = LibraryPhase.Ready,
-                    photos = if (first) page.photos else it.photos + page.photos,
+                    // A photo that the server has dated again between two pages comes twice, and the same id twice
+                    // in the grid ends the app when it is scrolled into view.
+                    photos = if (first) page.photos else (it.photos + page.photos).distinctBy { photo -> photo.id },
                 )
             }
             first = false

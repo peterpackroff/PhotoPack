@@ -183,9 +183,9 @@ internal fun FooterFace(
 ) {
     val shrunk = size / CircleSize
     val look = if (selected) {
-        Modifier.background(PhotoPackColors.RoyalBlue)
+        Modifier.background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha))
     } else {
-        Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
+        Modifier.background(PhotoPackColors.Cream.copy(alpha = ButtonAlpha)).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
     val tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown
     Box(modifier.size(size).clip(CircleShape).then(look), contentAlignment = Alignment.Center) {

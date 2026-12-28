@@ -126,6 +126,7 @@
     <string name="deleted_delete">Delete on the NAS too</string>
     <string name="deleted_keep">Keep on the NAS</string>
     <string name="empty_screen">Nothing here yet</string>
+    <string name="view_filled">Filled</string>
     <string name="view_squares">Squares</string>
     <string name="view_actual_size">Actual size</string>
     <string name="view_adapted">Adapted</string>

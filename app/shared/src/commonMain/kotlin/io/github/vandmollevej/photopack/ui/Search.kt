@@ -160,6 +160,7 @@ internal fun SearchBar(
 
 /** The icon of a view, and what a screen reader calls it. */
 internal fun viewIcon(mode: ViewMode): Pair<ImageVector, StringResource> = when (mode) {
+    ViewMode.Filled -> SearchSymbols.Apps to Res.string.view_filled
     ViewMode.Squares -> SearchSymbols.GridView to Res.string.view_squares
     ViewMode.ActualSize -> SearchSymbols.Photo to Res.string.view_actual_size
     ViewMode.Adapted -> SearchSymbols.CropFree to Res.string.view_adapted

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.domain.Section
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
@@ -52,7 +53,7 @@ import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 /**
- * The overview of all photos, newest first, in one section per day (requirements R7, R39, R40, R43 and R71).
+ * The overview of all photos, newest first, in one section per day when [mode] says so (requirements R7, R39, R40, R43 and R71).
  * Nothing is marked to begin with, and a tap opens the photo through [onOpen]. Holding a finger on a photo starts marking: every
  * photo then shows a circle at its top left, a tap marks or unmarks, and unmarking the last one ends the marking. With
  * [tapSelects] the circles are always there and a tap always marks (for screens that pick photos).
@@ -83,8 +84,10 @@ fun PhotoOverview(
             verticalItemSpacing = 4.dp,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            sections.forEach { section ->
-                item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) {
+            // Without days it is all one run, so that no row is left half empty where a day ends.
+            val runs = if (mode.byDay || sections.isEmpty()) sections else listOf(Section("all", sections.flatMap { it.photos }))
+            runs.forEach { section ->
+                if (mode.byDay) item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) {
                     Text(
                         section.key,
                         color = PhotoPackColors.Brown,
@@ -132,12 +135,12 @@ private fun PhotoCell(
     onLongPress: () -> Unit,
 ) {
     val ratio = when (mode) {
-        ViewMode.Squares -> 1f
+        ViewMode.Filled, ViewMode.Squares -> 1f
         ViewMode.ActualSize, ViewMode.Detail -> photo.aspect()
         ViewMode.Adapted -> photo.uprightAspect()
     }
     // Squares are cut square by the server; the other views keep the shape. One column is wide, so it gets the large size.
-    val fit = if (mode == ViewMode.Squares) ThumbFit.Square else ThumbFit.Original
+    val fit = if (mode.square) ThumbFit.Square else ThumbFit.Original
     val size = if (mode == ViewMode.Detail) ThumbSize.Large else ThumbSize.Medium
     // The request starts when the cell comes on the screen and is cancelled when it leaves, so scrolling fast does not queue
     // up pictures that nobody sees.
