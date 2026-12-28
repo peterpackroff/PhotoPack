@@ -95,6 +95,22 @@ func AddKeywords(dir, rel string, tags []string) error {
 	}, ".heic", ".heif", ".png")
 }
 
+// EditKeywords changes the tags of the JPEG, HEIC or PNG file rel inside dir. edit gets the tags that the file has and
+// returns the ones it is to have; it runs before the file is touched, and an error of it leaves the file as it is.
+func EditKeywords(dir, rel string, edit func(have []string) ([]string, error)) error {
+	return rewrite(dir, rel, func(old []byte) ([]byte, error) {
+		want, err := edit(exif.ReadKeywords(bytes.NewReader(old), int64(len(old))))
+		if err != nil {
+			return nil, err
+		}
+		out, err := exif.SetKeywords(old, want)
+		if errors.Is(err, exif.ErrNotJPEG) {
+			return nil, ErrNotSupported
+		}
+		return out, err
+	}, ".heic", ".heif", ".png")
+}
+
 func rewrite(dir, rel string, change func(old []byte) ([]byte, error), also ...string) (err error) {
 	if !fs.ValidPath(rel) || rel == "." || strings.ContainsRune(rel, 0) {
 		return errors.New("path is outside the attached folder")

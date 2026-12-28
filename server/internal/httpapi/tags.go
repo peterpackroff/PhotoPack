@@ -133,24 +133,32 @@ func (s *Server) tagFile(ctx context.Context, folders map[string]store.Folder, i
 	if err := filewrite.AddKeywords(root, rel, tags); err != nil {
 		return notWritten(err)
 	}
+	if err := s.readAgain(ctx, p, root, rel); err != nil {
+		return "could not write"
+	}
+	return ""
+}
+
+// readAgain reads the written file of a photo into the index again, and marks the photo as edited.
+func (s *Server) readAgain(ctx context.Context, p store.Photo, root, rel string) error {
 	files := []string{rel}
 	if p.VideoPath != "" {
 		files = append(files, p.VideoPath)
 	}
 	read, err := indexer.Files(p.FolderID, root, files)
 	if err != nil {
-		return "could not write"
+		return err
 	}
 	for i := range read {
 		if read[i].RelPath == rel {
-			read[i].ID = id // the photo keeps its id
+			read[i].ID = p.ID // the photo keeps its id
 			if err := s.deps.Store.SavePhotos(ctx, read[i:i+1]); err != nil {
-				return "could not write"
+				return err
 			}
-			if err := s.deps.Store.SetEdited(ctx, id); err != nil {
-				return "could not write"
+			if err := s.deps.Store.SetEdited(ctx, p.ID); err != nil {
+				return err
 			}
 		}
 	}
-	return ""
+	return nil
 }

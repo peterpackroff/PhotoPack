@@ -61,8 +61,9 @@ func filesLibrary(t *testing.T, writeFiles bool) (http.Handler, string) {
 		Access: access.Fake{Grants: map[string]map[access.FolderID]access.Rights{
 			"parent": {"f-files": all},
 			"guest":  {"f-files": {Read: true}},
+			"admin":  {"f-files": all},
 		}},
-		Auth: headerAuth{"parent": {ID: "parent", Name: "parent"}, "guest": {ID: "guest", Name: "guest"}},
+		Auth: headerAuth{"parent": {ID: "parent", Name: "parent"}, "guest": {ID: "guest", Name: "guest"}, "admin": {ID: "admin", Name: "admin", Admin: true}},
 	}).Handler(), root
 }
 

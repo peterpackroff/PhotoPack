@@ -101,6 +101,7 @@ The owner has said what these two screens are for (requirement R47: people as fa
 ## Batch rename window on the NAS (2026-12-27)
 
 - `/photopack/rename`, in the browser, for administrators and whom they name under Permissions. The four colours, the system font, the pill buttons and pill fields of the page of a link; tables with a line in the edge colour. No icons.
+- `/photopack/tags`, for administrators: the same look; the photos of a tag are squares, three in a row, as on the page of a link.
 
 ## Plus at the top (2026-12-27)
 
@@ -173,3 +174,8 @@ The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
 - The sorting button opens a box: All Items, Shared with You (opens Shared items), Media Types (Photos, Live Photos, Videos, Screenshots) and View Options (the five views). On the search page it also has People, Places, Albums and Tags. Added, Favourites, Edited, Captured by Me and Not in an Album are not built: the server has nothing for them yet.
 - The search page covers the app: "Search", "Recents" with the sorting button to its right, the cards Recently Viewed and Recently Shared (116 dp, 16 dp corners, brown fading in behind cream text), the suggestions as 44 dp framed boxes (the city with the most photos, the season of the newest photo, the trips of its year) and at the bottom the search field with the close button.
 
+## The web page of the library (/photopack/web)
+
+The owner approved a mockup on 2026-12-28: the layout of Synology Photos on the web with the four colours and the app's icons and texts. Tabs at the top; a row under them with upload, search, the view button, menu and filter; the initials of the user in a blue circle at the far right, at the same place on every screen (Profile, Settings, Recycle bin, Log out). No word about the NAS in any text. Two-factor login is mandatory: the DSM login and a passkey (Face ID, Touch ID, Windows Hello).
+
+Screens that lie over the page (Geotags, People, Face training, Settings, Recycle bin, search results, shared photos) are boxes like the sorting box of the app: rounded (28 px), cream with the edge-coloured border, the page blurred (20 px) behind, and closed with an X, not a back arrow (the owner, 2026-12-28).
