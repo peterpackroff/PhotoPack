@@ -247,7 +247,7 @@
     <string name="problem_session_ended">DSM has ended your login. Log in again.</string>
     <string name="problem_photopack_missing">PhotoPack was not found. In DSM, open Package Center, install the PhotoPack package and start it, then try again.</string>
     <string name="problem_photopack_down">PhotoPack is not answering. In DSM, open Package Center and check that PhotoPack is running, then try again.</string>
-    <string name="problem_home_network_only">PhotoPack did not let this phone in. For now it only works on your home network, so connect to your home Wi-Fi. If you are at home already, check in Package Center that PhotoPack is installed and running.</string>
+    <string name="problem_home_network_only">Not on your home Wi-Fi\nFor now PhotoPack only works there.</string>
     <string name="problem_login_check_failed">PhotoPack could not check your login with DSM. Try again in a minute.</string>
     <string name="problem_server_failed">PhotoPack reported an error. Try again later.</string>
     <string name="problem_server_too_old">The PhotoPack package is too old for this app. Install the newest PhotoPack package in Package Center.</string>
