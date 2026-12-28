@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
@@ -396,11 +397,20 @@ internal fun FooterEditor(
     // What the filter has chosen to list: the albums to begin with.
     var kind by remember { mutableStateOf<SearchKind?>(null) }
     var filterOpen by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
+    // The search is made in a box over the editor.
+    var searchOpen by remember { mutableStateOf(false) }
+    val closeSearch = {
+        searchOpen = false
+        search = ""
+    }
+    if (searchOpen || filterOpen) {
+        SystemBack { if (filterOpen) filterOpen = false else closeSearch() }
+    }
     Box {
         Column(
             Modifier
                 .fillMaxSize()
+                .then(if (searchOpen || filterOpen) Modifier.blur(BackgroundBlur) else Modifier)
                 .background(PhotoPackColors.Cream)
                 .safeDrawingPadding()
                 .padding(start = EdgePadding * 2 + CircleSize, end = EdgePadding, top = EdgePadding, bottom = EdgePadding),
@@ -430,56 +440,109 @@ internal fun FooterEditor(
             }
             val listed = kind ?: SearchKind.Albums
             SearchField(
-                search,
-                { search = it },
+                "",
+                {},
                 kind?.hint ?: Res.string.footer_search_albums,
                 filtered = kind != null,
                 onFilter = { filterOpen = true },
+                modifier = Modifier.fillMaxWidth(),
+                onOpen = { searchOpen = true },
             )
-            fun matches(name: String) = name.contains(search.trim(), ignoreCase = true)
             // A shortcut that can be tapped into the column, or held and dragged to a place in it.
             @Composable
             fun Modifier.shortcut(item: FooterItem) = draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) }
-            if (listed == SearchKind.Albums) AlbumSortRow(sort, onSort)
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(if (listed == SearchKind.People) 3 else if (listed == SearchKind.Albums) 2 else 1),
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                when (listed) {
-                    SearchKind.Albums -> items(albums.filter { matches(it.title) }.sortedFor(sort), key = { it.key }) { album ->
-                        val item = FooterItem.Pinned(album.folderId, album.path, album.name, album.covers.firstOrNull())
-                        AlbumTile(album, thumbnails, Modifier.shortcut(item))
-                    }
-                    SearchKind.People -> items(found.people.filter { p -> p.name?.let(::matches) == true }, key = { it.id }) { person ->
-                        val item = FooterItem.Found(FoundKind.Person, person.id, person.name.orEmpty(), person.coverFaceId.orEmpty())
-                        Column(Modifier.shortcut(item), horizontalAlignment = Alignment.CenterHorizontally) {
-                            FaceCircle(person.coverFaceId, faces, Modifier.fillMaxWidth())
-                            Text(item.name, color = PhotoPackColors.Brown, maxLines = 1)
-                        }
-                    }
-                    SearchKind.Places -> {
-                        val places = found.places?.countries.orEmpty().flatMap { country ->
-                            listOf(FooterItem.Found(FoundKind.Place, country.code, country.name)) +
-                                country.places.map { FooterItem.Found(FoundKind.Place, country.code, it.name, it.name) }
-                        }.filter { matches(it.name) }
-                        items(places, key = { it.key }) { item -> ShortcutRow(item.name, Modifier.shortcut(item)) }
-                    }
-                    SearchKind.Tags -> items(found.tags.filter { matches(it.name) }, key = { it.name }) { tag ->
-                        val item = FooterItem.Found(FoundKind.Tag, tag.name, tag.name)
-                        ShortcutRow(item.name, Modifier.shortcut(item))
+            ShortcutGrid(listed, "", albums, found, thumbnails, faces, sort, Modifier.weight(1f)) { Modifier.shortcut(it) }
+            PillButton(Res.string.footer_done, onDone, Modifier.fillMaxWidth())
+        }
+        if (searchOpen && !filterOpen) {
+            // Beside the left column, which stays in use: what is found can be dragged into it.
+            Box(Modifier.padding(start = EdgePadding + CircleSize)) {
+                AlbumSearchBox(search, { search = it }, kind, onFilter = { filterOpen = true }, onClose = closeSearch) { modifier ->
+                    ShortcutGrid(kind ?: SearchKind.Albums, search, albums, found, thumbnails, faces, sort, modifier) { item ->
+                        Modifier.draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) }
                     }
                 }
             }
-            PillButton(Res.string.footer_done, onDone, Modifier.fillMaxWidth())
         }
         if (filterOpen) {
-            FilterBox(kind, onDismiss = { filterOpen = false }, onChoose = {
-                kind = it
-                search = ""
-                filterOpen = false
-            })
+            FilterBox(
+                kind,
+                sort,
+                onSort = {
+                    onSort(it)
+                    filterOpen = false
+                },
+                onDismiss = { filterOpen = false },
+                onChoose = {
+                    kind = it
+                    search = ""
+                    filterOpen = false
+                },
+            )
+        }
+    }
+}
+
+/** The box that albums, and what else the filter chooses, are searched in: the close cross at the top left, the field, the found. */
+@Composable
+internal fun AlbumSearchBox(
+    text: String,
+    onText: (String) -> Unit,
+    kind: SearchKind?,
+    onFilter: () -> Unit,
+    onClose: () -> Unit,
+    results: @Composable (Modifier) -> Unit,
+) {
+    BoxOverlay(onClose, scrolls = false) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onClose, modifier = Modifier.align(Alignment.Start))
+        SearchField(text, onText, kind?.hint ?: Res.string.footer_search_albums, filtered = kind != null, onFilter = onFilter, modifier = Modifier.fillMaxWidth())
+        results(Modifier.weight(1f, fill = false))
+    }
+}
+
+/** What there is of the [listed] kind with [search] in its name, each one as a shortcut. */
+@Composable
+internal fun ShortcutGrid(
+    listed: SearchKind,
+    search: String,
+    albums: List<Album>,
+    found: Searchable,
+    thumbnails: ThumbnailLoader<ImageBitmap>,
+    faces: FaceImageLoader<ImageBitmap>,
+    sort: AlbumSort,
+    modifier: Modifier,
+    shortcut: @Composable (FooterItem) -> Modifier,
+) {
+    fun matches(name: String) = name.contains(search.trim(), ignoreCase = true)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(if (listed == SearchKind.People) 3 else if (listed == SearchKind.Albums) 2 else 1),
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        when (listed) {
+            SearchKind.Albums -> items(albums.filter { matches(it.title) }.sortedFor(sort), key = { it.key }) { album ->
+                val item = FooterItem.Pinned(album.folderId, album.path, album.name, album.covers.firstOrNull())
+                AlbumTile(album, thumbnails, shortcut(item))
+            }
+            SearchKind.People -> items(found.people.filter { p -> p.name?.let(::matches) == true }, key = { it.id }) { person ->
+                val item = FooterItem.Found(FoundKind.Person, person.id, person.name.orEmpty(), person.coverFaceId.orEmpty())
+                Column(shortcut(item), horizontalAlignment = Alignment.CenterHorizontally) {
+                    FaceCircle(person.coverFaceId, faces, Modifier.fillMaxWidth())
+                    Text(item.name, color = PhotoPackColors.Brown, maxLines = 1)
+                }
+            }
+            SearchKind.Places -> {
+                val places = found.places?.countries.orEmpty().flatMap { country ->
+                    listOf(FooterItem.Found(FoundKind.Place, country.code, country.name)) +
+                        country.places.map { FooterItem.Found(FoundKind.Place, country.code, it.name, it.name) }
+                }.filter { matches(it.name) }
+                items(places, key = { it.key }) { item -> ShortcutRow(item.name, shortcut(item)) }
+            }
+            SearchKind.Tags -> items(found.tags.filter { matches(it.name) }, key = { it.name }) { tag ->
+                val item = FooterItem.Found(FoundKind.Tag, tag.name, tag.name)
+                ShortcutRow(item.name, shortcut(item))
+            }
         }
     }
 }

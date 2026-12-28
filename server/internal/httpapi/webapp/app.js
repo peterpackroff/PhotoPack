@@ -835,24 +835,53 @@ async function showTraining() {
 
 // ---- albums ----
 let albumSort = 'created';
+let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
 async function showAlbums() {
   closeLayer();
   const data = await api('GET', 'albums');
   const list = data.items || data;
   state.tab = 'albums';
-  const search = field('Search albums');
-  const cards = h('div.albums');
+  const cards = h('div.albums', null, albumCards(list, ''));
+  if (!list.length) cards.append(h('p', null, 'There are no albums yet.'));
+  frame(rowBar(round('add', 'New album', () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
+    round('filter_list', 'Filter', () => albumFilterBox(list), !!albumKind), round('search', 'Search', () => albumSearchBox(list))), h('main', null, cards));
+}
+function albumCards(list, q) {
+  const sorted = [...list].sort((a, b) => (albumSort === 'name' ? a.name.localeCompare(b.name) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
+  return sorted.filter((a) => a.name.toLowerCase().includes(q)).map((a) => h('button.album', { onclick: act(() => { closeLayer(); return showAlbum(a); }) },
+    h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, a.name), h('small', null, 'Photos: ' + a.count)));
+}
+// Albums are searched in a box: the close cross at the top left, the field with the filter, and what is found.
+async function albumSearchBox(list) {
+  const input = field({ people: 'Search people', places: 'Search places', tags: 'Search tags' }[albumKind] || 'Search albums');
+  const results = h('div');
+  const box = drop(h('div.tools.find', null, input, round('filter_list', 'Filter', () => albumFilterBox(list), !!albumKind)), results);
+  input.focus();
+  const open = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, showAlbums); };
+  const chip = (text, run) => h('button.chip', { onclick: act(run) }, text);
+  let found = [];
+  if (albumKind === 'people') found = ((await api('GET', 'people?limit=500')).items || []).filter((p) => p.name).map((p) => [p.name, () => showPerson(p)]);
+  if (albumKind === 'places') found = ((await api('GET', 'places')).countries || []).flatMap((c) => [[c.name, () => open(c.name, 'country=' + c.code)], ...(c.places || []).map((p) => [p.name, () => open(p.name, 'country=' + c.code + '&place=' + encodeURIComponent(p.name))])]);
+  if (albumKind === 'tags') found = ((await api('GET', 'tags')).items || []).map((t) => [t.name, () => open(t.name, 'tag=' + encodeURIComponent(t.name))]);
   const draw = () => {
-    const sorted = [...list].sort((a, b) => (albumSort === 'name' ? a.name.localeCompare(b.name) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
-    cards.replaceChildren(...sorted.filter((a) => a.name.toLowerCase().includes(search.value.toLowerCase())).map((a) => h('button.album', { onclick: act(() => showAlbum(a)) },
-      h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, a.name), h('small', null, 'Photos: ' + a.count))));
-    if (!list.length) cards.append(h('p', null, 'There are no albums yet.'));
+    const q = input.value.trim().toLowerCase();
+    if (!albumKind || albumKind === 'albums') { results.className = 'albums'; results.replaceChildren(...albumCards(list, q)); }
+    else { results.className = 'chips'; results.replaceChildren(...found.filter((f) => f[0].toLowerCase().includes(q)).map((f) => chip(f[0], f[1]))); }
+    if (!results.childElementCount) results.append(h('p', null, 'Nothing found.'));
   };
-  search.oninput = draw;
-  const sort = (value) => () => { albumSort = value; showAlbums(); };
-  frame(rowBar(search, btn('Name', sort('name'), albumSort !== 'name'), btn('Date created', sort('created'), albumSort !== 'created'),
-    round('add', 'New album', () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); }))), h('main', null, cards));
-  draw();
+  input.oninput = draw;
+  if (box.isConnected) draw();
+}
+// What is searched among, and at the bottom, on its own, how the albums are ordered. A tap on the chosen kind takes it away.
+function albumFilterBox(list) {
+  const kind = (icon, label, value) => row(icon, label, () => {
+    albumKind = albumKind === value ? '' : value;
+    closeLayer();
+    return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
+  }, albumKind === value);
+  const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
+  drop(kind('person', 'People', 'people'), kind('location_on', 'Places', 'places'), kind('photo_album', 'Albums', 'albums'), kind('sell', 'Tags', 'tags'),
+    h('hr'), sort('Name', 'name'), sort('Date created', 'created'));
 }
 async function showAlbum(a) {
   closeLayer();

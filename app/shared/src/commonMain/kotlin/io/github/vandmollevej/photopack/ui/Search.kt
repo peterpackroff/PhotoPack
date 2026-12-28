@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.resources.sort_name
+import io.github.vandmollevej.photopack.resources.sort_date
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -361,7 +364,7 @@ internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modi
 
 /**
  * The search field: a pill 44 dp high, as the iPhone's own, on both platforms. With [onFilter] the filter icon is inside
- * it, blue when [filtered].
+ * it, blue when [filtered]. With [onOpen] nothing is typed here: a touch opens the box that the search is made in.
  */
 @Composable
 internal fun SearchField(
@@ -371,6 +374,7 @@ internal fun SearchField(
     filtered: Boolean,
     onFilter: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
@@ -380,13 +384,14 @@ internal fun SearchField(
             .height(PillHeight)
             .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
             .background(PhotoPackColors.Cream, CircleShape)
+            .then(if (onOpen == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onOpen))
             .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onFilter == null) Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp))
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Text(stringResource(hint), color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
+            if (onOpen == null) BasicTextField(
                 value = text,
                 onValueChange = onText,
                 singleLine = true,
@@ -423,10 +428,14 @@ internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
     ViewMode.Detail -> Res.string.view_detail
 }
 
-/** The box of the filter: what to search among. A tap on the chosen one takes the choice away. */
+/**
+ * The box of the filter: what to search among, and at the bottom, on its own, how the albums are ordered (the owner,
+ * 2026-12-28). A tap on the chosen kind takes the choice away.
+ */
 @Composable
-internal fun FilterBox(chosen: SearchKind?, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
+internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort) -> Unit, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
     BoxOverlay(onDismiss) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
         SearchKind.entries.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { kind ->
@@ -439,6 +448,11 @@ internal fun FilterBox(chosen: SearchKind?, onDismiss: () -> Unit, onChoose: (Se
                     IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }
                 }
             }
+        }
+        BoxDivider(0.dp)
+        Column(Modifier.fillMaxWidth()) {
+            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
+            MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
         }
     }
 }

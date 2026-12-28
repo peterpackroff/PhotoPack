@@ -317,10 +317,34 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen
+    // The search and the filter of Albums, each a box.
+    var albumSearchOpen by remember { mutableStateOf(false) }
+    var albumFilterOpen by remember { mutableStateOf(false) }
+    var albumText by remember { mutableStateOf("") }
+    var albumKind by remember { mutableStateOf<SearchKind?>(null) }
+    val closeAlbumSearch = {
+        albumSearchOpen = false
+        albumFilterOpen = false
+        albumText = ""
+    }
+    val albumBoxOpen = albumSearchOpen || albumFilterOpen
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
+
+    // What a shortcut opens, from the left column or from the search of Albums.
+    fun openShortcut(item: FooterItem) {
+        when (item) {
+            is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
+            is FooterItem.Pinned -> openPinned(item)
+            is FooterItem.Found -> when (item.kind) {
+                FoundKind.Person -> foundPerson = Person(item.id, item.name, 0, 0, item.extra.ifEmpty { null })
+                FoundKind.Place -> foundPhotos = item.name to listOf(PhotoFilter(country = item.id, place = item.extra.ifEmpty { null }))
+                FoundKind.Tag -> foundPhotos = item.name to listOf(PhotoFilter(tag = item.id))
+            }
+        }
+    }
 
     // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the
     // top one: a new album on Albums, and what can be done with the marked photos.
@@ -477,12 +501,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             modifier = Modifier.align(Alignment.Center),
                         )
                     } else {
-                        AlbumSortRow(albumSort, ::sortAlbums, Modifier.align(Alignment.TopStart).padding(EdgePadding))
                         AlbumGrid(
                             albumsState.albums.topLevel().sortedFor(albumSort),
                             thumbnails,
                             onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
-                            modifier = Modifier.fillMaxSize().padding(top = 76.dp),
+                            modifier = Modifier.fillMaxSize().padding(top = EdgePadding),
                             contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
                         )
                     }
@@ -543,6 +566,17 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             .windowInsetsPadding(underButtons).padding(end = BottomPadding, bottom = BottomPadding + CircleSize + EdgePadding).widthIn(max = 260.dp),
                     )
                 }
+                // Albums: the filter and, nearest the camera, the search.
+                if (tab == FooterTool.Albums && openAlbum == null) {
+                    Row(
+                        Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
+                            .windowInsetsPadding(underButtons).padding(end = BottomPadding + CircleSize + 12.dp, bottom = BottomPadding),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onClick = { albumFilterOpen = true }, selected = albumKind != null, size = CircleSize, iconSize = IconSize)
+                        CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), onClick = { albumSearchOpen = true }, size = CircleSize, iconSize = IconSize)
+                    }
+                }
                 CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
             }
         }
@@ -559,7 +593,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (plusBox != null || albumBoxOpen) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -620,15 +654,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     },
                     onClick = { item ->
                         menuState = menuState.dismissed()
-                        when (item) {
-                            is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
-                            is FooterItem.Pinned -> openPinned(item)
-                            is FooterItem.Found -> when (item.kind) {
-                                FoundKind.Person -> foundPerson = Person(item.id, item.name, 0, 0, item.extra.ifEmpty { null })
-                                FoundKind.Place -> foundPhotos = item.name to listOf(PhotoFilter(country = item.id, place = item.extra.ifEmpty { null }))
-                                FoundKind.Tag -> foundPhotos = item.name to listOf(PhotoFilter(tag = item.id))
-                            }
-                        }
+                        openShortcut(item)
                     },
                     onHold = {
                         menuState = menuState.dismissed()
@@ -643,6 +669,39 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         }
 
         DraggedButton(drag, thumbnails)
+
+        if (albumBoxOpen) {
+            SystemBack { if (albumFilterOpen && albumSearchOpen) albumFilterOpen = false else closeAlbumSearch() }
+        }
+        if (albumSearchOpen && !albumFilterOpen) {
+            val found = rememberSearchable(services, true)
+            AlbumSearchBox(albumText, { albumText = it }, albumKind, onFilter = { albumFilterOpen = true }, onClose = closeAlbumSearch) { modifier ->
+                ShortcutGrid(albumKind ?: SearchKind.Albums, albumText, albumsState.albums, found, thumbnails, faces, albumSort, modifier) { item ->
+                    Modifier.clickable(role = Role.Button) {
+                        closeAlbumSearch()
+                        openShortcut(item)
+                    }
+                }
+            }
+        }
+        if (albumFilterOpen) {
+            FilterBox(
+                albumKind,
+                albumSort,
+                onSort = {
+                    sortAlbums(it)
+                    albumFilterOpen = false
+                },
+                onDismiss = { albumFilterOpen = false },
+                onChoose = {
+                    albumKind = it
+                    albumText = ""
+                    albumFilterOpen = false
+                    // What is chosen is listed in the search.
+                    if (it != null) albumSearchOpen = true
+                },
+            )
+        }
 
         // The plus of an open album: an invisible layer over everything, the plus included, so that any touch outside the
         // Upload button only closes it.
