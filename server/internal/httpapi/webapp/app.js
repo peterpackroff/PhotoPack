@@ -38,6 +38,8 @@ const h = (tag, props, ...kids) => {
   return e;
 };
 const btn = (text, run, plain) => h('button.btn' + (plain ? '.o' : ''), { onclick: act(run) }, text);
+// Delete and Share are always shown as their icons, never as the words alone.
+const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const field = (placeholder, value, type) => h('input.field', { placeholder, value: value || '', type: type || 'text', ariaLabel: placeholder });
 const check = (label, on) => { const box = h('input', { type: 'checkbox', checked: !!on }); const l = h('label', null, box, label); l.box = box; return l; };
@@ -577,7 +579,7 @@ async function bulk(path, body) {
 }
 function done() { state.marked.clear(); closeLayer(); redraw(); loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
 function deleteBox(ids, after) {
-  dialog('Move ' + ids.length + ' to the recycle bin?', btn('Delete', async () => {
+  dialog('Move ' + ids.length + ' to the recycle bin?', iconBtn('delete', 'Delete', async () => {
     await bulk('photos/delete', { photo_ids: ids });
     for (const list of [lib.photos, currentList]) for (let i = list.length - 1; i >= 0; i--) if (ids.includes(list[i].id)) list.splice(i, 1);
     redraw();
@@ -876,7 +878,7 @@ function shareBox(ids) {
       dialog('Copy the link now. It is not shown again.', link, btn('Copy link', async () => { await navigator.clipboard.writeText(link.value); say('Copied'); }), btn('OK', closeLayer, true));
     };
     dialog('Share · ' + ids.length + ' selected', h('small', null, 'Share with'), kinds, who, h('hr'), h('small', null, 'Expires after'), times,
-      ...(kind === 'link' ? [password, download, once, invited] : []), btn(kind === 'link' ? 'Create link' : 'Share', create), cancel());
+      ...(kind === 'link' ? [password, download, once, invited] : []), kind === 'link' ? btn('Create link', create) : iconBtn('share', 'Share', create), cancel());
   };
   draw();
 }
