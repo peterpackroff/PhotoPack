@@ -80,6 +80,7 @@ fun PhotoOverview(
     bottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
     period: Zoom? = null,
+    columns: Int? = null,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
@@ -93,7 +94,7 @@ fun PhotoOverview(
             }
         }
     }
-    val columns = if (mode == ViewMode.Detail) 1 else 3
+    val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
     val padding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding)
     val cell: @Composable (Photo) -> Unit = { photo ->
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -120,7 +121,7 @@ fun PhotoOverview(
         // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
         if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) {
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(columns),
+                columns = StaggeredGridCells.Fixed(across),
                 state = staggeredState,
                 reverseLayout = true,
                 contentPadding = padding,
@@ -139,7 +140,7 @@ fun PhotoOverview(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
+                columns = GridCells.Fixed(across),
                 state = gridState,
                 reverseLayout = true,
                 contentPadding = padding,

@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
 import io.github.vandmollevej.photopack.domain.AlbumSort
@@ -106,6 +107,16 @@ import io.github.vandmollevej.photopack.domain.Route
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
+import io.github.vandmollevej.photopack.net.ActionResult
+import io.github.vandmollevej.photopack.net.PlaceAction
+import io.github.vandmollevej.photopack.net.ThumbFit
+import io.github.vandmollevej.photopack.net.ThumbSize
+import io.github.vandmollevej.photopack.net.ThumbnailResult
+import io.github.vandmollevej.photopack.net.deletePhotos
+import io.github.vandmollevej.photopack.net.duplicate
+import io.github.vandmollevej.photopack.net.setDate
+import io.github.vandmollevej.photopack.net.setFavorite
+import io.github.vandmollevej.photopack.net.setHidden
 import io.github.vandmollevej.photopack.net.SharingResult
 import io.github.vandmollevej.photopack.net.sharePhotoIds
 import io.github.vandmollevej.photopack.net.shares
@@ -167,7 +178,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var period by remember { mutableStateOf<Zoom?>(null) }
-    var itemFilter by remember { mutableStateOf(ItemFilter.All) }
+    var view by remember { mutableStateOf(LibraryView()) }
+    // What the plus box works on: the marked photos, or the one that is open.
+    var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var actionMessage by remember { mutableStateOf<String?>(null) }
+    val copyImage = rememberImageCopier()
     var sortOpen by remember { mutableStateOf(false) }
     // What was last looked at and last shared, for the cards of the search page.
     var viewedIds by remember { mutableStateOf(services.store.read(RecentViewedKey)?.split(',').orEmpty()) }
@@ -188,6 +203,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val peopleSource = remember(services.api) { ApiPeopleSource(services.api) }
     val faces = remember(peopleSource) { FaceImageLoader<ImageBitmap>(peopleSource, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes) }
+    LaunchedEffect(actionMessage) {
+        if (actionMessage != null) {
+            delay(8000)
+            actionMessage = null
+        }
+    }
     LaunchedEffect(tagChange, tagMessage) {
         if (tagChange != null || tagMessage != null) {
             delay(8000)
@@ -287,7 +308,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    val boxOpen = menuState.isOpen || plusBox != null || filterOpen
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -352,20 +373,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                     if (state.phase == LibraryPhase.Failed) {
                                         LibraryMessage(state, onRetry = library::retry, modifier = Modifier.padding(EdgePadding))
                                     }
-                                    val shown = remember(state.photos, itemFilter) { state.photos.filter(itemFilter::shows) }
+                                    val shown = remember(state.photos, view) { view.apply(state.photos) }
                                     if (shown.isEmpty()) {
                                         Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(EdgePadding))
                                     }
                                     PhotoOverview(
                                         photos = shown,
-                                        mode = mode,
+                                        mode = view.mode,
                                         selection = selection,
                                         onSelectionChange = { selection = it },
                                         thumbnails = thumbnails,
-                                        onOpen = { viewing = it },
+                                        onOpen = { photo -> viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo },
                                         bottomPadding = footerHeight,
                                         modifier = Modifier.weight(1f),
                                         period = period,
+                                        columns = view.columns,
                                     )
                                 }
                             } else {
@@ -475,6 +497,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     moved != null && moved.failed > 0 && moved.reason == "no write access" -> stringResource(Res.string.album_no_write)
                     moved != null && moved.failed > 0 -> stringResource(Res.string.album_not_moved, moved.failed)
                     moved != null -> stringResource(Res.string.album_moved, moved.moved)
+                    actionMessage != null -> actionMessage
                     tagMessage != null -> tagMessage
                     tagChange?.reason == "no write access" -> stringResource(Res.string.tag_no_write)
                     tagChange?.let { it.failed > 0 } == true -> stringResource(Res.string.tag_not_saved, tagChange!!.failed)
@@ -531,7 +554,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         stringResource(label),
                         onClick = {
                             menuState = menuState.dismissed()
-                            if (box == null) uploadOpen = true else plusBox = box
+                            if (box == null) {
+                                uploadOpen = true
+                            } else {
+                                actionIds = selection.ids
+                                plusBox = box
+                            }
                         },
                         modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
                         size = size,
@@ -567,8 +595,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             is FooterItem.Pinned -> openPinned(item)
                             is FooterItem.Found -> when (item.kind) {
                                 FoundKind.Person -> foundPerson = Person(item.id, item.name, 0, 0, item.extra.ifEmpty { null })
-                                FoundKind.Place -> foundPhotos = item.name to PhotoFilter(country = item.id, place = item.extra.ifEmpty { null })
-                                FoundKind.Tag -> foundPhotos = item.name to PhotoFilter(tag = item.id)
+                                FoundKind.Place -> foundPhotos = item.name to listOf(PhotoFilter(country = item.id, place = item.extra.ifEmpty { null }))
+                                FoundKind.Tag -> foundPhotos = item.name to listOf(PhotoFilter(tag = item.id))
                             }
                         }
                     },
@@ -608,60 +636,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     .offset { IntOffset((plusAt.x - shellAt.x + (CircleSize + 12.dp).toPx()).roundToInt(), (plusAt.y - shellAt.y).roundToInt()) }
                     .width(ButtonWidth),
             )
-        }
-
-        val marked = shown.filter { it.id in selection.ids }
-        val writable = state.folders.filter { it.rights.upload }
-        when (plusBox) {
-            PlusBox.Actions -> PlusActions(
-                onDismiss = { plusBox = null },
-                onShare = {
-                    sharing = selection.ids
-                    selection = Selection()
-                    plusBox = null
-                    route = Route.Sharing
-                },
-                onAdd = { plusBox = PlusBox.PickAlbum },
-                onNew = { plusBox = PlusBox.NewAlbum },
-                onTags = { plusBox = PlusBox.Tags },
-            )
-            PlusBox.Tags -> TagBox(
-                api = services.api,
-                onDismiss = { plusBox = null },
-                onSave = { tags ->
-                    val ids = selection.ids.toList()
-                    selection = Selection()
-                    plusBox = null
-                    scope.launch {
-                        when (val result = services.api.addTags(ids, tags)) {
-                            is ApiResult.Ok -> tagChange = result.value
-                            is ApiResult.Failed -> tagMessage = getString(result.problem.sentence())
-                        }
-                    }
-                },
-            )
-            PlusBox.PickAlbum -> PickAlbum(
-                albumsState.albums,
-                albumsState.loading,
-                thumbnails,
-                onDismiss = { plusBox = null },
-                onPick = {
-                    albums.move(it, selection.ids.toList())
-                    selection = Selection()
-                    plusBox = null
-                },
-            )
-            PlusBox.NewAlbum -> NewAlbum(
-                folders = writable,
-                preferred = marked.firstOrNull()?.folderId,
-                onDismiss = { plusBox = null },
-                onCreate = { folderId, name ->
-                    albums.create(folderId, name, selection.ids.toList())
-                    selection = Selection()
-                    plusBox = null
-                },
-            )
-            null -> Unit
         }
 
         if (searchOpen) {
@@ -707,22 +681,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         if (sortOpen) {
             SortMenu(
-                filter = itemFilter,
-                onFilter = {
-                    itemFilter = it
-                    sortOpen = false
-                    searchOpen = false
-                    searchText = ""
-                    searchKind = null
-                },
-                mode = mode,
-                onMode = {
-                    mode = it
-                    sortOpen = false
-                },
-                onShared = {
-                    sortOpen = false
-                    route = Route.SharedItems
+                view = view,
+                onView = {
+                    // Another choice of what is shown leaves the search, so that it can be seen.
+                    if (it.filter != view.filter) {
+                        searchOpen = false
+                        searchText = ""
+                        searchKind = null
+                    }
+                    view = it
+                    selection = Selection()
                 },
                 onDismiss = { sortOpen = false },
                 kind = searchKind,
@@ -746,7 +714,155 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             FoundPhotos(services, title, emptyList(), mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
         }
 
-        viewing?.let { PhotoViewer(it, thumbnails, onBack = { viewing = null }) }
+        viewing?.let { start ->
+            val list = if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos else view.apply(state.photos).map { s -> state.photos.first { it.id == s.id } }
+            val countries = searchable.places?.countries.orEmpty()
+            fun open(photo: Photo, box: PlusBox) {
+                actionIds = setOf(photo.id)
+                plusBox = box
+            }
+            PhotoViewer(
+                photos = list.sortedByDescending { it.takenAtEpochMillis },
+                start = start,
+                services = services,
+                actions = ViewerActions(
+                    isFavorite = { photo -> state.photos.firstOrNull { it.id == photo.id }?.favorite ?: photo.favorite },
+                    onFavorite = { photo ->
+                        val on = !(state.photos.firstOrNull { it.id == photo.id }?.favorite ?: photo.favorite)
+                        actionIds = setOf(photo.id)
+                        act { services.api.setFavorite(it, on) }
+                    },
+                    onShare = {
+                        sharing = setOf(it.id)
+                        route = Route.Sharing
+                    },
+                    onInfo = { open(it, PlusBox.Info) },
+                    onAdjust = { open(it, PlusBox.Actions) },
+                    onDelete = { open(it, PlusBox.Delete) },
+                    onMore = { open(it, PlusBox.Actions) },
+                    placeOf = { null },
+                ),
+                onBack = { viewing = null },
+            )
+        }
+
+        val targets = (state.photos + shown).distinctBy { it.id }.filter { it.id in actionIds }
+        val writable = state.folders.filter { it.rights.upload }
+        // Does something with the photos on the server, says how it went and reads the library again.
+        fun act(action: suspend (List<String>) -> ApiResult<ActionResult>) {
+            val ids = actionIds.toList()
+            selection = Selection()
+            plusBox = null
+            scope.launch {
+                actionMessage = when (val result = action(ids)) {
+                    is ApiResult.Ok -> if (result.value.failed == 0) {
+                        getString(Res.string.action_done, result.value.changed)
+                    } else {
+                        getString(Res.string.action_failed, result.value.changed, result.value.failed)
+                    }
+                    is ApiResult.Failed -> getString(result.problem.sentence())
+                }
+                library.reload()
+            }
+        }
+        when (plusBox) {
+            PlusBox.Actions -> {
+                val favorite = targets.isNotEmpty() && targets.all { it.favorite }
+                val hidden = targets.isNotEmpty() && targets.all { it.hidden }
+                PlusActions(
+                    onDismiss = { plusBox = null },
+                    actions = PhotoActionList(
+                        onCopy = targets.singleOrNull()?.let { photo ->
+                            {
+                                plusBox = null
+                                selection = Selection()
+                                scope.launch {
+                                    val reply = services.api.thumbnail(photo.id, ThumbSize.Large, ThumbFit.Original)
+                                    val done = reply is ThumbnailResult.Bytes && copyImage(reply.bytes)
+                                    actionMessage = getString(if (done) Res.string.action_copied else Res.string.action_not_copied)
+                                }
+                            }
+                        },
+                        onDuplicate = { act { services.api.duplicate(it) } },
+                        hidden = hidden,
+                        onHide = { act { services.api.setHidden(it, !hidden) } },
+                        onShare = {
+                            sharing = actionIds
+                            selection = Selection()
+                            plusBox = null
+                            route = Route.Sharing
+                        },
+                        favorite = favorite,
+                        onFavorite = { act { services.api.setFavorite(it, !favorite) } },
+                        onAlbum = { plusBox = PlusBox.PickAlbum },
+                        onNewAlbum = { plusBox = PlusBox.NewAlbum },
+                        onTags = { plusBox = PlusBox.Tags },
+                        onDate = { plusBox = PlusBox.Date },
+                        onLocation = { plusBox = PlusBox.Location },
+                        onDelete = { plusBox = PlusBox.Delete },
+                    ),
+                )
+            }
+            PlusBox.Delete -> DeleteBox(actionIds.size, onDismiss = { plusBox = null }, onDelete = { act { services.api.deletePhotos(it) } })
+            PlusBox.Date -> DateBox(
+                current = targets.firstOrNull()?.takenAtEpochMillis ?: 0L,
+                onDismiss = { plusBox = null },
+                onSave = { millis -> act { services.api.setDate(it, rfc3339(millis)) } },
+            )
+            PlusBox.Location -> LocationBox(services.api, onDismiss = { plusBox = null }, onChoose = { city ->
+                act { ids ->
+                    when (val result = services.api.changePlaces(ids, PlaceAction.Set, city.country, city.name, city.position)) {
+                        is ApiResult.Ok -> ApiResult.Ok(ActionResult(result.value.changed, result.value.failed.size))
+                        is ApiResult.Failed -> result
+                    }
+                }
+            })
+            PlusBox.Info -> InfoBox(
+                lines = targets.firstOrNull()?.let { photo ->
+                    listOf(rfc3339(photo.takenAtEpochMillis).replace('T', ' ').take(16), "${photo.width} x ${photo.height}")
+                }.orEmpty(),
+                onDismiss = { plusBox = null },
+            )
+            PlusBox.Tags -> TagBox(
+                api = services.api,
+                onDismiss = { plusBox = null },
+                onSave = { tags ->
+                    val ids = actionIds.toList()
+                    selection = Selection()
+                    plusBox = null
+                    scope.launch {
+                        when (val result = services.api.addTags(ids, tags)) {
+                            is ApiResult.Ok -> tagChange = result.value
+                            is ApiResult.Failed -> tagMessage = getString(result.problem.sentence())
+                        }
+                        library.reload()
+                    }
+                },
+            )
+            PlusBox.PickAlbum -> PickAlbum(
+                albumsState.albums,
+                albumsState.loading,
+                thumbnails,
+                onDismiss = { plusBox = null },
+                onPick = {
+                    albums.move(it, actionIds.toList())
+                    selection = Selection()
+                    plusBox = null
+                },
+            )
+            PlusBox.NewAlbum -> NewAlbum(
+                folders = writable,
+                preferred = targets.firstOrNull()?.folderId,
+                onDismiss = { plusBox = null },
+                onCreate = { folderId, name ->
+                    albums.create(folderId, name, actionIds.toList())
+                    selection = Selection()
+                    plusBox = null
+                },
+            )
+            null -> Unit
+        }
+
 
         // The sync's questions cover the photos, but not a screen that is open.
         val syncSettings by services.sync.settings.collectAsState()

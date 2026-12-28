@@ -438,5 +438,12 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         turn = turn,
         isScreenshot = o["screenshot"].asBool() == true,
         folderId = o["folder_id"].asText().orEmpty(),
+        addedAtEpochMillis = o["added_at"].asText()?.let(::parseRfc3339Millis) ?: takenAt,
+        favorite = o["favorite"].asBool() == true,
+        hidden = o["hidden"].asBool() == true,
+        edited = o["edited"].asBool() == true,
+        mine = o["mine"].asBool() == true,
+        inAlbum = o["in_album"].asBool() == true,
+        sharedWithMe = o["shared_with_me"].asBool() == true,
     )
 }

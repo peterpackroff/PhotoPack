@@ -147,61 +147,155 @@ internal fun LibraryBar(period: Zoom?, onPeriod: (Zoom?) -> Unit, onSort: () -> 
 /** Which of the photos are shown. */
 internal enum class ItemFilter(val title: StringResource) {
     All(Res.string.items_all),
+    Favourites(Res.string.items_favourites),
+    Edited(Res.string.items_edited),
+    SharedWithYou(Res.string.items_shared),
+    CapturedByMe(Res.string.items_mine),
+    NotInAlbum(Res.string.items_no_album),
     Photos(Res.string.items_photos),
     Live(Res.string.items_live),
     Videos(Res.string.items_videos),
-    Screenshots(Res.string.items_screenshots);
+    Screenshots(Res.string.items_screenshots),
+    Hidden(Res.string.items_hidden);
 
-    fun shows(photo: Photo): Boolean = when (this) {
+    /** Whether it is one of the lines under Media Types. */
+    val isMedia: Boolean get() = this == Photos || this == Live || this == Videos || this == Screenshots
+
+    fun shows(photo: Photo): Boolean = if (photo.hidden) this == Hidden else when (this) {
         All -> true
+        Favourites -> photo.favorite
+        Edited -> photo.edited
+        SharedWithYou -> photo.sharedWithMe
+        CapturedByMe -> photo.mine
+        NotInAlbum -> !photo.inAlbum
         Photos -> photo.kind == MediaKind.Photo && !photo.isScreenshot
         Live -> photo.kind == MediaKind.Live
         Videos -> photo.kind == MediaKind.Video
         Screenshots -> photo.isScreenshot
+        Hidden -> false
+    }
+}
+
+/** What the sorting box sets: the order, what is shown, and how (the View Options). */
+internal data class LibraryView(
+    val byAdded: Boolean = false,
+    val filter: ItemFilter = ItemFilter.All,
+    val columns: Int = 3,
+    val aspectGrid: Boolean = false,
+    val screenshots: Boolean = true,
+    val sharedWithYou: Boolean = true,
+) {
+    val mode: ViewMode get() = if (aspectGrid) ViewMode.ActualSize else ViewMode.Filled
+
+    /** The photos it shows, in the order they were taken or added. */
+    fun apply(photos: List<Photo>): List<Photo> {
+        val kept = photos.filter {
+            filter.shows(it) &&
+                (screenshots || !it.isScreenshot || filter == ItemFilter.Screenshots) &&
+                (sharedWithYou || !it.sharedWithMe || it.mine || filter == ItemFilter.SharedWithYou)
+        }
+        // The overview sorts by the time of a photo, so by date added it gets that time. It is only for showing.
+        return if (byAdded) kept.map { it.copy(takenAtEpochMillis = it.addedAtEpochMillis) } else kept
     }
 }
 
 /**
- * The box of the sorting icon, after the one of the iPhone's own Library: what is shown, the media types and the view
- * options. On the search page it also has what to search among, when [onKind] is given.
+ * The box of the sorting icon, after the one of the iPhone's own Library: Added or Captured, the filter, the media types and
+ * the view options. On the search page it also has what to search among, when [onKind] is given.
  */
 @Composable
 internal fun SortMenu(
-    filter: ItemFilter,
-    onFilter: (ItemFilter) -> Unit,
-    mode: ViewMode,
-    onMode: (ViewMode) -> Unit,
-    onShared: () -> Unit,
+    view: LibraryView,
+    onView: (LibraryView) -> Unit,
     onDismiss: () -> Unit,
     kind: SearchKind? = null,
     onKind: ((SearchKind?) -> Unit)? = null,
 ) {
-    var media by remember { mutableStateOf(false) }
-    var views by remember { mutableStateOf(false) }
+    var media by remember { mutableStateOf(view.filter.isMedia) }
+    var options by remember { mutableStateOf(false) }
+    fun show(filter: ItemFilter) {
+        onView(view.copy(filter = filter))
+        onDismiss()
+    }
     BoxOverlay(onDismiss) {
         Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OrderCell(SearchSymbols.Added, stringResource(Res.string.sort_added), view.byAdded, Modifier.weight(1f)) {
+                    onView(view.copy(byAdded = true))
+                }
+                OrderCell(Symbols.PhotoCamera, stringResource(Res.string.sort_captured), !view.byAdded, Modifier.weight(1f)) {
+                    onView(view.copy(byAdded = false))
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
             if (onKind != null) {
                 SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
-                HorizontalDivider(color = PhotoPackColors.Edge)
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
             }
-            MenuRow(stringResource(ItemFilter.All.title), chosen = filter == ItemFilter.All, icon = Symbols.PhotoLibrary) { onFilter(ItemFilter.All) }
-            MenuRow(stringResource(Res.string.items_shared), icon = Symbols.Group, onClick = onShared)
-            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoCamera, more = true) { media = !media }
+            Text(stringResource(Res.string.items_filter), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+            listOf(
+                ItemFilter.All to SearchSymbols.GridView,
+                ItemFilter.Favourites to SearchSymbols.Favorite,
+                ItemFilter.Edited to SearchSymbols.Tune,
+                ItemFilter.SharedWithYou to Symbols.Group,
+                ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
+                ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
+            ).forEach { (filter, icon) ->
+                MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
+            }
+            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true) { media = !media }
             if (media) {
-                ItemFilter.entries.filter { it != ItemFilter.All }.forEach { MenuRow(stringResource(it.title), chosen = it == filter) { onFilter(it) } }
+                ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
             }
-            HorizontalDivider(color = PhotoPackColors.Edge)
-            MenuRow(stringResource(Res.string.items_view_options), more = true) { views = !views }
-            if (views) {
-                ViewMode.entries.forEach { MenuRow(stringResource(viewLabel(it)), chosen = it == mode) { onMode(it) } }
+            MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide) {
+                show(ItemFilter.Hidden)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            MenuRow(stringResource(Res.string.items_view_options), more = true) { options = !options }
+            if (options) {
+                MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
+                    onView(view.copy(columns = (view.columns - 2).coerceAtLeast(1)))
+                }
+                MenuRow(stringResource(Res.string.view_zoom_out), icon = SearchSymbols.ZoomOut) {
+                    onView(view.copy(columns = (view.columns + 2).coerceAtMost(7)))
+                }
+                MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
+                    onView(view.copy(aspectGrid = !view.aspectGrid))
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+                Text(stringResource(Res.string.view_show), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+                MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
+                    onView(view.copy(screenshots = !view.screenshots))
+                }
+                MenuRow(stringResource(Res.string.items_shared), chosen = view.sharedWithYou, icon = Symbols.Group) {
+                    onView(view.copy(sharedWithYou = !view.sharedWithYou))
+                }
             }
         }
     }
 }
 
-/** One line of [SortMenu]: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
+/** Added or Captured: an icon over its name, the chosen one blue. */
 @Composable
-private fun MenuRow(title: String, chosen: Boolean = false, icon: ImageVector? = null, more: Boolean = false, onClick: () -> Unit) {
+private fun OrderCell(icon: ImageVector, title: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val tint = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = chosen }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint)
+        Text(title, color = tint)
+    }
+}
+
+/** One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
+@Composable
+internal fun MenuRow(title: String, chosen: Boolean = false, icon: ImageVector? = null, more: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen },
         verticalAlignment = Alignment.CenterVertically,
