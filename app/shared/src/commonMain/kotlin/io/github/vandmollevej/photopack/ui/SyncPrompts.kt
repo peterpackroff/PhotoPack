@@ -41,9 +41,6 @@ import io.github.vandmollevej.photopack.resources.conflict_on_server
 import io.github.vandmollevej.photopack.resources.conflict_replace
 import io.github.vandmollevej.photopack.resources.conflict_skip
 import io.github.vandmollevej.photopack.resources.conflict_title
-import io.github.vandmollevej.photopack.resources.deleted_delete
-import io.github.vandmollevej.photopack.resources.deleted_keep
-import io.github.vandmollevej.photopack.resources.deleted_title
 import io.github.vandmollevej.photopack.sync.Conflict
 import io.github.vandmollevej.photopack.sync.ConflictChoice
 import io.github.vandmollevej.photopack.sync.rfc3339
