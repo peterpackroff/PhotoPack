@@ -1407,6 +1407,9 @@ components:
         tags:
           type: array
           items: { type: string }
+        turn:
+          type: integer
+          description: Degrees clockwise that the thumbnails are turned so that faces stand upright. Left out when 0; width and height are as stored.
         synced: { type: boolean, description: Whether the server has the file (drives the sync status). }
     Places:
       type: object

@@ -23,6 +23,8 @@ type fakeEngine struct {
 	fail  bool
 }
 
+func (f *fakeEngine) Turn(image.Image, int) (int, error) { return 0, nil }
+
 func (f *fakeEngine) Analyze(img image.Image, orientation int) (*facecv.Analysis, error) {
 	f.calls.Add(1)
 	if f.fail {

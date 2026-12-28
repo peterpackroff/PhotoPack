@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 	"github.com/Vandmollevej/PhotoPack/server/internal/exif"
 	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
@@ -157,7 +158,7 @@ func (s *Server) serveThumb(w http.ResponseWriter, r *http.Request, p store.Phot
 	}
 	source.Close()
 
-	v := thumbVariant{size: size, fit: fit}
+	v := thumbVariant{size: size, fit: fit, turn: s.turns(r.Context(), []string{p.ID})[p.ID]}
 	cachePath := s.thumbCachePath(p, v)
 	sendKept := func() bool {
 		if cachePath == "" {
@@ -257,8 +258,9 @@ func canThumbnail(folder store.Folder, p store.Photo) bool {
 // when there is none.
 func renderFrom(folder store.Folder, p store.Photo, variants []thumbVariant) ([][]byte, error) {
 	opts := make([]thumb.Options, len(variants))
-	size := 0
+	size, turn := 0, 0
 	for i, v := range variants {
+		turn = v.turn // the same for all: they are of one photo
 		opts[i] = thumb.Options{Size: v.size, Fit: v.fit}
 		size = max(size, v.size)
 	}
@@ -267,7 +269,7 @@ func renderFrom(folder store.Folder, p store.Photo, variants []thumbVariant) ([]
 		if err != nil {
 			continue
 		}
-		data, err := thumb.RenderAll(f, 1, opts)
+		data, err := thumb.RenderAll(f, facecv.Turned(1, turn), opts)
 		f.Close()
 		if err == nil {
 			return data, nil
@@ -289,13 +291,26 @@ func renderFrom(folder store.Folder, p store.Photo, variants []thumbVariant) ([]
 			}
 		}
 	}
-	return thumb.RenderAll(src, orientation, opts)
+	return thumb.RenderAll(src, facecv.Turned(orientation, turn), opts)
 }
 
 // thumbVariant is one thumbnail of a photo: how big, and what shape.
 type thumbVariant struct {
 	size int
 	fit  thumb.Fit
+	turn int // degrees clockwise, see people.Service.Turns
+}
+
+// turns says which of these photos are to be turned. Without face recognition none is, and a failure turns none.
+func (s *Server) turns(ctx context.Context, ids []string) map[string]int {
+	if s.deps.People == nil {
+		return nil
+	}
+	turns, err := s.deps.People.Turns(ctx, ids)
+	if err != nil {
+		return nil
+	}
+	return turns
 }
 
 // thumbCachePath is where a thumbnail of the photo is kept, or "" when thumbnails are not kept. The name holds the
@@ -304,7 +319,11 @@ func (s *Server) thumbCachePath(p store.Photo, v thumbVariant) string {
 	if s.thumbDir == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%d|%s|%d|%d|%d|%d", thumbVersion, p.ID, v.size, v.fit, p.Size, p.ModTime.Unix())))
+	name := fmt.Sprintf("%d|%s|%d|%d|%d|%d", thumbVersion, p.ID, v.size, v.fit, p.Size, p.ModTime.Unix())
+	if v.turn != 0 {
+		name += fmt.Sprintf("|%d", v.turn)
+	}
+	sum := sha256.Sum256([]byte(name))
 	key := hex.EncodeToString(sum[:])
 	return filepath.Join(s.thumbDir, key[:2], key+".jpg")
 }
@@ -422,7 +441,9 @@ func (s *Server) warmOne(ctx context.Context, folder store.Folder, p store.Photo
 		return false
 	}
 	var missing []thumbVariant
+	turn := s.turns(ctx, []string{p.ID})[p.ID]
 	for _, v := range warmVariants {
+		v.turn = turn
 		if _, err := os.Stat(s.thumbCachePath(p, v)); err != nil {
 			missing = append(missing, v)
 		}

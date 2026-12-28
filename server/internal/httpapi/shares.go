@@ -819,8 +819,14 @@ func (s *Server) sharePhotos(w http.ResponseWriter, r *http.Request, u access.Us
 		return
 	}
 	out := make([]photoJSON, 0, len(items))
+	ids := make([]string, len(items))
+	for i, p := range items {
+		ids[i] = p.ID
+	}
+	turns := s.turns(r.Context(), ids)
 	for _, p := range items {
 		j := toPhotoJSON(p)
+		j.Turn = turns[p.ID]
 		if sh.OwnerID != u.ID {
 			j.FolderID = "" // how the owner's folders are arranged is not part of the share
 		}

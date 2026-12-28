@@ -36,6 +36,7 @@ type Library interface {
 // Engine finds the faces in a picture. *facecv.Engine is one; the tests use a made-up one.
 type Engine interface {
 	Analyze(img image.Image, orientation int) (*facecv.Analysis, error)
+	Turn(img image.Image, orientation int) (int, error)
 }
 
 // State is what the background job is doing.
@@ -201,6 +202,8 @@ type job struct {
 	folder store.Folder
 	scope  string
 	photo  store.Photo
+	// turnOnly: the faces are stored already, only which way the picture stands has not been looked at.
+	turnOnly bool
 }
 
 // cycle looks at every folder with a mode once.
@@ -265,6 +268,9 @@ func (a *Analyzer) folder(ctx context.Context, folder store.Folder, scope string
 		}
 		total++
 		if row, ok := done[p.ID]; ok && row.size == p.Size && row.mtime == p.ModTime.Unix() && row.model == facecv.ModelVersion {
+			if row.turn < 0 {
+				todo = append(todo, job{folder: folder, scope: scope, photo: p, turnOnly: true})
+			}
 			continue
 		}
 		todo = append(todo, job{folder: folder, scope: scope, photo: p})
@@ -375,7 +381,18 @@ func (a *Analyzer) process(ctx context.Context, j job) {
 	img, orientation, why := a.load(j)
 	var analysis *facecv.Analysis
 	if why == "" {
-		var err error
+		turn, err := eng.Turn(img, orientation)
+		if err != nil {
+			turn = 0 // the analysis below says what is wrong with the picture
+		}
+		if j.turnOnly && turn == 0 {
+			if err := a.svc.setTurn(ctx, j.photo.ID, 0); err != nil && ctx.Err() == nil {
+				a.opt.Logf("faces: could not save which way a photo stands: %v", err)
+			}
+			return
+		}
+		rec.Turn = turn
+		orientation = facecv.Turned(orientation, turn)
 		analysis, err = eng.Analyze(img, orientation)
 		switch {
 		case errors.Is(err, facecv.ErrTooLarge):
@@ -388,6 +405,13 @@ func (a *Analyzer) process(ctx context.Context, j job) {
 		rec.Error = why
 	} else {
 		rec.Width, rec.Height, rec.Faces = analysis.Width, analysis.Height, analysis.Faces
+	}
+	if why != "" && j.turnOnly {
+		// The faces that are stored are kept, and the picture is not asked about again.
+		if err := a.svc.setTurn(ctx, j.photo.ID, 0); err != nil && ctx.Err() == nil {
+			a.opt.Logf("faces: could not save which way a photo stands: %v", err)
+		}
+		return
 	}
 	ids, err := a.svc.Record(ctx, rec)
 	if err != nil {

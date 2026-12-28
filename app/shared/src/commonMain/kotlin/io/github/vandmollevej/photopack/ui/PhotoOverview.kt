@@ -141,8 +141,8 @@ private fun PhotoCell(
     val size = if (mode == ViewMode.Detail) ThumbSize.Large else ThumbSize.Medium
     // The request starts when the cell comes on the screen and is cancelled when it leaves, so scrolling fast does not queue
     // up pictures that nobody sees.
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, fit, size, thumbnails) {
-        value = thumbnails?.load(photo.id, size, fit)
+    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn, fit, size, thumbnails) {
+        value = thumbnails?.load(photo.id, size, fit, photo.turn)
     }
     // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
     val tap by rememberUpdatedState(onTap)

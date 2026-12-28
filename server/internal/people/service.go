@@ -68,6 +68,7 @@ type Recording struct {
 	ModTime           time.Time
 	Width, Height     int // of the upright picture: the boxes are kept as fractions of it
 	Faces             []facecv.Face
+	Turn              int    // the degrees clockwise that the picture was turned to stand upright
 	Error             string // why the photo could not be read; it is then not tried again before it changes
 }
 
@@ -112,6 +113,15 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 		olds = append(olds, o)
 	}
 	rows.Close()
+	// The boxes of before are moved to where they lie now, so that what was said about a face stays with it.
+	was, err := turnBefore(ctx, tx, r.PhotoID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range olds {
+		o := &olds[i]
+		o.x, o.y, o.w, o.h = turnBox(o.x, o.y, o.w, o.h, r.Turn-was)
+	}
 	rejectedBefore := map[string][]string{}
 	for _, o := range olds {
 		rj, err := rejectedPeople(ctx, tx, o.id)

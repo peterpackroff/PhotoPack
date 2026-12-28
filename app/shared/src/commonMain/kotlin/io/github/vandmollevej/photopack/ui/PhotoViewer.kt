@@ -41,7 +41,7 @@ internal fun PhotoViewer(photo: Photo, thumbnails: ThumbnailLoader<ImageBitmap>,
     // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
     var loading by remember(photo.id) { mutableStateOf(true) }
     val image by produceState<ImageBitmap?>(initialValue = null, photo.id) {
-        value = thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original)
+        value = thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
         loading = false
     }
     SystemBack(onBack)

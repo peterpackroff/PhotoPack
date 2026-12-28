@@ -424,12 +424,18 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         "video" -> MediaKind.Video
         else -> return null
     }
+    val turn = o["turn"].asInt() ?: 0
+    val width = o["width"].asInt() ?: 0
+    val height = o["height"].asInt() ?: 0
+    val onItsSide = turn == 90 || turn == 270
     return Photo(
         id = id,
         takenAtEpochMillis = takenAt,
         kind = kind,
-        width = o["width"].asInt() ?: 0,
-        height = o["height"].asInt() ?: 0,
+        // The size is that of the picture as it is shown, turned.
+        width = if (onItsSide) height else width,
+        height = if (onItsSide) width else height,
+        turn = turn,
         isScreenshot = o["screenshot"].asBool() == true,
         folderId = o["folder_id"].asText().orEmpty(),
     )

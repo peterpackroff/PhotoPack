@@ -201,6 +201,7 @@ type photoJSON struct {
 	Favorite   bool     `json:"favorite"`
 	Tags       []string `json:"tags"`
 	Synced     bool     `json:"synced"`
+	Turn       int      `json:"turn,omitempty"` // degrees clockwise that the thumbnails are turned; width and height are as stored
 	// Where the photo is: the country (ISO 3166-1 alpha-2), the city or place, and where it was taken when that is known.
 	Country   string   `json:"country,omitempty"`
 	Place     string   `json:"place,omitempty"`
@@ -226,6 +227,7 @@ func (s *Server) photosJSON(ctx context.Context, items []store.Photo) ([]photoJS
 	if err != nil {
 		return nil, err
 	}
+	turns := s.turns(ctx, ids)
 	tags, err := s.deps.Store.TagsOf(ctx, ids)
 	if err != nil {
 		return nil, err
@@ -233,6 +235,7 @@ func (s *Server) photosJSON(ctx context.Context, items []store.Photo) ([]photoJS
 	out := make([]photoJSON, 0, len(items))
 	for _, p := range items {
 		j := toPhotoJSON(p)
+		j.Turn = turns[p.ID]
 		if t := tags[p.ID]; t != nil {
 			j.Tags = t
 		}

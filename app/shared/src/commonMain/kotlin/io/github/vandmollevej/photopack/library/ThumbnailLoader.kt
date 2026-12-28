@@ -40,8 +40,8 @@ class ThumbnailLoader<T : Any>(
     private var used = 0L
 
     /** The picture, or null when there is none (yet): the cell keeps its empty frame. */
-    suspend fun load(photoId: String, size: ThumbSize, fit: ThumbFit): T? {
-        val key = name(photoId, size, fit)
+    suspend fun load(photoId: String, size: ThumbSize, fit: ThumbFit, turn: Int = 0): T? {
+        val key = name(photoId, size, fit, turn)
         lookup(key)?.let { return it.image }
         return gate.withPermit {
             // Another cell may have fetched the same picture while this one waited.
@@ -73,11 +73,11 @@ class ThumbnailLoader<T : Any>(
      * Fetches the pictures of these photos (newest first) to the phone ahead of time, one at a time, so that the ones on
      * the screen are never kept waiting. It stops when the chosen room is full or the server cannot be reached.
      */
-    suspend fun prefetch(photoIds: List<String>, size: ThumbSize, fit: ThumbFit) {
+    suspend fun prefetch(photoIds: List<String>, size: ThumbSize, fit: ThumbFit, turns: Map<String, Int> = emptyMap()) {
         val cache = disk ?: return
-        cache.pin(photoIds.map { name(it, size, fit) })
+        cache.pin(photoIds.map { name(it, size, fit, turns[it] ?: 0) })
         for (id in photoIds) {
-            val key = name(id, size, fit)
+            val key = name(id, size, fit, turns[id] ?: 0)
             if (cache.has(key)) continue
             when (val result = gate.withPermit { api.thumbnail(id, size, fit) }) {
                 is ThumbnailResult.Bytes -> if (!cache.put(key, result.data)) return
@@ -93,7 +93,9 @@ class ThumbnailLoader<T : Any>(
         used = 0
     }
 
-    private fun name(photoId: String, size: ThumbSize, fit: ThumbFit) = "$photoId-${size.wire}-${fit.wire}"
+    // A picture that the server has come to turn gets a new name, so that the one kept from before is not shown.
+    private fun name(photoId: String, size: ThumbSize, fit: ThumbFit, turn: Int) =
+        "$photoId-${size.wire}-${fit.wire}" + if (turn == 0) "" else "-$turn"
 
     private fun decodeOrNull(bytes: ByteArray): T? = try {
         decode(bytes)

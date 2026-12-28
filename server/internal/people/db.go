@@ -82,7 +82,8 @@ CREATE TABLE IF NOT EXISTS analyzed(
   model_version INTEGER NOT NULL,
   face_count INTEGER NOT NULL,
   error TEXT NOT NULL DEFAULT '',
-  at INTEGER NOT NULL
+  at INTEGER NOT NULL,
+  turn INTEGER NOT NULL DEFAULT -1
 );
 CREATE INDEX IF NOT EXISTS analyzed_folder ON analyzed(folder_id);
 CREATE TABLE IF NOT EXISTS rejections(
@@ -116,6 +117,11 @@ func Open(path string) (*DB, error) {
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("create schema: %w", err)
+	}
+	// A database from before pictures were turned lacks the column; -1 means not looked at.
+	if _, err := db.Exec(`ALTER TABLE analyzed ADD COLUMN turn INTEGER NOT NULL DEFAULT -1`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		db.Close()
+		return nil, fmt.Errorf("update schema: %w", err)
 	}
 	return &DB{db: db}, nil
 }
