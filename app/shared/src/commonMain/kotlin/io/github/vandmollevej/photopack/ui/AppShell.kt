@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.ui
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
 import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.domain.FoundKind
 import io.github.vandmollevej.photopack.domain.inside
 import io.github.vandmollevej.photopack.domain.sortedFor
 import io.github.vandmollevej.photopack.domain.topLevel
@@ -434,7 +435,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
 
             if (editing) {
-                FooterEditor(albumsState.albums, thumbnails, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false })
+                FooterEditor(albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false })
             }
 
             if (!editing) {
@@ -528,6 +529,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         when (item) {
                             is FooterItem.Tool -> item.tool == tab && openAlbum == null
                             is FooterItem.Pinned -> item.key == openAlbum?.key
+                            is FooterItem.Found -> false
                         }
                     },
                     onClick = { item ->
@@ -535,6 +537,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         when (item) {
                             is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
                             is FooterItem.Pinned -> openPinned(item)
+                            is FooterItem.Found -> when (item.kind) {
+                                FoundKind.Person -> foundPerson = Person(item.id, item.name, 0, 0, item.extra.ifEmpty { null })
+                                FoundKind.Place -> foundPhotos = item.name to PhotoFilter(country = item.id, place = item.extra.ifEmpty { null })
+                                FoundKind.Tag -> foundPhotos = item.name to PhotoFilter(tag = item.id)
+                            }
                         }
                     },
                     onHold = {

@@ -146,4 +146,6 @@ The owner's choices:
 - The filter chooses People, Places, Albums or Tags. With nothing chosen the search looks among all four. The results are grouped by kind, each under a heading with a line out to each side (as in Settings).
 - The plus on marked photos has Tags (`sell`). Tags are written into the files (XMP; IPTC keywords too in a JPEG that has them).
 
-Placeholders: the search field is the platform's text field with the colours of the login, in the shape of a pill; the filter box and the tag box are the boxes of the plus; a place or a tag is a brown line with its count and a line in the edge colour under it.
+The search field is a pill 44 dp high, as the iPhone's own, on both platforms (the owner's choice, 2026-12-28). In the editor of the left column, the Albums part has the same field with the filter (albums, people, places or tags, any of which can become a shortcut) and the Name and Date sorting of the Albums tab.
+
+Placeholders: the filter box and the tag box are the boxes of the plus; a place or a tag is a brown line with its count and a line in the edge colour under it.
