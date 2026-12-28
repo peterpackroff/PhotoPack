@@ -109,7 +109,7 @@
     <string name="sync_access_limited">PhotoPack sees only the photos you have chosen. Photos deleted on the phone are then not noticed.</string>
     <string name="sync_enabled">Upload new photos automatically</string>
     <string name="sync_scope">Which photos should be synced?</string>
-    <string name="sync_delete_on_server">Do you want photos deleted on your iPhone and not through PhotoPack to also be deleted on the server, if already synced?</string>
+    <string name="sync_delete_on_server">Do you want photos deleted outside PhotoPack to also be deleted on the server?</string>
     <string name="sync_yes">Yes</string>
     <string name="sync_no">No</string>
     <string name="sync_all">All photos</string>
