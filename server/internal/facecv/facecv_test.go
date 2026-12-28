@@ -252,38 +252,6 @@ func TestCropJPEG(t *testing.T) {
 	if r, _, b, _ := img.At(1, 1).RGBA(); r>>8 > 60 || b>>8 < 200 {
 		t.Errorf("the corner must show the background (blue)")
 	}
-	// All but the face is blurred: a sharp line outside it gets soft, one inside it stays.
-	lines := image.NewRGBA(image.Rect(0, 0, 400, 300))
-	for y := 0; y < 300; y++ {
-		for x := 0; x < 400; x++ {
-			c := uint8(0)
-			if x/8%2 == 0 {
-				c = 255
-			}
-			lines.SetRGBA(x, y, color.RGBA{R: c, G: c, B: c, A: 255})
-		}
-	}
-	data, err = CropJPEG(lines, 1, Face{X: 150, Y: 100, W: 96, H: 96}, 154)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if img, err = jpeg.Decode(bytes.NewReader(data)); err != nil {
-		t.Fatal(err)
-	}
-	contrast := func(y int) int {
-		lo, hi := 255, 0
-		for x := 0; x < 40; x++ {
-			r, _, _, _ := img.At(x+4, y).RGBA()
-			lo, hi = min(lo, int(r>>8)), max(hi, int(r>>8))
-		}
-		return hi - lo
-	}
-	if c := contrast(3); c > 80 {
-		t.Errorf("outside the face the picture must be blurred, contrast %d", c)
-	}
-	if r0, _, _, _ := img.At(73, 77).RGBA(); r0>>8 > 40 && r0>>8 < 215 {
-		t.Errorf("the face must stay sharp, got %d", r0>>8)
-	}
 	// A face at the edge of the picture still gives a full crop.
 	if _, err := CropJPEG(src, 1, Face{X: 0, Y: 0, W: 50, H: 50}, 32); err != nil {
 		t.Errorf("a face at the edge: %v", err)

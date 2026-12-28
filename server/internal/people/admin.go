@@ -25,7 +25,7 @@ func (s *Service) removeCrops(faceIDs ...string) {
 	}
 	for _, id := range faceIDs {
 		_ = os.Remove(CropPath(s.cropDir, id))
-		_ = os.Remove(SharpCropPath(s.cropDir, id))
+		_ = os.Remove(OldCropPath(s.cropDir, id))
 	}
 }
 
