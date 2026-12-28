@@ -13,4 +13,6 @@ data class Photo(
     val isScreenshot: Boolean = false,
     /** The attached folder the photo is in. */
     val folderId: String = "",
+    /** The degrees clockwise that the server turns the pictures of it, so that faces stand upright; 0 for none. */
+    val turn: Int = 0,
 )

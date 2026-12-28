@@ -52,3 +52,7 @@ A rough guess for the 54,431 items of the first test library, with a second or t
 - Only faces whose shorter side is at least 36 pixels in the full picture are kept, and the detector looks at a picture shrunk to 640 pixels on the longer side, so faces in a crowd are missed. Both can be changed (`facecv.Options`).
 - The small picture of a face (192 x 192) is made when the photo is read, and kept in the data folder (`faces/`). If it is gone, the face has no picture until the photo is read again.
 - No undo, no way for a user to hide a person, and the app has no screen for the administrator's choice per folder yet (the API has it).
+
+## Turning pictures by their faces (the owner's choice, 2026-12-28)
+
+A picture that has faces, none of which stands (mouth below the eyes), is tried turned 90, 180 and 270 degrees, and the turn with the surest standing faces is kept (`analyzed.turn`). Only the thumbnails are turned; the files on the NAS are not changed. Pictures without faces stay as they are. Photos that were read before are looked at once more.

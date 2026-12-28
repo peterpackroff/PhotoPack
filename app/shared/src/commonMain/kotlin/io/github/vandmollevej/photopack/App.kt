@@ -69,7 +69,8 @@ fun App(secureStore: SecureStore) {
             LaunchedEffect(thumbnails, libraryState.complete, cacheSettings) {
                 if (libraryState.complete) {
                     val newest = libraryState.photos.take(cacheSettings.newest).map { it.id }
-                    thumbnails.prefetch(newest, ThumbSize.Medium, ThumbFit.Square)
+                    val turns = libraryState.photos.filter { it.turn != 0 }.associate { it.id to it.turn }
+                    thumbnails.prefetch(newest, ThumbSize.Medium, ThumbFit.Square, turns)
                 }
             }
             DisposableEffect(library) {

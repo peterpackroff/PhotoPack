@@ -215,6 +215,14 @@ func (s *Server) personPhotos(w http.ResponseWriter, r *http.Request, _ access.U
 		}
 		out = append(out, toPhotoJSON(p))
 	}
+	ids := make([]string, len(out))
+	for i := range out {
+		ids[i] = out[i].ID
+	}
+	turns := s.turns(r.Context(), ids)
+	for i := range out {
+		out[i].Turn = turns[out[i].ID]
+	}
 	resp := map[string]any{"items": out}
 	if next != "" {
 		resp["next_cursor"] = next

@@ -134,11 +134,12 @@ func (s *Service) Wipe(ctx context.Context) error {
 type analyzedRow struct {
 	size, mtime int64
 	model       int
+	turn        int // -1: which way the picture stands has not been looked at
 }
 
 // analyzedPhotos says which photos of a folder were read, and how.
 func (s *Service) analyzedPhotos(ctx context.Context, folderID string) (map[string]analyzedRow, error) {
-	rows, err := s.db.db.QueryContext(ctx, `SELECT photo_id, size, mtime, model_version FROM analyzed WHERE folder_id = ?`, folderID)
+	rows, err := s.db.db.QueryContext(ctx, `SELECT photo_id, size, mtime, model_version, turn FROM analyzed WHERE folder_id = ?`, folderID)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +148,7 @@ func (s *Service) analyzedPhotos(ctx context.Context, folderID string) (map[stri
 	for rows.Next() {
 		var id string
 		var r analyzedRow
-		if err := rows.Scan(&id, &r.size, &r.mtime, &r.model); err != nil {
+		if err := rows.Scan(&id, &r.size, &r.mtime, &r.model, &r.turn); err != nil {
 			return nil, err
 		}
 		out[id] = r
