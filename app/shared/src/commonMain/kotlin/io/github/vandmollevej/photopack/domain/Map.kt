@@ -47,6 +47,12 @@ data class MapCamera(val scale: Float, val x: Float, val y: Float) {
     }
 
     companion object {
+        /** How the map opens: zoomed in so that it fills the whole box, around Europe. */
+        fun start(width: Float, height: Float): MapCamera {
+            val scale = max(width, height) / WORLD_SIZE
+            return MapCamera(scale, width / 2 - worldX(10.0) * scale, height / 2 - worldY(50.0) * scale)
+        }
+
         /** The whole world, as wide as the screen. */
         fun whole(width: Float, height: Float): MapCamera = MapCamera(width / WORLD_SIZE, 0f, (height - width) / 2)
     }

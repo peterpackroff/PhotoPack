@@ -82,7 +82,7 @@ internal fun WorldMap(
         val density = LocalDensity.current
         val line = with(density) { 1.dp.toPx() }
         val pin = with(density) { PillHeight.toPx() }
-        val shown = (camera ?: MapCamera.whole(width, height)).limited(width, height)
+        val shown = (camera ?: MapCamera.start(width, height)).limited(width, height)
         val current = remember { mutableStateOf(shown) }
         current.value = shown
         Canvas(

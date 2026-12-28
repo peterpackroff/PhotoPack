@@ -91,6 +91,7 @@ import io.github.vandmollevej.photopack.resources.geotags_remove_place
 import io.github.vandmollevej.photopack.resources.geotags_save
 import io.github.vandmollevej.photopack.resources.geotags_search_city
 import io.github.vandmollevej.photopack.resources.geotags_select_all
+import io.github.vandmollevej.photopack.resources.sort
 import io.github.vandmollevej.photopack.resources.geotags_set_place
 import io.github.vandmollevej.photopack.resources.geotags_undo
 import io.github.vandmollevej.photopack.resources.geotags_write_files
@@ -140,7 +141,8 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     val icons = rememberIconSet()
     var camera by remember { mutableStateOf<MapCamera?>(null) }
     var query by remember { mutableStateOf("") }
-    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY) == "date") }
+    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY) != "name") }
+    var sortOpen by remember { mutableStateOf(false) }
     val atTop = state.open == null && !picking && !pickingPeriod
 
     if (choosingIcon) {
@@ -178,7 +180,13 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             }
         },
         header = if (atTop) {
-            { TextPill(stringResource(if (onMap) Res.string.geotags_list else Res.string.geotags_map), onClick = { onMap = !onMap }) }
+            {
+                TextPill(
+                    stringResource(if (onMap) Res.string.geotags_list else Res.string.geotags_map),
+                    onClick = { onMap = !onMap },
+                    icon = if (onMap) SearchSymbols.ListBulleted else Symbols.LocationOn,
+                )
+            }
         } else {
             null
         },
@@ -230,10 +238,8 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 query = query,
                 onQueryChange = { query = it },
                 byDate = byDate,
-                onSort = {
-                    byDate = it
-                    services.store.write(SORT_KEY, if (it) "date" else "name")
-                },
+                sorting = sortOpen,
+                onSort = { sortOpen = true },
                 onOpen = controller::open,
                 onRetry = controller::retry,
             )
@@ -260,6 +266,21 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 onRetry = controller::retry,
             )
         }
+    }
+    if (sortOpen) {
+        SystemBack { sortOpen = false }
+        SortBox(
+            listOf(
+                stringResource(Res.string.geotags_sort_date) to byDate,
+                stringResource(Res.string.geotags_sort_name) to !byDate,
+            ),
+            onChoose = {
+                byDate = it == 0
+                services.store.write(SORT_KEY, if (byDate) "date" else "name")
+                sortOpen = false
+            },
+            onDismiss = { sortOpen = false },
+        )
     }
 }
 
@@ -298,7 +319,8 @@ private fun PlacesList(
     query: String,
     onQueryChange: (String) -> Unit,
     byDate: Boolean,
-    onSort: (Boolean) -> Unit,
+    sorting: Boolean,
+    onSort: () -> Unit,
     onOpen: (OpenPlace) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -318,10 +340,9 @@ private fun PlacesList(
                 )
             }
             Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GeotagsField(query, Res.string.geotags_search, onQueryChange)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SortPill(stringResource(Res.string.geotags_sort_name), selected = !byDate) { onSort(false) }
-                    SortPill(stringResource(Res.string.geotags_sort_date), selected = byDate) { onSort(true) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1f)) { GeotagsField(query, Res.string.geotags_search, onQueryChange) }
+                    CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = onSort, selected = sorting)
                 }
             }
             val wanted = query.trim()
@@ -443,26 +464,6 @@ private fun AddressRow(text: String, onClick: () -> Unit) {
     }
 }
 
-/** The chosen order is the blue pill, the other the framed one. */
-@Composable
-private fun SortPill(text: String, selected: Boolean, onClick: () -> Unit) {
-    if (!selected) {
-        TextPill(text, onClick)
-        return
-    }
-    Box(
-        Modifier
-            .height(40.dp)
-            .clip(CircleShape)
-            .background(PhotoPackColors.RoyalBlue)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = PhotoPackColors.Cream)
-    }
-}
-
 /** The map of the world with a pin where photos were taken; the kept pins show at once. */
 @Composable
 private fun PlacesMap(
@@ -496,16 +497,18 @@ private fun PlacesMap(
 
 /** A pill with a frame in the edge colour and brown text, as the button that changes the view of the photos is. */
 @Composable
-private fun TextPill(text: String, onClick: () -> Unit) {
-    Box(
+private fun TextPill(text: String, onClick: () -> Unit, icon: ImageVector? = null) {
+    Row(
         Modifier
             .height(40.dp)
             .clip(CircleShape)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
         Text(text, color = PhotoPackColors.Brown)
     }
 }
