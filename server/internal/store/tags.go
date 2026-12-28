@@ -121,3 +121,34 @@ func (s *Store) TagsOf(ctx context.Context, ids []string) (map[string][]string, 
 	}
 	return out, nil
 }
+
+// Tagged returns the photos of the folders that have one of the tags.
+func (s *Store) Tagged(ctx context.Context, folderIDs, tags []string) ([]string, error) {
+	if len(folderIDs) == 0 || len(tags) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, len(folderIDs)+len(tags))
+	for _, id := range folderIDs {
+		args = append(args, id)
+	}
+	for _, t := range tags {
+		args = append(args, t)
+	}
+	hidden, hiddenArgs := visibility.Clause(ctx, "photos.id")
+	args = append(args, hiddenArgs...)
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT photos.id FROM photo_tags JOIN photos ON photos.id = photo_tags.photo_id
+WHERE photos.folder_id IN (`+marks(len(folderIDs))+`) AND photo_tags.tag IN (`+marks(len(tags))+`)`+hidden+` ORDER BY photos.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}

@@ -101,6 +101,7 @@ The owner has said what these two screens are for (requirement R47: people as fa
 ## Batch rename window on the NAS (2026-12-27)
 
 - `/photopack/rename`, in the browser, for administrators and whom they name under Permissions. The four colours, the system font, the pill buttons and pill fields of the page of a link; tables with a line in the edge colour. No icons.
+- `/photopack/tags`, for administrators: the same look; the photos of a tag are squares, three in a row, as on the page of a link.
 
 ## Plus at the top (2026-12-27)
 

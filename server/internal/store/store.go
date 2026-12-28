@@ -136,6 +136,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateDated(db) },
 		func() error { return migrateRootID(db) },
 		func() error { return migrateTags(db) },
+		func() error { return migrateTagRuns(db) },
 		func() error { return migrateState(db) },
 		func() error { _, err := db.Exec(geoView); return err },
 	}
