@@ -7,10 +7,10 @@ import kotlin.test.assertTrue
 
 class DomainTest {
     @Test
-    fun viewModeStepsThroughAllFourAndStartsOver() {
+    fun viewModeStepsThroughAllFiveAndStartsOver() {
         var mode = ViewMode.Filled
         val seen = mutableListOf(mode)
-        repeat(4) {
+        repeat(ViewMode.entries.size) {
             mode = mode.next()
             seen += mode
         }
