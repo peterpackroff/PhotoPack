@@ -127,7 +127,7 @@
     <string name="sync_only_new">Only new ones</string>
     <string name="sync_screenshots">Place screenshots in their own folder</string>
     <string name="sync_screenshot_folder">Name of the folder</string>
-    <string name="sync_move_screenshots">Also move screenshots that are already uploaded</string>
+    <string name="sync_move_screenshots">Move screenshots already uploaded</string>
     <string name="sync_mobile_data">Allow transfer on mobile data</string>
     <string name="sync_date_in_name">Put the date in the file name</string>
     <string name="sync_keep_live">Also save the video of Live Photos</string>
