@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.ui
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
 import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.domain.FoundKind
 import io.github.vandmollevej.photopack.domain.inside
 import io.github.vandmollevej.photopack.domain.sortedFor
 import io.github.vandmollevej.photopack.domain.topLevel
@@ -145,7 +146,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var route by remember { mutableStateOf<Route?>(null) }
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newShare by remember { mutableStateOf(false) }
-    var mode by remember { mutableStateOf(ViewMode.Squares) }
+    var mode by remember { mutableStateOf(ViewMode.Filled) }
     var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
@@ -434,7 +435,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
 
             if (editing) {
-                FooterEditor(albumsState.albums, thumbnails, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false })
+                FooterEditor(albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false })
             }
 
             if (!editing) {
@@ -528,6 +529,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         when (item) {
                             is FooterItem.Tool -> item.tool == tab && openAlbum == null
                             is FooterItem.Pinned -> item.key == openAlbum?.key
+                            is FooterItem.Found -> false
                         }
                     },
                     onClick = { item ->
@@ -535,6 +537,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         when (item) {
                             is FooterItem.Tool -> item.tool.route?.let { route = it } ?: show(item.tool)
                             is FooterItem.Pinned -> openPinned(item)
+                            is FooterItem.Found -> when (item.kind) {
+                                FoundKind.Person -> foundPerson = Person(item.id, item.name, 0, 0, item.extra.ifEmpty { null })
+                                FoundKind.Place -> foundPhotos = item.name to PhotoFilter(country = item.id, place = item.extra.ifEmpty { null })
+                                FoundKind.Tag -> foundPhotos = item.name to PhotoFilter(tag = item.id)
+                            }
                         }
                     },
                     onHold = {
@@ -707,7 +714,7 @@ private fun ViewModeButton(mode: ViewMode, onClick: () -> Unit, modifier: Modifi
     CircleButton(icon, stringResource(label), onClick, modifier)
 }
 
-/** The big plus in the middle of the Shared tab, with "Del" under it: a new share. As big and as blue as the camera button. */
+/** The big plus in the middle of the Shared tab, with "Del" under it: a new share. As big as the camera button. */
 @Composable
 private fun ShareButton(modifier: Modifier, onClick: () -> Unit) {
     Column(
@@ -715,14 +722,15 @@ private fun ShareButton(modifier: Modifier, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(Modifier.size(CircleSize).clip(CircleShape).background(PhotoPackColors.RoyalBlue), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(CircleSize).clip(CircleShape).background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha)), contentAlignment = Alignment.Center) {
             Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(IconSize))
         }
         Text(stringResource(Res.string.share_big), color = PhotoPackColors.Brown)
     }
 }
 
-/** The camera button (requirement R25): a plain blue circle with the Material Symbols camera in cream, nothing else. */
+/** The camera button (requirement R25): a plain cream circle with the edge ring and the Material Symbols camera in blue, nothing else.
+ * It is not see-through (the owner's choice, 2026-12-28). */
 @Composable
 private fun CameraButton(modifier: Modifier, onClick: () -> Unit) {
     val label = stringResource(Res.string.camera)
@@ -730,7 +738,8 @@ private fun CameraButton(modifier: Modifier, onClick: () -> Unit) {
         modifier
             .size(64.dp)
             .clip(CircleShape)
-            .background(PhotoPackColors.RoyalBlue)
+            .background(PhotoPackColors.Cream)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape)
             .semantics { contentDescription = label }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -738,7 +747,7 @@ private fun CameraButton(modifier: Modifier, onClick: () -> Unit) {
         Icon(
             imageVector = Symbols.PhotoCamera,
             contentDescription = null,
-            tint = PhotoPackColors.Cream,
+            tint = PhotoPackColors.RoyalBlue,
             modifier = Modifier.size(28.dp),
         )
     }

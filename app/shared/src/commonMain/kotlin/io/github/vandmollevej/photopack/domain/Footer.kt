@@ -18,7 +18,10 @@ enum class FooterTool(val route: Route?) {
     FaceTraining(Route.FaceTraining),
 }
 
-/** One button of the left column: a function of the app, or an album. */
+/** What a shortcut that is not an album leads to. */
+enum class FoundKind { Person, Place, Tag }
+
+/** One button of the left column: a function of the app, an album, or something that was found. */
 sealed interface FooterItem {
     val key: String
 
@@ -29,6 +32,14 @@ sealed interface FooterItem {
     /** [cover] is the id of the first photo of the album, shown in the album icon. */
     data class Pinned(val folderId: String, val path: String, val name: String, val cover: String?) : FooterItem {
         override val key: String get() = "album:$folderId/$path"
+    }
+
+    /**
+     * A person, a place or a tag that was found. It stands among the albums. [id] is the person, the country or the tag;
+     * [extra] is the face of the person, or the place in the country.
+     */
+    data class Found(val kind: FoundKind, val id: String, val name: String, val extra: String = "") : FooterItem {
+        override val key: String get() = "found:${kind.name}:$id" + if (kind == FoundKind.Place) ":$extra" else ""
     }
 }
 
@@ -47,7 +58,8 @@ sealed interface Spot {
  */
 data class Footer(val items: List<FooterItem> = Default) {
     val tools: List<FooterItem.Tool> get() = items.filterIsInstance<FooterItem.Tool>()
-    val albums: List<FooterItem.Pinned> get() = items.filterIsInstance<FooterItem.Pinned>()
+    /** Everything below the functions: the albums, and the people, places and tags. */
+    val albums: List<FooterItem> get() = items.filter { it !is FooterItem.Tool }
 
     /** The buttons of the same kind as [item]: the functions, or the albums. */
     fun group(item: FooterItem): List<FooterItem> = if (item is FooterItem.Tool) tools else albums
@@ -117,6 +129,7 @@ data class Footer(val items: List<FooterItem> = Default) {
         when (item) {
             is FooterItem.Tool -> item.key
             is FooterItem.Pinned -> listOf("album", item.folderId, item.path, item.name, item.cover.orEmpty()).joinToString("\t")
+            is FooterItem.Found -> listOf("found", item.kind.name, item.id, item.name, item.extra).joinToString("\t")
         }
     }
 
@@ -129,6 +142,8 @@ data class Footer(val items: List<FooterItem> = Default) {
                 val parts = line.split('\t')
                 if (parts.size == 5 && parts[0] == "album") {
                     FooterItem.Pinned(parts[1], parts[2], parts[3], parts[4].takeIf { it.isNotEmpty() })
+                } else if (parts.size == 5 && parts[0] == "found") {
+                    FoundKind.entries.firstOrNull { it.name == parts[1] }?.let { FooterItem.Found(it, parts[2], parts[3], parts[4]) }
                 } else {
                     FooterTool.entries.firstOrNull { "tool:${it.name}" == line }?.let { FooterItem.Tool(it) }
                 }

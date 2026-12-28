@@ -31,6 +31,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -40,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.domain.Section
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
@@ -52,7 +59,7 @@ import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 /**
- * The overview of all photos, newest first, in one section per day (requirements R7, R39, R40, R43 and R71).
+ * The overview of all photos, newest first, in one section per day when [mode] says so (requirements R7, R39, R40, R43 and R71).
  * Nothing is marked to begin with, and a tap opens the photo through [onOpen]. Holding a finger on a photo starts marking: every
  * photo then shows a circle at its top left, a tap marks or unmarks, and unmarking the last one ends the marking. With
  * [tapSelects] the circles are always there and a tap always marks (for screens that pick photos).
@@ -71,53 +78,89 @@ fun PhotoOverview(
     bottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
-    // The photos change page by page while they are read, and marking a photo does not change them: group them only then.
-    val sections = remember(photos) { groupTimeline(photos, Zoom.Day) }
-    val columns = if (mode == ViewMode.Detail) 1 else 3
-    // The rows fill from the right, away from the buttons at the left (the owner's choice); each cell is still left to right.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        LazyVerticalStaggeredGrid(
-            columns = StaggeredGridCells.Fixed(columns),
-            contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding),
-            modifier = modifier.fillMaxSize(),
-            verticalItemSpacing = 4.dp,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            sections.forEach { section ->
-                item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) {
-                    Text(
-                        section.key,
-                        color = PhotoPackColors.Brown,
-                        textAlign = TextAlign.Right,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
-                    )
-                }
-                items(section.photos, key = { it.id }) { photo ->
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        PhotoCell(
-                            photo = photo,
-                            mode = mode,
-                            selected = photo.id in selection.ids,
-                            selecting = tapSelects || selection.isSelecting,
-                            thumbnails = thumbnails,
-                            onTap = {
-                                if (tapSelects || selection.isSelecting) onSelectionChange(selection.toggle(photo.id)) else onOpen?.invoke(photo)
-                            },
-                            onLongPress = { onSelectionChange(selection.toggle(photo.id)) },
-                        )
-                    }
-                }
-            }
-            // A short line under the last photo shows that this is the bottom.
-            if (sections.isNotEmpty()) {
-                item(key = "end", span = StaggeredGridItemSpan.FullLine) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(width = 44.dp, height = 2.dp).background(PhotoPackColors.Brown))
-                    }
-                }
+    // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
+    // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
+    val sections by produceState(emptyList<Section>(), photos, mode.byDay) {
+        value = withContext(Dispatchers.Default) {
+            when {
+                photos.isEmpty() -> emptyList()
+                mode.byDay -> groupTimeline(photos, Zoom.Day)
+                else -> listOf(Section(OneRun, photos.sortedByDescending { it.takenAtEpochMillis }))
             }
         }
+    }
+    val columns = if (mode == ViewMode.Detail) 1 else 3
+    val padding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding)
+    val cell: @Composable (Photo) -> Unit = { photo ->
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            PhotoCell(
+                photo = photo,
+                mode = mode,
+                selected = photo.id in selection.ids,
+                selecting = tapSelects || selection.isSelecting,
+                thumbnails = thumbnails,
+                onTap = {
+                    if (tapSelects || selection.isSelecting) onSelectionChange(selection.toggle(photo.id)) else onOpen?.invoke(photo)
+                },
+                onLongPress = { onSelectionChange(selection.toggle(photo.id)) },
+            )
+        }
+    }
+    // The rows fill from the right, away from the buttons at the left (the owner's choice); each cell is still left to right.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
+        if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) {
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(columns),
+                contentPadding = padding,
+                modifier = modifier.fillMaxSize(),
+                verticalItemSpacing = 4.dp,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                sections.forEach { section ->
+                    items(section.photos, key = { it.id }) { cell(it) }
+                }
+                if (sections.isNotEmpty()) item(key = "end", span = StaggeredGridItemSpan.FullLine) { EndLine() }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                contentPadding = padding,
+                modifier = modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                sections.forEach { section ->
+                    if (section.key != OneRun) {
+                        item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key) }
+                    }
+                    gridItems(section.photos, key = { it.id }) { cell(it) }
+                }
+                if (sections.isNotEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) { EndLine() }
+            }
+        }
+    }
+}
+
+/** The key of the one section of a view without dates. */
+private const val OneRun = "all"
+
+@Composable
+private fun DayTitle(day: String) {
+    Text(
+        day,
+        color = PhotoPackColors.Brown,
+        textAlign = TextAlign.Right,
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
+    )
+}
+
+/** A short line under the last photo shows that this is the bottom. */
+@Composable
+private fun EndLine() {
+    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = 44.dp, height = 2.dp).background(PhotoPackColors.Brown))
     }
 }
 
@@ -132,12 +175,12 @@ private fun PhotoCell(
     onLongPress: () -> Unit,
 ) {
     val ratio = when (mode) {
-        ViewMode.Squares -> 1f
+        ViewMode.Filled, ViewMode.Squares -> 1f
         ViewMode.ActualSize, ViewMode.Detail -> photo.aspect()
         ViewMode.Adapted -> photo.uprightAspect()
     }
     // Squares are cut square by the server; the other views keep the shape. One column is wide, so it gets the large size.
-    val fit = if (mode == ViewMode.Squares) ThumbFit.Square else ThumbFit.Original
+    val fit = if (mode.square) ThumbFit.Square else ThumbFit.Original
     val size = if (mode == ViewMode.Detail) ThumbSize.Large else ThumbSize.Medium
     // The request starts when the cell comes on the screen and is cancelled when it leaves, so scrolling fast does not queue
     // up pictures that nobody sees.

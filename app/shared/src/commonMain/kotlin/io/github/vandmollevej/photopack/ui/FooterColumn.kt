@@ -20,6 +20,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Dp
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.domain.FoundKind
+import io.github.vandmollevej.photopack.domain.sortedFor
+import io.github.vandmollevej.photopack.people.FaceImageLoader
 import io.github.vandmollevej.photopack.domain.MAX_ALBUMS
 import io.github.vandmollevej.photopack.domain.MAX_TOOLS
 import io.github.vandmollevej.photopack.domain.Spot
@@ -183,14 +187,15 @@ internal fun FooterFace(
 ) {
     val shrunk = size / CircleSize
     val look = if (selected) {
-        Modifier.background(PhotoPackColors.RoyalBlue)
+        Modifier.background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha))
     } else {
-        Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
+        Modifier.background(PhotoPackColors.Cream.copy(alpha = ButtonAlpha)).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
     val tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown
     Box(modifier.size(size).clip(CircleShape).then(look), contentAlignment = Alignment.Center) {
         when (item) {
             is FooterItem.Tool -> Icon(item.tool.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize * shrunk))
+            is FooterItem.Found -> Icon(item.kind.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize * shrunk))
             is FooterItem.Pinned -> Box(Modifier.size(37.dp * shrunk), contentAlignment = Alignment.Center) {
                 Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(37.dp * shrunk))
                 // The photo covers the inside of the album symbol (240..720 across and 160..800 down, of 960).
@@ -204,6 +209,13 @@ internal fun FooterFace(
 internal fun footerLabel(item: FooterItem): String = when (item) {
     is FooterItem.Tool -> stringResource(item.tool.title())
     is FooterItem.Pinned -> item.name
+    is FooterItem.Found -> item.name
+}
+
+private fun FoundKind.icon() = when (this) {
+    FoundKind.Person -> Symbols.Person
+    FoundKind.Place -> Symbols.LocationOn
+    FoundKind.Tag -> SearchSymbols.Tag
 }
 
 // The jiggle, the cross and the dashed outline are those of the button editor of See You Cal.
@@ -371,60 +383,113 @@ internal fun FooterStack(
 internal fun FooterEditor(
     albums: List<Album>,
     thumbnails: ThumbnailLoader<ImageBitmap>,
+    found: Searchable,
+    faces: FaceImageLoader<ImageBitmap>,
+    sort: AlbumSort,
+    onSort: (AlbumSort) -> Unit,
     drag: FooterDrag,
     onAdd: (FooterItem) -> Unit,
     onDrop: () -> Unit,
     onDone: () -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
+    // What the filter has chosen to list: the albums to begin with.
+    var kind by remember { mutableStateOf<SearchKind?>(null) }
+    var filterOpen by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(PhotoPackColors.Cream)
-            .safeDrawingPadding()
-            .padding(start = EdgePadding * 2 + CircleSize, end = EdgePadding, top = EdgePadding, bottom = EdgePadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FooterTool.entries.forEach { tool ->
-                val item = FooterItem.Tool(tool)
-                val title = stringResource(tool.title())
-                Column(
-                    Modifier.width(72.dp)
-                        .semantics { contentDescription = title }
-                        .draggedAs(item, drag, afterHold = true, onDrop)
-                        .clickable(role = Role.Button) { onAdd(item) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    FooterFace(item, false, thumbnails)
-                    Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+    Box {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(PhotoPackColors.Cream)
+                .safeDrawingPadding()
+                .padding(start = EdgePadding * 2 + CircleSize, end = EdgePadding, top = EdgePadding, bottom = EdgePadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FooterTool.entries.forEach { tool ->
+                    val item = FooterItem.Tool(tool)
+                    val title = stringResource(tool.title())
+                    Column(
+                        Modifier.width(72.dp)
+                            .semantics { contentDescription = title }
+                            .draggedAs(item, drag, afterHold = true, onDrop)
+                            .clickable(role = Role.Button) { onAdd(item) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FooterFace(item, false, thumbnails)
+                        Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
-            Text(stringResource(Res.string.tab_albums), color = PhotoPackColors.Brown)
-            HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
-        }
-        NameField(search, { search = it }, Res.string.footer_search_albums, enabled = true, onDone = { focus.clearFocus() })
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            items(albums.filter { it.name.contains(search.trim(), ignoreCase = true) }, key = { it.key }) { album ->
-                val item = FooterItem.Pinned(album.folderId, album.path, album.name, album.covers.firstOrNull())
-                AlbumTile(
-                    album,
-                    thumbnails,
-                    Modifier.draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) },
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
+                Text(stringResource(Res.string.tab_albums), color = PhotoPackColors.Brown)
+                HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
             }
+            val listed = kind ?: SearchKind.Albums
+            SearchField(
+                search,
+                { search = it },
+                kind?.hint ?: Res.string.footer_search_albums,
+                filtered = kind != null,
+                onFilter = { filterOpen = true },
+            )
+            fun matches(name: String) = name.contains(search.trim(), ignoreCase = true)
+            // A shortcut that can be tapped into the column, or held and dragged to a place in it.
+            @Composable
+            fun Modifier.shortcut(item: FooterItem) = draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) }
+            if (listed == SearchKind.Albums) AlbumSortRow(sort, onSort)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (listed == SearchKind.People) 3 else if (listed == SearchKind.Albums) 2 else 1),
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (listed) {
+                    SearchKind.Albums -> items(albums.filter { matches(it.title) }.sortedFor(sort), key = { it.key }) { album ->
+                        val item = FooterItem.Pinned(album.folderId, album.path, album.name, album.covers.firstOrNull())
+                        AlbumTile(album, thumbnails, Modifier.shortcut(item))
+                    }
+                    SearchKind.People -> items(found.people.filter { p -> p.name?.let(::matches) == true }, key = { it.id }) { person ->
+                        val item = FooterItem.Found(FoundKind.Person, person.id, person.name.orEmpty(), person.coverFaceId.orEmpty())
+                        Column(Modifier.shortcut(item), horizontalAlignment = Alignment.CenterHorizontally) {
+                            FaceCircle(person.coverFaceId, faces, Modifier.fillMaxWidth())
+                            Text(item.name, color = PhotoPackColors.Brown, maxLines = 1)
+                        }
+                    }
+                    SearchKind.Places -> {
+                        val places = found.places?.countries.orEmpty().flatMap { country ->
+                            listOf(FooterItem.Found(FoundKind.Place, country.code, country.name)) +
+                                country.places.map { FooterItem.Found(FoundKind.Place, country.code, it.name, it.name) }
+                        }.filter { matches(it.name) }
+                        items(places, key = { it.key }) { item -> ShortcutRow(item.name, Modifier.shortcut(item)) }
+                    }
+                    SearchKind.Tags -> items(found.tags.filter { matches(it.name) }, key = { it.name }) { tag ->
+                        val item = FooterItem.Found(FoundKind.Tag, tag.name, tag.name)
+                        ShortcutRow(item.name, Modifier.shortcut(item))
+                    }
+                }
+            }
+            PillButton(Res.string.footer_done, onDone, Modifier.fillMaxWidth())
         }
-        PillButton(Res.string.footer_done, onDone, Modifier.fillMaxWidth())
+        if (filterOpen) {
+            FilterBox(kind, onDismiss = { filterOpen = false }, onChoose = {
+                kind = it
+                search = ""
+                filterOpen = false
+            })
+        }
+    }
+}
+
+/** A place or a tag in the editor: its name with a line under it, as in the search. */
+@Composable
+private fun ShortcutRow(name: String, modifier: Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(name, color = PhotoPackColors.Brown)
+        HorizontalDivider(color = PhotoPackColors.Edge)
     }
 }
 

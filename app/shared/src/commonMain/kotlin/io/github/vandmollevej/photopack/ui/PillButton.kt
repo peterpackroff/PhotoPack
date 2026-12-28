@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -82,6 +83,8 @@ internal fun LoadFrame(content: @Composable () -> Unit) {
         Column(Modifier.fillMaxSize().background(PhotoPackColors.Cream)) {
             // The bar stands in the safe area at the bottom, so the app above it must not leave room for that once more.
             val below = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+            // The very bottom: over the home indicator of an iPhone, but above the navigation buttons of an Android phone.
+            val buttons = WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)
             Box(Modifier.weight(1f).fillMaxWidth().then(if (loading) Modifier.consumeWindowInsets(below) else Modifier)) {
                 content()
             }
@@ -89,7 +92,8 @@ internal fun LoadFrame(content: @Composable () -> Unit) {
                 LoadBar(
                     loads.values.firstNotNullOfOrNull { it },
                     Modifier
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .windowInsetsPadding(buttons)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
@@ -106,7 +110,7 @@ private fun LoadBar(fraction: Float?, modifier: Modifier) {
     val run by rememberInfiniteTransition().animateFloat(
         initialValue = -LoadPiece,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1500, easing = LinearEasing)),
+        animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing)),
     )
     Box(modifier.fillMaxWidth().height(PillHeight).clip(CircleShape).border(1.dp, PhotoPackColors.RoyalBlue, CircleShape)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

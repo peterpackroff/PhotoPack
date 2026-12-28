@@ -33,7 +33,8 @@ The logo is the owner's own picture, `assets/logo/photopack-logo.png` (1254 x 12
 The first version of the shell uses simple placeholders. Replace them when the owner decides.
 
 - Footer buttons (Photos, Albums, Delte) and the burger button: round buttons, all 64 dp like the camera button (the owner's choice, 2026-12-27), with only an icon in the middle (Material Symbols, 28 dp) and nothing written on them. 12 dp apart, 16 dp from the screen edge, the burger button on top. Selected: blue with a cream icon. Not selected: cream with an edge-coloured ring and a brown icon. The name of each is only for screen readers (VoiceOver, TalkBack). Icons: `menu` (burger), `photo_library` (Photos), `photo_album` (Albums), `group` (Delte).
-- Camera button: a round 64 dp button, blue, with the cream Material Symbols `photo_camera` (28 dp, the size of the ring it replaces), at the bottom right.
+- The background of the other round buttons is 25 % see-through; their icons are not (the owner's choice, 2026-12-28).
+- Camera button: a round 64 dp button, not see-through, cream with the edge ring, with the blue Material Symbols `photo_camera` (28 dp, the size of the ring it replaces), at the bottom right.
 - Burger menu: a box in the middle of the screen, inside the safe area (clear of the status bar and the home indicator), cream with a 1 dp edge-coloured border and square corners, 24 dp padding. It holds the six items as round 64 dp icon buttons (ring, brown 28 dp icon, the size of the camera button) with the name in plain brown text below each, in cells 96 dp wide, 12 dp apart, two in each of three rows: Sharing (`share`), Shared items (`folder_shared`), Geotags (`location_on`), People (`person`), Face training (`face`) and Log out (`logout`). A touch anywhere outside the box, the footer included, closes it, and so does choosing an item. Nothing is dimmed behind it, because no colour or transparency for that has been given. Settings has no place in the box until it exists.
 - Screens opened from the burger menu (Sharing, Shared items, Geotags, People, Face training): empty until each is built. Each covers the whole app and shows only a back button and its title, side by side at the top, inside the safe area (clear of the status bar and the home indicator), on cream. The back button is a round 64 dp button like the burger button: an edge-coloured ring with the brown Material Symbols arrow. The title is plain brown text. No bar colour, line or shadow.
 - App identifier `io.github.vandmollevej.photopack` is a placeholder (see `OPEN-DECISIONS.md`).
@@ -41,9 +42,9 @@ The first version of the shell uses simple placeholders. Replace them when the o
 ## Photo overview placeholders
 
 - Each photo keeps its real shape but draws nothing (the cream ground shows) until its thumbnail has come from the server, and stays blank when the server has none (a video, a format it cannot read); while marking, a blank one is framed in the edge colour (the owner's choice, 2026-12-27). The thumbnail fills the frame (cropped to fit). A marked photo gets a 3 dp blue border.
-- Sections are one per day, with the date at the right as brown text in the platform's title size (`titleLarge`, also the title of an open album). A short brown line (44 x 2 dp) under the last photo marks the bottom (the owner's choice, 2026-12-27). Three columns, 4 dp between the frames; one column in the detail view.
+- The app opens in the Filled view: squares that follow each other with no dates and no gaps (the owner's choice, 2026-12-28; icon `apps`). Only the Squares view has sections; the other views show the photos one after the other. Sections are one per day, with the date at the right as brown text in the platform's title size (`titleLarge`, also the title of an open album). A short brown line (44 x 2 dp) under the last photo marks the bottom (the owner's choice, 2026-12-27). Three columns, 4 dp between the frames; one column in the detail view.
 - The rows fill from the right, and the dates stand at the right, away from the buttons at the left (the owner's choice, 2026-12-27).
-- The view button at the top right is a pill with the name of the current view (Squares, Actual size, Adapted, Detail). No icon design exists yet.
+- The view button at the top right is a pill with the name of the current view (Filled, Squares, Actual size, Adapted, Detail). No icon design exists yet.
 - The plus above the footer buttons is a bare blue "+" without background, as wide and high as a footer button. It has no action yet.
 - Holding a finger on a photo marks it. A tap marks or unmarks once something is marked.
 
@@ -145,4 +146,6 @@ The owner's choices:
 - The filter chooses People, Places, Albums or Tags. With nothing chosen the search looks among all four. The results are grouped by kind, each under a heading with a line out to each side (as in Settings).
 - The plus on marked photos has Tags (`sell`). Tags are written into the files (XMP; IPTC keywords too in a JPEG that has them).
 
-Placeholders: the search field is the platform's text field with the colours of the login, in the shape of a pill; the filter box and the tag box are the boxes of the plus; a place or a tag is a brown line with its count and a line in the edge colour under it.
+The search field is a pill 44 dp high, as the iPhone's own, on both platforms (the owner's choice, 2026-12-28). In the editor of the left column, the Albums part has the same field with the filter (albums, people, places or tags, any of which can become a shortcut) and the Name and Date sorting of the Albums tab.
+
+Placeholders: the filter box and the tag box are the boxes of the plus; a place or a tag is a brown line with its count and a line in the edge colour under it.

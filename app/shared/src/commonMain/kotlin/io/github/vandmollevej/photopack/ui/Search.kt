@@ -1,6 +1,18 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,9 +28,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,46 +129,69 @@ internal fun SearchBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = onText,
-            placeholder = { Text(stringResource(kind?.hint ?: Res.string.search_all), maxLines = 1) },
-            singleLine = true,
-            shape = CircleShape,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-            trailingIcon = {
-                IconButton(onClick = {
-                    focus.clearFocus()
-                    onFilter()
-                }) {
-                    Icon(
-                        SearchSymbols.FilterList,
-                        contentDescription = stringResource(Res.string.search_filter),
-                        tint = if (kind == null) brown else PhotoPackColors.RoyalBlue,
-                    )
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = brown,
-                unfocusedTextColor = brown,
-                focusedContainerColor = PhotoPackColors.Cream,
-                unfocusedContainerColor = PhotoPackColors.Cream,
-                cursorColor = PhotoPackColors.RoyalBlue,
-                focusedBorderColor = PhotoPackColors.RoyalBlue,
-                unfocusedBorderColor = PhotoPackColors.Edge,
-                focusedPlaceholderColor = brown,
-                unfocusedPlaceholderColor = brown,
-            ),
-            modifier = Modifier.weight(1f),
-        )
+        SearchField(text, onText, kind?.hint ?: Res.string.search_all, filtered = kind != null, onFilter = onFilter, modifier = Modifier.weight(1f))
         val (icon, label) = viewIcon(mode)
         CircleButton(icon, stringResource(label), onMode)
     }
 }
 
+/**
+ * The search field: a pill 44 dp high, as the iPhone's own, on both platforms. With [onFilter] the filter icon is inside
+ * it, blue when [filtered].
+ */
+@Composable
+internal fun SearchField(
+    text: String,
+    onText: (String) -> Unit,
+    hint: StringResource,
+    filtered: Boolean,
+    onFilter: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val brown = PhotoPackColors.Brown
+    Row(
+        modifier
+            .height(PillHeight)
+            .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
+            .background(PhotoPackColors.Cream, CircleShape)
+            .padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) Text(stringResource(hint), color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value = text,
+                onValueChange = onText,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
+                cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            )
+        }
+        val label = stringResource(Res.string.search_filter)
+        Box(
+            Modifier
+                .size(PillHeight)
+                .clip(CircleShape)
+                .clickable(role = Role.Button) {
+                    focus.clearFocus()
+                    onFilter()
+                }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
+        }
+    }
+}
+
 /** The icon of a view, and what a screen reader calls it. */
 internal fun viewIcon(mode: ViewMode): Pair<ImageVector, StringResource> = when (mode) {
+    ViewMode.Filled -> SearchSymbols.Apps to Res.string.view_filled
     ViewMode.Squares -> SearchSymbols.GridView to Res.string.view_squares
     ViewMode.ActualSize -> SearchSymbols.Photo to Res.string.view_actual_size
     ViewMode.Adapted -> SearchSymbols.CropFree to Res.string.view_adapted
