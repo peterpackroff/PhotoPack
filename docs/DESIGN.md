@@ -163,5 +163,13 @@ The owner's choice, replacing the 64 dp of earlier sections: the proportions of 
 The owner's choice, after the Library of the iPhone's own Photos app:
 
 - Newest photo at the bottom right, older ones above; the overview opens at the bottom. This replaces the rows that filled from the right with the newest at the top.
-- The view button has the sorting icon of that picture (three lines, each shorter than the one above: Material Symbols `filter_list`) in PhotoPack's colours, whatever view is shown.
+- The sorting button has the sorting icon of that picture (three lines, each shorter than the one above: Material Symbols `filter_list`) in PhotoPack's colours, whatever view is shown.
 - The top row of Photos is the view button, the pill "Years / Months / All" (48 dp high, the chosen one blue with cream text) and the round magnifying glass (Material Symbols `search`). The glass turns the row into the search field with a `close` button. Years and Months are one section per year or month, with the title the days have.
+
+## Sorting box and search page (2026-12-28)
+
+The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
+
+- The sorting button opens a box: All Items, Shared with You (opens Shared items), Media Types (Photos, Live Photos, Videos, Screenshots) and View Options (the five views). On the search page it also has People, Places, Albums and Tags. Added, Favourites, Edited, Captured by Me and Not in an Album are not built: the server has nothing for them yet.
+- The search page covers the app: "Search", "Recents" with the sorting button to its right, the cards Recently Viewed and Recently Shared (116 dp, 16 dp corners, brown fading in behind cream text), the suggestions as 44 dp framed boxes (the city with the most photos, the season of the newest photo, the trips of its year) and at the bottom the search field with the close button.
+

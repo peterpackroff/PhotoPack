@@ -106,6 +106,9 @@ import io.github.vandmollevej.photopack.domain.Route
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
+import io.github.vandmollevej.photopack.net.SharingResult
+import io.github.vandmollevej.photopack.net.sharePhotoIds
+import io.github.vandmollevej.photopack.net.shares
 import io.github.vandmollevej.photopack.library.LibraryPhase
 import io.github.vandmollevej.photopack.library.LibraryState
 import io.github.vandmollevej.photopack.net.Problem
@@ -127,6 +130,7 @@ private val ButtonWidth = 96.dp
 
 /** Where the left column is kept on the phone. */
 private const val FooterKey = "photopack.footer"
+private const val RecentViewedKey = "recentViewed"
 private const val AlbumSortKey = "album-sort"
 
 /**
@@ -157,14 +161,29 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     // The search at the top of Photos: what is typed, what is searched among, and what of the found is open.
     var searchText by remember { mutableStateOf("") }
     var searchKind by remember { mutableStateOf<SearchKind?>(null) }
-    var filterOpen by remember { mutableStateOf(false) }
     var foundPerson by remember { mutableStateOf<Person?>(null) }
-    var foundPhotos by remember { mutableStateOf<Pair<String, PhotoFilter>?>(null) }
+    var foundPhotos by remember { mutableStateOf<Pair<String, List<PhotoFilter>>?>(null) }
     var tagMessage by remember { mutableStateOf<String?>(null) }
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var period by remember { mutableStateOf<Zoom?>(null) }
-    val searching = searchText.isNotBlank() || searchKind != null
+    var itemFilter by remember { mutableStateOf(ItemFilter.All) }
+    var sortOpen by remember { mutableStateOf(false) }
+    // What was last looked at and last shared, for the cards of the search page.
+    var viewedIds by remember { mutableStateOf(services.store.read(RecentViewedKey)?.split(',').orEmpty()) }
+    var sharedIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var foundList by remember { mutableStateOf<Pair<String, List<Photo>>?>(null) }
+    LaunchedEffect(viewing) {
+        val id = viewing?.id ?: return@LaunchedEffect
+        viewedIds = (listOf(id) + (viewedIds - id)).take(30)
+        services.store.write(RecentViewedKey, viewedIds.joinToString(","))
+    }
+    LaunchedEffect(searchOpen) {
+        if (!searchOpen) return@LaunchedEffect
+        val newest = (services.api.shares(withMe = false) as? SharingResult.Ok)?.value?.firstOrNull() ?: return@LaunchedEffect
+        sharedIds = (services.api.sharePhotoIds(newest.id) as? SharingResult.Ok)?.value.orEmpty()
+    }
+    val searching = searchOpen || searchText.isNotBlank() || searchKind != null
     val searchable = rememberSearchable(services, searching)
     val scope = rememberCoroutineScope()
     val peopleSource = remember(services.api) { ApiPeopleSource(services.api) }
@@ -303,7 +322,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         // Everything behind a box is blurred while it is open.
         val back = openAlbum?.takeIf { tab == FooterTool.Albums }
         if (back != null) SystemBack { closeAlbum(back) }
-        if (searchOpen && tab == FooterTool.Photos) {
+        if (searchOpen) {
             SystemBack {
                 searchOpen = false
                 searchText = ""
@@ -317,51 +336,28 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 val album = openAlbum
                 if (tab == FooterTool.Photos) {
                     Column(Modifier.fillMaxSize()) {
-                        SearchBar(
-                            searching = searchOpen,
-                            onSearching = {
-                                searchOpen = it
-                                if (!it) {
-                                    searchText = ""
-                                    searchKind = null
-                                }
-                                selection = Selection()
-                            },
+                        LibraryBar(
                             period = period,
                             onPeriod = { period = it },
-                            text = searchText,
-                            onText = {
-                                searchText = it
+                            onSort = { sortOpen = true },
+                            onSearch = {
                                 selection = Selection()
+                                searchOpen = true
                             },
-                            kind = searchKind,
-                            onFilter = { filterOpen = true },
-                            mode = mode,
-                            onMode = { mode = mode.next() },
                         )
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            if (searching) {
-                                SearchResults(
-                                    text = searchText,
-                                    kind = searchKind,
-                                    all = searchable,
-                                    albums = albumsState.albums,
-                                    thumbnails = thumbnails,
-                                    faces = faces,
-                                    bottomPadding = footerHeight,
-                                    onPerson = { foundPerson = it },
-                                    onPlace = { foundPhotos = it.title to PhotoFilter(country = it.country, place = it.place) },
-                                    onAlbum = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull())) },
-                                    onTag = { foundPhotos = it.name to PhotoFilter(tag = it.name) },
-                                )
-                            } else if (state.photos.isNotEmpty()) {
+                            if (state.photos.isNotEmpty()) {
                                 Column(Modifier.fillMaxSize()) {
                                     // The photos that came before a failure stay, and the failure is said above them.
                                     if (state.phase == LibraryPhase.Failed) {
                                         LibraryMessage(state, onRetry = library::retry, modifier = Modifier.padding(EdgePadding))
                                     }
+                                    val shown = remember(state.photos, itemFilter) { state.photos.filter(itemFilter::shows) }
+                                    if (shown.isEmpty()) {
+                                        Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(EdgePadding))
+                                    }
                                     PhotoOverview(
-                                        photos = state.photos,
+                                        photos = shown,
                                         mode = mode,
                                         selection = selection,
                                         onSelectionChange = { selection = it },
@@ -668,18 +664,86 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             null -> Unit
         }
 
-        if (filterOpen) {
-            FilterBox(searchKind, onDismiss = { filterOpen = false }, onChoose = {
-                searchKind = it
-                selection = Selection()
-                filterOpen = false
-            })
+        if (searchOpen) {
+            val closeSearch = {
+                searchOpen = false
+                searchText = ""
+                searchKind = null
+            }
+            val byId = remember(state.photos) { state.photos.associateBy { it.id } }
+            SearchPage(
+                text = searchText,
+                onText = { searchText = it },
+                kind = searchKind,
+                photos = state.photos,
+                places = searchable.places,
+                viewed = viewedIds.mapNotNull { byId[it] },
+                shared = sharedIds.mapNotNull { byId[it] },
+                thumbnails = thumbnails,
+                onRecent = { title, list -> foundList = title to list },
+                onSuggestion = { foundPhotos = it.title to it.filters },
+                onSort = { sortOpen = true },
+                onClose = closeSearch,
+            ) { resultsModifier ->
+                SearchResults(
+                    text = searchText,
+                    kind = searchKind,
+                    all = searchable,
+                    albums = albumsState.albums,
+                    thumbnails = thumbnails,
+                    faces = faces,
+                    bottomPadding = 0.dp,
+                    onPerson = { foundPerson = it },
+                    onPlace = { foundPhotos = it.title to listOf(PhotoFilter(country = it.country, place = it.place)) },
+                    onAlbum = {
+                        closeSearch()
+                        openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull()))
+                    },
+                    onTag = { foundPhotos = it.name to listOf(PhotoFilter(tag = it.name)) },
+                    modifier = resultsModifier,
+                )
+            }
+        }
+
+        if (sortOpen) {
+            SortMenu(
+                filter = itemFilter,
+                onFilter = {
+                    itemFilter = it
+                    sortOpen = false
+                    searchOpen = false
+                    searchText = ""
+                    searchKind = null
+                },
+                mode = mode,
+                onMode = {
+                    mode = it
+                    sortOpen = false
+                },
+                onShared = {
+                    sortOpen = false
+                    route = Route.SharedItems
+                },
+                onDismiss = { sortOpen = false },
+                kind = searchKind,
+                onKind = if (searchOpen) {
+                    {
+                        searchKind = it
+                        sortOpen = false
+                    }
+                } else {
+                    null
+                },
+            )
         }
 
         // What was opened from the search covers the app.
         foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
-        foundPhotos?.let { (title, filter) ->
-            FoundPhotos(services, title, filter, mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
+        foundPhotos?.let { (title, filters) ->
+            FoundPhotos(services, title, filters, mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
+        }
+        foundList?.let { (title, list) ->
+            FoundPhotos(services, title, emptyList(), mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
         }
 
         viewing?.let { PhotoViewer(it, thumbnails, onBack = { viewing = null }) }

@@ -5,6 +5,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 // The Material Symbols of the search bar (see [Symbols] for where they come from).
 internal object SearchSymbols {
     val FilterList: ImageVector by lazy { materialSymbol("filter_list", "M400-240v-80h160v80H400ZM240-440v-80h480v80H240ZM120-640v-80h720v80H120Z") }
+    val ChevronRight: ImageVector by lazy {
+        materialSymbol("chevron_right", "M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z")
+    }
     val Search: ImageVector by lazy {
         materialSymbol("search", "M784-120 532-372q-30 24-69 38t-83 14q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l252 252-56 56ZM380-400q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z")
     }
