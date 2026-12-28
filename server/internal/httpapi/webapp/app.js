@@ -339,25 +339,63 @@ function addScrub(main) {
   if (years.length < 2) return;
   page.append(h('div.scrub', null, years.map((y) => h('button', { onclick: () => main.showYear(y) }, y))));
 }
+// Years and Months, as in the app: every photo under the name of its year or month, the newest at the bottom right. The
+// column is laid out from the bottom up, so it opens at the newest and older sections are added above.
 function periods(main, list) {
-  const length = state.period === 'Years' ? 4 : 7;
-  const groups = new Map();
-  for (const p of list) { const k = p.taken_at.slice(0, length); if (!groups.has(k)) groups.set(k, p); }
-  const holder = h(state.period === 'Years' ? 'div' : 'div.two');
-  for (const [key, photo] of groups) {
-    const title = state.period === 'Years' ? key : new Date(key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    // As on the iPhone: a year opens its months, and a month all photos at that place.
-    const card = h('button.ph.big', { onclick: () => {
-      const year = state.period === 'Years';
-      state.period = year ? 'Months' : 'All';
-      render();
-      if (year) currentMain.querySelector('[data-key^="' + key + '"]')?.scrollIntoView();
-      else currentMain.showYear(key);
-    } }, lazy(thumb(photo.id, 'large')), h('span', null, title));
-    card.dataset.key = key;
-    holder.append(card);
+  const years = state.period === 'Years';
+  const sections = [];
+  for (const p of list) {
+    const key = (state.sort === 'added' ? p.added_at : p.taken_at).slice(0, years ? 4 : 7);
+    if (!sections.length || sections[sections.length - 1].key !== key) sections.push({ key, items: [] });
+    sections[sections.length - 1].items.push(p);
   }
-  main.append(holder);
+  main.classList.add('periods');
+  main.style.setProperty('--n', Math.max(3, Math.floor((page.clientWidth - 96) / state.cell)));
+  if (state.marked.size) main.classList.add('marking');
+  // As on the iPhone: a year opens its months, and a month all photos at that place.
+  const open = (key) => {
+    state.period = years ? 'Months' : 'All';
+    render();
+    currentMain.showYear(key);
+  };
+  let next = 0;
+  const end = h('div', null, ' ');
+  const more = (atLeast) => {
+    let count = 0;
+    while (next < sections.length && count < atLeast) {
+      const s = sections[next++];
+      const title = years ? s.key : new Date(s.key + '-01T00:00:00Z').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const cells = s.items.map((p) => {
+        const c = cell(p, list, main);
+        const mark = c.onclick;
+        c.onclick = (ev) => {
+          if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || state.marked.size) { mark(ev); return; }
+          open(p.taken_at.slice(0, years ? 4 : 7));
+        };
+        return c;
+      });
+      const box = h('section', null, h('h2', null, title), h('div.per', null, cells));
+      box.dataset.key = s.key;
+      main.insertBefore(box, end);
+      count += s.items.length;
+    }
+  };
+  main.append(end);
+  main.showYear = (key) => {
+    const at = sections.findIndex((s) => s.key.startsWith(key));
+    if (at < 0) return;
+    while (next <= at) more(120);
+    main.querySelectorAll('section')[at].scrollIntoView({ block: 'end' });
+  };
+  setTimeout(() => {
+    // Counted from the bottom, the way up is negative.
+    const back = keepScroll;
+    keepScroll = 0;
+    if (!next) more(120);
+    while (back && next < sections.length && main.scrollHeight < Math.abs(back) + main.clientHeight) more(120);
+    if (back) main.scrollTop = back;
+    new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { more(120); if (next >= sections.length) o.disconnect(); else { o.unobserve(end); o.observe(end); } } }, { root: main, rootMargin: '800px' }).observe(end);
+  }, 0);
   return main;
 }
 
