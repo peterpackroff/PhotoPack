@@ -92,6 +92,14 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
         Unit
     }
 
+    /** Throws out the pictures whose names start so: those of one photo whose file has changed. */
+    suspend fun remove(prefix: String) = locked { kept ->
+        kept.keys.filter { it.startsWith(prefix) }.forEach {
+            kept.remove(it)
+            files.delete(it)
+        }
+    }
+
     suspend fun clear() = locked { kept ->
         kept.keys.forEach(files::delete)
         kept.clear()

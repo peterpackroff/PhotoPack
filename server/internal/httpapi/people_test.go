@@ -561,3 +561,41 @@ func filesIn(t *testing.T, ids ...string) string {
 	}
 	return dir
 }
+
+func TestAPersonCanBePutOnAPhotoByHandAndTakenOffAgain(t *testing.T) {
+	env := newPeopleLibrary(t)
+	tags := func(user string) []photoTagJSON {
+		rec := peopleCall(env.h, "GET", "/api/v1/photos/"+pubPic+"/people", user, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list: %d %s", rec.Code, rec.Body)
+		}
+		var out struct {
+			Items []photoTagJSON `json:"items"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Items
+	}
+	before := len(tags("parent"))
+	rec := peopleCall(env.h, "POST", "/api/v1/photos/"+pubPic+"/people", "parent", `{"name":"Bo"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("add: %d %s", rec.Code, rec.Body)
+	}
+	var added photoTagJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &added); err != nil {
+		t.Fatal(err)
+	}
+	if !added.Manual || added.Name != "Bo" || len(tags("parent")) != before+1 {
+		t.Fatalf("added: %+v", added)
+	}
+	if rec := peopleCall(env.h, "POST", "/api/v1/faces/"+added.FaceID+"/unassign", "parent", ""); rec.Code >= 300 {
+		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
+	}
+	if got := len(tags("parent")); got != before {
+		t.Fatalf("after removing: %d faces, want %d", got, before)
+	}
+	if rec := peopleCall(env.h, "POST", "/api/v1/photos/"+famPic+"/people", "guest", `{"name":"Bo"}`); rec.Code != http.StatusNotFound {
+		t.Fatalf("guest: %d", rec.Code)
+	}
+}

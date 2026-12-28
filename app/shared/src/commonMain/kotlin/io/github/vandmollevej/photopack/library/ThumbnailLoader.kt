@@ -87,6 +87,14 @@ class ThumbnailLoader<T : Any>(
         }
     }
 
+    /** Forgets every picture of one photo, after its file has been changed. */
+    suspend fun drop(photoId: String) {
+        lock.withLock {
+            entries.keys.filter { it.startsWith("$photoId-") }.forEach { used -= entries.remove(it)?.weight ?: 0 }
+        }
+        disk?.remove("$photoId-")
+    }
+
     /** Forgets the pictures held in memory, after the user has emptied the cache. */
     suspend fun forget() = lock.withLock {
         entries.clear()

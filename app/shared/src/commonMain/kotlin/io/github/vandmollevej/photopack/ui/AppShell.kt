@@ -169,6 +169,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
+    var tagging by remember { mutableStateOf<Photo?>(null) }
+    var cropping by remember { mutableStateOf<Photo?>(null) }
     // The search at the top of Photos: what is typed, what is searched among, and what of the found is open.
     var searchText by remember { mutableStateOf("") }
     var searchKind by remember { mutableStateOf<SearchKind?>(null) }
@@ -232,6 +234,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         }
     }
     val state by library.state.collectAsState()
+    // What Delte shows: every photo of the shared folders of the NAS, not those in a user's own home.
+    val sharedPhotos = remember(state.photos, state.folders) {
+        val shared = state.folders.filter { it.kind == "shared" }.map { it.id }.toSet()
+        state.photos.filter { it.folderId in shared && !it.hidden }
+    }
     val albumsState by albums.state.collectAsState()
     // The load bar. How many photos there are comes from the count by place; until it is here the bar only runs.
     val fetching = state.phase == LibraryPhase.Loading || (state.phase == LibraryPhase.Ready && !state.complete)
@@ -467,13 +474,25 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         )
                     }
                 } else if (tab == FooterTool.Shared) {
-                    ShareButton(
-                        Modifier.align(Alignment.Center),
-                        onClick = {
-                            newShare = true
-                            route = Route.Sharing
-                        },
-                    )
+                    if (sharedPhotos.isNotEmpty()) {
+                        PhotoOverview(
+                            photos = sharedPhotos,
+                            mode = view.mode,
+                            selection = Selection(),
+                            onSelectionChange = {},
+                            thumbnails = thumbnails,
+                            onOpen = { viewing = it },
+                            bottomPadding = footerHeight,
+                        )
+                    } else {
+                        ShareButton(
+                            Modifier.align(Alignment.Center),
+                            onClick = {
+                                newShare = true
+                                route = Route.Sharing
+                            },
+                        )
+                    }
                 } else {
                     Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown, modifier = Modifier.align(Alignment.Center))
                 }
@@ -758,7 +777,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         }
         viewing?.let { start ->
-            val list = if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos else view.apply(state.photos).map { s -> state.photos.first { it.id == s.id } }
+            val list = if (tab == FooterTool.Shared && sharedPhotos.any { it.id == viewing?.id }) sharedPhotos else if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos else view.apply(state.photos).map { s -> state.photos.first { it.id == s.id } }
             val countries = searchable.places?.countries.orEmpty()
             fun open(photo: Photo, box: PlusBox) {
                 actionIds = setOf(photo.id)
@@ -779,13 +798,27 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         sharing = setOf(it.id)
                         route = Route.Sharing
                     },
-                    onInfo = { open(it, PlusBox.Info) },
-                    onAdjust = { open(it, PlusBox.Actions) },
+                    onAddPerson = { tagging = it },
+                    onCrop = { cropping = it },
                     onDelete = { open(it, PlusBox.Delete) },
                     onMore = { open(it, PlusBox.Actions) },
                     placeOf = { it.place },
                 ),
                 onBack = { viewing = null },
+            )
+        }
+
+        tagging?.let { PhotoPeopleScreen(it, services, faces, onBack = { tagging = null }) }
+        cropping?.let { photo ->
+            PhotoEditScreen(
+                photo,
+                services,
+                onSaved = {
+                    cropping = null
+                    viewing = null
+                    library.reload()
+                },
+                onBack = { cropping = null },
             )
         }
 

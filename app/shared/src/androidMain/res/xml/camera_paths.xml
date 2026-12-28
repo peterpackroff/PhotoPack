@@ -2,4 +2,5 @@
 <paths>
     <files-path name="camera" path="camera/" />
     <cache-path name="copy" path="copy/" />
+    <cache-path name="share" path="share/" />
 </paths>
