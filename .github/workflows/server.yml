@@ -43,13 +43,14 @@ jobs:
           go vet ./...
           go test ./...
 
+      # noasm and -l: the HEIC decoder without assembly and inlining is smaller, and the package must stay under 10 MB.
       - name: Build the static binary
         working-directory: server
         run: |
           VERSION="0.1.0-$(printf '%04d' "${{ github.run_number }}")"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p ../build/tree/bin
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -tags noasm -gcflags=github.com/gen2brain/h265/...=-l \
             -ldflags "-s -w -X github.com/Vandmollevej/PhotoPack/server/internal/version.Version=$VERSION" \
             -o ../build/tree/bin/photopack ./cmd/photopack
           mkdir -p ../build/tree/share/models

@@ -13,6 +13,9 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"path/filepath"
+
+	"github.com/gen2brain/h265/heic"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	picedit "github.com/Vandmollevej/PhotoPack/server/internal/edit"
@@ -31,7 +34,7 @@ const (
 	maxEditFile   = 64 << 20
 )
 
-var errCannotEdit = errors.New("only JPEG and PNG pictures can be edited")
+var errCannotEdit = errors.New("only JPEG, PNG and HEIC pictures can be edited")
 
 // orientationOf is the EXIF orientation of an open JPEG file; 1 for anything else.
 func orientationOf(f *os.File, rel string) int {
@@ -86,7 +89,7 @@ func (s *Server) editPhoto(w http.ResponseWriter, r *http.Request, u access.User
 			return
 		}
 	}
-	if ext := extOf(p.RelPath); p.Media == "video" || (ext != ".jpg" && ext != ".jpeg" && ext != ".png") {
+	if ext := extOf(p.RelPath); p.Media == "video" || (ext != ".jpg" && ext != ".jpeg" && ext != ".png" && !isHEIC(p.RelPath)) {
 		writeError(w, http.StatusUnsupportedMediaType, errCannotEdit.Error())
 		return
 	}
@@ -96,6 +99,13 @@ func (s *Server) editPhoto(w http.ResponseWriter, r *http.Request, u access.User
 	turn := s.turns(ctx, []string{p.ID})[p.ID]
 	s.moveMu.Lock()
 	defer s.moveMu.Unlock()
+	// A HEIC file is not written: its changed picture is a JPEG file, and in the place of the old one means that the old
+	// one goes to the recycle bin.
+	replacesHEIC := isHEIC(p.RelPath) && req.Mode == editOverwrite
+	if replacesHEIC && s.deps.Trash == nil {
+		writeError(w, http.StatusConflict, noRecycleBin)
+		return
+	}
 	rel, err := saveEdit(folder, p, spec, turn, req.Mode)
 	switch {
 	case errors.Is(err, filewrite.ErrNoAccess):
@@ -108,6 +118,18 @@ func (s *Server) editPhoto(w http.ResponseWriter, r *http.Request, u access.User
 		log.Printf("edit: could not save a picture: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not save the picture")
 		return
+	}
+	if replacesHEIC {
+		// Only the still picture: the video of a Live Photo stays with the new one.
+		if err := s.deps.Trash.Trash(ctx, u, []string{path.Join(folder.RootPath, p.RelPath)}); err != nil {
+			removeNew(folder, rel)
+			writeTrashError(w, err)
+			return
+		}
+		if err := s.deps.Store.RenamePhoto(ctx, p.ID, rel, p.VideoPath); err != nil {
+			log.Printf("edit: could not index a picture: %v", err)
+		}
+		p.RelPath = rel
 	}
 	saved, err := s.indexEdit(ctx, folder, p, rel)
 	if err != nil {
@@ -127,14 +149,22 @@ func saveEdit(folder store.Folder, p store.Photo, spec picedit.Spec, turn int, m
 	}
 	defer f.Close()
 	cfg, format, err := image.DecodeConfig(f)
-	if err != nil || (format != "jpeg" && format != "png") || cfg.Width < 1 || cfg.Height < 1 || int64(cfg.Width)*int64(cfg.Height) > 120_000_000 {
+	if err != nil || (format != "jpeg" && format != "png" && format != "heic") || cfg.Width < 1 || cfg.Height < 1 || int64(cfg.Width)*int64(cfg.Height) > 120_000_000 {
 		return "", errCannotEdit
 	}
 	// Turning and cutting hold two pictures at a time.
 	defer thumb.Reserve(2 * int64(cfg.Width) * int64(cfg.Height))()
 
 	render := func(old []byte) ([]byte, error) {
-		src, _, err := image.Decode(bytes.NewReader(old))
+		var src image.Image
+		var colours heic.ColorInfo
+		var err error
+		if format == "heic" {
+			// The turning that the file asks for is done by the decoder, so its EXIF orientation is not.
+			src, colours, err = heic.DecodeColor(bytes.NewReader(old), heic.Options{AutoRotate: true})
+		} else {
+			src, _, err = image.Decode(bytes.NewReader(old))
+		}
 		if err != nil {
 			return nil, errCannotEdit
 		}
@@ -154,13 +184,20 @@ func saveEdit(folder store.Folder, p store.Photo, spec picedit.Spec, turn int, m
 		if err := jpeg.Encode(&buf, out, &jpeg.Options{Quality: 92}); err != nil {
 			return nil, err
 		}
+		if format == "heic" {
+			tiff, err := heic.RawExif(bytes.NewReader(old))
+			if err != nil {
+				tiff = nil // a picture without EXIF data
+			}
+			return exif.WithTIFF(buf.Bytes(), tiff, colours.ICCP), nil
+		}
 		return exif.CarryOver(old, buf.Bytes()), nil
 	}
 
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	if mode == editOverwrite {
+	if mode == editOverwrite && format != "heic" {
 		return p.RelPath, filewrite.Replace(folder.RootPath, p.RelPath, render)
 	}
 	old, err := io.ReadAll(io.LimitReader(f, maxEditFile+1))
@@ -174,7 +211,24 @@ func saveEdit(folder store.Folder, p store.Photo, spec picedit.Spec, turn int, m
 	if err != nil {
 		return "", err
 	}
-	return filewrite.NewBeside(folder.RootPath, p.RelPath, fresh, p.ModTime)
+	ext := path.Ext(p.RelPath)
+	if format == "heic" {
+		ext = ".jpg"
+	}
+	return filewrite.NewBeside(folder.RootPath, p.RelPath, ext, format == "heic" && mode == editOverwrite, fresh, p.ModTime)
+}
+
+func isHEIC(rel string) bool {
+	ext := extOf(rel)
+	return ext == ".heic" || ext == ".heif"
+}
+
+// removeNew takes away a file that this request has just made, when it could not be used.
+func removeNew(folder store.Folder, rel string) {
+	if root, err := pathsafe.OpenRoot(folder.RootPath); err == nil {
+		defer root.Close()
+		_ = root.Remove(filepath.FromSlash(rel))
+	}
 }
 
 // indexEdit puts the new picture in the index, with the date and place of the old one.
