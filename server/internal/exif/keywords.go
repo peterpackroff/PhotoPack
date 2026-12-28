@@ -209,18 +209,23 @@ func iptcKeywords(ps []byte) []string {
 			if d.record != 2 || d.number != 25 {
 				continue
 			}
-			if declared || utf8.Valid(d.data) {
-				out = append(out, string(d.data))
-			} else { // without a declaration it is one byte for each letter
-				runes := make([]rune, len(d.data))
-				for i, c := range d.data {
-					runes[i] = rune(c)
-				}
-				out = append(out, string(runes))
-			}
+			out = append(out, iptcText(d.data, declared))
 		}
 	}
 	return out
+}
+
+// iptcText is the text of an IPTC keyword, spelled as Unique spells tags.
+func iptcText(data []byte, declared bool) string {
+	s := string(data)
+	if !declared && !utf8.Valid(data) { // without a declaration it is one byte for each letter
+		runes := make([]rune, len(data))
+		for i, c := range data {
+			runes[i] = rune(c)
+		}
+		s = string(runes)
+	}
+	return strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
 }
 
 func pngXMP(r io.ReaderAt, size int64) []byte {

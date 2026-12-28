@@ -1,0 +1,35 @@
+<main>
+<h1>Tags</h1>
+<p id="message" role="status"></p>
+
+<form id="login">
+<div class="row"><input type="text" id="account" aria-label="DSM user name" placeholder="DSM user name" autocomplete="username" required></div>
+<div class="row"><input type="password" id="password" aria-label="Password" placeholder="Password" autocomplete="current-password" required></div>
+<div class="row" id="coderow" hidden><input type="text" id="code" aria-label="Verification code" placeholder="Verification code" inputmode="numeric" autocomplete="one-time-code"></div>
+<div class="row"><button class="button" type="submit">Log in</button></div>
+</form>
+
+<div id="app" hidden>
+<div class="row"><button class="quiet" id="logout" type="button">Log out</button></div>
+<p id="off" hidden>Writing into the files is switched off, so tags cannot be changed.</p>
+<p id="notags">No photo has a tag yet.</p>
+
+<div id="work" hidden>
+<p>Mark one tag to rename it, or several to merge them. The change is written into the photo files. Videos stay as they are.</p>
+<div class="row"><input type="text" id="name" class="wide" aria-label="New name" placeholder="New name" maxlength="64"><button class="button" id="merge" type="button" disabled>Rename</button><button class="quiet" id="delete" type="button" disabled>Delete</button></div>
+<table><tbody id="tags"></tbody></table>
+</div>
+
+<div id="photosbox" hidden>
+<h2 id="photostitle"></h2>
+<div class="row"><button class="quiet" id="close" type="button">Close</button></div>
+<div class="grid" id="photos"></div>
+<div class="row"><button class="quiet" id="more" type="button" hidden>Show more</button></div>
+</div>
+
+<h2>Log</h2>
+<p id="nolog">No tag has been changed yet.</p>
+<table><tbody id="runs"></tbody></table>
+<table><tbody id="items"></tbody></table>
+</div>
+</main>
