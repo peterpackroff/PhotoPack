@@ -63,7 +63,7 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .r b{width:22px;display:flex;flex:none}.r span{flex:1}
 hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 /* The same room above and below a line: a heading in a menu is as high as a row. */
-.drop>small{display:flex;align-items:center;min-height:36px;flex:none}
+.drop>small{display:flex;align-items:center;min-height:36px;flex:none;font-size:inherit}
 .sel{gap:8px}.sel strong{white-space:nowrap}
 .acts{margin-left:auto;display:flex;gap:4px;overflow:auto}
 .act{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;text-align:center;background:none;border:0;padding:0}

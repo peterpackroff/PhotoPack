@@ -107,6 +107,7 @@ import io.github.vandmollevej.photopack.domain.Route
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
+import io.github.vandmollevej.photopack.domain.groupTimeline
 import io.github.vandmollevej.photopack.net.ActionResult
 import io.github.vandmollevej.photopack.net.PlaceAction
 import io.github.vandmollevej.photopack.net.ThumbFit
@@ -180,6 +181,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var period by remember { mutableStateOf<Zoom?>(null) }
+    var jumpTo by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf(LibraryView()) }
     // What the plus box works on: the marked photos, or the one that is open.
     var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -315,8 +317,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    // Geotags is a box over the app, so what is behind it is blurred as behind the other boxes.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || route == Route.Geotags
+    // Geotags and the search are boxes over the app, so what is behind them is blurred as behind the other boxes.
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || route == Route.Geotags
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -389,7 +391,18 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                         selection = selection,
                                         onSelectionChange = { selection = it },
                                         thumbnails = thumbnails,
-                                        onOpen = { photo -> viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo },
+                                        onOpen = { photo ->
+                                            // As on the iPhone: a year opens its months, and a month all photos at that place.
+                                            val at = period
+                                            if (at == null) {
+                                                viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo
+                                            } else {
+                                                jumpTo = groupTimeline(listOf(photo), at).first().key
+                                                period = if (at == Zoom.Year) Zoom.Month else null
+                                            }
+                                        },
+                                        jumpTo = jumpTo,
+                                        onJumped = { jumpTo = null },
                                         bottomPadding = footerHeight,
                                         modifier = Modifier.weight(1f),
                                         period = period,
@@ -656,7 +669,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             )
         }
 
-        if (searchOpen) {
+        if (searchOpen && !sortOpen) {
             val closeSearch = {
                 searchOpen = false
                 searchText = ""
@@ -676,6 +689,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 onSuggestion = { foundPhotos = it.title to it.filters },
                 onSort = { sortOpen = true },
                 onClose = closeSearch,
+                header = { LibraryBar(onSort = { sortOpen = true }, onSearch = closeSearch) },
             ) { resultsModifier ->
                 SearchResults(
                     text = searchText,
@@ -714,7 +728,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     selection = Selection()
                 },
                 onDismiss = { sortOpen = false },
-                header = if (!searchOpen && tab == FooterTool.Photos) {
+                header = if (tab == FooterTool.Photos) {
                     {
                         LibraryBar(
                             onSort = { sortOpen = false },
@@ -725,14 +739,17 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             },
                             sorting = true,
                         )
-                        PeriodPill(
-                            period,
-                            onPeriod = {
-                                period = it
-                                sortOpen = false
-                            },
-                            Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
-                        )
+                        if (!searchOpen) {
+                            PeriodPill(
+                                period,
+                                onPeriod = {
+                                    period = it
+                                    jumpTo = null
+                                    sortOpen = false
+                                },
+                                Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
+                            )
+                        }
                     }
                 } else {
                     null

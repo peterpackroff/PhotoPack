@@ -172,7 +172,7 @@ The owner's choice, after the Library of the iPhone's own Photos app:
 The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
 
 - The sorting button opens a box: All Items, Shared with You (opens Shared items), Media Types (Photos, Live Photos, Videos, Screenshots) and View Options (the five views). On the search page it also has People, Places, Albums and Tags. Added, Favourites, Edited, Captured by Me and Not in an Album are not built: the server has nothing for them yet.
-- The search page covers the app: "Search", "Recents" with the sorting button to its right, the cards Recently Viewed and Recently Shared (116 dp, 16 dp corners, brown fading in behind cream text), the suggestions as 44 dp framed boxes (the city with the most photos, the season of the newest photo, the trips of its year) and at the bottom the search field with the close button.
+- The search is no new window (the owner, 2026-12-28): a box over the blurred photos, shaped like the sorting box and starting at the same height under the top buttons. The close button at its top left, "Recents" with the sorting button to its right, the cards Recently Viewed and Recently Shared (116 dp, 16 dp corners, brown fading in behind cream text), the suggestions as 44 dp framed boxes (the city with the most photos, the season of the newest photo, the trips of its year) and at the bottom the search field.
 
 ## The web page of the library (/photopack/web)
 

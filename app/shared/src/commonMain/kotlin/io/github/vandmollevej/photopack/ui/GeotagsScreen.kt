@@ -190,7 +190,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                     draft.reset(state)
                     controller.clearAddresses()
                     making = true
-                }, icon = { Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream) })
+                }, icon = { Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize)) })
             }
         } else {
             null
