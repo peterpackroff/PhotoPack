@@ -5,8 +5,6 @@ import io.github.vandmollevej.photopack.resources.places_ok
 import org.jetbrains.compose.resources.StringResource
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
-import io.github.vandmollevej.photopack.net.tile
-import io.github.vandmollevej.photopack.net.addresses
 import io.github.vandmollevej.photopack.net.PlacePosition
 import io.github.vandmollevej.photopack.net.Address
 import androidx.compose.foundation.layout.BoxScope
