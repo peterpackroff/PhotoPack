@@ -60,6 +60,8 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/faces/{id}/crop", s.withPeople(s.faceCrop))
 	mux.HandleFunc("POST /api/v1/faces/{id}/unassign", s.withPeople(s.faceUnassign))
 	mux.HandleFunc("POST /api/v1/faces/{id}/ignore", s.withPeople(s.faceIgnore))
+	mux.HandleFunc("GET /api/v1/photos/{id}/people", s.withPeople(s.photoPeople))
+	mux.HandleFunc("POST /api/v1/photos/{id}/people", s.withPeople(s.addPhotoPerson))
 	mux.HandleFunc("GET /api/v1/admin/people", s.withUser(s.adminPeopleGet))
 	mux.HandleFunc("PUT /api/v1/admin/people", s.withUser(s.adminPeoplePut))
 	mux.HandleFunc("DELETE /api/v1/admin/people/data", s.withUser(s.adminPeopleWipe))

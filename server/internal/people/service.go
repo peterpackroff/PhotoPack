@@ -100,7 +100,7 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 		x, y, w, h        float64
 	}
 	var olds []old
-	rows, err := tx.QueryContext(ctx, `SELECT id, x, y, w, h, COALESCE(person_id, ''), state FROM faces WHERE photo_id = ?`, r.PhotoID)
+	rows, err := tx.QueryContext(ctx, `SELECT id, x, y, w, h, COALESCE(person_id, ''), state FROM faces WHERE photo_id = ? AND state != ?`, r.PhotoID, StateManual)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 		}
 	}
 	if len(olds) > 0 {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM faces WHERE photo_id = ?`, r.PhotoID); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM faces WHERE photo_id = ? AND state != ?`, r.PhotoID, StateManual); err != nil {
 			return nil, err
 		}
 	}
@@ -942,6 +942,9 @@ func (s *Service) Unassign(ctx context.Context, readable []string, user, faceID 
 	f, err := s.VisibleFace(ctx, readable, faceID)
 	if err != nil {
 		return err
+	}
+	if f.State == StateManual {
+		return s.removeManual(ctx, user, f)
 	}
 	if f.PersonID == "" {
 		return nil

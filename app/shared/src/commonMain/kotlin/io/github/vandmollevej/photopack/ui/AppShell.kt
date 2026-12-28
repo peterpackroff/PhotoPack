@@ -169,6 +169,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
+    var tagging by remember { mutableStateOf<Photo?>(null) }
+    var cropping by remember { mutableStateOf<Photo?>(null) }
     // The search at the top of Photos: what is typed, what is searched among, and what of the found is open.
     var searchText by remember { mutableStateOf("") }
     var searchKind by remember { mutableStateOf<SearchKind?>(null) }
@@ -776,13 +778,27 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         sharing = setOf(it.id)
                         route = Route.Sharing
                     },
-                    onInfo = { open(it, PlusBox.Info) },
-                    onAdjust = { open(it, PlusBox.Actions) },
+                    onAddPerson = { tagging = it },
+                    onCrop = { cropping = it },
                     onDelete = { open(it, PlusBox.Delete) },
                     onMore = { open(it, PlusBox.Actions) },
                     placeOf = { it.place },
                 ),
                 onBack = { viewing = null },
+            )
+        }
+
+        tagging?.let { PhotoPeopleScreen(it, services, faces, onBack = { tagging = null }) }
+        cropping?.let { photo ->
+            PhotoEditScreen(
+                photo,
+                services,
+                onSaved = {
+                    cropping = null
+                    viewing = null
+                    library.reload()
+                },
+                onBack = { cropping = null },
             )
         }
 
