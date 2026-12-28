@@ -801,17 +801,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             },
                             sorting = true,
                         )
-                        if (!searchOpen) {
-                            PeriodPill(
-                                period,
-                                onPeriod = {
-                                    period = it
-                                    jumpTo = null
-                                    sortOpen = false
-                                },
-                                Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
-                            )
-                        }
+                    }
+                } else {
+                    null
+                },
+                periods = if (tab == FooterTool.Photos && !searchOpen) {
+                    {
+                        PeriodPill(
+                            period,
+                            onPeriod = {
+                                period = it
+                                jumpTo = null
+                                sortOpen = false
+                            },
+                            Modifier.fillMaxWidth(),
+                        )
                     }
                 } else {
                     null

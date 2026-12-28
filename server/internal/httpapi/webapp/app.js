@@ -223,7 +223,7 @@ const VIEW_NAMES = { filled: 'Filled', squares: 'Squares', actual: 'Actual size'
 const lib = { photos: [], folders: [], loading: false, run: 0 };
 const state = {
   tab: 'photos', period: 'All', sort: 'captured', filter: 'all', media: '', view: store.get('view', 'actual'),
-  cell: store.get('cell', 170), showScreenshots: true, showShared: true, marked: new Set(), last: null,
+  cell: store.get('cell', 170), showScreenshots: true, marked: new Set(), last: null,
 };
 
 async function openLibrary() {
@@ -254,7 +254,6 @@ const byId = (ids) => lib.photos.filter((p) => ids.has(p.id));
 function shown() {
   const list = lib.photos.filter((p) => {
     if (!state.showScreenshots && p.screenshot && state.media !== 'screenshot') return false;
-    if (!state.showShared && p.shared_with_me && !p.mine && state.filter !== 'shared') return false;
     if (state.media === 'screenshot' && !p.screenshot) return false;
     if (state.media && state.media !== 'screenshot' && p.media !== state.media) return false;
     switch (state.filter) {
@@ -527,6 +526,8 @@ function closeLayer() { layer.replaceChildren(); }
 // The X of a box is always at the same place: its top left corner.
 const cross = () => round('close', 'Close', closeLayer);
 function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
+// The box of the sorting icon has no X: a touch outside it, the button included, closes it.
+function menu(...kids) { drop(...kids).firstChild.remove(); }
 function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
 const cancel = () => btn('Cancel', closeLayer, true);
 
@@ -534,7 +535,7 @@ function filterBox() {
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((t) => h('button' + (state.period === t ? '.on' : ''), { onclick: () => { state.period = t; closeLayer(); render(); } }, t)));
   const set = (key, value) => () => { state[key] = value; closeLayer(); render(); };
   const filter = (icon, label, value) => row(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
-  drop(seg,
+  menu(seg,
     h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added'), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured'), h('hr'),
     h('small', null, 'Filter:'),
     filter('', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
@@ -544,15 +545,14 @@ function filterBox() {
 }
 function mediaBox() {
   const media = (icon, label, value) => row(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
-  drop(media('photo_library', 'Photos', 'photo'), media('motion_photos_on', 'Live Photos', 'live'), media('play_arrow', 'Videos', 'video'), media('screenshot', 'Screenshots', 'screenshot'));
+  menu(media('photo_library', 'Photos', 'photo'), media('motion_photos_on', 'Live Photos', 'live'), media('play_arrow', 'Videos', 'video'), media('screenshot', 'Screenshots', 'screenshot'));
 }
 function viewBox() {
   const zoom = (by) => () => { state.cell = Math.min(400, Math.max(90, state.cell + by)); store.set('cell', state.cell); refresh(); };
-  drop(row('zoom_in', 'Zoom In', zoom(40)), row('zoom_out', 'Zoom Out', zoom(-40)),
+  menu(row('zoom_in', 'Zoom In', zoom(40)), row('zoom_out', 'Zoom Out', zoom(-40)),
     row('aspect_ratio', 'Aspect Ratio Grid', () => { state.view = state.view === 'actual' ? 'squares' : 'actual'; store.set('view', state.view); closeLayer(); render(); }, state.view === 'actual'),
     h('hr'), h('small', null, 'Show:'),
-    row('screenshot', 'Screenshots', () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots),
-    row('group', 'Shared with You', () => { state.showShared = !state.showShared; render(); viewBox(); }, state.showShared));
+    row('screenshot', 'Screenshots', () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
