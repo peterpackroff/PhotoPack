@@ -1,5 +1,11 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
@@ -24,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -124,6 +129,10 @@ private val CurrentThumbGap = EdgePadding / 2
 private val SmallIconSize = 18.dp
 private const val MaxZoom = 5f
 
+// Measured on the owner's picture of the iPhone's viewer (402 points wide).
+private val MiddleWidth = 162.dp
+private val HomeIndicator = 40.dp
+
 /** How far a finger goes up or down before the details come or go, and the share of the screen the picture keeps. */
 private val SwipeDistance = 48.dp
 private const val PictureShare = 0.4f
@@ -167,7 +176,8 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
             .fillMaxSize()
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
-            .safeDrawingPadding(),
+            // Not at the bottom: the bottom row sets its own distance to the edge of the screen.
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
         if (!details) TopRow(photo, onBack, onMore = { actions.onMore(photo) })
         HorizontalPager(
@@ -253,7 +263,10 @@ private fun dateAndTime(photo: Photo): String {
 @Composable
 private fun BottomRow(photo: Photo, actions: ViewerActions) {
     val favorite = actions.isFavorite(photo)
-    Box(Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, bottom = EdgePadding / 2)) {
+    // As on the iPhone: the row ends 28 dp above the edge, over the home indicator. A taller system bar is kept clear.
+    val inset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    val below = if (inset <= HomeIndicator) BottomPadding else inset + EdgePadding / 2
+    Box(Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, bottom = below)) {
         CircleButton(
             Symbols.Share,
             stringResource(Res.string.viewer_share),
@@ -262,7 +275,10 @@ private fun BottomRow(photo: Photo, actions: ViewerActions) {
             size = CircleSize,
             iconSize = IconSize,
         )
-        Row(Modifier.align(Alignment.Center).height(CircleSize).pill()) {
+        Row(
+            Modifier.align(Alignment.Center).width(MiddleWidth).height(CircleSize).pill(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
             PillIcon(
                 if (favorite) ViewerSymbols.HeartFilled else ViewerSymbols.Heart,
                 stringResource(Res.string.viewer_favorite),

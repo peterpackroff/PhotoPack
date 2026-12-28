@@ -360,7 +360,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         }
         val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
-        Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
+        Box(Modifier.fillMaxSize().then(if (boxOpen || tagging != null) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
             // The photos and the buttons above them stay clear of the status bar, or the buttons cannot be reached.
             Box(Modifier.fillMaxSize().hazeSource(glass).background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                 val album = openAlbum
@@ -798,33 +798,36 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 actionIds = setOf(photo.id)
                 plusBox = box
             }
-            PhotoViewer(
-                photos = list.sortedByDescending { it.takenAtEpochMillis },
-                start = start,
-                services = services,
-                actions = ViewerActions(
-                    isFavorite = { photo -> state.photos.firstOrNull { it.id == photo.id }?.favorite ?: photo.favorite },
-                    onFavorite = { photo ->
-                        val on = !(state.photos.firstOrNull { it.id == photo.id }?.favorite ?: photo.favorite)
-                        actionIds = setOf(photo.id)
-                        act { services.api.setFavorite(it, on) }
-                    },
-                    onShare = {
-                        sharing = setOf(it.id)
-                        route = Route.Sharing
-                    },
-                    onAddPerson = { tagging = it },
-                    onCrop = { cropping = it },
-                    onDelete = { open(it, PlusBox.Delete) },
-                    onMore = { open(it, PlusBox.Actions) },
-                    placeOf = { it.place },
-                    onAlbum = { open(it, PlusBox.PickAlbum) },
-                    onLocation = { open(it, PlusBox.Location) },
-                    onTags = { open(it, PlusBox.Tags) },
-                    revision = revision,
-                ),
-                onBack = { viewing = null },
-            )
+            // Blurred while the box for adding a person lies over it.
+            Box(Modifier.fillMaxSize().then(if (tagging != null) Modifier.blur(BackgroundBlur) else Modifier)) {
+                PhotoViewer(
+                    photos = list.sortedByDescending { it.takenAtEpochMillis },
+                    start = start,
+                    services = services,
+                    actions = ViewerActions(
+                        isFavorite = { photo -> state.photos.firstOrNull { it.id == photo.id }?.favorite ?: photo.favorite },
+                        onFavorite = { photo ->
+                            val on = !(state.photos.firstOrNull { it.id == photo.id }?.favorite ?: photo.favorite)
+                            actionIds = setOf(photo.id)
+                            act { services.api.setFavorite(it, on) }
+                        },
+                        onShare = {
+                            sharing = setOf(it.id)
+                            route = Route.Sharing
+                        },
+                        onAddPerson = { tagging = it },
+                        onCrop = { cropping = it },
+                        onDelete = { open(it, PlusBox.Delete) },
+                        onMore = { open(it, PlusBox.Actions) },
+                        placeOf = { it.place },
+                        onAlbum = { open(it, PlusBox.PickAlbum) },
+                        onLocation = { open(it, PlusBox.Location) },
+                        onTags = { open(it, PlusBox.Tags) },
+                        revision = revision,
+                    ),
+                    onBack = { viewing = null },
+                )
+            }
         }
 
         tagging?.let {

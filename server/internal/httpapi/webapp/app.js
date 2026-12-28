@@ -1008,12 +1008,12 @@ async function showRecycle() {
 }
 
 // ---- who is in a photo, and editing a picture (opened from the large view) ----
-// Both lie over the large view as a box of the app.
-function panel(title, tools, ...body) {
+// Both lie over the large view: the people in a box, the editing with its Save in the bar at the bottom.
+function panel(title, action, ...body) {
   const veil = h('div.veil.cover.top');
   const el = h('div.box.top');
   const close = () => { veil.remove(); el.remove(); };
-  el.append(h('div.sub', null, h('h2', null, title), h('div.tools', null, tools, round('close', 'Close', close))), ...body);
+  el.append(h('div.sub', null, h('div.tools', null, round('close', 'Close', close), h('h2', null, title))), ...body, h('div.bar', null, action));
   document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
   return close;
 }
@@ -1065,8 +1065,8 @@ async function peopleOnPhoto(p) {
   await load();
   const people = await api('GET', 'people?limit=500');
   known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip', { onclick: act(() => add(x.name)) }, x.name)));
-  panel('Add person', [], h('main.tagger', null, stage, h('p', null, 'Tap a face or drag a frame, then choose a name.'), names, known,
-    h('div.tools', null, name, btn('Add', () => add(name.value)))));
+  dialog('Add person', h('div.tagger', null, stage, h('p', null, 'Tap a face or drag a frame, then choose a name.'), names, known,
+    h('div.tools', null, name, btn('+ Add', () => add(name.value)))));
 }
 
 const FILTERS = [['Original', 1, 1, 1], ['B&W', 1, 1, 1, true], ['Warm', 1.1, 1, 0.9], ['Cool', 0.9, 1, 1.1]];
@@ -1163,10 +1163,10 @@ async function editPicture(p, saved) {
       say('Saved.');
       await saved();
     };
-    dialog('Overwriting cannot be undone.', btn('Save as a copy', () => send('copy')), btn('Overwrite the original', () => send('overwrite'), true), cancel());
+    dialog('Overwriting cannot be undone.', btn('Save as a copy', () => send('copy')), btn('Overwrite the original', () => send('overwrite'), true));
   };
   controls(); paint();
-  close = panel('Edit', [btn('Save', save)], h('main.tagger', null, stage, tools));
+  close = panel('Edit', btn('Save', save), h('main.tagger', null, stage, tools));
 }
 // The file has changed: its pictures are fetched anew, past what the browser has kept.
 async function forgetPictures(id) {
