@@ -37,7 +37,7 @@ const (
 	minPassword     = 6
 	maxPassword     = 128
 	defaultLifetime = 7 * 24   // hours
-	maxLifetime     = 365 * 24 // hours: every share ends
+	maxLifetime     = 365 * 24 // hours; a lifetime of 0 is a share that does not end
 	maxShareBody    = 1 << 17
 
 	publicURLKey = "share_public_url"
@@ -445,11 +445,11 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 	if req.ExpiresInHours != nil {
 		hours = *req.ExpiresInHours
 	}
-	if hours < 1 || hours > maxLifetime {
-		bad("expires_in_hours must be 1 to 8760")
+	if hours < 0 || hours > maxLifetime {
+		bad("expires_in_hours must be 0 (never) to 8760")
 		return
 	}
-	d.ExpiresAt = s.now().Add(time.Duration(hours) * time.Hour)
+	d.ExpiresAt = s.expiry(hours)
 
 	title := strings.TrimSpace(req.Title)
 	if title != "" && !validName(title) {
@@ -567,6 +567,17 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 	writeJSON(w, http.StatusCreated, out)
 }
 
+// never is when a share that does not end, ends.
+var never = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+
+// expiry is when a share of so many hours ends; 0 hours is never.
+func (s *Server) expiry(hours int) time.Time {
+	if hours == 0 {
+		return never
+	}
+	return s.now().Add(time.Duration(hours) * time.Hour)
+}
+
 // derivedBase is where the app reached PhotoPack: DSM's web server, which has it under /photopack.
 func derivedBase(r *http.Request) string {
 	return (&url.URL{Scheme: "https", Host: r.Host, Path: "/photopack"}).String()
@@ -633,11 +644,11 @@ func (s *Server) changeShare(w http.ResponseWriter, r *http.Request, u access.Us
 		return
 	}
 	if req.ExpiresInHours != nil {
-		if *req.ExpiresInHours < 1 || *req.ExpiresInHours > maxLifetime {
-			bad("expires_in_hours must be 1 to 8760")
+		if *req.ExpiresInHours < 0 || *req.ExpiresInHours > maxLifetime {
+			bad("expires_in_hours must be 0 (never) to 8760")
 			return
 		}
-		at := s.now().Add(time.Duration(*req.ExpiresInHours) * time.Hour)
+		at := s.expiry(*req.ExpiresInHours)
 		c.ExpiresAt = &at
 	}
 	if req.Password != nil {

@@ -1220,18 +1220,23 @@ async function upload(files, album) {
 }
 
 // ---- sharing ----
+// The button that does it stands at the bottom right of the box.
+const primary = (button) => h('div.foot', null, button);
 function shareBox(ids) {
-  let kind = 'group', hours = 168, group = '', files = null;
+  let kind = 'group', hours = 0, group = '', files = null;
   // The phone's own share dialog; a browser without one does not offer the choice.
   const canSend = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
+  const password = field('Password (optional, at least 6 characters)', '', 'password'); password.autocomplete = 'new-password';
+  const download = check('Allow download', true);
+  const once = check('One-time download', false);
+  const invited = field('Who is it for? (name, email or phone)');
   const draw = () => {
-    const kinds = h('div.chips', null, [['group', 'Share with group'], canSend ? ['others', 'Share with others'] : null, ['link', 'Link']].filter(Boolean).map(([v, t]) => h('button.chip' + (kind === v ? '.on' : ''), { onclick: () => { kind = v; draw(); } }, t)));
-    const times = h('div.chips', null, [[1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => h('button.chip' + (hours === v ? '.on' : ''), { onclick: (e) => { hours = v; times.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === e.target)); } }, t)));
-    const who = kind === 'group' ? h('div.chips', null, (me.groups || []).map((g) => h('button.chip' + (group === g ? '.on' : ''), { onclick: () => { group = g; draw(); } }, g))) : null;
-    const password = field('Password (optional, at least 6 characters)', '', 'password'); password.autocomplete = 'new-password';
-    const download = check('Allow download', true);
-    const once = check('One-time download', false);
-    const invited = field('Who is it for? (name, email or phone)');
+    // One ticked row for each choice, as in the other boxes; the groups stand in under their choice.
+    const choose = (value, label) => row('', label, () => { kind = value; draw(); }, kind === value);
+    const kinds = [choose('group', 'Share with group'),
+      kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = g; draw(); }, group === g))) : null,
+      canSend ? choose('others', 'Share with others') : null, choose('link', 'Share link')];
+    const times = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => row('', t, () => { hours = v; draw(); }, hours === v));
     const names = (input) => input.value.split(',').map((s) => s.trim()).filter(Boolean);
     const create = async () => {
       const body = { kind, photo_ids: ids.slice(0, 1000), expires_in_hours: hours };
@@ -1260,10 +1265,10 @@ function shareBox(ids) {
       try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') throw new Error('The photos could not be shared.'); return; }
       state.marked.clear(); redraw(); closeLayer();
     };
-    const heading = ['Share · ' + ids.length + ' selected', h('small', null, 'Share with'), kinds];
-    if (kind === 'others') { dialog(...heading, files ? iconBtn('share', 'Share', send) : btn('Fetch photos', fetchFiles), cancel()); return; }
-    dialog(...heading, who, h('hr'), h('small', null, 'Expires after'), times,
-      ...(kind === 'link' ? [password, download, once, invited] : []), kind === 'link' ? btn('Create link', create) : iconBtn('share', 'Share', create), cancel());
+    const heading = ['Share · ' + ids.length + ' selected', h('small', null, 'Share with'), ...kinds.filter(Boolean)];
+    if (kind === 'others') { dialog(...heading, files ? primary(iconBtn('share', 'Share', send)) : primary(btn('Fetch photos', fetchFiles))); return; }
+    dialog(...heading, ...(kind === 'link' ? [h('hr'), password, download, once, invited] : []), h('hr'), h('small', null, 'Expires after'), ...times,
+      primary(iconBtn('share', 'Share', create)));
   };
   draw();
 }
@@ -1272,11 +1277,11 @@ async function showShares(scope) {
   const list = await api('GET', 'shares?scope=' + (scope === 'mine' ? 'mine' : 'with_me'));
   state.tab = 'delte';
   const change = (s) => {
-    const days = h('select.field', null, [['', 'Expires after'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => h('option', { value: v }, t)));
+    const days = h('select.field', null, [['', 'Expires after'], [0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => h('option', { value: v }, t)));
     const password = field('New password', '', 'password');
     const patch = async (body) => { await api('PATCH', 'shares/' + s.id, body); closeLayer(); await showShares(scope); };
     dialog(s.title || 'Change', days, s.kind === 'link' ? password : null,
-      btn('Save', () => patch({ ...(days.value ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
+      btn('Save', () => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
       s.password_protected ? btn('Remove password', () => patch({ password: '' }), true) : null, cancel());
   };
   const open = async (s) => {
@@ -1285,7 +1290,7 @@ async function showShares(scope) {
   };
   const card = (s) => {
     const live = s.state === 'live';
-    const facts = [{ link: 'Link', users: 'People', group: 'Group' }[s.kind], 'Photos: ' + s.item_count, live ? 'Expires ' + day(s.expires_at) : 'Stopped', s.downloads ? 'Downloads: ' + s.downloads : null, s.password_protected ? 'Password protected' : null, s.mine ? null : 'From ' + s.owner.name].filter(Boolean).join(' · ');
+    const facts = [{ link: 'Link', users: 'People', group: 'Group' }[s.kind], 'Photos: ' + s.item_count, live ? (s.expires_at.startsWith('9999') ? 'Never expires' : 'Expires ' + day(s.expires_at)) : 'Stopped', s.downloads ? 'Downloads: ' + s.downloads : null, s.password_protected ? 'Password protected' : null, s.mine ? null : 'From ' + s.owner.name].filter(Boolean).join(' · ');
     const remove = act(async () => { await api('DELETE', 'shares/' + s.id); await showShares(scope); });
     return h('div.card.share', null, h('div', null, h('strong', null, s.title || (s.recipients || []).concat(s.user_ids || [], s.groups || []).join(', ') || 'Link'), h('br'), h('small', null, facts)),
       h('div.tools', null, live ? btn('Photos', () => open(s), true) : null, s.mine && live ? btn('Change', () => change(s), true) : null, s.mine ? h('button.btn', { onclick: remove }, live ? 'Stop sharing' : 'Remove') : null));

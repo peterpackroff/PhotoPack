@@ -361,7 +361,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         }
         val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
-        Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
+        val sharingBox = route == Route.Sharing && sharing.isNotEmpty()
+        Box(Modifier.fillMaxSize().then(if (boxOpen || sharingBox) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
             // The photos and the buttons above them stay clear of the status bar, or the buttons cannot be reached.
             Box(Modifier.fillMaxSize().hazeSource(glass).background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                 val album = openAlbum
@@ -500,7 +501,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         )
                     } else {
                         ShareButton(
-                            Modifier.align(Alignment.Center),
+                            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(underButtons).padding(BottomPadding),
                             onClick = {
                                 newShare = true
                                 route = Route.Sharing
@@ -560,7 +561,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null || route == Route.Geotags) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (plusBox != null || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
