@@ -173,3 +173,6 @@ The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
 - The sorting button opens a box: All Items, Shared with You (opens Shared items), Media Types (Photos, Live Photos, Videos, Screenshots) and View Options (the five views). On the search page it also has People, Places, Albums and Tags. Added, Favourites, Edited, Captured by Me and Not in an Album are not built: the server has nothing for them yet.
 - The search page covers the app: "Search", "Recents" with the sorting button to its right, the cards Recently Viewed and Recently Shared (116 dp, 16 dp corners, brown fading in behind cream text), the suggestions as 44 dp framed boxes (the city with the most photos, the season of the newest photo, the trips of its year) and at the bottom the search field with the close button.
 
+## The web page of the library (/photopack/web)
+
+The owner approved a mockup on 2026-12-28: the layout of Synology Photos on the web with the four colours and the app's icons and texts. Tabs at the top; a row under them with upload, search, the view button, menu and filter; the initials of the user in a blue circle at the far right, at the same place on every screen (Profile, Settings, Recycle bin, Log out). No word about the NAS in any text. Two-factor login is mandatory: the DSM login and a passkey (Face ID, Touch ID, Windows Hello).

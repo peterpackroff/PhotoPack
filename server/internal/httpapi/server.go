@@ -68,6 +68,10 @@ type Server struct {
 	moveMu     sync.Mutex    // one move of photos at a time, so that two of them cannot take the same name
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
+
+	passMu     sync.Mutex
+	passKey    []byte               // signs the cookie of the second step of a browser
+	challenges map[string]challenge // the passkey challenges that wait for an answer, by user
 	// Limits on what can be tried (see package ratelimit).
 	visitLimit, missLimit, passwordLimit, passwordIPLimit, createLimit, changeLimit *ratelimit.Limiter
 }
@@ -126,6 +130,7 @@ func (s *Server) Handler() http.Handler {
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
 	s.renameRoutes(mux)
+	s.webRoutes(mux)
 	return secureHeaders(mux)
 }
 
@@ -156,6 +161,10 @@ func (s *Server) withUser(h userHandler) http.HandlerFunc {
 		}
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "not logged in")
+			return
+		}
+		if !s.secondStepDone(r, u) {
+			writeError(w, http.StatusUnauthorized, "the second step of the login is missing")
 			return
 		}
 		h(w, r, u)

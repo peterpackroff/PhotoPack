@@ -137,6 +137,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateRootID(db) },
 		func() error { return migrateTags(db) },
 		func() error { return migrateState(db) },
+		func() error { _, err := db.Exec(passkeySchema); return err },
 		func() error { _, err := db.Exec(geoView); return err },
 	}
 	for _, step := range steps {
