@@ -117,6 +117,7 @@ class IosPhotoLibrary : PhotoLibrary {
                 size = size,
                 stamp = format.stringFromDate(date),
                 isLive = (asset.mediaSubtypes and PHAssetMediaSubtypePhotoLive) != 0uL,
+                isVideo = asset.mediaType == PHAssetMediaTypeVideo,
                 isScreenshot = (asset.mediaSubtypes and PHAssetMediaSubtypePhotoScreenshot) != 0uL,
             )
         }

@@ -1,5 +1,24 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import io.github.vandmollevej.photopack.sync.ConflictPolicy
+import io.github.vandmollevej.photopack.sync.NameFormat
+import io.github.vandmollevej.photopack.resources.conflict_ignore
+import io.github.vandmollevej.photopack.resources.conflict_keep_both
+import io.github.vandmollevej.photopack.resources.conflict_keep_newest
+import io.github.vandmollevej.photopack.resources.sync_after
+import io.github.vandmollevej.photopack.resources.sync_before
+import io.github.vandmollevej.photopack.resources.sync_conflicts
+import io.github.vandmollevej.photopack.resources.sync_conflicts_ask
+import io.github.vandmollevej.photopack.resources.sync_rename_uploaded
+import io.github.vandmollevej.photopack.resources.sync_videos
+import io.github.vandmollevej.photopack.resources.sync_videos_wifi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -239,11 +258,87 @@ internal fun NetworkChoice(settings: SyncSettings, choose: (SyncSettings) -> Uni
 @Composable
 internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     CheckRow(Res.string.sync_date_in_name, settings.dateInName) { choose(settings.copy(dateInName = it)) }
+    if (!settings.dateInName) return
+    NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
+    Example(Res.string.sync_before, EXAMPLE_NAME)
+    Example(Res.string.sync_after, settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))
+    CheckRow(Res.string.sync_rename_uploaded, settings.renameUploaded) { choose(settings.copy(renameUploaded = it)) }
 }
 
 @Composable
 internal fun LiveChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     CheckRow(Res.string.sync_keep_live, settings.keepLive) { choose(settings.copy(keepLive = it)) }
+}
+
+/** Whether videos are uploaded, and whether they wait for Wi-Fi. */
+@Composable
+internal fun VideoChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
+    CheckRow(Res.string.sync_videos, settings.videos) { choose(settings.copy(videos = it)) }
+    CheckRow(Res.string.sync_videos_wifi, settings.videosOnlyWifi, enabled = settings.videos) { choose(settings.copy(videosOnlyWifi = it)) }
+}
+
+private const val EXAMPLE_NAME = "IMG_0042.jpg"
+private const val EXAMPLE_STAMP = "2026-12-28_14.30.05"
+
+/** The form of a name with the date: closed it shows the chosen one, and a tap unfolds them all. Long names break. */
+@Composable
+private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(22.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = PillHeight).border(1.dp, PhotoPackColors.Edge, shape).clip(shape)
+                .clickable(role = Role.DropdownList) { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(chosen.apply(EXAMPLE_STAMP, EXAMPLE_NAME), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            Icon(
+                SearchSymbols.ChevronRight,
+                contentDescription = null,
+                tint = PhotoPackColors.Brown,
+                modifier = Modifier.size(IconSize).rotate(if (open) 270f else 90f),
+            )
+        }
+        if (open) {
+            Column(Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, shape).clip(shape).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                NameFormat.entries.forEach { form ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = PillHeight)
+                            .selectable(selected = form == chosen, role = Role.RadioButton) {
+                                onChoose(form)
+                                open = false
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TickBox(form == chosen)
+                        Text(form.apply(EXAMPLE_STAMP, EXAMPLE_NAME), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Example(label: StringResource, name: String) = Column {
+    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+    Text(name, color = PhotoPackColors.Brown)
+}
+
+/** What happens to a photo whose name is taken on the server by another file. */
+@Composable
+internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = Column {
+    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+    listOf(
+        ConflictPolicy.Ask to Res.string.sync_conflicts_ask,
+        ConflictPolicy.KeepBoth to Res.string.conflict_keep_both,
+        ConflictPolicy.KeepNewest to Res.string.conflict_keep_newest,
+        ConflictPolicy.Ignore to Res.string.conflict_ignore,
+    ).forEach { (policy, label) ->
+        CheckRow(label, settings.onConflict == policy) { choose(settings.copy(onConflict = policy)) }
+    }
 }
 
 /** Whether uploaded photos are removed from the phone, which ones, and how much stays (requirement R20). */

@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.sync
 
+import io.github.vandmollevej.photopack.net.renamePhotos
 import io.github.vandmollevej.photopack.net.ExistingFile
 import io.github.vandmollevej.photopack.net.NameQuery
 import io.github.vandmollevej.photopack.net.OnConflict
@@ -20,7 +21,7 @@ import kotlinx.coroutines.sync.withLock
 /** A photo of the phone whose name is taken on the server by another file. The user chooses what to do. */
 data class Conflict(val asset: LocalAsset, val name: String, val server: ExistingFile)
 
-enum class ConflictChoice { KeepBoth, Replace, Skip }
+enum class ConflictChoice { KeepBoth, KeepNewest, Ignore }
 
 data class SyncState(
     val running: Boolean = false,
@@ -84,6 +85,7 @@ class SyncEngine(
             if (!chosen.mobileData && !library.onWifi()) return@withLock
             val held = holdScreenshots && chosen.screenshotsApart
             if (!held) moveScreenshots(assets, chosen)
+            renameUploaded(assets, chosen)
             send(if (held) assets.filterNot { it.isScreenshot } else assets, chosen)
             if (mayRemove && chosen.remove) removeFromPhone(assets, chosen)
         } finally {
@@ -144,10 +146,27 @@ class SyncEngine(
         }
     }
 
+    /** Gives the photos that are on the server already a name with the date, when the user has chosen that. */
+    private suspend fun renameUploaded(assets: List<LocalAsset>, chosen: SyncSettings) {
+        if (!chosen.dateInName || !chosen.renameUploaded) return
+        val form = chosen.nameFormat.name
+        val waiting = assets.mapNotNull { a -> ledger[a.id]?.takeIf { it.photoId.isNotEmpty() && it.named != form }?.let { a to it } }
+        for (group in waiting.chunked(MOVE_AT_A_TIME)) {
+            // The name without its ending: the server keeps the ending that the file has.
+            val names = group.map { (a, e) -> e.photoId to nameFor(a, a.name, chosen).substringBeforeLast('.') }
+            val result = api.renamePhotos(names) ?: return fail(Problem.Unreachable, null)
+            // What could not be written now is tried again at the next round.
+            group.forEach { (a, e) -> if (e.photoId !in result.again) ledger[a.id] = e.copy(named = form) }
+            ledger.save()
+            if (result.renamed > 0) onChanged()
+        }
+    }
+
     private suspend fun send(assets: List<LocalAsset>, chosen: SyncSettings) {
         val conflicting = state.value.conflicts.mapTo(HashSet()) { it.asset.id }
         val todo = assets
             .filter { ledger[it.id] == null && it.id !in conflicting && (!chosen.onlyNew || it.id !in ledger.old.orEmpty()) }
+            .filter { !it.isVideo || (chosen.videos && (!chosen.videosOnlyWifi || library.onWifi())) }
             .sortedByDescending { it.takenAtEpochMillis }
         mutableState.update { it.copy(waiting = todo.size + conflicting.size) }
         var sent = 0
@@ -185,12 +204,17 @@ class SyncEngine(
                 return true
             }
             if (there != null) {
-                val choice = forAll
+                val choice = forAll ?: when (chosen.onConflict) {
+                    ConflictPolicy.Ask -> null
+                    ConflictPolicy.KeepBoth -> ConflictChoice.KeepBoth
+                    ConflictPolicy.KeepNewest -> ConflictChoice.KeepNewest
+                    ConflictPolicy.Ignore -> ConflictChoice.Ignore
+                }
                 if (choice == null) {
                     mutableState.update { it.copy(conflicts = it.conflicts + Conflict(asset, fullName, there)) }
                     return true
                 }
-                return resolve(asset, fullName, choice, chosen)
+                return resolve(asset, fullName, there, choice, chosen)
             }
             return put(asset, fullName, file, hash, OnConflict.Fail, chosen)
         } finally {
@@ -214,7 +238,7 @@ class SyncEngine(
                     return false
                 }
                 if (asset.isLive && chosen.keepLive && !sendLivePart(asset, result.file.name, chosen)) return false
-                ledger[asset.id] = LedgerEntry(result.file.photoId, apart = isApart(asset, chosen))
+                ledger[asset.id] = LedgerEntry(result.file.photoId, apart = isApart(asset, chosen), named = formOf(chosen))
             }
             // The name was taken since the check: the user is asked at the next round.
             UploadResult.Conflict -> Unit
@@ -246,18 +270,23 @@ class SyncEngine(
     /** The photo is on the server already, byte for byte: the video of a Live Photo is sent if it is missing. */
     private suspend fun confirm(asset: LocalAsset, photoId: String, name: String, chosen: SyncSettings) {
         if (asset.isLive && chosen.keepLive && !sendLivePart(asset, name, chosen)) return
-        ledger[asset.id] = LedgerEntry(photoId, apart = isApart(asset, chosen))
+        ledger[asset.id] = LedgerEntry(photoId, apart = isApart(asset, chosen), named = formOf(chosen))
     }
 
-    private suspend fun resolve(asset: LocalAsset, name: String, choice: ConflictChoice, chosen: SyncSettings): Boolean {
-        if (choice == ConflictChoice.Skip) {
+    private fun formOf(chosen: SyncSettings): String = if (chosen.dateInName) chosen.nameFormat.name else ""
+
+    private suspend fun resolve(asset: LocalAsset, name: String, server: ExistingFile, choice: ConflictChoice, chosen: SyncSettings): Boolean {
+        // The newest of the two stays. Without the date of the one on the server nothing is replaced: both are kept.
+        val there = server.photo
+        val older = choice == ConflictChoice.KeepNewest && there != null && asset.takenAtEpochMillis <= there.takenAtEpochMillis
+        if (choice == ConflictChoice.Ignore || older) {
             ledger[asset.id] = LedgerEntry("", skipped = true)
             return true
         }
         val file = library.export(asset.id) ?: return true
         try {
             val hash = hashOf(file.path) ?: return true
-            val mode = if (choice == ConflictChoice.Replace) OnConflict.Replace else OnConflict.KeepBoth
+            val mode = if (choice == ConflictChoice.KeepNewest && there != null) OnConflict.Replace else OnConflict.KeepBoth
             return put(asset, name, file, hash, mode, chosen)
         } finally {
             library.release(file)
@@ -271,7 +300,7 @@ class SyncEngine(
         val these = if (all) state.value.conflicts else listOf(conflict)
         mutableState.update { it.copy(running = true, conflicts = it.conflicts - these.toSet(), problem = null, message = null) }
         try {
-            for (c in these) if (!resolve(c.asset, c.name, choice, chosen)) break
+            for (c in these) if (!resolve(c.asset, c.name, c.server, choice, chosen)) break
         } finally {
             ledger.save()
             mutableState.update {
@@ -302,7 +331,7 @@ class SyncEngine(
 
     private fun nameFor(asset: LocalAsset, name: String, chosen: SyncSettings): String {
         val clean = name.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("").trimStart('.', '@', '#').trim()
-        return if (chosen.dateInName) "${asset.stamp} $clean" else clean
+        return if (chosen.dateInName) chosen.nameFormat.apply(asset.stamp, clean) else clean
     }
 }
 

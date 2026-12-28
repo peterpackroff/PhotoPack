@@ -182,3 +182,38 @@ suspend fun PhotoPackApi.moveScreenshots(folderId: String, album: String, photoI
         .toSet()
     return MoveScreenshotsResult(ids, again)
 }
+
+/** What a renaming did: how many got their new name, and the photos to try again. */
+data class RenameResult(val renamed: Int, val again: Set<String>)
+
+/**
+ * Gives photos a new name, without its ending, where they are. At most 500 at a time. Null when the server could not be
+ * asked or would not.
+ */
+suspend fun PhotoPackApi.renamePhotos(names: List<Pair<String, String>>): RenameResult? {
+    val body = buildJsonObject {
+        put(
+            "items",
+            JsonArray(
+                names.map { (id, name) ->
+                    buildJsonObject {
+                        put("photo_id", id)
+                        put("name", name)
+                    }
+                },
+            ),
+        )
+    }
+    val (status, bytes) = send(HttpMethod.Post, "/photos/rename", body = body.toString()) ?: return null
+    if (status !in 200..299) return null
+    val o = try {
+        Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject
+    } catch (e: IllegalArgumentException) {
+        null
+    } ?: return null
+    val again = (o["failed"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        .filter { it["error"].asText() in setOf("could not rename", "no write access") }
+        .mapNotNull { it["photo_id"].asText() }
+        .toSet()
+    return RenameResult((o["renamed"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0, again)
+}

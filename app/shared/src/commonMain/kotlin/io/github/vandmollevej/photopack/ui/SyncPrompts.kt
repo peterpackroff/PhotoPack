@@ -38,8 +38,8 @@ import io.github.vandmollevej.photopack.resources.conflict_keep_both
 import io.github.vandmollevej.photopack.resources.conflict_no_place
 import io.github.vandmollevej.photopack.resources.conflict_on_phone
 import io.github.vandmollevej.photopack.resources.conflict_on_server
-import io.github.vandmollevej.photopack.resources.conflict_replace
-import io.github.vandmollevej.photopack.resources.conflict_skip
+import io.github.vandmollevej.photopack.resources.conflict_keep_newest
+import io.github.vandmollevej.photopack.resources.conflict_ignore
 import io.github.vandmollevej.photopack.resources.conflict_title
 import io.github.vandmollevej.photopack.sync.Conflict
 import io.github.vandmollevej.photopack.sync.ConflictChoice
@@ -110,8 +110,8 @@ private fun ConflictScreen(services: AppServices, conflict: Conflict) {
         }
         CheckRow(Res.string.conflict_for_all, forAll) { forAll = it }
         PillButton(Res.string.conflict_keep_both, { answer(ConflictChoice.KeepBoth) }, Modifier.fillMaxWidth())
-        QuietPill(Res.string.conflict_replace, { answer(ConflictChoice.Replace) }, Modifier.fillMaxWidth())
-        QuietPill(Res.string.conflict_skip, { answer(ConflictChoice.Skip) }, Modifier.fillMaxWidth())
+        QuietPill(Res.string.conflict_keep_newest, { answer(ConflictChoice.KeepNewest) }, Modifier.fillMaxWidth())
+        QuietPill(Res.string.conflict_ignore, { answer(ConflictChoice.Ignore) }, Modifier.fillMaxWidth())
     }
 }
 

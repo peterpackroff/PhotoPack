@@ -49,7 +49,10 @@ import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.setup_done
 import io.github.vandmollevej.photopack.resources.setup_later
 import io.github.vandmollevej.photopack.resources.setup_next
-import io.github.vandmollevej.photopack.resources.setup_title
+import io.github.vandmollevej.photopack.resources.setup_title_upload
+import io.github.vandmollevej.photopack.resources.setup_title_screenshots
+import io.github.vandmollevej.photopack.resources.setup_title_files
+import io.github.vandmollevej.photopack.resources.setup_title_space
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -60,13 +63,20 @@ import androidx.compose.ui.draw.clip
 // The layout is the owner's (see docs/DESIGN.md): a box like the other boxes, with the page number, the bold intro and a
 // couple of questions, all at the left. Under the box a fixed line with "Set up later" (plain text) and Next.
 
-private enum class Step { Folder, Upload, Screenshots, Network, Name, Live, Remove }
+private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove }
 
 private val Pages = listOf(
     listOf(Step.Folder, Step.Upload),
     listOf(Step.Screenshots, Step.Network),
-    listOf(Step.Name, Step.Live),
+    listOf(Step.Live, Step.Video, Step.Name, Step.Conflicts),
     listOf(Step.Remove),
+)
+
+private val Titles = listOf(
+    Res.string.setup_title_upload,
+    Res.string.setup_title_screenshots,
+    Res.string.setup_title_files,
+    Res.string.setup_title_space,
 )
 
 /** The setup at the first login (requirement R69): every answer is kept at once, so that it goes on where it was left. */
@@ -117,7 +127,7 @@ internal fun SetupScreen(services: AppServices) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text("${at + 1}/${pages.size}", color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
-                    Text(stringResource(Res.string.setup_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+                    Text(stringResource(Titles[at]), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
                     pages[at].forEach { step ->
                         when (step) {
                             Step.Folder -> FolderChoice(library.folders, albums.albums, settings, sync::choose)
@@ -126,6 +136,8 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Network -> NetworkChoice(settings, sync::choose)
                             Step.Name -> NameChoice(settings, sync::choose)
                             Step.Live -> LiveChoice(settings, sync::choose)
+                            Step.Video -> VideoChoice(settings, sync::choose)
+                            Step.Conflicts -> ConflictRows(settings, sync::choose)
                             Step.Remove -> RemoveChoice(sync.library, settings, sync::choose)
                         }
                     }

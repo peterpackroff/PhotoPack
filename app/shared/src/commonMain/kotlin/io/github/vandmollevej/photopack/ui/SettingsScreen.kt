@@ -77,8 +77,10 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 SectionHeading(Res.string.settings_section_screenshots)
                 ScreenshotChoice(chosen, sync::choose)
                 SectionHeading(Res.string.settings_section_files)
-                NameChoice(chosen, sync::choose)
                 if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
+                VideoChoice(chosen, sync::choose)
+                NameChoice(chosen, sync::choose)
+                ConflictRows(chosen, sync::choose)
                 SectionHeading(Res.string.settings_section_remove)
                 RemoveChoice(sync.library, chosen, sync::choose)
 

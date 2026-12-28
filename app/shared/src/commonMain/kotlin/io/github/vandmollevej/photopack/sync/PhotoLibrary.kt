@@ -11,6 +11,7 @@ data class LocalAsset(
     val stamp: String,
     val isLive: Boolean = false,
     val isScreenshot: Boolean = false,
+    val isVideo: Boolean = false,
 )
 
 /** A file of an asset, copied to the app so that it can be sent. [release] removes the copy. */

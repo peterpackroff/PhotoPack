@@ -1342,7 +1342,7 @@ async function upload(files, album) {
     // The chosen folder may lie deep below the attached one; screenshots go to their own folder below it.
     const chosen = folder === settings.folder ? settings.path || '' : '';
     const into = album ? album.path : settings.screenshots && shot ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
-    const name = settings.dateInName && !/^\d{4}-\d\d-\d\d/.test(file.name) ? taken.toISOString().slice(0, 10) + ' ' + file.name : file.name;
+    const name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
     if (into) query.set('album', into);
     try { await request('PUT', 'folders/' + folder + '/files?' + query, file, true); ok++; } catch (e) { if (e instanceof LoggedOut) return; failed++; }
@@ -1442,6 +1442,15 @@ function showShared(share, items, scope) {
 }
 
 // ---- settings and recycle bin ----
+// The forms of a name with the date, as in the app: the date first, with the time, or the date last.
+const NAME_FORMATS = ['DateFirst', 'DateTimeFirst', 'DateLast'];
+function datedName(format, iso, name) {
+  const date = iso.slice(0, 10);
+  if (format === 'DateTimeFirst') return date + '_' + iso.slice(11, 16).replace(':', '.') + ' ' + name;
+  if (format !== 'DateLast') return date + ' ' + name;
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(0, dot) + ' ' + date + name.slice(dot) : name + ' ' + date;
+}
 // The folder that new photos go to, however deep: closed it shows the chosen one, a tap unfolds the folders below, and
 // the arrow of a folder unfolds what is in it. The choice is written into "saved".
 function folderTree(saved, changed) {
@@ -1484,13 +1493,18 @@ function showSettings() {
   const tree = folderTree(saved, () => save());
   const shots = check('Place screenshots in their own folder', saved.screenshots);
   const shotFolder = field('Name of the folder', saved.screenshotFolder || 'Screenshots');
-  const dated = check('Put the date in the file name', saved.dateInName);
-  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked }); };
-  [shots.box, shotFolder, dated.box].forEach((e) => { e.onchange = save; });
+  const dated = check('Rewrite your images...', saved.dateInName);
+  const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg');
+  const form = h('select.field', null, NAME_FORMATS.map((f) => h('option', { value: f, selected: f === (saved.nameFormat || 'DateFirst') }, example(f))));
+  const after = h('span', null, example(saved.nameFormat || 'DateFirst'));
+  const names = h('div', null, form, h('b', null, 'Before:'), h('span', null, 'IMG_0042.jpg'), h('br'), h('b', null, 'After:'), after);
+  names.hidden = !saved.dateInName;
+  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
+  [shots.box, shotFolder, dated.box, form].forEach((e) => { e.onchange = save; });
   const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, n + ' photos')));
   cache.onchange = () => store.set('cache', Number(cache.value));
   box('Settings', leaveOver, [], h('main', null,
-    h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where to store your photos'), tree, shots, shotFolder, dated),
+    h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where to store your photos'), tree, shots, shotFolder, dated, names),
     h('br'), h('div.card', null, h('h3', null, 'Cache'), h('span', null, 'Maximum cache size'), cache, btn('Clear cache', () => { pictures.clear(); say('Clear cache'); }, true)),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'),
       btn('+ Add another device', async () => { await register(); say('Saved'); }, true),

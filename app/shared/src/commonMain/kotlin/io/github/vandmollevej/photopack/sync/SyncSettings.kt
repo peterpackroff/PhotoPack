@@ -26,6 +26,14 @@ data class SyncSettings(
     val mobileData: Boolean = true,
     val dateInName: Boolean = false,
     val keepLive: Boolean = true,
+    val videos: Boolean = true,
+    val videosOnlyWifi: Boolean = false,
+    /** How a name with the date looks, with [dateInName]. */
+    val nameFormat: NameFormat = NameFormat.DateFirst,
+    /** With [dateInName]: the photos that are on the server already get such a name too. */
+    val renameUploaded: Boolean = false,
+    /** What happens when the name of a photo is taken on the server by another file. */
+    val onConflict: ConflictPolicy = ConflictPolicy.Ask,
     /** Uploaded photos are removed from the phone. */
     val remove: Boolean = false,
     /** With [remove]: only new photos. */
@@ -66,6 +74,11 @@ data class SyncSettings(
             put("mobileData", mobileData)
             put("dateInName", dateInName)
             put("keepLive", keepLive)
+            put("videos", videos)
+            put("videosOnlyWifi", videosOnlyWifi)
+            put("nameFormat", nameFormat.name)
+            put("renameUploaded", renameUploaded)
+            put("onConflict", onConflict.name)
             put("remove", remove)
             put("removeOnlyNew", removeOnlyNew)
             put("maxDays", maxDays)
@@ -102,6 +115,11 @@ data class SyncSettings(
                 mobileData = flag("mobileData", d.mobileData),
                 dateInName = flag("dateInName", d.dateInName),
                 keepLive = flag("keepLive", d.keepLive),
+                videos = flag("videos", d.videos),
+                videosOnlyWifi = flag("videosOnlyWifi", d.videosOnlyWifi),
+                nameFormat = NameFormat.entries.firstOrNull { it.name == (o["nameFormat"] as? JsonPrimitive)?.content } ?: d.nameFormat,
+                renameUploaded = flag("renameUploaded", d.renameUploaded),
+                onConflict = ConflictPolicy.entries.firstOrNull { it.name == (o["onConflict"] as? JsonPrimitive)?.content } ?: d.onConflict,
                 remove = flag("remove", d.remove),
                 removeOnlyNew = flag("removeOnlyNew", d.removeOnlyNew),
                 maxDays = number("maxDays"),
@@ -117,3 +135,20 @@ data class SyncSettings(
         }
     }
 }
+
+/** A name with the date: the date before the name, the date and the time before it, or the date after it. */
+enum class NameFormat {
+    DateFirst, DateTimeFirst, DateLast;
+
+    /** [stamp] is when the photo was taken, as 2026-12-27_14.05.09, and [name] the name on the phone. */
+    fun apply(stamp: String, name: String): String = when (this) {
+        DateFirst -> "${stamp.take(10)} $name"
+        DateTimeFirst -> "${stamp.take(16)} $name"
+        DateLast -> {
+            val dot = name.lastIndexOf('.')
+            if (dot <= 0) "$name ${stamp.take(10)}" else "${name.take(dot)} ${stamp.take(10)}${name.drop(dot)}"
+        }
+    }
+}
+
+enum class ConflictPolicy { Ask, KeepBoth, KeepNewest, Ignore }
