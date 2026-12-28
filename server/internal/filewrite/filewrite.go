@@ -246,9 +246,10 @@ func Replace(dir, rel string, change func(old []byte) ([]byte, error)) error {
 	return mapAccess(root.Chtimes(filepath.FromSlash(rel), time.Now(), time.Now()))
 }
 
-// NewBeside writes data as a new file next to rel inside dir, named after it with " (redigeret)" and, when that is
-// taken, a number. Nothing that is there is overwritten. It returns the path of the new file, relative to dir.
-func NewBeside(dir, rel string, data []byte, modTime time.Time) (string, error) {
+// NewBeside writes data as a new file next to rel inside dir, with the ending ext, named after rel with " (redigeret)"
+// and, when that is taken, a number. With plain the name of rel itself is tried first. Nothing that is there is
+// overwritten. It returns the path of the new file, relative to dir.
+func NewBeside(dir, rel, ext string, plain bool, data []byte, modTime time.Time) (string, error) {
 	if !fs.ValidPath(rel) || rel == "." || strings.ContainsRune(rel, 0) {
 		return "", errors.New("path is outside the attached folder")
 	}
@@ -257,11 +258,16 @@ func NewBeside(dir, rel string, data []byte, modTime time.Time) (string, error) 
 		return "", err
 	}
 	defer root.Close()
-	ext := path.Ext(rel)
-	stem := strings.TrimSuffix(rel, ext)
-	for n := 1; n < 1000; n++ {
+	stem := strings.TrimSuffix(rel, path.Ext(rel))
+	first := 1
+	if plain {
+		first = 0
+	}
+	for n := first; n < 1000; n++ {
 		name := stem + " (redigeret)" + ext
-		if n > 1 {
+		if n == 0 {
+			name = stem + ext
+		} else if n > 1 {
 			name = stem + " (redigeret " + strconv.Itoa(n) + ")" + ext
 		}
 		f, err := root.OpenFile(filepath.FromSlash(name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
