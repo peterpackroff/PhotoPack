@@ -204,7 +204,7 @@
     <string name="album_create">Create</string>
     <string name="album_loading">Loading albums…</string>
     <string name="album_none">There are no albums yet.</string>
-    <string name="album_empty">There are no photos in this album.</string>
+    <string name="album_empty">Nothing here...</string>
     <string name="album_no_folder">You may not make albums in any folder.</string>
     <string name="album_moved">Photos moved: %1$d</string>
     <string name="album_not_moved">Photos that could not be moved: %1$d</string>

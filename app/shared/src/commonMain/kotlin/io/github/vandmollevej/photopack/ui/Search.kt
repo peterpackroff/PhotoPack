@@ -143,7 +143,7 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 @Composable
 internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding - (CircleSize - TopButtonSize) / 2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {

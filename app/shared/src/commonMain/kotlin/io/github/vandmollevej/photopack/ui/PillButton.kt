@@ -5,16 +5,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
@@ -98,27 +91,29 @@ internal fun ShowLoading(fraction: Float? = null) {
     DisposableEffect(key) { onDispose { loads.remove(key) } }
 }
 
-/** The app, with the load bar below it while something is fetched: the screen moves up to make room for it. */
+/**
+ * The app, with the load bar over its bottom while something is fetched: in the row where the buttons stand, between the
+ * round ones at the left and the right. The screen under it does not move.
+ */
 @Composable
 internal fun LoadFrame(content: @Composable () -> Unit) {
     val loads = remember { mutableStateMapOf<Any, Float?>() }
-    val loading = loads.isNotEmpty()
     CompositionLocalProvider(LocalLoads provides loads) {
-        Column(Modifier.fillMaxSize().background(PhotoPackColors.Cream)) {
-            // The bar stands in the safe area at the bottom, so the app above it must not leave room for that once more.
-            val below = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
-            // The very bottom: over the home indicator of an iPhone, but above the navigation buttons of an Android phone.
-            val buttons = WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)
-            Box(Modifier.weight(1f).fillMaxWidth().then(if (loading) Modifier.consumeWindowInsets(below) else Modifier)) {
-                content()
-            }
-            if (loading) {
+        Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream)) {
+            content()
+            if (loads.isNotEmpty()) {
                 LoadBar(
                     loads.values.firstNotNullOfOrNull { it },
                     Modifier
-                        .windowInsetsPadding(buttons)
+                        .align(Alignment.BottomCenter)
+                        // Where the buttons are: over the home indicator of an iPhone, above the buttons of an Android phone.
+                        .windowInsetsPadding(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom))
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(
+                            start = BottomPadding + CircleSize + EdgePadding,
+                            end = BottomPadding + CircleSize + EdgePadding,
+                            bottom = BottomPadding + (CircleSize - LoadBarHeight) / 2,
+                        ),
                 )
             }
         }
@@ -126,27 +121,22 @@ internal fun LoadFrame(content: @Composable () -> Unit) {
 }
 
 /**
- * A round bar in a blue frame with "Loading content" across it. It fills with blue from the left as far as [fraction]; with
- * no fraction a blue piece runs across it again and again. The text is blue on cream and cream on blue.
+ * A thin round bar in a blue frame with "Loading content" across it. It fills with blue from the left as far as [fraction],
+ * once, and never runs on its own: with no fraction it stays empty until what is fetched is here. The text is blue on cream
+ * and cream on blue.
  */
 @Composable
 private fun LoadBar(fraction: Float?, modifier: Modifier) {
-    val run by rememberInfiniteTransition().animateFloat(
-        initialValue = -LoadPiece,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing)),
-    )
-    Box(modifier.fillMaxWidth().height(PillHeight).clip(CircleShape).border(1.dp, PhotoPackColors.RoyalBlue, CircleShape)) {
+    Box(
+        modifier.fillMaxWidth().height(LoadBarHeight).clip(CircleShape).background(PhotoPackColors.Cream)
+            .border(1.dp, PhotoPackColors.RoyalBlue, CircleShape),
+    ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(Res.string.loading_content), color = PhotoPackColors.RoyalBlue)
         }
         Box(
             Modifier.fillMaxSize()
-                .drawWithContent {
-                    val from = if (fraction == null) run else 0f
-                    val to = if (fraction == null) run + LoadPiece else fraction
-                    clipRect(left = size.width * from, right = size.width * to) { this@drawWithContent.drawContent() }
-                }
+                .drawWithContent { clipRect(right = size.width * (fraction ?: 0f)) { this@drawWithContent.drawContent() } }
                 .background(PhotoPackColors.RoyalBlue),
             contentAlignment = Alignment.Center,
         ) {
@@ -155,4 +145,5 @@ private fun LoadBar(fraction: Float?, modifier: Modifier) {
     }
 }
 
-private const val LoadPiece = 0.4f
+// The owner's choice (2026-12-28), from a sketch.
+private val LoadBarHeight = 26.dp
