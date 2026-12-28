@@ -319,7 +319,7 @@ private fun PlaceRow(title: String, count: Int, first: String, last: String, onC
             Text(title, color = PhotoPackColors.Brown)
             Text(countText(count) + " · " + period(first, last), color = PhotoPackColors.Brown)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(PhotoPackColors.Edge))
+        BoxDivider(0.dp)
     }
 }
 
@@ -688,26 +688,8 @@ private fun PlaceChooser(
     }
 }
 
-/** The platform's text field in the four colours, as the login screen has them. */
+/** The text field of the app. */
 @Composable
 private fun GeotagsField(value: String, label: StringResource, onValueChange: (String) -> Unit) {
-    val brown = PhotoPackColors.Brown
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = brown,
-            unfocusedTextColor = brown,
-            focusedContainerColor = PhotoPackColors.Cream,
-            unfocusedContainerColor = PhotoPackColors.Cream,
-            cursorColor = PhotoPackColors.RoyalBlue,
-            focusedBorderColor = PhotoPackColors.RoyalBlue,
-            unfocusedBorderColor = PhotoPackColors.Edge,
-            focusedLabelColor = PhotoPackColors.RoyalBlue,
-            unfocusedLabelColor = brown,
-        ),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    PillField(value, onValueChange, stringResource(label))
 }

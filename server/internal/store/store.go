@@ -633,10 +633,12 @@ CREATE TABLE IF NOT EXISTS photo_uploader(photo_id TEXT NOT NULL, user_id TEXT N
 CREATE TABLE IF NOT EXISTS photo_date(photo_id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL);
 -- The photos whose files PhotoPack has written tags into.
 CREATE TABLE IF NOT EXISTS photo_edited(photo_id TEXT PRIMARY KEY);
+-- The text that a person wrote for a photo (the file is not touched).
+CREATE TABLE IF NOT EXISTS photo_caption(photo_id TEXT PRIMARY KEY, caption TEXT NOT NULL);
 `
 
 // stateTables are the tables of stateSchema, and photo_added.
-var stateTables = []string{"photo_added", "photo_favorite", "photo_hidden", "photo_uploader", "photo_date", "photo_edited"}
+var stateTables = []string{"photo_added", "photo_favorite", "photo_hidden", "photo_uploader", "photo_date", "photo_edited", "photo_caption"}
 
 // migrateState makes the tables of stateSchema and photo_added, which says when a photo was first indexed. The photos of
 // an index from before it get the time their file was last changed, or else when they were taken.
@@ -769,6 +771,7 @@ func (s *Store) CopyPhotoState(ctx context.Context, fromID, toID string) error {
 	for _, q := range []string{
 		`INSERT OR REPLACE INTO photo_date(photo_id, taken_at) SELECT ?, taken_at FROM photo_date WHERE photo_id = ?`,
 		`INSERT OR REPLACE INTO photo_edited(photo_id) SELECT ? FROM photo_edited WHERE photo_id = ?`,
+		`INSERT OR REPLACE INTO photo_caption(photo_id, caption) SELECT ?, caption FROM photo_caption WHERE photo_id = ?`,
 		`INSERT OR REPLACE INTO photo_geo(photo_id, lat, lon, country, place, geo_version)
 SELECT ?, lat, lon, country, place, geo_version FROM photo_geo WHERE photo_id = ?`,
 		`INSERT OR REPLACE INTO geotag_override(photo_id, kind, country, place, lat, lon, batch_id, user_id, set_at)

@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS photo_tags(
   PRIMARY KEY(photo_id, tag)
 );
 CREATE INDEX IF NOT EXISTS photo_tags_tag ON photo_tags(tag);
+-- The icon of a tag, one for everybody, as the tags themselves are. The tag is kept in lower case.
+CREATE TABLE IF NOT EXISTS tag_icons(tag TEXT PRIMARY KEY, icon TEXT NOT NULL);
 `
 
 // migrateTags makes the table of tags and adds the column that says that a file has been read for them. The scanner
@@ -151,4 +153,72 @@ WHERE photos.folder_id IN (`+marks(len(folderIDs))+`) AND photo_tags.tag IN (`+m
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+// TagIcons returns the icon of every tag that has one, by the tag in lower case.
+func (s *Store) TagIcons(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT tag, icon FROM tag_icons`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var tag, icon string
+		if err := rows.Scan(&tag, &icon); err != nil {
+			return nil, err
+		}
+		out[tag] = icon
+	}
+	return out, rows.Err()
+}
+
+// SetTagIcon gives a tag its icon; an empty icon takes it away.
+func (s *Store) SetTagIcon(ctx context.Context, tag, icon string) error {
+	if icon == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM tag_icons WHERE tag = ?`, strings.ToLower(tag))
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO tag_icons(tag, icon) VALUES(?, ?)`, strings.ToLower(tag), icon)
+	return err
+}
+
+// CaptionsOf returns the captions of the named photos that have one.
+func (s *Store) CaptionsOf(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for start := 0; start < len(ids); start += 500 {
+		part := ids[start:min(start+500, len(ids))]
+		args := make([]any, len(part))
+		for i, id := range part {
+			args[i] = id
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT photo_id, caption FROM photo_caption WHERE photo_id IN (`+marks(len(part))+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id, caption string
+			if err := rows.Scan(&id, &caption); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[id] = caption
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
+// SetCaption writes the caption of a photo; an empty one takes it away.
+func (s *Store) SetCaption(ctx context.Context, id, caption string) error {
+	if caption == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM photo_caption WHERE photo_id = ?`, id)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO photo_caption(photo_id, caption) VALUES(?, ?)`, id, caption)
+	return err
 }

@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -230,10 +231,10 @@ internal fun SortMenu(
                     onView(view.copy(byAdded = false))
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            BoxDivider()
             if (onKind != null) {
                 SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+                BoxDivider()
             }
             Text(stringResource(Res.string.items_filter), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
             listOf(
@@ -254,7 +255,7 @@ internal fun SortMenu(
             MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide) {
                 show(ItemFilter.Hidden)
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            BoxDivider()
             MenuRow(stringResource(Res.string.items_view_options), more = true) { options = !options }
             if (options) {
                 MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
@@ -266,7 +267,7 @@ internal fun SortMenu(
                 MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
                     onView(view.copy(aspectGrid = !view.aspectGrid))
                 }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+                BoxDivider()
                 Text(stringResource(Res.string.view_show), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
                 MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
                     onView(view.copy(screenshots = !view.screenshots))
@@ -341,9 +342,54 @@ internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modi
 }
 
 /**
- * The search field: a pill 44 dp high, as the iPhone's own, on both platforms. With [onFilter] the filter icon is inside
- * it, blue when [filtered].
+ * The text field of the app: a pill 44 dp high, blue frame while it is in use and the edge colour otherwise, with [hint]
+ * in it while it is empty. Every field of the app is this one (the owner, 2026-12-28).
  */
+@Composable
+internal fun PillField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val brown = PhotoPackColors.Brown
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(PillHeight)
+            .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
+            .background(PhotoPackColors.Cream, CircleShape)
+            .padding(start = 16.dp, end = if (trailing == null) 16.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading?.invoke()
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
+                cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
+                visualTransformation = visualTransformation,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = hint },
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+/** The search field. With [onFilter] the filter icon is inside it, blue when [filtered]. */
 @Composable
 internal fun SearchField(
     text: String,
@@ -354,45 +400,36 @@ internal fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val focus = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
     val brown = PhotoPackColors.Brown
-    Row(
-        modifier
-            .height(PillHeight)
-            .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
-            .background(PhotoPackColors.Cream, CircleShape)
-            .padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onFilter == null) Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp))
-        Box(Modifier.weight(1f)) {
-            if (text.isEmpty()) Text(stringResource(hint), color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
-                value = text,
-                onValueChange = onText,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
-                cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-            )
-        }
-        val label = stringResource(Res.string.search_filter)
-        if (onFilter != null) Box(
-            Modifier
-                .size(PillHeight)
-                .clip(CircleShape)
-                .clickable(role = Role.Button) {
-                    focus.clearFocus()
-                    onFilter()
+    val label = stringResource(Res.string.search_filter)
+    PillField(
+        value = text,
+        onValueChange = onText,
+        hint = stringResource(hint),
+        modifier = modifier,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        leading = if (onFilter != null) null else {
+            { Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp)) }
+        },
+        trailing = if (onFilter == null) null else {
+            {
+                Box(
+                    Modifier
+                        .size(PillHeight)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) {
+                            focus.clearFocus()
+                            onFilter()
+                        }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
                 }
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
-        }
-    }
+            }
+        },
+    )
 }
 
 /** What a screen reader calls a view. */
@@ -457,7 +494,7 @@ internal fun SearchResults(
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LineSpace),
     ) {
         if (people.isNotEmpty()) {
             item { SectionHeading(SearchKind.People.title) }
@@ -512,9 +549,9 @@ private fun <T> Cells(row: List<T>, columns: Int, cell: @Composable (T) -> Unit)
 
 @Composable
 private fun FoundRow(title: String, count: Int, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(LineSpace)) {
         Text("$title · $count", color = PhotoPackColors.Brown)
-        HorizontalDivider(color = PhotoPackColors.Edge)
+        BoxDivider(0.dp)
     }
 }
 

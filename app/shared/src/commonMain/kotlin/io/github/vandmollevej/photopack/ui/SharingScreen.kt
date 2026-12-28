@@ -69,21 +69,16 @@ internal val Lifetimes: List<Pair<Int, StringResource>> = listOf(
     8760 to Res.string.share_1_year,
 )
 
-/** A choice among a few: blue when chosen, else the ring of the edge colour. */
+/** One of a few: the radio button of the app and the name. Every single choice of the app is this one. */
 @Composable
-internal fun Choice(label: String, chosen: Boolean, onClick: () -> Unit) {
-    val look = if (chosen) {
-        Modifier.background(PhotoPackColors.RoyalBlue)
-    } else {
-        Modifier.background(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
-    }
-    Box(
-        Modifier.height(PillHeight).clip(CircleShape).then(look)
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = EdgePadding),
-        contentAlignment = Alignment.Center,
+internal fun Choice(label: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(PillHeight).selectable(selected = chosen, role = Role.RadioButton, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, color = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown)
+        RadioDot(chosen)
+        Text(label, color = PhotoPackColors.Brown)
     }
 }
 
@@ -97,25 +92,11 @@ internal fun Choices(content: @Composable () -> Unit) {
 
 @Composable
 internal fun ShareField(value: String, onValueChange: (String) -> Unit, label: StringResource, hidden: Boolean = false) {
-    val brown = PhotoPackColors.Brown
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
+    PillField(
+        value,
+        onValueChange,
+        stringResource(label),
         visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = brown,
-            unfocusedTextColor = brown,
-            focusedContainerColor = PhotoPackColors.Cream,
-            unfocusedContainerColor = PhotoPackColors.Cream,
-            cursorColor = PhotoPackColors.RoyalBlue,
-            focusedBorderColor = PhotoPackColors.RoyalBlue,
-            unfocusedBorderColor = PhotoPackColors.Edge,
-            focusedLabelColor = PhotoPackColors.RoyalBlue,
-            unfocusedLabelColor = brown,
-        ),
-        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -373,6 +354,7 @@ private fun WhoMayShare(services: AppServices) {
     Scrolling {
         failure?.let { Failure(it) }
         if (saved) Line(stringResource(Res.string.share_saved))
+        Line(stringResource(Res.string.share_address))
         ShareField(address, { address = it }, Res.string.share_address)
         PillButton(Res.string.share_save, { save { services.api.setPublicUrl(address.trim()) } }, Modifier.fillMaxWidth())
         Line(stringResource(Res.string.share_who_hint))

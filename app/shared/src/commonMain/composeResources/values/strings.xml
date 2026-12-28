@@ -49,7 +49,7 @@
     <string name="menu_face_training">Face training</string>
     <string name="people_loading">Looking for people…</string>
     <string name="people_off">An administrator has switched face recognition off.</string>
-    <string name="people_not_set_up">Face recognition could not be started on the NAS.</string>
+    <string name="people_not_set_up">Face recognition could not be started on the server.</string>
     <string name="people_working">Looking for faces in the photos. The first time takes long, and people appear as they are found.</string>
     <string name="people_progress">%1$d of %2$d photos read</string>
     <string name="people_none_yet">No faces have been found yet.</string>
@@ -87,7 +87,7 @@
     <string name="setup_later">Set up later</string>
     <string name="setup_next">Next</string>
     <string name="setup_done">Done</string>
-    <string name="sync_folder">Where new photos go on the NAS</string>
+    <string name="sync_folder">Where new photos go on the server</string>
     <string name="sync_no_folder">You may not upload to any folder yet.</string>
     <string name="sync_access">PhotoPack needs to see the photos on this phone to upload them.</string>
     <string name="sync_access_ask">Allow access to photos</string>
@@ -95,36 +95,36 @@
     <string name="sync_access_limited">PhotoPack sees only the photos you have chosen. Photos deleted on the phone are then not noticed.</string>
     <string name="sync_enabled">Upload new photos automatically</string>
     <string name="sync_scope">Which photos are uploaded?</string>
-    <string name="sync_delete_scope">When you delete a photo on the phone, you are asked about the NAS. For which photos?</string>
+    <string name="sync_delete_scope">When you delete a photo on the phone, you are asked about the server. For which photos?</string>
     <string name="sync_all">All photos</string>
     <string name="sync_only_new">Only new ones</string>
     <string name="sync_screenshots">Put screenshots in a folder of their own</string>
     <string name="sync_screenshot_folder">Name of the folder</string>
-    <string name="sync_move_screenshots">Also move screenshots that are already on the NAS</string>
+    <string name="sync_move_screenshots">Also move screenshots that are already on the server</string>
     <string name="sync_mobile_data">Also upload on mobile data</string>
     <string name="sync_date_in_name">Put the date in the file name</string>
     <string name="sync_keep_live">Also save the video of Live Photos</string>
-    <string name="sync_remove">Remove photos from this phone when they are on the NAS</string>
+    <string name="sync_remove">Remove photos from this phone when they are on the server</string>
     <string name="sync_remove_scope">Which photos may be removed?</string>
     <string name="sync_delete_silently">Let PhotoPack remove without asking each time</string>
     <string name="sync_remove_limits">A photo is removed when one of these limits is passed. The oldest go first.</string>
     <string name="sync_max_days">Keep photos for this many days</string>
     <string name="sync_max_count">Keep at most this many photos</string>
     <string name="sync_max_gigabytes">Keep at most this many GB of photos</string>
-    <string name="sync_remove_all">No limit is set: every photo is removed from this phone as soon as it is on the NAS.</string>
+    <string name="sync_remove_all">No limit is set: every photo is removed from this phone as soon as it is on the server.</string>
     <string name="sync_remove_live">The video of a Live Photo is not saved, so it is lost when the photo is removed.</string>
     <string name="sync_status">Uploaded: %1$d, waiting: %2$d</string>
-    <string name="conflict_title">A different photo with this name is already on the NAS.</string>
+    <string name="conflict_title">A different photo with this name is already on the server.</string>
     <string name="conflict_on_phone">On the phone</string>
-    <string name="conflict_on_server">On the NAS</string>
+    <string name="conflict_on_server">On the server</string>
     <string name="conflict_no_place">No location</string>
     <string name="conflict_for_all">Do the same for all</string>
     <string name="conflict_keep_both">Keep both</string>
-    <string name="conflict_replace">Replace the one on the NAS</string>
+    <string name="conflict_replace">Replace the one on the server</string>
     <string name="conflict_skip">Skip</string>
-    <string name="deleted_title">Deleted on this phone: %1$d. Delete them on the NAS too? They go to the recycle bin there.</string>
-    <string name="deleted_delete">Delete on the NAS too</string>
-    <string name="deleted_keep">Keep on the NAS</string>
+    <string name="deleted_title">Deleted on this phone: %1$d. Delete them on the server too? They go to the recycle bin there.</string>
+    <string name="deleted_delete">Delete on the server too</string>
+    <string name="deleted_keep">Keep on the server</string>
     <string name="empty_screen">Nothing here yet</string>
     <string name="view_filled">Filled</string>
     <string name="view_squares">Squares</string>
@@ -170,9 +170,9 @@
     <string name="problem_server_empty">Enter a QuickConnect ID or an address.</string>
     <string name="problem_server_plain_http">Only secure addresses (https) can be used.</string>
     <string name="problem_server_invalid">That is not a valid QuickConnect ID or address.</string>
-    <string name="problem_quickconnect_not_found">No NAS with that QuickConnect ID was found.</string>
-    <string name="problem_no_direct_route">The NAS was found, but it cannot be reached directly. PhotoPack cannot use the QuickConnect relay. Use a domain name that reaches the NAS from the internet, a VPN, or the home network.</string>
-    <string name="problem_unreachable">The NAS cannot be reached. Check the address, your internet connection and that the NAS is switched on, then try again.</string>
+    <string name="problem_quickconnect_not_found">No server with that QuickConnect ID was found.</string>
+    <string name="problem_no_direct_route">The server was found, but it cannot be reached directly. PhotoPack cannot use the QuickConnect relay. Use a domain name that reaches the server from the internet, a VPN, or the home network.</string>
+    <string name="problem_unreachable">The server cannot be reached. Check the address, your internet connection and that the server is switched on, then try again.</string>
     <string name="problem_certificate">This phone does not trust the certificate of the server. Use the domain name that the certificate was made for, not an IP address.</string>
     <string name="problem_not_dsm">Something answered, but it is not the Synology DSM that was asked for.</string>
     <string name="problem_wrong_credentials">Wrong user name or password.</string>
@@ -185,14 +185,14 @@
     <string name="problem_password_expired">The password has expired. Change it in DSM.</string>
     <string name="problem_password_must_change">DSM requires a new password. Change it in DSM.</string>
     <string name="problem_session_ended">DSM has ended your login. Log in again.</string>
-    <string name="problem_photopack_missing">PhotoPack was not found on the NAS. In DSM, open Package Center, install the PhotoPack package and start it, then try again.</string>
-    <string name="problem_photopack_down">PhotoPack on the NAS is not answering. In DSM, open Package Center and check that PhotoPack is running, then try again.</string>
-    <string name="problem_home_network_only">PhotoPack on the NAS did not let this phone in. For now it only works on your home network, so connect to your home Wi-Fi. If you are at home already, check in Package Center that PhotoPack is installed and running.</string>
+    <string name="problem_photopack_missing">PhotoPack was not found on the server. In DSM, open Package Center, install the PhotoPack package and start it, then try again.</string>
+    <string name="problem_photopack_down">PhotoPack on the server is not answering. In DSM, open Package Center and check that PhotoPack is running, then try again.</string>
+    <string name="problem_home_network_only">PhotoPack on the server did not let this phone in. For now it only works on your home network, so connect to your home Wi-Fi. If you are at home already, check in Package Center that PhotoPack is installed and running.</string>
     <string name="problem_login_check_failed">PhotoPack could not check your login with DSM. Try again in a minute.</string>
-    <string name="problem_server_failed">PhotoPack on the NAS reported an error. Try again later.</string>
-    <string name="problem_server_too_old">The PhotoPack package on the NAS is too old for this app. Install the newest PhotoPack package in Package Center.</string>
-    <string name="problem_server_too_new">The PhotoPack package on the NAS is newer than this app. Update the app.</string>
-    <string name="problem_server_version">This app and the PhotoPack package on the NAS do not fit together. Update the app or the package.</string>
+    <string name="problem_server_failed">PhotoPack on the server reported an error. Try again later.</string>
+    <string name="problem_server_too_old">The PhotoPack package on the server is too old for this app. Install the newest PhotoPack package in Package Center.</string>
+    <string name="problem_server_too_new">The PhotoPack package on the server is newer than this app. Update the app.</string>
+    <string name="problem_server_version">This app and the PhotoPack package on the server do not fit together. Update the app or the package.</string>
     <string name="problem_still_reading">PhotoPack is still reading your photo folders for the first time. More photos will come, so try again in a few minutes.</string>
     <string name="problem_dsm_error">DSM answered with an error.</string>
     <string name="problem_unexpected">Something unexpected happened. Try again.</string>
@@ -279,7 +279,7 @@
     <string name="action_location">Location</string>
     <string name="action_delete">Delete</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_delete_question">Move %1$d to the recycle bin on the NAS?</string>
+    <string name="action_delete_question">Move %1$d to the recycle bin on the server?</string>
     <string name="action_done">%1$d changed.</string>
     <string name="action_failed">%1$d changed, %2$d could not be.</string>
     <string name="action_copied">Copied.</string>
@@ -319,7 +319,7 @@
     <string name="tag_save">Save</string>
     <string name="tag_saved">%1$d files tagged.</string>
     <string name="tag_not_saved">%1$d files could not be tagged.</string>
-    <string name="tag_no_write">PhotoPack may not change files in this folder. Give it write access on the NAS.</string>
+    <string name="tag_no_write">PhotoPack may not change files in this folder. Give it write access on the server.</string>
     <string name="viewer_more">More</string>
     <string name="viewer_share">Share</string>
     <string name="viewer_favorite">Favourite</string>
@@ -368,5 +368,34 @@
         <item>October</item>
         <item>November</item>
         <item>December</item>
+    </string-array>
+    <string name="action_person">Person</string>
+    <string name="action_move_album">Move to album</string>
+    <string name="details_add_person">+ Add person</string>
+    <string name="details_add_location">+ Add a location</string>
+    <string name="details_add_tags">+ Add tags</string>
+    <string name="details_add_caption">+ Add a caption</string>
+    <string name="details_caption">Caption</string>
+    <string name="details_name">File name</string>
+    <string name="details_screenshot">Screenshot</string>
+    <string name="details_not_saved">That could not be saved.</string>
+    <string name="details_size">%1$s MP • %2$d × %3$d</string>
+    <string name="tags_search">Search tags</string>
+    <string name="tags_create">+ Create tag</string>
+    <string name="tags_add_icon">+ Add icon</string>
+    <string name="tags_icon">Icon</string>
+    <string name="tags_icon_search">Search</string>
+    <string name="tags_icon_all">All</string>
+    <string name="tags_remove">Remove %1$s</string>
+    <string name="ok">OK</string>
+    <string name="album_new_plus">+ New album</string>
+    <string-array name="viewer_weekdays">
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+        <item>Sunday</item>
     </string-array>
 </resources>

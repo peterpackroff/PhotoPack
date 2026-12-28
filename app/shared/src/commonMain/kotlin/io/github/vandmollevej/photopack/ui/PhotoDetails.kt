@@ -1,0 +1,261 @@
+package io.github.vandmollevej.photopack.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.net.ApiResult
+import io.github.vandmollevej.photopack.net.PeopleResult
+import io.github.vandmollevej.photopack.net.PhotoDetails
+import io.github.vandmollevej.photopack.net.TagCount
+import io.github.vandmollevej.photopack.net.photoDetails
+import io.github.vandmollevej.photopack.net.photoPeople
+import io.github.vandmollevej.photopack.net.renamePhoto
+import io.github.vandmollevej.photopack.net.setCaption
+import io.github.vandmollevej.photopack.net.tags
+import io.github.vandmollevej.photopack.resources.*
+import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringArrayResource
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+
+private val CardShape = RoundedCornerShape(24.dp)
+
+/** Three tags are in sight in their row: three circles of 44 and the room between them. */
+private val TagWindow = 148.dp
+
+/**
+ * What is under the picture after a swipe up: the album, the people, the place, the tags, the caption, and the date with
+ * the name of the file. Everything can be changed. [ViewerActions.revision] goes up when something was changed elsewhere.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: ViewerActions, modifier: Modifier = Modifier) {
+    var saved by remember(photo.id) { mutableStateOf(0) }
+    val details by produceState<PhotoDetails?>(null, photo.id, actions.revision, saved) {
+        val found = services.api.photoDetails(photo.id)
+        if (found is ApiResult.Ok) value = found.value
+    }
+    val people by produceState<List<String>>(emptyList(), photo.id, actions.revision) {
+        val found = services.api.photoPeople(photo.id)
+        if (found is PeopleResult.Ok) value = found.value.mapNotNull { it.name }.distinct()
+    }
+    val tags by produceState<List<TagCount>>(emptyList(), photo.id, actions.revision) {
+        val found = services.api.tags()
+        if (found is ApiResult.Ok) value = found.value
+    }
+    Column(
+        modifier.verticalScroll(rememberScrollState()).padding(EdgePadding),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        DetailCard({ actions.onAlbum(photo) }) {
+            CardIcon(Symbols.PhotoAlbum)
+            Link(stringResource(Res.string.action_move_album))
+        }
+        DetailCard({ actions.onAddPerson(photo) }) {
+            CardIcon(Symbols.Person)
+            FlowRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                people.forEach { name ->
+                    Text(
+                        name,
+                        color = PhotoPackColors.Cream,
+                        modifier = Modifier.background(PhotoPackColors.RoyalBlue, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            Text(stringResource(Res.string.details_add_person), color = PhotoPackColors.RoyalBlue)
+        }
+        DetailCard({ actions.onLocation(photo) }) {
+            CardIcon(Symbols.LocationOn)
+            val place = details?.place ?: photo.place
+            if (place == null) {
+                Link(stringResource(Res.string.details_add_location))
+            } else {
+                Text(place, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            }
+        }
+        DetailCard({ actions.onTags(photo) }) {
+            CardIcon(SearchSymbols.Tag)
+            Row(Modifier.width(TagWindow).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tags.sortedByDescending { it.count }.forEach { tag ->
+                    val icon = tagIcon(tag.icon) ?: return@forEach
+                    // What a tap on one of these does is not decided yet: it does nothing, and does not open the box.
+                    IconRing(Modifier.size(TopButtonSize).clickable(remember { MutableInteractionSource() }, indication = null) {}) {
+                        Icon(icon, contentDescription = tag.name, tint = PhotoPackColors.Brown)
+                    }
+                }
+            }
+            Link(stringResource(Res.string.details_add_tags))
+        }
+        Caption(photo, services, details?.caption.orEmpty()) { saved++ }
+        DateCard(photo, services, details) { saved++ }
+    }
+}
+
+@Composable
+private fun DetailCard(onClick: (() -> Unit)?, content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .border(1.dp, PhotoPackColors.Edge, CardShape)
+            .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun CardIcon(icon: ImageVector) {
+    Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
+}
+
+/** The blue words at the right of a card. */
+@Composable
+private fun RowScope.Link(text: String) {
+    Text(text, color = PhotoPackColors.RoyalBlue, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.weight(1f))
+}
+
+@Composable
+private fun Caption(photo: Photo, services: AppServices, caption: String, onSaved: () -> Unit) {
+    var editing by remember(photo.id) { mutableStateOf(false) }
+    var typed by remember(photo.id, caption) { mutableStateOf(caption) }
+    var problem by remember(photo.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val notSaved = stringResource(Res.string.details_not_saved)
+    val open: (() -> Unit)? = if (editing) null else { { editing = true } }
+    DetailCard(open) {
+        CardIcon(PenSymbol)
+        if (editing) {
+            PillField(
+                typed,
+                { typed = it.take(1000) },
+                stringResource(Res.string.details_caption),
+                Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    focus.clearFocus()
+                    scope.launch {
+                        val error = services.api.setCaption(photo.id, typed)
+                        problem = error?.ifBlank { notSaved }
+                        if (error == null) {
+                            editing = false
+                            onSaved()
+                        }
+                    }
+                }),
+            )
+        } else if (caption.isBlank()) {
+            Link(stringResource(Res.string.details_add_caption))
+        } else {
+            Text(caption, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        }
+    }
+    problem?.let { Text(it, color = PhotoPackColors.Brown) }
+}
+
+/** "Monday • 28 Dec 2026 • 09.11", the name of the file, and the size. */
+@Composable
+private fun DateCard(photo: Photo, services: AppServices, details: PhotoDetails?, onSaved: () -> Unit) {
+    val months = stringArrayResource(Res.array.viewer_months)
+    val weekdays = stringArrayResource(Res.array.viewer_weekdays)
+    val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
+    val days = photo.takenAtEpochMillis.floorDiv(86_400_000L)
+    val weekday = weekdays.getOrNull((days + 3).mod(7L).toInt()).orEmpty() // 1 January 1970 was a Thursday.
+    val minutes = (photo.takenAtEpochMillis.mod(86_400_000L) / 60_000L).toInt()
+    val time = "${(minutes / 60).toString().padStart(2, '0')}.${(minutes % 60).toString().padStart(2, '0')}"
+    val month = months.getOrNull(date.month - 1).orEmpty().take(3)
+
+    val file = details?.name.orEmpty()
+    val stem = file.substringBeforeLast('.')
+    var typed by remember(photo.id, file) { mutableStateOf(stem) }
+    var problem by remember(photo.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val notSaved = stringResource(Res.string.details_not_saved)
+    val width = details?.width ?: photo.width
+    val height = details?.height ?: photo.height
+
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, CardShape).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("$weekday • ${date.day} $month ${date.year} • $time", color = PhotoPackColors.Brown)
+        if (details != null) {
+            PillField(
+                typed,
+                { typed = it.take(100) },
+                stringResource(Res.string.details_name),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = {
+                    focus.clearFocus()
+                    val name = typed.trim()
+                    if (name.isNotEmpty() && name != stem) {
+                        scope.launch {
+                            val error = services.api.renamePhoto(photo.id, name)
+                            problem = error?.ifBlank { notSaved }
+                            if (error == null) onSaved()
+                        }
+                    }
+                }),
+            )
+        }
+        problem?.let { Text(it, color = PhotoPackColors.Brown) }
+        if (width > 0 && height > 0) {
+            val megapixels = (width.toLong() * height / 1_000_000f).roundToInt()
+            Text(stringResource(Res.string.details_size, megapixels.toString(), width, height), color = PhotoPackColors.Brown)
+        }
+    }
+}
+
+/** Material Symbols `edit`. */
+private val PenSymbol: ImageVector by lazy {
+    materialSymbol("edit", "M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Z")
+}

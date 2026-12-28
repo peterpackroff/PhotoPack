@@ -444,7 +444,7 @@ internal fun FooterEditor(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(if (listed == SearchKind.People) 3 else if (listed == SearchKind.Albums) 2 else 1),
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (listed == SearchKind.Places || listed == SearchKind.Tags) LineSpace else 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 when (listed) {
@@ -487,9 +487,9 @@ internal fun FooterEditor(
 /** A place or a tag in the editor: its name with a line under it, as in the search. */
 @Composable
 private fun ShortcutRow(name: String, modifier: Modifier) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LineSpace)) {
         Text(name, color = PhotoPackColors.Brown)
-        HorizontalDivider(color = PhotoPackColors.Edge)
+        BoxDivider(0.dp)
     }
 }
 

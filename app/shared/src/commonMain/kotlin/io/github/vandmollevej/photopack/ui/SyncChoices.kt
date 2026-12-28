@@ -48,23 +48,17 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 // The choices of the upload, each used both by the setup at the first login and by Settings, so that the two say the same.
-// Nothing new in look: brown text, the checkbox and the fields of the login, and the two pills of the footer buttons.
+// Nothing new in look: brown text, the checkbox and the fields of the login, and the radio button of the app.
 
 @Composable
 private fun Line(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown)
-
-/** One of two or more: the chosen one is the blue pill, the others the framed one, as the footer buttons are. */
-@Composable
-private fun Choice(text: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    if (chosen) TextPill(text, onClick, modifier) else QuietTextPill(text, onClick, modifier)
-}
 
 @Composable
 private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) {
     Line(title)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Choice(stringResource(Res.string.sync_all), !onlyNew, { onChoose(false) }, Modifier.weight(1f))
-        Choice(stringResource(Res.string.sync_only_new), onlyNew, { onChoose(true) }, Modifier.weight(1f))
+        Choice(stringResource(Res.string.sync_all), !onlyNew, Modifier.weight(1f)) { onChoose(false) }
+        Choice(stringResource(Res.string.sync_only_new), onlyNew, Modifier.weight(1f)) { onChoose(true) }
     }
 }
 
@@ -75,7 +69,7 @@ internal fun FolderChoice(folders: List<LibraryFolder>, settings: SyncSettings, 
     val writable = folders.filter { it.rights.upload }
     if (writable.isEmpty()) Line(Res.string.sync_no_folder)
     writable.forEach { folder ->
-        Choice(folder.name, folder.id == settings.folderId, { choose(settings.copy(folderId = folder.id)) }, Modifier.fillMaxWidth())
+        Choice(folder.name, folder.id == settings.folderId, Modifier.fillMaxWidth()) { choose(settings.copy(folderId = folder.id)) }
     }
 }
 
@@ -100,6 +94,7 @@ internal fun ScreenshotChoice(settings: SyncSettings, choose: (SyncSettings) -> 
     CheckRow(Res.string.sync_screenshots, settings.screenshotsApart) { choose(settings.copy(screenshotsApart = it)) }
     if (!settings.screenshotsApart) return
     var name by remember { mutableStateOf(settings.screenshotFolder) }
+    Line(Res.string.sync_screenshot_folder)
     LoginField(
         value = name,
         onValueChange = {
@@ -150,6 +145,7 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
 @Composable
 private fun NumberField(label: StringResource, value: Int, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(if (value == 0) "" else value.toString()) }
+    Line(label)
     LoginField(
         value = text,
         onValueChange = { typed ->
