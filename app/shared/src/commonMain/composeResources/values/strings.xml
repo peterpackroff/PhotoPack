@@ -26,7 +26,6 @@
     <string name="geotags_search">Search</string>
     <string name="geotags_sort_name">A–Z</string>
     <string name="geotags_sort_date">Date</string>
-    <string name="geotags_on_map">On the map</string>
     <string name="geotags_no_match">Nothing matches.</string>
     <string name="geotags_no_place">No place</string>
     <string name="geotags_count_one">1 photo</string>
@@ -207,13 +206,14 @@
     <string name="back">Back</string>
     <string name="album_new">New album</string>
     <string name="sort_name">Name</string>
+    <string name="sort">Sort</string>
     <string name="sort_date">Date created</string>
     <string name="album_add_to">Add to album</string>
     <string name="album_name">Name</string>
     <string name="album_create">Create</string>
     <string name="album_loading">Loading albums…</string>
     <string name="album_none">There are no albums yet.</string>
-    <string name="album_empty">There are no photos in this album.</string>
+    <string name="album_empty">Nothing here...</string>
     <string name="album_no_folder">You may not make albums in any folder.</string>
     <string name="album_moved">Photos moved: %1$d</string>
     <string name="album_not_moved">Photos that could not be moved: %1$d</string>
@@ -255,7 +255,7 @@
     <string name="problem_session_ended">DSM has ended your login. Log in again.</string>
     <string name="problem_photopack_missing">PhotoPack was not found. In DSM, open Package Center, install the PhotoPack package and start it, then try again.</string>
     <string name="problem_photopack_down">PhotoPack is not answering. In DSM, open Package Center and check that PhotoPack is running, then try again.</string>
-    <string name="problem_home_network_only">PhotoPack did not let this phone in. For now it only works on your home network, so connect to your home Wi-Fi. If you are at home already, check in Package Center that PhotoPack is installed and running.</string>
+    <string name="problem_home_network_only">Not on your home Wi-Fi\nFor now PhotoPack only works there.</string>
     <string name="problem_login_check_failed">PhotoPack could not check your login with DSM. Try again in a minute.</string>
     <string name="problem_server_failed">PhotoPack reported an error. Try again later.</string>
     <string name="problem_server_too_old">The PhotoPack package is too old for this app. Install the newest PhotoPack package in Package Center.</string>

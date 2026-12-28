@@ -52,8 +52,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.resources.Res
-import io.github.vandmollevej.photopack.resources.sort_date
-import io.github.vandmollevej.photopack.resources.sort_name
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -129,16 +127,6 @@ internal fun AlbumGrid(
             }
         }
         ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(bottom = contentPadding.calculateBottomPadding()))
-    }
-}
-
-/** The two ways to order the albums, at the top of Albums. */
-@Composable
-internal fun AlbumSortRow(sort: AlbumSort, onSort: (AlbumSort) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for ((choice, label) in listOf(AlbumSort.Name to Res.string.sort_name, AlbumSort.Date to Res.string.sort_date)) {
-            Choice(stringResource(label), choice == sort) { onSort(choice) }
-        }
     }
 }
 

@@ -143,6 +143,8 @@ internal fun BoxOverlay(
     /** Given for a box that hangs from the top of the screen, under this. */
     header: (@Composable () -> Unit)? = null,
     large: Boolean = false,
+    /** False for a box without the cross: it is closed by the button that opened it, or a touch outside it. */
+    cross: Boolean = true,
     /** The box reaches down to the bottom (or the bar), for a grid or a list that fills it. */
     tall: Boolean = large,
     /** The content fills the box to its edges, as a map does, and the cross lies on top of it. */
@@ -200,9 +202,11 @@ internal fun BoxOverlay(
                     .padding(BoxPadding),
                 verticalArrangement = Arrangement.spacedBy(ButtonGap),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
-                    CircleButton(PeopleSymbols.Close, close, onDismiss)
-                    if (title != null) Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
+                if (cross || title != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                        if (cross) CircleButton(PeopleSymbols.Close, close, onDismiss)
+                        if (title != null) Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
+                    }
                 }
                 Column(
                     Modifier

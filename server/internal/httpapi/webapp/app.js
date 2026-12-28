@@ -223,7 +223,7 @@ const VIEW_NAMES = { filled: 'Filled', squares: 'Squares', actual: 'Actual size'
 const lib = { photos: [], folders: [], loading: false, run: 0 };
 const state = {
   tab: 'photos', period: 'All', sort: 'captured', filter: 'all', media: '', view: store.get('view', 'actual'),
-  cell: store.get('cell', 170), showScreenshots: true, showShared: true, marked: new Set(), last: null,
+  cell: store.get('cell', 170), showScreenshots: true, marked: new Set(), last: null,
 };
 
 async function openLibrary() {
@@ -254,7 +254,6 @@ const byId = (ids) => lib.photos.filter((p) => ids.has(p.id));
 function shown() {
   const list = lib.photos.filter((p) => {
     if (!state.showScreenshots && p.screenshot && state.media !== 'screenshot') return false;
-    if (!state.showShared && p.shared_with_me && !p.mine && state.filter !== 'shared') return false;
     if (state.media === 'screenshot' && !p.screenshot) return false;
     if (state.media && state.media !== 'screenshot' && p.media !== state.media) return false;
     switch (state.filter) {
@@ -527,6 +526,8 @@ function closeLayer() { layer.replaceChildren(); }
 // The X of a box is always at the same place: its top left corner.
 const cross = () => round('close', 'Close', closeLayer);
 function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
+// The box of the sorting icon has no X: a touch outside it, the button included, closes it.
+function menu(...kids) { drop(...kids).firstChild.remove(); }
 function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
 const cancel = () => btn('Cancel', closeLayer, true);
 
@@ -534,7 +535,7 @@ function filterBox() {
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((t) => h('button' + (state.period === t ? '.on' : ''), { onclick: () => { state.period = t; closeLayer(); render(); } }, t)));
   const set = (key, value) => () => { state[key] = value; closeLayer(); render(); };
   const filter = (icon, label, value) => row(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
-  drop(seg,
+  menu(seg,
     h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added'), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured'), h('hr'),
     h('small', null, 'Filter:'),
     filter('', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
@@ -544,15 +545,14 @@ function filterBox() {
 }
 function mediaBox() {
   const media = (icon, label, value) => row(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
-  drop(media('photo_library', 'Photos', 'photo'), media('motion_photos_on', 'Live Photos', 'live'), media('play_arrow', 'Videos', 'video'), media('screenshot', 'Screenshots', 'screenshot'));
+  menu(media('photo_library', 'Photos', 'photo'), media('motion_photos_on', 'Live Photos', 'live'), media('play_arrow', 'Videos', 'video'), media('screenshot', 'Screenshots', 'screenshot'));
 }
 function viewBox() {
   const zoom = (by) => () => { state.cell = Math.min(400, Math.max(90, state.cell + by)); store.set('cell', state.cell); refresh(); };
-  drop(row('zoom_in', 'Zoom In', zoom(40)), row('zoom_out', 'Zoom Out', zoom(-40)),
+  menu(row('zoom_in', 'Zoom In', zoom(40)), row('zoom_out', 'Zoom Out', zoom(-40)),
     row('aspect_ratio', 'Aspect Ratio Grid', () => { state.view = state.view === 'actual' ? 'squares' : 'actual'; store.set('view', state.view); closeLayer(); render(); }, state.view === 'actual'),
     h('hr'), h('small', null, 'Show:'),
-    row('screenshot', 'Screenshots', () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots),
-    row('group', 'Shared with You', () => { state.showShared = !state.showShared; render(); viewBox(); }, state.showShared));
+    row('screenshot', 'Screenshots', () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
@@ -821,7 +821,7 @@ async function showPlaces() {
   const search = field('Search');
   const rows = h('div');
   const folded = {};
-  let byDate = false;
+  let byDate = true;
   const summary = (n) => n.count + ' photos' + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
@@ -850,7 +850,8 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), 'New place') : null;
-  box('Geotags', leaveOver, [search, btn('A–Z', () => { byDate = false; draw(); }, true), btn('Date', () => { byDate = true; draw(); }, true), btn('Map', showMap, true), create], h('main', null, rows));
+  box('Geotags', leaveOver, [search, round('swap_vert', 'Sort', () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); drop(sort('Date', true), sort('A–Z', false)); }),
+    h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), 'Map'), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
   let query = PLACE_PARAMS(country, place);
@@ -871,10 +872,12 @@ async function showPlace(country, place, from, to) {
   };
   const cities = country ? country.places || [] : [];
   const nextCity = () => { const i = cities.findIndex((c) => c.name === place); return showPlace(country, i + 1 < cities.length ? cities[i + 1].name : undefined, from, to); };
+  // These come with the marking, as in the app.
+  const picked = (b) => { b.classList.add('selonly'); return b; };
   showSet(country ? country.name : 'No place', data.items, showPlaces,
     btn(from || to ? (from || '') + ' – ' + (to || '') : 'All time', period, true), cities.length ? btn(place || 'All places', nextCity, true) : null,
-    btn('Select all', () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true), btn('Set place', () => placeBox(marked(), again)),
-    btn('Remove place', () => change('clear'), true), btn('Reset place', () => change('reset'), true));
+    picked(btn('Select all', () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true)), picked(btn('Set place', () => placeBox(marked(), again))),
+    picked(btn('Remove place', () => change('clear'), true)), picked(btn('Reset place', () => change('reset'), true)));
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
 let borders = null;
@@ -894,7 +897,9 @@ async function worldMap(map, points, open, own) {
   const canvas = map.querySelector('canvas');
   const width = map.clientWidth, height = map.clientHeight;
   canvas.width = width; canvas.height = height;
-  let scale = width / 1000, ox = 0, oy = (height - width) / 2;
+  // It opens zoomed in so that it fills the whole box, around Europe (10° east, 50° north).
+  const clamp = (v, low) => Math.min(0, Math.max(low, v));
+  let scale = Math.max(width, height) / 1000, ox = clamp(width / 2 - wx(10) * scale, width - 1000 * scale), oy = clamp(height / 2 - wy(50) * scale, height - 1000 * scale);
   let marked = null;
   const draw = () => {
     const g = canvas.getContext('2d');
@@ -947,8 +952,8 @@ async function showMap() {
   const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
-  box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); },
+  box('Geotags', leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), 'List')], map);
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('', data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 
@@ -1384,7 +1389,7 @@ function albumFilterBox(list) {
   }, albumKind === value);
   const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
   drop(kind('person', 'People', 'people'), kind('location_on', 'Places', 'places'), kind('photo_album', 'Albums', 'albums'), kind('sell', 'Tags', 'tags'),
-    h('hr'), sort('Name', 'name'), sort('Date created', 'created'));
+    h('hr'), sort('Date created', 'created'), sort('Name', 'name'));
 }
 async function showAlbum(a) {
   closeLayer();

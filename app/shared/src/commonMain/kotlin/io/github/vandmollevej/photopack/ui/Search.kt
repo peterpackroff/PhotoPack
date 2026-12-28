@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -143,7 +144,7 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 @Composable
 internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding - (CircleSize - TopButtonSize) / 2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
@@ -191,7 +192,6 @@ internal data class LibraryView(
     val columns: Int = 3,
     val aspectGrid: Boolean = false,
     val screenshots: Boolean = true,
-    val sharedWithYou: Boolean = true,
 ) {
     val mode: ViewMode get() = if (aspectGrid) ViewMode.ActualSize else ViewMode.Filled
 
@@ -199,8 +199,7 @@ internal data class LibraryView(
     fun apply(photos: List<Photo>): List<Photo> {
         val kept = photos.filter {
             filter.shows(it) &&
-                (screenshots || !it.isScreenshot || filter == ItemFilter.Screenshots) &&
-                (sharedWithYou || !it.sharedWithMe || it.mine || filter == ItemFilter.SharedWithYou)
+                (screenshots || !it.isScreenshot || filter == ItemFilter.Screenshots)
         }
         // The overview sorts by the time of a photo, so by date added it gets that time. It is only for showing.
         return if (byAdded) kept.map { it.copy(takenAtEpochMillis = it.addedAtEpochMillis) } else kept
@@ -220,6 +219,8 @@ internal fun SortMenu(
     onKind: ((SearchKind?) -> Unit)? = null,
     /** What stands over the box, at the top of the screen; without it the box is in the middle. */
     header: (@Composable () -> Unit)? = null,
+    /** Years, Months or All, at the top of the box and one with it. */
+    periods: (@Composable () -> Unit)? = null,
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var options by remember { mutableStateOf(false) }
@@ -227,8 +228,12 @@ internal fun SortMenu(
         onView(view.copy(filter = filter))
         onDismiss()
     }
-    BoxOverlay(onDismiss, header = header) {
+    BoxOverlay(onDismiss, header = header, cross = false) {
         Column(Modifier.fillMaxWidth()) {
+            if (periods != null) {
+                periods()
+                Spacer(Modifier.height(LineSpace))
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OrderCell(SearchSymbols.Added, stringResource(Res.string.sort_added), view.byAdded, Modifier.weight(1f)) {
                     onView(view.copy(byAdded = true))
@@ -274,9 +279,6 @@ internal fun SortMenu(
                 MenuHeading(stringResource(Res.string.view_show))
                 MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
                     onView(view.copy(screenshots = !view.screenshots))
-                }
-                MenuRow(stringResource(Res.string.items_shared), chosen = view.sharedWithYou, icon = Symbols.Group) {
-                    onView(view.copy(sharedWithYou = !view.sharedWithYou))
                 }
             }
         }
@@ -509,8 +511,19 @@ internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort)
         }
         BoxDivider(0.dp)
         Column(Modifier.fillMaxWidth()) {
-            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
             MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
+            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
+        }
+    }
+}
+
+/** The box of the sort icon: the cross, and one line for each order, the chosen one ticked. */
+@Composable
+internal fun SortBox(orders: List<Pair<String, Boolean>>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    BoxOverlay(onDismiss) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
+        Column(Modifier.fillMaxWidth()) {
+            orders.forEachIndexed { index, (name, chosen) -> MenuRow(name, chosen = chosen) { onChoose(index) } }
         }
     }
 }

@@ -617,6 +617,79 @@ paths:
             video/quicktime: { schema: { type: string, format: binary } }
         "404":
           $ref: "#/components/responses/NotFound"
+  /duplicates:
+    get:
+      tags: [photos]
+      summary: Find photos and videos that are duplicates, with where each one lies
+      description: |
+        Looks in the folders the caller may read. Every parameter named in match must agree: content (the same bytes),
+        visual (the pictures look the same; not videos), taken, name, size, dimensions, position. Content and visual read
+        files in the background: ask again until pending is 0. Nothing is changed.
+      parameters:
+        - { name: match, in: query, schema: { type: string, default: content }, description: "comma-separated" }
+        - { name: similarity, in: query, schema: { type: integer, minimum: 0, maximum: 7, default: 4 }, description: "with visual: 0 is strictest" }
+        - { name: folder_id, in: query, schema: { type: array, items: { type: string } }, description: "only these folders" }
+        - { name: include_ignored, in: query, schema: { type: boolean } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200": { description: "match, total_groups, pending, next_offset and groups [{photos (a photo with size and location {folder_name, folder_kind, album, path, video_path}), suggested_keep, reclaimable_bytes, ignored}]" }
+  /duplicates/resolve:
+    post:
+      tags: [photos]
+      summary: In each group, keep some and move the others to the recycle bin
+      description: |
+        Takes the Delete right in the folder of each deleted photo. Nothing is deleted when a photo to keep is missing, or
+        when the two are one and the same file. Favorites of a deleted photo move to the first kept one. At most 500
+        photos are deleted at a time.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [groups]
+              properties:
+                groups:
+                  type: array
+                  items:
+                    type: object
+                    required: [keep, delete]
+                    properties:
+                      keep: { type: array, items: { type: string }, minItems: 1 }
+                      delete: { type: array, items: { type: string }, minItems: 1 }
+      responses:
+        "200": { description: "changed and deleted (the same number) and failed [{photo_id, error}]" }
+  /duplicates/ignore:
+    post:
+      tags: [photos]
+      summary: Mark photos as not duplicates of each other (for the caller only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_ids]
+              properties:
+                photo_ids: { type: array, items: { type: string }, minItems: 2, maxItems: 100 }
+      responses:
+        "200": { description: "changed (a number)" }
+  /duplicates/unignore:
+    post:
+      tags: [photos]
+      summary: Take back that photos are not duplicates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_ids]
+              properties:
+                photo_ids: { type: array, items: { type: string }, minItems: 2, maxItems: 100 }
+      responses:
+        "200": { description: "changed (a number)" }
   /photos/delete:
     post:
       tags: [photos]

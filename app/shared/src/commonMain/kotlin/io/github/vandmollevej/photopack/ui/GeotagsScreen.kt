@@ -75,7 +75,6 @@ import io.github.vandmollevej.photopack.resources.geotags_loading
 import io.github.vandmollevej.photopack.resources.geotags_list
 import io.github.vandmollevej.photopack.resources.geotags_map
 import io.github.vandmollevej.photopack.resources.geotags_no_match
-import io.github.vandmollevej.photopack.resources.geotags_on_map
 import io.github.vandmollevej.photopack.resources.geotags_search
 import io.github.vandmollevej.photopack.resources.geotags_sort_date
 import io.github.vandmollevej.photopack.resources.geotags_sort_name
@@ -91,6 +90,7 @@ import io.github.vandmollevej.photopack.resources.geotags_remove_place
 import io.github.vandmollevej.photopack.resources.geotags_save
 import io.github.vandmollevej.photopack.resources.geotags_search_city
 import io.github.vandmollevej.photopack.resources.geotags_select_all
+import io.github.vandmollevej.photopack.resources.sort
 import io.github.vandmollevej.photopack.resources.geotags_set_place
 import io.github.vandmollevej.photopack.resources.geotags_undo
 import io.github.vandmollevej.photopack.resources.geotags_write_files
@@ -140,7 +140,8 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     val icons = rememberIconSet()
     var camera by remember { mutableStateOf<MapCamera?>(null) }
     var query by remember { mutableStateOf("") }
-    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY) == "date") }
+    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY) != "name") }
+    var sortOpen by remember { mutableStateOf(false) }
     val atTop = state.open == null && !picking && !pickingPeriod
 
     if (choosingIcon) {
@@ -178,7 +179,13 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             }
         },
         header = if (atTop) {
-            { TextPill(stringResource(if (onMap) Res.string.geotags_list else Res.string.geotags_map), onClick = { onMap = !onMap }) }
+            {
+                TextPill(
+                    stringResource(if (onMap) Res.string.geotags_list else Res.string.geotags_map),
+                    onClick = { onMap = !onMap },
+                    icon = if (onMap) SearchSymbols.ListBulleted else Symbols.LocationOn,
+                )
+            }
         } else {
             null
         },
@@ -230,10 +237,8 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 query = query,
                 onQueryChange = { query = it },
                 byDate = byDate,
-                onSort = {
-                    byDate = it
-                    services.store.write(SORT_KEY, if (it) "date" else "name")
-                },
+                sorting = sortOpen,
+                onSort = { sortOpen = true },
                 onOpen = controller::open,
                 onRetry = controller::retry,
             )
@@ -260,6 +265,21 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 onRetry = controller::retry,
             )
         }
+    }
+    if (sortOpen) {
+        SystemBack { sortOpen = false }
+        SortBox(
+            listOf(
+                stringResource(Res.string.geotags_sort_date) to byDate,
+                stringResource(Res.string.geotags_sort_name) to !byDate,
+            ),
+            onChoose = {
+                byDate = it == 0
+                services.store.write(SORT_KEY, if (byDate) "date" else "name")
+                sortOpen = false
+            },
+            onDismiss = { sortOpen = false },
+        )
     }
 }
 
@@ -298,7 +318,8 @@ private fun PlacesList(
     query: String,
     onQueryChange: (String) -> Unit,
     byDate: Boolean,
-    onSort: (Boolean) -> Unit,
+    sorting: Boolean,
+    onSort: () -> Unit,
     onOpen: (OpenPlace) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -318,10 +339,9 @@ private fun PlacesList(
                 )
             }
             Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GeotagsField(query, Res.string.geotags_search, onQueryChange)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SortPill(stringResource(Res.string.geotags_sort_name), selected = !byDate) { onSort(false) }
-                    SortPill(stringResource(Res.string.geotags_sort_date), selected = byDate) { onSort(true) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1f)) { GeotagsField(query, Res.string.geotags_search, onQueryChange) }
+                    CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = onSort, selected = sorting)
                 }
             }
             val wanted = query.trim()
@@ -443,26 +463,6 @@ private fun AddressRow(text: String, onClick: () -> Unit) {
     }
 }
 
-/** The chosen order is the blue pill, the other the framed one. */
-@Composable
-private fun SortPill(text: String, selected: Boolean, onClick: () -> Unit) {
-    if (!selected) {
-        TextPill(text, onClick)
-        return
-    }
-    Box(
-        Modifier
-            .height(40.dp)
-            .clip(CircleShape)
-            .background(PhotoPackColors.RoyalBlue)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = PhotoPackColors.Cream)
-    }
-}
-
 /** The map of the world with a pin where photos were taken; the kept pins show at once. */
 @Composable
 private fun PlacesMap(
@@ -473,7 +473,6 @@ private fun PlacesMap(
     onOpen: (OpenPlace) -> Unit,
     onRetry: () -> Unit,
 ) {
-    val title = stringResource(Res.string.geotags_on_map)
     Column(Modifier.fillMaxSize()) {
         state.pointsProblem?.let {
             Column(Modifier.padding(horizontal = EdgePadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -488,7 +487,7 @@ private fun PlacesMap(
             onPlace = { onOpen(OpenPlace(null, it.name, null, it.first, it.last, ownPlace = it.id)) },
             camera = camera,
             onCameraChange = onCameraChange,
-            onOpen = { area, _ -> onOpen(OpenPlace(null, title, null, "", "", area)) },
+            onOpen = { area, _ -> onOpen(OpenPlace(null, "", null, "", "", area)) },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         )
     }
@@ -496,16 +495,18 @@ private fun PlacesMap(
 
 /** A pill with a frame in the edge colour and brown text, as the button that changes the view of the photos is. */
 @Composable
-private fun TextPill(text: String, onClick: () -> Unit) {
-    Box(
+private fun TextPill(text: String, onClick: () -> Unit, icon: ImageVector? = null) {
+    Row(
         Modifier
             .height(40.dp)
             .clip(CircleShape)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
         Text(text, color = PhotoPackColors.Brown)
     }
 }
@@ -534,11 +535,17 @@ private fun PlaceOfPhotos(
     val open = state.open ?: return
     val cities = state.summary?.countries?.firstOrNull { it.code == open.country }?.places?.map { it.name }.orEmpty()
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                if (open.country == null && open.area == null && open.ownPlace == null) stringResource(Res.string.geotags_no_place) else open.name,
-                color = PhotoPackColors.Brown,
-            )
+        Column(
+            Modifier.padding(start = EdgePadding, end = EdgePadding, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // A place tapped on the map has no name, so it has no heading either.
+            if (open.area == null || open.name.isNotEmpty()) {
+                Text(
+                    if (open.country == null && open.area == null && open.ownPlace == null) stringResource(Res.string.geotags_no_place) else open.name,
+                    color = PhotoPackColors.Brown,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextPill(state.period?.text ?: stringResource(Res.string.geotags_all_time), onClick = onPickPeriod)
                 if (cities.isNotEmpty()) {
@@ -559,7 +566,6 @@ private fun PlaceOfPhotos(
                     selection = selection,
                     onSelectionChange = onSelectionChange,
                     thumbnails = services.thumbnails,
-                    tapSelects = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 state.photosPhase == GeotagsPhase.Failed ->
@@ -607,18 +613,17 @@ private fun PlaceOfPhotos(
                     PillButton(Res.string.geotags_undo, onUndo, Modifier.fillMaxWidth(), enabled = !state.working)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillButton(
-                    Res.string.geotags_select_all,
-                    { onSelectionChange(Selection(state.photos.map { it.id }.toSet())) },
-                    Modifier.weight(1f),
-                    enabled = state.photos.isNotEmpty() && !state.working,
-                )
-                if (selection.isSelecting) {
+            // The buttons come with the marking: a finger held on a photo starts it.
+            if (selection.isSelecting) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PillButton(
+                        Res.string.geotags_select_all,
+                        { onSelectionChange(Selection(state.photos.map { it.id }.toSet())) },
+                        Modifier.weight(1f),
+                        enabled = state.photos.isNotEmpty() && !state.working,
+                    )
                     Text(stringResource(Res.string.geotags_marked, selection.ids.size.toString()), color = PhotoPackColors.Brown)
                 }
-            }
-            if (selection.isSelecting) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(Res.string.geotags_set_place, onSetPlace, Modifier.weight(1f), enabled = !state.working)
                     PillButton(Res.string.geotags_remove_place, onClear, Modifier.weight(1f), enabled = !state.working)
