@@ -54,7 +54,8 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .bar .vbar{padding:0}.bar .acts{margin:0;flex:none;overflow:visible}.bar>:first-child{margin-left:auto}
 .veil{position:fixed;inset:0;z-index:15}.veil.dim,.veil.cover{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}.veil.cover{z-index:8}
 .box{position:fixed;inset:24px;margin:0 auto;max-width:1200px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;display:flex;flex-direction:column;overflow:hidden;z-index:9}
-.box .sub{padding:12px 24px}.box .sel{border-bottom:1px solid #E0D0C0}.box main{padding:0 24px 24px}
+.box .sub{padding:16px}
+.top{display:flex;align-items:center;gap:12px;flex:none}.top p{margin:0;font-weight:600}.box .sel{border-bottom:1px solid #E0D0C0}.box main{padding:0 24px 24px}
 .dlg{left:50%;top:50%;transform:translate(-50%,-50%);width:420px;max-width:calc(100% - 24px);gap:10px;max-height:calc(100% - 24px)}
 .dlg>p{margin:0;font-weight:600}
 .r{display:flex;align-items:center;gap:12px;min-height:36px;background:none;border:0;text-align:left;width:100%;padding:0;flex:none}
