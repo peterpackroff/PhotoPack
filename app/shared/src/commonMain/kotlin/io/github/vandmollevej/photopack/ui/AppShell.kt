@@ -492,7 +492,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         if (inside.isNotEmpty()) {
                             CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = { albumSortOpen = true }, selected = albumSortOpen)
                         }
-                        ViewModeButton(mode, onClick = { mode = mode.next() })
+                        ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
                         ShowLoading()
