@@ -107,6 +107,7 @@ import io.github.vandmollevej.photopack.domain.Route
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
+import io.github.vandmollevej.photopack.domain.groupTimeline
 import io.github.vandmollevej.photopack.net.ActionResult
 import io.github.vandmollevej.photopack.net.PlaceAction
 import io.github.vandmollevej.photopack.net.ThumbFit
@@ -180,6 +181,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var period by remember { mutableStateOf<Zoom?>(null) }
+    var jumpTo by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf(LibraryView()) }
     // What the plus box works on: the marked photos, or the one that is open.
     var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -388,7 +390,18 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                         selection = selection,
                                         onSelectionChange = { selection = it },
                                         thumbnails = thumbnails,
-                                        onOpen = { photo -> viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo },
+                                        onOpen = { photo ->
+                                            // As on the iPhone: a year opens its months, and a month all photos at that place.
+                                            val at = period
+                                            if (at == null) {
+                                                viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo
+                                            } else {
+                                                jumpTo = groupTimeline(listOf(photo), at).first().key
+                                                period = if (at == Zoom.Year) Zoom.Month else null
+                                            }
+                                        },
+                                        jumpTo = jumpTo,
+                                        onJumped = { jumpTo = null },
                                         bottomPadding = footerHeight,
                                         modifier = Modifier.weight(1f),
                                         period = period,
@@ -727,6 +740,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                 period,
                                 onPeriod = {
                                     period = it
+                                    jumpTo = null
                                     sortOpen = false
                                 },
                                 Modifier.fillMaxWidth().padding(horizontal = EdgePadding),

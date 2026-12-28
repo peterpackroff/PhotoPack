@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -230,14 +231,14 @@ internal fun SortMenu(
                     onView(view.copy(byAdded = false))
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            BoxDivider()
             if (onKind != null) {
                 SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+                BoxDivider()
             }
-            Text(stringResource(Res.string.items_filter), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+            MenuHeading(stringResource(Res.string.items_filter))
             listOf(
-                ItemFilter.All to SearchSymbols.GridView,
+                ItemFilter.All to null,
                 ItemFilter.Favourites to SearchSymbols.Favorite,
                 ItemFilter.Edited to SearchSymbols.Tune,
                 ItemFilter.SharedWithYou to Symbols.Group,
@@ -247,15 +248,15 @@ internal fun SortMenu(
             ).forEach { (filter, icon) ->
                 MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
             }
-            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true) { media = !media }
+            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
             if (media) {
                 ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
             }
             MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide) {
                 show(ItemFilter.Hidden)
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
-            MenuRow(stringResource(Res.string.items_view_options), more = true) { options = !options }
+            BoxDivider()
+            MenuRow(stringResource(Res.string.items_view_options), more = true, open = options) { options = !options }
             if (options) {
                 MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
                     onView(view.copy(columns = (view.columns - 2).coerceAtLeast(1)))
@@ -266,8 +267,8 @@ internal fun SortMenu(
                 MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
                     onView(view.copy(aspectGrid = !view.aspectGrid))
                 }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
-                Text(stringResource(Res.string.view_show), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+                BoxDivider()
+                MenuHeading(stringResource(Res.string.view_show))
                 MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
                     onView(view.copy(screenshots = !view.screenshots))
                 }
@@ -297,9 +298,25 @@ private fun OrderCell(icon: ImageVector, title: String, chosen: Boolean, modifie
     }
 }
 
-/** One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
+/** The name of a part of a box, as high and as large as the lines under it. */
 @Composable
-internal fun MenuRow(title: String, chosen: Boolean = false, icon: ImageVector? = null, more: Boolean = false, onClick: () -> Unit) {
+private fun MenuHeading(title: String) {
+    Box(Modifier.fillMaxWidth().height(PillHeight), contentAlignment = Alignment.CenterStart) {
+        Text(title, color = PhotoPackColors.Brown)
+    }
+}
+
+/**
+ * One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
+@Composable
+internal fun MenuRow(
+    title: String,
+    chosen: Boolean = false,
+    icon: ImageVector? = null,
+    more: Boolean = false,
+    open: Boolean = false,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen },
         verticalAlignment = Alignment.CenterVertically,
@@ -308,7 +325,9 @@ internal fun MenuRow(title: String, chosen: Boolean = false, icon: ImageVector? 
         Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
         Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown) }
         Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-        if (more) Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = PhotoPackColors.Brown)
+        if (more) {
+            Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f))
+        }
     }
 }
 
