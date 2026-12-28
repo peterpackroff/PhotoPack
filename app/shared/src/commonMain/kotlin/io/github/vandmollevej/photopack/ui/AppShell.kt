@@ -1091,7 +1091,12 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
             state.folders.isEmpty() -> Res.string.library_no_folders
             else -> Res.string.library_empty
         }
-        text?.let { Text(stringResource(it), color = PhotoPackColors.Brown) }
+        text?.let {
+            // A sentence of two lines has its heading in the first.
+            val lines = stringResource(it).split('\n')
+            if (lines.size > 1) Text(lines.first(), color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
+            Text(lines.last(), color = PhotoPackColors.Brown)
+        }
         if (state.phase == LibraryPhase.Failed) {
             PillButton(Res.string.library_retry, onRetry, Modifier.width(ButtonWidth * 2))
         }
