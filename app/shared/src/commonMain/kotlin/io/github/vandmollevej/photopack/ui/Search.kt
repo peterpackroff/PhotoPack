@@ -612,8 +612,8 @@ private fun suggestions(photos: List<Photo>, places: PlacesSummary?): List<Sugge
 }
 
 /**
- * The search page, after the one of the iPhone's own Photos app (the owner's choice, 2026-12-28): "Recents" with the sorting
- * icon to its right, the suggestions, and at the bottom the search field with the button that closes the page.
+ * The search, in a box over the photos with the same shape and start height as the sorting box (the owner, 2026-12-28: no new
+ * window). The close cross at the top left, "Recents" with the sorting icon, the suggestions, and the search field at the bottom.
  */
 @Composable
 internal fun SearchPage(
@@ -629,20 +629,13 @@ internal fun SearchPage(
     onSuggestion: (Suggestion) -> Unit,
     onSort: () -> Unit,
     onClose: () -> Unit,
+    header: @Composable () -> Unit,
     results: @Composable (Modifier) -> Unit,
 ) {
     val brown = PhotoPackColors.Brown
-    Column(
-        Modifier.fillMaxSize().background(PhotoPackColors.Cream).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding(),
-    ) {
-        Text(
-            stringResource(Res.string.search_results),
-            color = brown,
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = EdgePadding, vertical = 8.dp),
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = EdgePadding), verticalAlignment = Alignment.CenterVertically) {
+    BoxOverlay(onClose, scrolls = false, header = header) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onClose, modifier = Modifier.align(Alignment.Start))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(Res.string.search_recents),
                 color = brown,
@@ -653,9 +646,9 @@ internal fun SearchPage(
             CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort)
         }
         if (text.isNotBlank() || kind != null) {
-            results(Modifier.weight(1f))
+            results(Modifier.weight(1f, fill = false))
         } else {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(Res.string.search_viewed to viewed, Res.string.search_shared to shared).forEach { (title, list) ->
                         val name = stringResource(title)
@@ -680,14 +673,7 @@ internal fun SearchPage(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = false, onFilter = null, modifier = Modifier.weight(1f))
-            CircleButton(PeopleSymbols.Close, stringResource(Res.string.back), onClose, size = CircleSize, iconSize = IconSize)
-        }
+        SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = false, onFilter = null, modifier = Modifier.fillMaxWidth())
     }
 }
 
