@@ -438,6 +438,7 @@ internal fun FooterEditor(
             )
             fun matches(name: String) = name.contains(search.trim(), ignoreCase = true)
             // A shortcut that can be tapped into the column, or held and dragged to a place in it.
+            @Composable
             fun Modifier.shortcut(item: FooterItem) = draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) }
             if (listed == SearchKind.Albums) AlbumSortRow(sort, onSort)
             LazyVerticalGrid(
