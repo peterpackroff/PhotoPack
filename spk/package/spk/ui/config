@@ -8,6 +8,16 @@
 			"port": "5001",
 			"url": "/photopack/api/v1/info",
 			"urlTarget": "_syno_photopack"
+		},
+		"SYNO.SDS.PhotoPack.Permissions": {
+			"type": "url",
+			"title": "PhotoPack Permissions",
+			"icon": "PACKAGE_ICON_256.PNG",
+			"protocol": "https",
+			"port": "5001",
+			"url": "/photopack/permissions",
+			"urlTarget": "_syno_photopack_permissions",
+			"allUsers": false
 		}
 	}
 }
