@@ -232,8 +232,11 @@ func TestFavoriteHideDateAndDuplicate(t *testing.T) {
 	if out := change("favorite", "guest", ids+`,"favorite":true}`); out.Changed != 1 || len(out.Failed) != 1 || out.Failed[0].Error != "not found" {
 		t.Fatalf("favorite: %+v", out)
 	}
-	change("hide", "guest", ids+`,"hidden":true}`)
-	if g, p := photos("guest")["a.jpg"], photos("parent")["a.jpg"]; !g.Favorite || !g.Hidden || p.Favorite || p.Hidden {
+	// Nothing can be hidden: the route is gone.
+	if w := post(f.handler, "/api/v1/photos/hide", "guest", ids+`,"hidden":true}`); w.Code == http.StatusOK {
+		t.Fatalf("hide is still there: %s", w.Body)
+	}
+	if g, p := photos("guest")["a.jpg"], photos("parent")["a.jpg"]; !g.Favorite || p.Favorite {
 		t.Fatalf("marks are per user: %+v %+v", g, p)
 	}
 	date := `{"photo_ids":["` + a.ID + `"],"taken_at":"2001-02-03T04:05:06Z"}`

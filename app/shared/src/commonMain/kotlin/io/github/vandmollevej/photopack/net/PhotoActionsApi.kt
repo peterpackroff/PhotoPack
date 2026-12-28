@@ -37,8 +37,6 @@ private suspend fun PhotoPackApi.act(path: String, ids: List<String>, extra: Map
 suspend fun PhotoPackApi.setFavorite(ids: List<String>, favorite: Boolean) =
     act("/photos/favorite", ids, mapOf("favorite" to JsonPrimitive(favorite)))
 
-suspend fun PhotoPackApi.setHidden(ids: List<String>, hidden: Boolean) = act("/photos/hide", ids, mapOf("hidden" to JsonPrimitive(hidden)))
-
 suspend fun PhotoPackApi.duplicate(ids: List<String>) = act("/photos/duplicate", ids)
 
 suspend fun PhotoPackApi.setDate(ids: List<String>, takenAt: String) = act("/photos/date", ids, mapOf("taken_at" to JsonPrimitive(takenAt)))

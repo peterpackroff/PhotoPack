@@ -18,8 +18,6 @@ data class Photo(
     /** When PhotoPack first saw it. */
     val addedAtEpochMillis: Long = 0,
     val favorite: Boolean = false,
-    /** Hidden by this user: only listed under Hidden. */
-    val hidden: Boolean = false,
     /** Its date, place or tags have been changed in PhotoPack. */
     val edited: Boolean = false,
     /** This user's own: uploaded by them, or in their home folder. */

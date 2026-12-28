@@ -502,7 +502,6 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         folderId = o["folder_id"].asText().orEmpty(),
         addedAtEpochMillis = o["added_at"].asText()?.let(::parseRfc3339Millis) ?: takenAt,
         favorite = o["favorite"].asBool() == true,
-        hidden = o["hidden"].asBool() == true,
         edited = o["edited"].asBool() == true,
         mine = o["mine"].asBool() == true,
         inAlbum = o["in_album"].asBool() == true,

@@ -239,7 +239,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     // What Delte shows: every photo of the shared folders of the NAS, not those in a user's own home.
     val sharedPhotos = remember(state.photos, state.folders) {
         val shared = state.folders.filter { it.kind == "shared" }.map { it.id }.toSet()
-        state.photos.filter { it.folderId in shared && !it.hidden }
+        state.photos.filter { it.folderId in shared }
     }
     val albumsState by albums.state.collectAsState()
     // The load bar. How many photos there are comes from the count by place; until it is here the bar only runs.

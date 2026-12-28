@@ -652,23 +652,6 @@ paths:
                 favorite: { type: boolean }
       responses:
         "200": { description: "changed (a number) and failed [{photo_id, error}]" }
-  /photos/hide:
-    post:
-      tags: [photos]
-      summary: Hide photos for the caller, or show them again (lists still hold them, with hidden true)
-      description: Takes the Read right.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [photo_ids, hidden]
-              properties:
-                photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
-                hidden: { type: boolean }
-      responses:
-        "200": { description: "changed (a number) and failed [{photo_id, error}]" }
   /photos/duplicate:
     post:
       tags: [photos]
@@ -1524,7 +1507,6 @@ components:
         longitude: { type: number, nullable: true }
         favorite: { type: boolean, description: Favorite of the caller. }
         caption: { type: string, description: The text a person wrote for the photo. Left out when there is none. }
-        hidden: { type: boolean, description: Hidden by the caller. }
         added_at: { type: string, format: date-time, description: When PhotoPack first indexed the item. }
         edited: { type: boolean, description: "Date, place or tags were changed through PhotoPack." }
         mine: { type: boolean, description: "Uploaded by the caller through PhotoPack, or in the caller's home folder." }
