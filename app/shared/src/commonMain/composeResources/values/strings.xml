@@ -117,6 +117,16 @@
     <string name="setup_help_cache">PhotoPack keeps small copies of the pictures you look at, so that they show at once the next time. This is the most room they may take on the phone. It does not remove anything from the server or from your own photos. You can empty the cache in Settings.</string>
     <string name="setup_help_clear_title">Clear photos uploaded from phone</string>
     <string name="setup_help_clear">Removes now, once, the photos on this phone that are confirmed on the server. They stay on the server. Photos that are not uploaded yet are not touched.</string>
+    <string name="welcome_title">Welcome to PhotoPack</string>
+    <string name="welcome_what">PhotoPack is a gallery and media organiser, which helps you free up space on your device.</string>
+    <string name="welcome_safe">All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.</string>
+    <string name="welcome_start">Get started →</string>
+    <string name="welcome_about">Learn more about PhotoPack</string>
+    <string name="about_version">PhotoPack vers. %1$s</string>
+    <string name="about_copyright">Copyright © %1$s Peter Packroff</string>
+    <string name="about_owned">PhotoPack and everything in it, including its software, source code, design, texts, icons and name, is owned by Peter Packroff. All rights reserved.</string>
+    <string name="about_no_copy">No part of PhotoPack may be copied, reproduced, modified, distributed, sold or otherwise made available to others without the prior written permission of Peter Packroff.</string>
+    <string name="about_others">Parts made by others remain the property of their owners and are used under their own licences.</string>
     <string name="setup_learn_more">Learn more</string>
     <string name="setup_help_folder_title">Where to store your photos</string>
     <string name="setup_help_folder">New photos from this phone are uploaded to the folder with the blue mark. Tap a line to see the folders in it, and tap the square to choose a folder. You only see folders that you are allowed to upload to. You can choose another folder later in Settings. Photos that are uploaded already stay where they are.</string>

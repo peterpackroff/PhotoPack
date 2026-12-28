@@ -86,3 +86,9 @@ actual fun NumberWheel(labels: List<String>, selected: Int, onSelect: (Int) -> U
         },
     )
 }
+
+@Composable
+actual fun appVersion(): String {
+    val context = LocalContext.current
+    return remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+}

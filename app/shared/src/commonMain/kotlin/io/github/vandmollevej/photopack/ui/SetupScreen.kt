@@ -1,5 +1,20 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.welcome_title
+import io.github.vandmollevej.photopack.resources.welcome_what
+import io.github.vandmollevej.photopack.resources.welcome_safe
+import io.github.vandmollevej.photopack.resources.welcome_start
+import io.github.vandmollevej.photopack.resources.welcome_about
+import io.github.vandmollevej.photopack.resources.about_version
+import io.github.vandmollevej.photopack.resources.about_copyright
+import io.github.vandmollevej.photopack.resources.about_owned
+import io.github.vandmollevej.photopack.resources.about_no_copy
+import io.github.vandmollevej.photopack.resources.about_others
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.sp
+import io.github.vandmollevej.photopack.sync.nowMillis
+import io.github.vandmollevej.photopack.sync.rfc3339
 import io.github.vandmollevej.photopack.resources.setup_help_remove_title
 import io.github.vandmollevej.photopack.resources.setup_help_remove
 import io.github.vandmollevej.photopack.resources.setup_help_limit_title
@@ -111,6 +126,13 @@ internal fun SetupScreen(services: AppServices) {
 
     var help by remember { mutableStateOf(false) }
 
+    // The welcome stands before the first question, and not again once the setup is under way.
+    var welcomed by rememberSaveable { mutableStateOf(at > 0) }
+    if (!welcomed) {
+        Welcome { welcomed = true }
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -184,6 +206,61 @@ internal fun SetupScreen(services: AppServices) {
     }
 
     if (help) SetupHelp(space = at == pages.lastIndex) { help = false }
+}
+
+/** What PhotoPack is, without a box, in the middle of the screen. */
+@Composable
+private fun Welcome(onStart: () -> Unit) {
+    var about by remember { mutableStateOf(false) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (about) Modifier.blur(BackgroundBlur) else Modifier)
+            .background(PhotoPackColors.Cream)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .safeDrawingPadding(),
+    ) {
+        Column(
+            Modifier.align(Alignment.Center).padding(horizontal = 40.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(Res.string.welcome_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.welcome_what), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.welcome_safe), color = PhotoPackColors.Brown)
+            // The one square button of the app, with more air above it than between the lines.
+            Text(
+                stringResource(Res.string.welcome_start),
+                color = PhotoPackColors.RoyalBlue,
+                fontSize = 17.sp,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 32.dp)
+                    .border(1.dp, PhotoPackColors.Brown, RectangleShape)
+                    .clickable(role = Role.Button, onClick = onStart)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+        Text(
+            stringResource(Res.string.welcome_about),
+            color = PhotoPackColors.RoyalBlue,
+            modifier = Modifier.align(Alignment.BottomCenter).clickable(role = Role.Button) { about = true }.padding(EdgePadding),
+        )
+    }
+    if (about) About { about = false }
+}
+
+/** The version, the year and whose it is. */
+@Composable
+private fun About(onClose: () -> Unit) = BoxOverlay(onClose) {
+    // The year of today, so that nobody has to change it.
+    val year = remember { rfc3339(nowMillis()).take(4) }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(stringResource(Res.string.about_version, appVersion()), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.about_copyright, year), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.about_owned), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.about_no_copy), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.about_others), color = PhotoPackColors.Brown)
+    }
 }
 
 @Composable

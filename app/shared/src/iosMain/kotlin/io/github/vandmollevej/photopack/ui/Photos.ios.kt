@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import platform.Foundation.NSBundle
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
@@ -80,3 +81,6 @@ actual fun NumberWheel(labels: List<String>, selected: Int, onSelect: (Int) -> U
         modifier = Modifier.fillMaxWidth().height(216.dp),
     )
 }
+
+@Composable
+actual fun appVersion(): String = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String ?: ""
