@@ -152,17 +152,20 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
     var adding by remember { mutableStateOf(newShare || marked.isNotEmpty()) }
     var selection by remember { mutableStateOf(Selection(marked)) }
     var folderId by remember { mutableStateOf<String?>(null) }
-    var kind by remember { mutableStateOf("link") }
+    var kind by remember { mutableStateOf("group") }
     var hours by remember { mutableStateOf(168) }
     var password by remember { mutableStateOf("") }
     var oneTime by remember { mutableStateOf(false) }
     var allowDownload by remember { mutableStateOf(true) }
     var recipients by remember { mutableStateOf("") }
-    var users by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<String?>(null) }
     var made by remember { mutableStateOf<Share?>(null) }
     var failure by remember { mutableStateOf<SharingResult.Failed?>(null) }
     var working by remember { mutableStateOf(false) }
+    // How many files are still to be fetched for the phone's share dialog, and whether that failed.
+    var left by remember { mutableStateOf(0) }
+    var notSent by remember { mutableStateOf(false) }
+    val sharer = rememberFileSharer()
     val scope = rememberCoroutineScope()
 
     val folders = library.folders.filter { it.rights.share }
@@ -241,7 +244,13 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
             else -> Scrolling {
                 Line(stringResource(Res.string.share_what))
                 Choices {
-                    folders.forEach { f -> Choice(f.name, folderId == f.id) { folderId = f.id } }
+                    folders.forEach { f ->
+                        Choice(f.name, folderId == f.id) {
+                            folderId = f.id
+                            // A whole folder is not sent file by file through the phone.
+                            if (kind == "others") kind = "group"
+                        }
+                    }
                     Choice(stringResource(Res.string.share_photos), photos) {
                         folderId = null
                         page = Page.Pick
@@ -252,17 +261,19 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
 
                 Line(stringResource(Res.string.share_with))
                 Choices {
-                    Choice(stringResource(Res.string.share_kind_link), kind == "link") { kind = "link" }
-                    Choice(stringResource(Res.string.share_kind_users), kind == "users") { kind = "users" }
                     Choice(stringResource(Res.string.share_kind_group), kind == "group") { kind = "group" }
+                    if (photos) Choice(stringResource(Res.string.share_kind_others), kind == "others") { kind = "others" }
+                    Choice(stringResource(Res.string.share_kind_link), kind == "link") { kind = "link" }
                 }
-                if (kind == "users") ShareField(users, { users = it }, Res.string.share_users)
                 if (kind == "group") {
                     Choices { library.me?.groups.orEmpty().forEach { g -> Choice(g, group == g) { group = g } } }
                 }
 
-                Line(stringResource(Res.string.share_expires_after))
-                Choices { Lifetimes.forEach { (h, label) -> Choice(stringResource(label), hours == h) { hours = h } } }
+                // What is sent through the phone is a copy, which cannot end.
+                if (kind != "others") {
+                    Line(stringResource(Res.string.share_expires_after))
+                    Choices { Lifetimes.forEach { (h, label) -> Choice(stringResource(label), hours == h) { hours = h } } }
+                }
 
                 if (kind == "link") {
                     ShareField(password, { password = it }, Res.string.share_password, hidden = true)
@@ -274,12 +285,36 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
 
                 failure?.let { Failure(it) }
                 val something = !photos || selection.isSelecting
-                val someone = when (kind) {
-                    "users" -> splitNames(users).isNotEmpty()
-                    "group" -> group != null
-                    else -> true
+                val someone = kind != "group" || group != null
+                if (left > 0) Line(stringResource(Res.string.share_fetching, left))
+                if (notSent) Line(stringResource(Res.string.share_not_sent))
+                if (kind == "others" && selection.isSelecting && !working) {
+                    PillButton(
+                        Res.string.share_create,
+                        {
+                            working = true
+                            notSent = false
+                            val ids = selection.ids.toList()
+                            scope.launch {
+                                sharer.clear()
+                                var fetched = true
+                                for ((i, id) in ids.withIndex()) {
+                                    left = ids.size - i
+                                    val file = services.api.original(id)
+                                    if (file == null || !sharer.add(file.name, file.bytes)) {
+                                        fetched = false
+                                        break
+                                    }
+                                }
+                                left = 0
+                                notSent = !(fetched && sharer.open())
+                                working = false
+                            }
+                        },
+                        Modifier.fillMaxWidth(),
+                    )
                 }
-                if (something && someone && !working) {
+                if (kind != "others" && something && someone && !working) {
                     PillButton(
                         Res.string.share_create,
                         {
@@ -295,7 +330,6 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
                                     oneTime = oneTime && allowDownload,
                                     allowDownload = allowDownload,
                                     recipients = splitNames(recipients),
-                                    userIds = splitNames(users),
                                     group = group,
                                 )
                                 when (val result = services.api.createShare(new)) {

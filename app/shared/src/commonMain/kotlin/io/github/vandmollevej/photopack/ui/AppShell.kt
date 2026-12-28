@@ -234,6 +234,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         }
     }
     val state by library.state.collectAsState()
+    // What Delte shows: every photo of the shared folders of the NAS, not those in a user's own home.
+    val sharedPhotos = remember(state.photos, state.folders) {
+        val shared = state.folders.filter { it.kind == "shared" }.map { it.id }.toSet()
+        state.photos.filter { it.folderId in shared && !it.hidden }
+    }
     val albumsState by albums.state.collectAsState()
     // The load bar. How many photos there are comes from the count by place; until it is here the bar only runs.
     val fetching = state.phase == LibraryPhase.Loading || (state.phase == LibraryPhase.Ready && !state.complete)
@@ -469,13 +474,25 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         )
                     }
                 } else if (tab == FooterTool.Shared) {
-                    ShareButton(
-                        Modifier.align(Alignment.Center),
-                        onClick = {
-                            newShare = true
-                            route = Route.Sharing
-                        },
-                    )
+                    if (sharedPhotos.isNotEmpty()) {
+                        PhotoOverview(
+                            photos = sharedPhotos,
+                            mode = view.mode,
+                            selection = Selection(),
+                            onSelectionChange = {},
+                            thumbnails = thumbnails,
+                            onOpen = { viewing = it },
+                            bottomPadding = footerHeight,
+                        )
+                    } else {
+                        ShareButton(
+                            Modifier.align(Alignment.Center),
+                            onClick = {
+                                newShare = true
+                                route = Route.Sharing
+                            },
+                        )
+                    }
                 } else {
                     Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown, modifier = Modifier.align(Alignment.Center))
                 }
@@ -757,7 +774,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         }
         viewing?.let { start ->
-            val list = if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos else view.apply(state.photos).map { s -> state.photos.first { it.id == s.id } }
+            val list = if (tab == FooterTool.Shared && sharedPhotos.any { it.id == viewing?.id }) sharedPhotos else if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos else view.apply(state.photos).map { s -> state.photos.first { it.id == s.id } }
             val countries = searchable.places?.countries.orEmpty()
             fun open(photo: Photo, box: PlusBox) {
                 actionIds = setOf(photo.id)
