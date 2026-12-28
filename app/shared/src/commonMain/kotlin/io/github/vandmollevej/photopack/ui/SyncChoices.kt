@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import io.github.vandmollevej.photopack.resources.sync_delete_silently_granted
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -349,7 +352,20 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
     if (!settings.remove) return
     AllOrNew(Res.string.sync_remove_scope, settings.removeOnlyNew) { choose(settings.copy(removeOnlyNew = it)) }
     Line(Res.string.sync_remove_limits)
-    if (library.canDeleteWithoutAsking()) {
+    // The permission is given in the Settings of the phone, so it is read again while this is open.
+    var granted by remember { mutableStateOf(library.mayDeleteWithoutAsking()) }
+    LaunchedEffect(library) {
+        while (true) {
+            delay(1000)
+            granted = library.mayDeleteWithoutAsking()
+        }
+    }
+    if (granted) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(SearchSymbols.CheckCircle, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize))
+            Box(Modifier.weight(1f)) { Line(Res.string.sync_delete_silently_granted) }
+        }
+    } else if (library.canDeleteWithoutAsking()) {
         PillButton(Res.string.sync_delete_silently, library::askToDeleteWithoutAsking, Modifier.fillMaxWidth())
     }
     NumberField(Res.string.sync_max_days, settings.maxDays) { choose(settings.copy(maxDays = it)) }

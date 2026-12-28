@@ -152,6 +152,7 @@
     <string name="conflict_keep_both">Keep both</string>
     <string name="conflict_keep_newest">Keep the newest</string>
     <string name="conflict_ignore">Ignore</string>
+    <string name="sync_delete_silently_granted">PhotoPack now has permission to remove without asking each time</string>
     <string name="sync_videos">Also upload videos</string>
     <string name="sync_videos_wifi">Upload videos only on Wi-Fi</string>
     <string name="sync_rename_uploaded">Rename images already uploaded</string>

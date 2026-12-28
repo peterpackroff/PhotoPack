@@ -176,6 +176,8 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
 
     override fun canDeleteWithoutAsking(): Boolean = Build.VERSION.SDK_INT >= 31 && !MediaStore.canManageMedia(context)
 
+    override fun mayDeleteWithoutAsking(): Boolean = Build.VERSION.SDK_INT >= 31 && MediaStore.canManageMedia(context)
+
     override fun askToDeleteWithoutAsking() {
         if (Build.VERSION.SDK_INT >= 31) {
             val intent = Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:${context.packageName}"))
