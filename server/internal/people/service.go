@@ -491,7 +491,7 @@ LIMIT ? OFFSET ?`
 func peopleSelection(ctx context.Context, readable []string, one string, q PeopleQuery) (where, having string, args []any) {
 	in, args := inList(readable)
 	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	where = `f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'` + hidden
+	where = `p.ignored = 0 AND f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'` + hidden
 	args = append(args, hiddenArgs...)
 	if one != "" {
 		return where + ` AND p.id = ?`, "", append(args, one)
@@ -737,7 +737,7 @@ func (s *Service) Training(ctx context.Context, readable []string, limit int) ([
 	rows, err := s.db.db.QueryContext(ctx, `
 SELECT p.id, COUNT(*), COUNT(DISTINCT f.photo_id)
 FROM people p JOIN faces f ON f.person_id = p.id
-WHERE p.name IS NULL AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+` AND p.skipped_at < ?
+WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+` AND p.skipped_at < ?
 GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
@@ -772,6 +772,10 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 		}
 		var visible func(string) bool
 		visible = func(pid string) bool {
+			var ignored bool
+			if err := s.db.db.QueryRowContext(ctx, `SELECT ignored FROM people WHERE id = ?`, pid).Scan(&ignored); err != nil || ignored {
+				return false
+			}
 			var n int
 			in2, args2 := inList(readable)
 			hidden2, hiddenArgs2 := visibility.Clause(ctx, "photo_id")
@@ -870,7 +874,7 @@ func (s *Service) Name(ctx context.Context, readable []string, user, personID, n
 	args = append(append([]any{p.Scope, strings.ToLower(clean), personID}, args...), hiddenArgs...)
 	var other string
 	err = s.db.db.QueryRowContext(ctx, `
-SELECT p.id FROM people p WHERE p.scope = ? AND LOWER(p.name) = ? AND p.id != ?
+SELECT p.id FROM people p WHERE p.ignored = 0 AND p.scope = ? AND LOWER(p.name) = ? AND p.id != ?
   AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+`)
 ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&other)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -1139,5 +1143,179 @@ WHERE f.scope = ? AND f.person_id IS NOT NULL`, scope)
 			}
 		}
 	}
+	return nil
+}
+
+// IgnorePerson hides a person or a group for good: it is never asked about and never listed. Its faces stay together, so
+// that new photos of the same face join it and are not asked about either.
+func (s *Service) IgnorePerson(ctx context.Context, readable []string, user, personID string) error {
+	if _, err := s.visiblePerson(ctx, readable, personID); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.db.db.ExecContext(ctx, `UPDATE people SET ignored = 1 WHERE id = ?`, personID); err != nil {
+		return err
+	}
+	// Confirmed faces are kept when the photos are read again by a new program, so the person stays ignored.
+	if _, err := s.db.db.ExecContext(ctx, `UPDATE faces SET state = ? WHERE person_id = ? AND state = ?`, StateConfirmed, personID, StateAuto); err != nil {
+		return err
+	}
+	s.ix.built = false
+	return s.db.log(ctx, s.db.db, user, "ignore_person", "", personID, "")
+}
+
+// CheckFaces lists the faces that the program placed in a person and that nobody has answered about, the clearest first.
+func (s *Service) CheckFaces(ctx context.Context, readable []string, id string, limit int) ([]string, error) {
+	if _, err := s.Person(ctx, readable, id); err != nil {
+		return nil, err
+	}
+	in, args := inList(readable)
+	args = append([]any{id}, args...)
+	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
+	args = append(append(args, hiddenArgs...), limit)
+	rows, err := s.db.db.QueryContext(ctx, `
+SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state = '`+StateAuto+`'`+hidden+`
+ORDER BY score * MIN(size_px, 400.0) DESC, id LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var f string
+		if err := rows.Scan(&f); err != nil {
+			return nil, err
+		}
+		ids = append(ids, f)
+	}
+	return ids, rows.Err()
+}
+
+// Answer is the user's yes or no to "is this face that person?". A new answer replaces the one before.
+func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, personID string, yes bool) error {
+	f, err := s.VisibleFace(ctx, readable, faceID)
+	if err != nil {
+		return err
+	}
+	var scope string
+	err = s.db.db.QueryRowContext(ctx, `SELECT scope FROM people WHERE id = ?`, personID).Scan(&scope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if scope != f.Scope {
+		return ErrOtherScope
+	}
+	if !yes {
+		if f.PersonID == personID {
+			if err := s.Unassign(ctx, readable, user, faceID); err != nil {
+				return err
+			}
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if _, err := s.db.db.ExecContext(ctx, `INSERT OR IGNORE INTO rejections(face_id, person_id) VALUES(?, ?)`, faceID, personID); err != nil {
+			return err
+		}
+		return s.db.log(ctx, s.db.db, user, "no", faceID, personID, "")
+	}
+	// A face that was answered "no" has left the person; the person must still be one that the user can see.
+	if f.PersonID != personID {
+		if _, err := s.visiblePerson(ctx, readable, personID); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM rejections WHERE face_id = ? AND person_id = ?`, faceID, personID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE faces SET person_id = ?, state = ? WHERE id = ?`, personID, StateConfirmed, faceID); err != nil {
+		return err
+	}
+	if err := deleteEmptyPeople(ctx, tx); err != nil {
+		return err
+	}
+	if err := s.db.log(ctx, tx, user, "yes", faceID, personID, ""); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.ix.built = false
+	return s.learnLocked(ctx, scope)
+}
+
+// ResetChoices takes back what this user has said: names, yes and no, and ignored faces and persons. What other users have
+// said stays. Persons that were joined stay joined.
+func (s *Service) ResetChoices(ctx context.Context, user string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	// others is true when another user has made the same kind of choice about the same thing.
+	const otherFace = `NOT EXISTS (SELECT 1 FROM decisions o WHERE o.user != d.user AND o.kind = d.kind AND o.face_id = d.face_id)`
+	const otherPerson = `NOT EXISTS (SELECT 1 FROM decisions o WHERE o.user != d.user AND o.kind = d.kind AND o.person_id = d.person_id)`
+	mine := func(column, kind, other string) string {
+		return `SELECT d.` + column + ` FROM decisions d WHERE d.user = ?1 AND d.kind = '` + kind + `' AND ` + other
+	}
+	named := mine("person_id", "name", otherPerson)
+	for _, q := range []string{
+		`UPDATE faces SET state = '` + StateAuto + `' WHERE state = '` + StateConfirmed + `' AND person_id IN (` + mine("person_id", "ignore_person", otherPerson) + `)`,
+		`UPDATE people SET ignored = 0 WHERE id IN (` + mine("person_id", "ignore_person", otherPerson) + `)`,
+		`UPDATE faces SET state = '` + StateAuto + `' WHERE state = '` + StateConfirmed + `' AND (id IN (` + mine("face_id", "yes", otherFace) + `) OR person_id IN (` + named + `))`,
+		`UPDATE people SET name = NULL WHERE id IN (` + named + `)`,
+		`DELETE FROM rejections WHERE EXISTS (SELECT 1 FROM decisions d WHERE d.user = ?1 AND d.kind IN ('no', 'unassign') AND d.face_id = rejections.face_id AND d.person_id = rejections.person_id)`,
+		`DELETE FROM rejections WHERE EXISTS (SELECT 1 FROM decisions d JOIN faces f ON f.person_id = d.detail WHERE d.user = ?1 AND d.kind = 'reject' AND f.id = rejections.face_id AND d.person_id = rejections.person_id)`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, user); err != nil {
+			return err
+		}
+	}
+	// A face that was ignored comes back, in a group of its own.
+	rows, err := tx.QueryContext(ctx, `SELECT id, scope FROM faces WHERE state = '`+StateIgnored+`' AND id IN (`+mine("face_id", "ignore", otherFace)+`)`, user)
+	if err != nil {
+		return err
+	}
+	var back [][2]string
+	for rows.Next() {
+		var id, scope string
+		if err := rows.Scan(&id, &scope); err != nil {
+			rows.Close()
+			return err
+		}
+		back = append(back, [2]string{id, scope})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, f := range back {
+		group := newID()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO people(id, scope, created_at) VALUES(?, ?, ?)`, group, f[1], s.now().Unix()); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE faces SET person_id = ?, state = ? WHERE id = ?`, group, StateAuto, f[0]); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM decisions WHERE user = ?`, user); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.ix.built = false
 	return nil
 }

@@ -1,5 +1,27 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import io.github.vandmollevej.photopack.resources.check_faces
+import io.github.vandmollevej.photopack.resources.check_is_this
+import io.github.vandmollevej.photopack.resources.check_reload
+import io.github.vandmollevej.photopack.resources.check_remove
+import io.github.vandmollevej.photopack.resources.check_swipe
+import io.github.vandmollevej.photopack.resources.training_done
+import io.github.vandmollevej.photopack.net.PeopleResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +117,29 @@ internal fun PersonPage(
         if (faceState.renamed != null) onBack()
     }
 
-    ScreenFrame(title = Res.string.menu_people, onBack = onBack) {
+    // The two ways to check who is in the person: face by face with a swipe, or many at once.
+    var check by remember(person.id) { mutableStateOf<Check?>(null) }
+    val leaveCheck = {
+        check = null
+        photos.retry()
+        faceList.retry()
+    }
+    when (check) {
+        Check.Swipe -> return SwipeCheck(source, faces, person, name, scope, leaveCheck)
+        Check.Grid -> return GridCheck(source, faces, person, name, scope, leaveCheck)
+        null -> Unit
+    }
+
+    val buttons: (@Composable () -> Unit)? = if (person.name == null) null else {
+        {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircleButton(Symbols.Group, stringResource(Res.string.check_faces), { check = Check.Grid })
+                CircleButton(PeopleSymbols.Swipe, stringResource(Res.string.check_swipe), { check = Check.Swipe })
+            }
+        }
+    }
+
+    ScreenFrame(title = Res.string.menu_people, onBack = onBack, action = buttons) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 Modifier.padding(horizontal = EdgePadding),
@@ -233,6 +277,249 @@ private fun ColumnScope.FacesView(
                 loader,
                 Modifier.fillMaxWidth().then(frame).clickable(role = Role.Button) { onSelect(face.id) },
             )
+        }
+    }
+}
+
+private enum class Check { Swipe, Grid }
+
+/** How many answered faces each side keeps at the bottom, so a wrong swipe can be done again. */
+private const val Kept = 6
+
+/** The picture that the person is known by, and the question. */
+@Composable
+private fun CheckHeader(faces: FaceImageLoader<ImageBitmap>, person: Person, name: String) {
+    Row(
+        Modifier.padding(horizontal = EdgePadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FaceCircle(person.coverFaceId, faces, Modifier.size(CheckCoverSize))
+        Text(stringResource(Res.string.check_is_this, name), color = PhotoPackColors.Brown)
+    }
+}
+
+// UNSPECIFIED: the size of the picture beside the question, as in the sketch that the owner saw.
+private val CheckCoverSize = 72.dp
+
+/** "Is this [name]?" one face at a time: swipe right for yes, left for no. Every swipe goes to the server at once. */
+@Composable
+private fun SwipeCheck(
+    source: PeopleSource,
+    faces: FaceImageLoader<ImageBitmap>,
+    person: Person,
+    name: String,
+    scope: CoroutineScope,
+    onBack: () -> Unit,
+) {
+    var queue by remember { mutableStateOf(emptyList<String>()) }
+    var yes by remember { mutableStateOf(emptyList<String>()) }
+    var no by remember { mutableStateOf(emptyList<String>()) }
+    var answered by remember { mutableStateOf(emptySet<String>()) }
+    var loading by remember { mutableStateOf(true) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    // The answers go one after another, so that the last one about a face is the one that stays.
+    val order = remember { Mutex() }
+
+    suspend fun fetch() {
+        loading = true
+        when (val result = order.withLock { source.checkFaces(person.id) }) {
+            is PeopleResult.Ok -> queue = result.value.filter { it !in answered }
+            is PeopleResult.Failed -> problem = result.problem
+            PeopleResult.NotSetUp -> Unit
+        }
+        loading = false
+    }
+    LaunchedEffect(Unit) { fetch() }
+
+    fun answer(isYes: Boolean) {
+        val id = queue.firstOrNull() ?: return
+        queue = queue.drop(1)
+        answered = answered + id
+        if (isYes) yes = (listOf(id) + yes).take(Kept) else no = (listOf(id) + no).take(Kept)
+        scope.launch {
+            val result = order.withLock { source.answerFace(id, person.id, isYes) }
+            if (result is PeopleResult.Failed) problem = result.problem
+        }
+        if (queue.isEmpty()) scope.launch { fetch() }
+    }
+
+    fun again(id: String) {
+        yes = yes - id
+        no = no - id
+        queue = listOf(id) + (queue - id)
+    }
+
+    ScreenFrame(title = Res.string.menu_people, onBack = onBack) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CheckHeader(faces, person, name)
+            problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val id = queue.firstOrNull()
+                if (id != null) {
+                    var moved by remember(id) { mutableStateOf(0f) }
+                    FaceCircle(
+                        id,
+                        faces,
+                        Modifier
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth(0.7f)
+                            .graphicsLayer {
+                                translationX = moved
+                                rotationZ = moved / 40f
+                            }
+                            .pointerInput(id) {
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        when {
+                                            moved > size.width / 4 -> answer(true)
+                                            moved < -size.width / 4 -> answer(false)
+                                            else -> moved = 0f
+                                        }
+                                    },
+                                    onDragCancel = { moved = 0f },
+                                ) { change, amount ->
+                                    change.consume()
+                                    moved += amount
+                                }
+                            },
+                    )
+                } else if (loading) {
+                    ShowLoading()
+                } else {
+                    Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
+                }
+            }
+            // The latest refused to the left, nothing in the middle, the latest chosen to the right: the side that was swiped to.
+            Row(Modifier.fillMaxWidth().padding(EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Pool(no, faces, ::again, Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+                Pool(yes, faces, ::again, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Pool(
+    ids: List<String>,
+    faces: FaceImageLoader<ImageBitmap>,
+    onAgain: (String) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ids.chunked(Kept / 2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { id ->
+                    FaceCircle(id, faces, Modifier.weight(1f).clickable(role = Role.Button) { onAgain(id) })
+                }
+                repeat(Kept / 2 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/**
+ * Many faces of the person at once. The cross marks a face that is not the person; the reload button sends the marked ones
+ * as "no" and the others that have been on the screen as "yes", and fetches again. Leaving the screen sends only the "no".
+ */
+@Composable
+private fun GridCheck(
+    source: PeopleSource,
+    faces: FaceImageLoader<ImageBitmap>,
+    person: Person,
+    name: String,
+    scope: CoroutineScope,
+    onBack: () -> Unit,
+) {
+    var shown by remember { mutableStateOf(emptyList<String>()) }
+    var gone by remember { mutableStateOf(emptySet<String>()) }
+    // A face counts as "yes" only when the user has had it on the screen.
+    var seen by remember { mutableStateOf(emptySet<String>()) }
+    var loading by remember { mutableStateOf(true) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+
+    suspend fun fetch() {
+        loading = true
+        when (val result = source.checkFaces(person.id)) {
+            is PeopleResult.Ok -> shown = result.value
+            is PeopleResult.Failed -> problem = result.problem
+            PeopleResult.NotSetUp -> Unit
+        }
+        loading = false
+    }
+    LaunchedEffect(Unit) { fetch() }
+
+    suspend fun send() {
+        gone.forEach { id ->
+            val result = source.answerFace(id, person.id, false)
+            if (result is PeopleResult.Failed) problem = result.problem
+        }
+        gone = emptySet()
+    }
+    suspend fun confirm() {
+        (seen - gone).filter { it in shown }.forEach { id ->
+            val result = source.answerFace(id, person.id, true)
+            if (result is PeopleResult.Failed) problem = result.problem
+        }
+        seen = emptySet()
+    }
+    // What is marked is sent when the screen is left, too.
+    val leave: () -> Unit = {
+        scope.launch {
+            send()
+            onBack()
+        }
+    }
+
+    ScreenFrame(title = Res.string.menu_people, onBack = leave) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CheckHeader(faces, person, name)
+            problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+            if (loading) ShowLoading()
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(EdgePadding),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(shown, key = { it }) { id ->
+                    val marked = id in gone
+                    LaunchedEffect(id) { seen = seen + id }
+                    Box {
+                        FaceCircle(id, faces, Modifier.fillMaxWidth().then(if (marked) Modifier.blur(BackgroundBlur) else Modifier))
+                        if (marked) {
+                            Box(
+                                Modifier.matchParentSize().clip(CircleShape).background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(CheckCoverSize))
+                            }
+                        }
+                        CircleButton(
+                            icon = PeopleSymbols.Close,
+                            label = stringResource(Res.string.check_remove),
+                            onClick = { gone = if (marked) gone - id else gone + id },
+                            modifier = Modifier.align(Alignment.TopEnd),
+                        )
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = EdgePadding), horizontalArrangement = Arrangement.End) {
+                CircleButton(
+                    icon = PeopleSymbols.Reload,
+                    label = stringResource(Res.string.check_reload),
+                    onClick = {
+                        scope.launch {
+                            confirm()
+                            send()
+                            fetch()
+                        }
+                    },
+                    size = CircleSize,
+                )
+            }
         }
     }
 }

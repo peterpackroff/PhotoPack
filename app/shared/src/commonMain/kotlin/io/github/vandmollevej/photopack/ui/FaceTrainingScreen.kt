@@ -44,14 +44,13 @@ import io.github.vandmollevej.photopack.resources.people_none_yet
 import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
 import io.github.vandmollevej.photopack.resources.people_photos_count
-import io.github.vandmollevej.photopack.resources.people_who_is_this
 import io.github.vandmollevej.photopack.resources.training_done
+import io.github.vandmollevej.photopack.resources.training_ignore_person
 import io.github.vandmollevej.photopack.resources.training_name_hint
 import io.github.vandmollevej.photopack.resources.training_not_a_face
 import io.github.vandmollevej.photopack.resources.training_not_this
 import io.github.vandmollevej.photopack.resources.training_save
 import io.github.vandmollevej.photopack.resources.training_take_out
-import io.github.vandmollevej.photopack.resources.training_take_out_hint
 import io.github.vandmollevej.photopack.resources.training_skip
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.stringResource
@@ -135,9 +134,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
                     )
                 }
             }
-            Text(stringResource(Res.string.training_take_out_hint), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
         }
-        Text(stringResource(Res.string.people_who_is_this), color = PhotoPackColors.Brown)
         Text(stringResource(Res.string.people_photos_count, item.photos), color = PhotoPackColors.Brown)
 
         // The people that this group looks like: a tap on the name says yes, the cross says no.
@@ -177,6 +174,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             QuietPill(Res.string.training_skip, controller::skip, Modifier.weight(1f), enabled = canAnswer)
             QuietPill(Res.string.training_not_a_face, controller::notAFace, Modifier.weight(1f), enabled = canAnswer)
         }
+        QuietPill(Res.string.training_ignore_person, controller::ignorePerson, Modifier.widthIn(max = 420.dp).fillMaxWidth(), enabled = canAnswer)
         state.message?.let { Text(it, color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
         state.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
     }

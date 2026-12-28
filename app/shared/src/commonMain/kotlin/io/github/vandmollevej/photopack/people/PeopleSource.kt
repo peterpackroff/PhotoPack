@@ -9,7 +9,10 @@ import io.github.vandmollevej.photopack.net.PhotoPackApi
 import io.github.vandmollevej.photopack.net.PhotoPage
 import io.github.vandmollevej.photopack.net.ThumbnailResult
 import io.github.vandmollevej.photopack.net.TrainingItem
+import io.github.vandmollevej.photopack.net.answerFace
+import io.github.vandmollevej.photopack.net.checkFaces
 import io.github.vandmollevej.photopack.net.faceCrop
+import io.github.vandmollevej.photopack.net.ignorePerson
 import io.github.vandmollevej.photopack.net.ignoreFace
 import io.github.vandmollevej.photopack.net.mergeGroup
 import io.github.vandmollevej.photopack.net.nameGroup
@@ -50,6 +53,12 @@ interface PeopleSource {
     suspend fun ignore(faceId: String): PeopleResult<Unit>
 
     suspend fun faceCrop(faceId: String): ThumbnailResult
+
+    suspend fun ignorePerson(personId: String): PeopleResult<Unit>
+
+    suspend fun checkFaces(personId: String): PeopleResult<List<String>>
+
+    suspend fun answerFace(faceId: String, personId: String, yes: Boolean): PeopleResult<Unit>
 }
 
 /** The PhotoPack server as a [PeopleSource]. */
@@ -77,4 +86,10 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
     override suspend fun ignore(faceId: String) = api.ignoreFace(faceId)
 
     override suspend fun faceCrop(faceId: String) = api.faceCrop(faceId)
+
+    override suspend fun ignorePerson(personId: String) = api.ignorePerson(personId)
+
+    override suspend fun checkFaces(personId: String) = api.checkFaces(personId)
+
+    override suspend fun answerFace(faceId: String, personId: String, yes: Boolean) = api.answerFace(faceId, personId, yes)
 }

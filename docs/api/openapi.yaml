@@ -1291,6 +1291,40 @@ paths:
             image/jpeg: { schema: { type: string, format: binary } }
         "404":
           $ref: "#/components/responses/NotFound"
+  /people/{personId}/ignore:
+    post:
+      tags: [people]
+      summary: Never ask about or show this person again
+      parameters:
+        - { name: personId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Done
+  /people/{personId}/check:
+    get:
+      tags: [people]
+      summary: Faces of the person that nobody has answered about
+      parameters:
+        - { name: personId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Done
+  /faces/{faceId}/answer:
+    post:
+      tags: [people]
+      summary: Say yes or no to a face being a person (body person_id, yes)
+      parameters:
+        - { name: faceId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Done
+  /people/choices:
+    delete:
+      tags: [people]
+      summary: Take back the choices that the user has made about people
+      responses:
+        "200":
+          description: Done
   /faces/{faceId}/unassign:
     post:
       tags: [people]

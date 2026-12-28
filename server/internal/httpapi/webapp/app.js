@@ -1262,7 +1262,79 @@ async function showPerson(person) {
     const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
     dialog('Tap a face that is not this person.', h('div.faces', null, f.items.map((face) => h('button.face', { onclick: act(async (e) => { await api('POST', 'faces/' + face.id + '/unassign'); e.target.closest('.face').remove(); }) }, h('span.ph', null, facePic(face.id))))), btn('OK', () => showPerson(person)));
   };
-  showSet(person.name || 'Unnamed', data.items, showPeople, btn('Rename', rename, true), btn('Faces', faces, true));
+  // The two ways to check who is in the person stand at the top, opposite the X.
+  const checks = person.name ? h('div.tools', null, round('group', 'Check faces', () => showCheckGrid(person)), round('swap_horiz', 'Swipe faces', () => showSwipe(person))) : null;
+  showSet(person.name || 'Unnamed', data.items, showPeople, btn('Rename', rename, true), btn('Faces', faces, true), checks);
+}
+// The picture that the person is known by, and the question.
+const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, 'Is this ' + person.name + '?'));
+const checkFaces = async (person) => (await api('GET', 'people/' + person.id + '/check?limit=30')).face_ids;
+const answerFace = (person, id, yes) => api('POST', 'faces/' + id + '/answer', { person_id: person.id, yes });
+// One face at a time: swipe right for yes, left for no. Every swipe is sent at once.
+async function showSwipe(person) {
+  let queue = await checkFaces(person);
+  const answered = new Set();
+  let order = Promise.resolve();
+  const stage = h('div.stage');
+  const pools = { yes: h('div.list'), no: h('div.list') };
+  const draw = () => {
+    const id = queue[0];
+    if (!id) { stage.replaceChildren(h('p', null, 'Nothing is left to ask about.')); return; }
+    const card = h('span.ph.card', null, facePic(id));
+    let from = null;
+    card.onpointerdown = (e) => { e.preventDefault(); from = e.clientX; card.setPointerCapture(e.pointerId); };
+    card.onpointermove = (e) => { if (from !== null) card.style.transform = 'translateX(' + (e.clientX - from) + 'px) rotate(' + (e.clientX - from) / 40 + 'deg)'; };
+    card.onpointercancel = () => { from = null; card.style.transform = ''; };
+    card.onpointerup = (e) => {
+      const moved = from === null ? 0 : e.clientX - from;
+      from = null;
+      if (Math.abs(moved) > card.offsetWidth / 4) answer(moved > 0); else card.style.transform = '';
+    };
+    stage.replaceChildren(card);
+  };
+  // The answers go one after another, so that the last one about a face is the one that stays.
+  const answer = (yes) => {
+    const id = queue.shift();
+    answered.add(id);
+    const chip = h('button.ph', { title: 'Swipe again', onclick: () => { chip.remove(); queue = [id, ...queue.filter((x) => x !== id)]; draw(); } }, facePic(id));
+    const list = pools[yes ? 'yes' : 'no'];
+    list.querySelector('[data-id="' + id + '"]')?.remove();
+    chip.dataset.id = id;
+    list.prepend(chip);
+    while (list.children.length > 6) list.lastChild.remove();
+    order = order.then(() => answerFace(person, id, yes)).catch((e) => say(e.message));
+    if (!queue.length) order = order.then(async () => { queue = (await checkFaces(person)).filter((x) => !answered.has(x)); draw(); }).catch((e) => say(e.message));
+    draw();
+  };
+  box('People', () => showPerson(person), [], h('main.check', null, checkHead(person), stage,
+    h('div.pools', null, pools.no, h('div'), pools.yes)));
+  draw();
+}
+// Many faces at once: the cross marks a face that is not the person. Reload sends the marked ones as "no" and the others
+// that have been on the screen as "yes"; leaving sends only the "no".
+async function showCheckGrid(person) {
+  const marked = new Set();
+  const grid = h('div.faces');
+  const onScreen = new Set();
+  const watch = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) onScreen.add(e.target.dataset.id); }), { threshold: 0.5 });
+  const confirm = async () => { for (const id of onScreen) if (!marked.has(id)) await answerFace(person, id, true); onScreen.clear(); watch.disconnect(); };
+  const send = async () => { for (const id of marked) await answerFace(person, id, false); marked.clear(); };
+  const load = async () => {
+    const ids = await checkFaces(person);
+    grid.replaceChildren(...(ids.length ? ids.map((id) => {
+      const cell = h('div.cell', null, h('span.ph', null, facePic(id)));
+      cell.append(round('close', 'Not this person', () => {
+        if (!marked.delete(id)) marked.add(id);
+        cell.classList.toggle('gone', marked.has(id));
+      }));
+      cell.dataset.id = id;
+      watch.observe(cell);
+      return cell;
+    }) : [h('p', null, 'Nothing is left to ask about.')]));
+  };
+  await load();
+  box('People', async () => { await send(); await showPerson(person); }, [round('refresh', 'Reload', async () => { await confirm(); await send(); await load(); })],
+    h('main', null, checkHead(person), grid));
 }
 async function showTraining() {
   closeLayer();
@@ -1275,9 +1347,10 @@ async function showTraining() {
   const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value }); await showTraining(); };
   show(h('div.center', null,
     h('div.faces', null, item.face_ids.map((id) => h('button.face', { title: 'Not the same person: take this face out', onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
-    svg('question_mark', 48), h('h2', null, 'Who is this?'), name,
+    svg('question_mark', 48), name,
     h('div.tools', null, btn('Save', () => save(name.value.trim())), btn('Skip', async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
-      btn('Not a face', async () => { for (const id of item.face_ids) await api('POST', 'faces/' + id + '/ignore'); await showTraining(); }, true)),
+      btn('Not a face', async () => { for (const id of item.face_ids) await api('POST', 'faces/' + id + '/ignore'); await showTraining(); }, true),
+      btn('Ignore person', async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }, true)),
     h('div.tools', null, item.suggestions.map((s) => h('div.tools', null, btn(s.name, () => save(s.name), true), btn('Not ' + s.name, async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }, true))))));
 }
 
@@ -1536,6 +1609,9 @@ function showSettings() {
   box('Settings', leaveOver, [], h('main', null,
     h('div.card', null, h('h3', null, 'Upload'), h('span', null, 'Where to store your photos'), tree, shots, shotFolder, dated, names),
     h('br'), h('div.card', null, h('h3', null, 'Cache'), h('span', null, 'Maximum cache size'), cache, btn('Clear cache', () => { pictures.clear(); say('Clear cache'); }, true)),
+    h('br'), h('div.card', null, h('h3', null, 'People'), btn('Reset my people choices', () => {
+      dialog('Only the choices you made yourself are reset.', btn('Reset', async () => { await api('DELETE', 'people/choices'); closeLayer(); say('Saved'); }), cancel());
+    }, true)),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'),
       btn('+ Add another device', async () => { await register(); say('Saved'); }, true),
       btn('Remove Face ID', async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));

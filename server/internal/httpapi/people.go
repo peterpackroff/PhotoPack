@@ -57,6 +57,10 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/people/{id}/merge", s.withPeople(s.personMerge))
 	mux.HandleFunc("POST /api/v1/people/{id}/reject", s.withPeople(s.personReject))
 	mux.HandleFunc("POST /api/v1/people/{id}/skip", s.withPeople(s.personSkip))
+	mux.HandleFunc("POST /api/v1/people/{id}/ignore", s.withPeople(s.personIgnore))
+	mux.HandleFunc("GET /api/v1/people/{id}/check", s.withPeople(s.personCheck))
+	mux.HandleFunc("POST /api/v1/faces/{id}/answer", s.withPeople(s.faceAnswer))
+	mux.HandleFunc("DELETE /api/v1/people/choices", s.withPeople(s.peopleReset))
 	mux.HandleFunc("GET /api/v1/faces/{id}/crop", s.withPeople(s.faceCrop))
 	mux.HandleFunc("POST /api/v1/faces/{id}/unassign", s.withPeople(s.faceUnassign))
 	mux.HandleFunc("POST /api/v1/faces/{id}/ignore", s.withPeople(s.faceIgnore))
@@ -421,6 +425,56 @@ func (s *Server) personReject(w http.ResponseWriter, r *http.Request, u access.U
 func (s *Server) personSkip(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
 	if err := s.deps.People.Skip(r.Context(), readable, r.PathValue("id")); err != nil {
 		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) personIgnore(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	if err := s.deps.People.IgnorePerson(r.Context(), readable, u.ID, r.PathValue("id")); err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// personCheck lists the faces to ask "is this the person?" about.
+func (s *Server) personCheck(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
+	limit, ok := intParam(w, r, "limit", 30, 1, 200)
+	if !ok {
+		return
+	}
+	ids, err := s.deps.People.CheckFaces(r.Context(), readable, r.PathValue("id"), limit)
+	if err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"face_ids": ids})
+}
+
+func (s *Server) faceAnswer(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	var req struct {
+		PersonID string `json:"person_id"`
+		Yes      bool   `json:"yes"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if req.PersonID == "" {
+		writeError(w, http.StatusBadRequest, "person_id is needed")
+		return
+	}
+	if err := s.deps.People.Answer(r.Context(), readable, u.ID, r.PathValue("id"), req.PersonID, req.Yes); err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// peopleReset takes back the choices that the user has made about people.
+func (s *Server) peopleReset(w http.ResponseWriter, r *http.Request, u access.User, _ []string) {
+	if err := s.deps.People.ResetChoices(r.Context(), u.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not reset the choices")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})

@@ -603,3 +603,33 @@ func TestAPersonCanBePutOnAPhotoByHandAndTakenOffAgain(t *testing.T) {
 		t.Fatalf("guest: %d", rec.Code)
 	}
 }
+
+func TestIgnorePersonAndResetChoices(t *testing.T) {
+	env := newPeopleLibrary(t)
+	face := env.face["pub0"]
+	listed := func() string {
+		return peopleCall(env.h, "GET", "/api/v1/people?filter=all&min_photos=1", "parent", "").Body.String()
+	}
+	f, err := env.svc.VisibleFace(context.Background(), []string{pubID, famID}, face)
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := f.PersonID
+	ok := func(method, path, body string) {
+		t.Helper()
+		if rec := peopleCall(env.h, method, path, "parent", body); rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", method, path, rec.Code, rec.Body)
+		}
+	}
+	ok("POST", "/api/v1/people/"+person+"/name", `{"name":"Astrid"}`)
+	ok("GET", "/api/v1/people/"+person+"/check", "")
+	ok("POST", "/api/v1/faces/"+face+"/answer", `{"person_id":"`+person+`","yes":true}`)
+	ok("POST", "/api/v1/people/"+person+"/ignore", "")
+	if strings.Contains(listed(), person) {
+		t.Error("an ignored person is still listed")
+	}
+	ok("DELETE", "/api/v1/people/choices", "")
+	if got := listed(); !strings.Contains(got, person) || strings.Contains(got, "Astrid") {
+		t.Errorf("after reset: %s", got)
+	}
+}

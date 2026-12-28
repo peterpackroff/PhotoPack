@@ -121,6 +121,23 @@ internal class FakeSource : PeopleSource {
         return reply
     }
 
+    override suspend fun ignorePerson(personId: String): PeopleResult<Unit> {
+        calls += "ignorePerson:$personId"
+        val reply = answerReply()
+        if (reply is PeopleResult.Ok) queue.removeAll { it.personId == personId }
+        return reply
+    }
+
+    override suspend fun checkFaces(personId: String): PeopleResult<List<String>> {
+        calls += "check:$personId"
+        return PeopleResult.Ok(emptyList())
+    }
+
+    override suspend fun answerFace(faceId: String, personId: String, yes: Boolean): PeopleResult<Unit> {
+        calls += "answer:$faceId:$personId:$yes"
+        return answerReply()
+    }
+
     override suspend fun faceCrop(faceId: String): ThumbnailResult {
         calls += "crop:$faceId"
         return cropReply(faceId)

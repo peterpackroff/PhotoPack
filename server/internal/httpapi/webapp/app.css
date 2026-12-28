@@ -170,3 +170,13 @@ main.pages .icons{flex:1;min-width:0;height:100%;grid-auto-flow:column;grid-temp
 main.pages .icons>*{scroll-snap-align:start}
 .under{display:flex;flex-direction:column;padding-left:32px;flex:none}
 .foot{display:flex;justify-content:flex-end;position:sticky;bottom:-16px;background:#F9F2E6;padding:8px 0;flex:none}
+/* Checking who is in a person: the question, the card to swipe, the two pools, and the marked faces. */
+.who{display:flex;align-items:center;gap:12px}.who .ph{width:72px;height:72px;flex:none;border-radius:50%}
+.check{display:flex;flex-direction:column;gap:12px}.stage{flex:1;display:flex;align-items:center;justify-content:center}
+.card{width:300px;max-width:70vw;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab}
+.pools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.pools .list{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;align-content:start}
+.pools .ph{aspect-ratio:1;border-radius:50%;cursor:pointer}
+.cell{position:relative}.cell .ph{display:block;width:160px;height:160px;border-radius:50%}.cell .c{position:absolute;top:0;right:0;width:44px;height:44px}
+.cell.gone .ph{filter:blur(20px)}
+.cell.gone::after{content:"\00d7";position:absolute;inset:0;border-radius:50%;background:rgba(2,85,201,.75);color:#F9F2E6;font-size:80px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.cell.gone .c{z-index:1}

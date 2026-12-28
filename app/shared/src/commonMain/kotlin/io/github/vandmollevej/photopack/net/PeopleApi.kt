@@ -277,6 +277,31 @@ suspend fun PhotoPackApi.skipGroup(personId: String): PeopleResult<Unit> =
 suspend fun PhotoPackApi.unassignFace(faceId: String): PeopleResult<Unit> =
     peopleCall(HttpMethod.Post, "/faces/${faceId.encodeURLPathPart()}/unassign") { }
 
+/** Hides a person or a group for good: never asked about, never listed. */
+suspend fun PhotoPackApi.ignorePerson(personId: String): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/ignore") { }
+
+/** The faces that the program placed in a person and that nobody has answered about. */
+suspend fun PhotoPackApi.checkFaces(personId: String, limit: Int = 30): PeopleResult<List<String>> =
+    peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}/check", listOf("limit" to limit.toString())) { e ->
+        ((e as? JsonObject)?.get("face_ids") as? JsonArray)?.mapNotNull { it.asText() }
+    }
+
+/** Yes or no to "is this face that person?". A new answer replaces the one before. */
+suspend fun PhotoPackApi.answerFace(faceId: String, personId: String, yes: Boolean): PeopleResult<Unit> =
+    peopleCall(
+        HttpMethod.Post,
+        "/faces/${faceId.encodeURLPathPart()}/answer",
+        body = buildJsonObject {
+            put("person_id", JsonPrimitive(personId))
+            put("yes", JsonPrimitive(yes))
+        },
+    ) { }
+
+/** Takes back the choices that this user has made about people. */
+suspend fun PhotoPackApi.resetPeopleChoices(): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Delete, "/people/choices") { }
+
 /** Says that this is not a face. */
 suspend fun PhotoPackApi.ignoreFace(faceId: String): PeopleResult<Unit> =
     peopleCall(HttpMethod.Post, "/faces/${faceId.encodeURLPathPart()}/ignore") { }
