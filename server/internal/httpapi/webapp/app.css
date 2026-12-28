@@ -159,3 +159,5 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 main.pages{overflow:hidden;display:flex}
 main.pages .icons{flex:1;min-width:0;height:100%;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(auto-fill,48px);grid-auto-columns:calc((100% - 36px) / 4);align-content:start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none}
 main.pages .icons>*{scroll-snap-align:start}
+.under{display:flex;flex-direction:column;padding-left:32px;flex:none}
+.foot{display:flex;justify-content:flex-end;position:sticky;bottom:-16px;background:#F9F2E6;padding:8px 0;flex:none}

@@ -431,12 +431,16 @@ func (s *Server) trashFile(ctx context.Context, u access.User, f store.Folder, n
 	}
 	paths := []string{path.Join(f.RootPath, name)}
 	id := indexer.ID(f.ID, name)
+	video := ""
 	if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && p.RelPath == name && p.VideoPath != "" {
-		paths = append(paths, path.Join(f.RootPath, p.VideoPath))
+		video = p.VideoPath
+		paths = append(paths, path.Join(f.RootPath, video))
 	}
+	deleted := deletionOf(u, f, name, video)
 	if err := s.deps.Trash.Trash(ctx, u, paths); err != nil {
 		return err
 	}
+	s.rememberDeleted(ctx, deleted)
 	return s.deps.Store.ForgetPhoto(ctx, id)
 }
 
@@ -523,6 +527,7 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 	if p.VideoPath != "" {
 		paths = append(paths, path.Join(f.RootPath, p.VideoPath))
 	}
+	deleted := deletionOf(u, f, p.RelPath, p.VideoPath)
 	switch err := s.deps.Trash.Trash(ctx, u, paths); {
 	case errors.Is(err, access.ErrNoRecycleBin):
 		return "no recycle bin"
@@ -532,6 +537,7 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 		log.Printf("upload: could not delete: %v", err)
 		return "could not delete"
 	}
+	s.rememberDeleted(ctx, deleted)
 	if err := s.deps.Store.ForgetPhoto(ctx, id); err != nil {
 		log.Printf("upload: the index did not follow a deleted photo: %v", err)
 	}

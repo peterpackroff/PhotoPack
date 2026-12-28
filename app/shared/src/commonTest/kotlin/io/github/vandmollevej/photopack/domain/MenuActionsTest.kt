@@ -17,6 +17,7 @@ class MenuActionsTest {
                 MenuItem.Geotags,
                 MenuItem.People,
                 MenuItem.FaceTraining,
+                MenuItem.RecycleBin,
                 MenuItem.LogOut,
                 MenuItem.Settings,
             ),

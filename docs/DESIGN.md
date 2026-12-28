@@ -188,6 +188,12 @@ Every ordinary box (not the large windows that need more space) starts at the sa
 
 The "Add a location" window has a map and goes all the way to the top (the owner, 2026-12-28).
 
+## Recycle bin and no «NAS» (2026-12-28)
+
+- «Recycle bin» is the sixth icon of the burger menu of the app (the owner, 2026-12-28). On the web page it stays under the initials.
+- It is a box with the X at its top left. It shows only what the user deleted through PhotoPack, and only that can be put back: tap to mark, then «Restore» in the bar at the bottom. The same on the web page.
+- No text that a user sees names the NAS, and no other word stands in its place (the owner, 2026-12-28).
+
 ## Own places (the owner, 2026-12-28)
 
 Approved by the owner as an HTML sketch; this replaces the earlier look of the Geotags screen where they differ.

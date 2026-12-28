@@ -139,6 +139,8 @@ internal fun SharedItemsList(services: AppServices, open: Share?, onOpen: (Share
 
 @Composable
 private fun state(share: Share): String = when {
+    // The server writes a share that never ends as one that ends in the year 9999.
+    share.live && share.expiresAt.startsWith("9999") -> stringResource(Res.string.share_never)
     share.live -> stringResource(Res.string.shared_expires, shortUtc(share.expiresAt))
     share.deadReason == "expired" -> stringResource(Res.string.shared_expired)
     share.deadReason == "used" -> stringResource(Res.string.shared_used)

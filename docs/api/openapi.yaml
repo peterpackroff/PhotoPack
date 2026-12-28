@@ -795,7 +795,7 @@ paths:
             schema:
               type: object
               properties:
-                expires_in_hours: { type: integer, minimum: 1, maximum: 8760 }
+                expires_in_hours: { type: integer, minimum: 0, maximum: 8760, description: "0 is never" }
                 password: { type: string, description: An empty string removes it. }
                 one_time_download: { type: boolean }
                 allow_download: { type: boolean }
@@ -1319,9 +1319,20 @@ paths:
   /recycle:
     get:
       tags: [photos]
-      summary: The photos and videos in the recycle bins of the folders where the user may delete (newest first, at most 500)
+      summary: The photos and videos that the user deleted through PhotoPack and that still lie in the recycle bin (newest first, at most 500)
       responses:
         "200": { description: "items [{folder_id, path, name, deleted_at}]; the picture is at /recycle/thumbnail?folder_id=&path=" }
+  /recycle/restore:
+    post:
+      tags: [photos]
+      summary: Put back files that the user deleted through PhotoPack (takes the Delete and Upload rights in the folder)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { items: { type: array, items: { type: object, properties: { folder_id: { type: string }, path: { type: string } } } } } }
+      responses:
+        "200": { description: "restored and failed [{folder_id, path, error}]; a file that has taken the name is kept, and the returning one gets a number" }
   /web/passkey:
     get:
       tags: [settings]
@@ -1582,7 +1593,7 @@ components:
         folder_id: { type: string }
         photo_ids: { type: array, maxItems: 1000, items: { type: string } }
         title: { type: string, maxLength: 100 }
-        expires_in_hours: { type: integer, minimum: 1, maximum: 8760, default: 168 }
+        expires_in_hours: { type: integer, minimum: 0, maximum: 8760, default: 168, description: "0 is never" }
         password: { type: string, format: password, minLength: 6, maxLength: 128, description: Links only. }
         one_time_download: { type: boolean, description: Links only. }
         allow_download: { type: boolean, default: true, description: "Links only. When false the page only shows the photos. Cannot be false together with one_time_download." }
