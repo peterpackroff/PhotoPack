@@ -198,7 +198,7 @@ private fun DayTitle(day: String) {
         sectionTitle(day),
         color = PhotoPackColors.Brown,
         textAlign = TextAlign.Right,
-        style = MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
     )
 }

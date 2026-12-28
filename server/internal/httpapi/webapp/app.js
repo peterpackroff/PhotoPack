@@ -872,10 +872,12 @@ async function showPlace(country, place, from, to) {
   };
   const cities = country ? country.places || [] : [];
   const nextCity = () => { const i = cities.findIndex((c) => c.name === place); return showPlace(country, i + 1 < cities.length ? cities[i + 1].name : undefined, from, to); };
+  // These come with the marking, as in the app.
+  const picked = (b) => { b.classList.add('selonly'); return b; };
   showSet(country ? country.name : 'No place', data.items, showPlaces,
     btn(from || to ? (from || '') + ' – ' + (to || '') : 'All time', period, true), cities.length ? btn(place || 'All places', nextCity, true) : null,
-    btn('Select all', () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true), btn('Set place', () => placeBox(marked(), again)),
-    btn('Remove place', () => change('clear'), true), btn('Reset place', () => change('reset'), true));
+    picked(btn('Select all', () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true)), picked(btn('Set place', () => placeBox(marked(), again))),
+    picked(btn('Remove place', () => change('clear'), true)), picked(btn('Reset place', () => change('reset'), true)));
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
 let borders = null;
@@ -951,7 +953,7 @@ async function showMap() {
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box('Geotags', leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), 'List')], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); },
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('', data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 

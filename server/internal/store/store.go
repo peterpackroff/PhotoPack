@@ -151,6 +151,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateTags(db) },
 		func() error { return migrateTagRuns(db) },
 		func() error { return migrateState(db) },
+		func() error { _, err := db.Exec(duplicateSchema); return err },
 		func() error { _, err := db.Exec(passkeySchema); return err },
 		func() error { _, err := db.Exec(geoView); return err },
 		func() error { _, err := db.Exec(ownPlaceSchema); return err },
@@ -811,6 +812,12 @@ func (s *Store) ForgetPhoto(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE photo_id = ?`, id); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM photo_fingerprint WHERE photo_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM duplicate_ignore WHERE a = ? OR b = ?`, id, id); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM photos WHERE id = ?`, id); err != nil {
 		return err
