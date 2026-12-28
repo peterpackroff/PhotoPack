@@ -251,8 +251,6 @@ async function loadPhotos() {
 const byId = (ids) => lib.photos.filter((p) => ids.has(p.id));
 function shown() {
   const list = lib.photos.filter((p) => {
-    if (state.filter === 'hidden') return p.hidden;
-    if (p.hidden) return false;
     if (!state.showScreenshots && p.screenshot && state.media !== 'screenshot') return false;
     if (!state.showShared && p.shared_with_me && !p.mine && state.filter !== 'shared') return false;
     if (state.media === 'screenshot' && !p.screenshot) return false;
@@ -293,7 +291,7 @@ async function go(tab) {
 // Delte: every photo of the shared folders of the NAS, not those in a user's own home.
 function showSharedFolder() {
   const shared = new Set(lib.folders.filter((f) => f.kind === 'shared').map((f) => f.id));
-  const list = lib.photos.filter((p) => shared.has(p.folder_id) && !p.hidden).sort((a, b) => (a.taken_at < b.taken_at ? 1 : -1));
+  const list = lib.photos.filter((p) => shared.has(p.folder_id)).sort((a, b) => (a.taken_at < b.taken_at ? 1 : -1));
   state.tab = 'delte';
   frame(rowBar(), h('main', null, list.length
     ? h('div.squares', null, list.map((p, i) => h('button.ph', { title: p.name, onclick: act(() => openViewer(list, i)) }, lazy(thumb(p.id)))))
@@ -540,7 +538,7 @@ function filterBox() {
     h('small', null, 'Filter:'),
     filter('', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
     filter('share', 'Shared by Me', 'byme'), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
-    row('photo_library', 'Media Types', mediaBox, !!state.media, true), filter('visibility_off', 'Hidden', 'hidden'), h('hr'),
+    row('photo_library', 'Media Types', mediaBox, !!state.media, true), h('hr'),
     row('', 'View Options', viewBox));
 }
 function mediaBox() {

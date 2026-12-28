@@ -646,7 +646,6 @@ func migrateRootID(db *sql.DB) error {
 // the index for a while (a folder that could not be read) still has all of it when it is back.
 const stateSchema = `
 CREATE TABLE IF NOT EXISTS photo_favorite(photo_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(photo_id, user_id));
-CREATE TABLE IF NOT EXISTS photo_hidden(photo_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(photo_id, user_id));
 CREATE TABLE IF NOT EXISTS photo_uploader(photo_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(photo_id, user_id));
 -- The date that a person gave a photo, in place of what its file says (the file is not touched).
 CREATE TABLE IF NOT EXISTS photo_date(photo_id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL);
@@ -657,7 +656,7 @@ CREATE TABLE IF NOT EXISTS photo_caption(photo_id TEXT PRIMARY KEY, caption TEXT
 `
 
 // stateTables are the tables of stateSchema, and photo_added.
-var stateTables = []string{"photo_added", "photo_favorite", "photo_hidden", "photo_uploader", "photo_date", "photo_edited", "photo_caption"}
+var stateTables = []string{"photo_added", "photo_favorite", "photo_uploader", "photo_date", "photo_edited", "photo_caption"}
 
 // migrateState makes the tables of stateSchema and photo_added, which says when a photo was first indexed. The photos of
 // an index from before it get the time their file was last changed, or else when they were taken.
@@ -689,7 +688,7 @@ func migrateState(db *sql.DB) error {
 // Flags is what PhotoPack knows about a photo, as one user sees it.
 type Flags struct {
 	AddedAt                            time.Time // when it was first indexed
-	Favorite, Hidden, Edited, Uploaded bool     // Favorite, Hidden and Uploaded are the user's own
+	Favorite, Edited, Uploaded bool      // Favorite and Uploaded are the user's own
 }
 
 // FlagsOf returns the flags of the named photos, by photo id.
@@ -697,13 +696,12 @@ func (s *Store) FlagsOf(ctx context.Context, userID string, ids []string) (map[s
 	out := make(map[string]Flags, len(ids))
 	for start := 0; start < len(ids); start += sqlBatch {
 		part := ids[start:min(start+sqlBatch, len(ids))]
-		args := []any{userID, userID, userID}
+		args := []any{userID, userID}
 		for _, id := range part {
 			args = append(args, id)
 		}
 		rows, err := s.db.QueryContext(ctx, `SELECT p.id, COALESCE(a.added_at, NULLIF(p.mtime, 0), p.taken_at),
   EXISTS(SELECT 1 FROM photo_favorite f WHERE f.photo_id = p.id AND f.user_id = ?),
-  EXISTS(SELECT 1 FROM photo_hidden h WHERE h.photo_id = p.id AND h.user_id = ?),
   EXISTS(SELECT 1 FROM geotag_override o WHERE o.photo_id = p.id)
     OR EXISTS(SELECT 1 FROM photo_date d WHERE d.photo_id = p.id)
     OR EXISTS(SELECT 1 FROM photo_edited e WHERE e.photo_id = p.id),
@@ -716,7 +714,7 @@ FROM photos p LEFT JOIN photo_added a ON a.photo_id = p.id WHERE p.id IN (`+plac
 			var id string
 			var added int64
 			var f Flags
-			if err := rows.Scan(&id, &added, &f.Favorite, &f.Hidden, &f.Edited, &f.Uploaded); err != nil {
+			if err := rows.Scan(&id, &added, &f.Favorite, &f.Edited, &f.Uploaded); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -745,11 +743,6 @@ func (s *Store) setMark(ctx context.Context, table, photoID, userID string, on b
 // SetFavorite marks or unmarks a photo as a favorite of the user.
 func (s *Store) SetFavorite(ctx context.Context, photoID, userID string, on bool) error {
 	return s.setMark(ctx, "photo_favorite", photoID, userID, on)
-}
-
-// SetHidden hides a photo for the user, or shows it again. Lists still hold it: the app leaves it out.
-func (s *Store) SetHidden(ctx context.Context, photoID, userID string, on bool) error {
-	return s.setMark(ctx, "photo_hidden", photoID, userID, on)
 }
 
 // SetUploaded notes that the user uploaded the photo.
