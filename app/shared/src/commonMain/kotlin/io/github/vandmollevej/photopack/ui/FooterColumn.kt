@@ -522,7 +522,7 @@ internal fun ShortcutGrid(
     ) {
         when (listed) {
             SearchKind.Albums -> items(albums.filter { matches(it.title) }.sortedFor(sort), key = { it.key }) { album ->
-                val item = FooterItem.Pinned(album.folderId, album.path, album.name, album.covers.firstOrNull())
+                val item = FooterItem.Pinned(album.folderId, album.path, album.title, album.covers.firstOrNull())
                 AlbumTile(album, thumbnails, shortcut(item))
             }
             SearchKind.People -> items(found.people.filter { p -> p.name?.let(::matches) == true }, key = { it.id }) { person ->

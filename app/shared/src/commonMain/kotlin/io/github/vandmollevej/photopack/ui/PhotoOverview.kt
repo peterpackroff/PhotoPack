@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MediaKind
+import io.github.vandmollevej.photopack.domain.MonthNames
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.domain.Section
 import io.github.vandmollevej.photopack.domain.Selection
@@ -62,7 +63,7 @@ import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 /**
- * The overview of all photos, newest at the bottom, in one section per [period] when one is chosen, else per day when [mode] says so (requirements R7, R39, R40, R43 and R71).
+ * The overview of all photos, newest at the top, in one section per [period] when one is chosen, else per day when [mode] says so (requirements R7, R39, R40, R43 and R71).
  * Nothing is marked to begin with, and a tap opens the photo through [onOpen]. Holding a finger on a photo starts marking: every
  * photo then shows a circle at its top left, a tap marks or unmarks, and unmarking the last one ends the marking. With
  * [tapSelects] the circles are always there and a tap always marks (for screens that pick photos).
@@ -115,10 +116,8 @@ fun PhotoOverview(
             )
         }
     }
-    // As the iPhone's own Library (the owner's choice, 2026-12-28): the newest photo is at the bottom right, older ones are
-    // above it, and the overview opens at the bottom. The list is newest first and laid out from the bottom up and from the
-    // right, so pages of older photos that arrive later do not move what is on the screen. Each cell is still left to right.
-    // A new period starts at the bottom again.
+    // The newest photo is at the top (the owner's choice, 2026-12-28), and the rows fill from the right, away from the buttons
+    // at the left; each cell is still left to right. A new period starts at the top again.
     val gridState = remember(period) { LazyGridState() }
     val staggeredState = remember(period) { LazyStaggeredGridState() }
     LaunchedEffect(jumpTo, sections) {
@@ -133,51 +132,46 @@ fun PhotoOverview(
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(across),
                 state = staggeredState,
-                reverseLayout = true,
                 contentPadding = padding,
                 modifier = modifier.fillMaxSize(),
                 verticalItemSpacing = 4.dp,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // The first item is the lowest one.
-                if (sections.isNotEmpty()) item(key = "end", span = StaggeredGridItemSpan.FullLine) { EndLine() }
                 sections.forEach { section ->
-                    items(section.photos, key = { it.id }) { cell(it) }
                     if (section.key != OneRun) {
                         item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key) }
                     }
+                    items(section.photos, key = { it.id }) { cell(it) }
                 }
+                if (sections.isNotEmpty()) item(key = "end", span = StaggeredGridItemSpan.FullLine) { EndLine() }
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(across),
                 state = gridState,
-                reverseLayout = true,
                 contentPadding = padding,
                 modifier = modifier.fillMaxSize(),
-                // A few photos stay at the top.
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Top),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // The first item is the lowest one, so a section's title comes after its photos to stand above them.
-                if (sections.isNotEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) { EndLine() }
                 sections.forEach { section ->
-                    gridItems(section.photos, key = { it.id }) { cell(it) }
                     if (section.key != OneRun) {
                         item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key) }
                     }
+                    gridItems(section.photos, key = { it.id }) { cell(it) }
                 }
+                if (sections.isNotEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) { EndLine() }
             }
         }
     }
 }
 
 /**
- * The item of the grid that holds the newest photo of the year or month [wanted]: the end line is the first item, and each
- * section is its photos and then its title. Null while [sections] are still those of another period.
+ * The item of the grid that holds the newest photo of the year or month [wanted]: each section is its title and then its
+ * photos. Null while [sections] are still those of another period.
  */
 private fun indexOf(sections: List<Section>, wanted: String, period: Zoom?): Int? {
-    var index = 1
+    var index = 0
     for (section in sections) {
         if (period == null) {
             if (section.key != OneRun) return null
@@ -193,11 +187,6 @@ private fun indexOf(sections: List<Section>, wanted: String, period: Zoom?): Int
 
 /** The key of the one section of a view without dates. */
 private const val OneRun = "all"
-
-private val MonthNames = listOf(
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
-)
 
 /** A month is written by its name, "December 2026"; a year and a day as their keys. */
 private fun sectionTitle(key: String): String =

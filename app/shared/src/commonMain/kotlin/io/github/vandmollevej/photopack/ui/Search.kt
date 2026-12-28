@@ -543,7 +543,7 @@ internal fun SearchResults(
     } else {
         emptyList()
     }
-    val foundAlbums = if (shows(SearchKind.Albums)) albums.filter { matches(it.title) }.sortedBy { it.title.lowercase() } else emptyList()
+    val foundAlbums = if (shows(SearchKind.Albums)) albums.filter { matches(it.title) }.sortedBy { it.sortName } else emptyList()
     val tags = if (shows(SearchKind.Tags)) all.tags.filter { matches(it.name) } else emptyList()
 
     LazyColumn(

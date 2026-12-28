@@ -163,7 +163,7 @@ The owner's choice, replacing the 64 dp of earlier sections: the proportions of 
 
 The owner's choice, after the Library of the iPhone's own Photos app:
 
-- Newest photo at the bottom right, older ones above; the overview opens at the bottom. This replaces the rows that filled from the right with the newest at the top.
+- Newest photo at the top, older ones below, and the rows fill from the right; the overview opens at the top, in the app and on the web page (the owner, 2026-12-28: unlike the iPhone). This replaces the newest at the bottom right.
 - The sorting button has the sorting icon of that picture (three lines, each shorter than the one above: Material Symbols `filter_list`) in PhotoPack's colours, whatever view is shown.
 - The top row of Photos is the view button, the pill "Years / Months / All" (48 dp high, the chosen one blue with cream text) and the round magnifying glass (Material Symbols `search`). The glass turns the row into the search field with a `close` button. Years and Months are one section per year or month, with the title the days have.
 
