@@ -157,9 +157,9 @@ private fun FolderRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (depth > 0) Spacer(Modifier.width(TopIconSize * depth))
         val mark = if (more && onChoose != null) Modifier.clickable(role = Role.Checkbox, onClick = onChoose) else Modifier
         Box(mark.height(PillHeight), contentAlignment = Alignment.Center) { TickMark(chosen) }
-        if (depth > 0) Spacer(Modifier.width(TopIconSize * depth))
         Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
         Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (more) {

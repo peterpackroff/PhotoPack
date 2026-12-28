@@ -1460,7 +1460,7 @@ function folderTree(saved, changed) {
     const choose = () => { saved.folder = id; saved.path = path; changed(); draw(); };
     // The whole line unfolds a folder with folders in it, and then the mark chooses it.
     const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0);
-    el.children[1].style.marginLeft = depth * 34 + 'px';
+    el.children[0].style.marginLeft = depth * 34 + 'px';
     if (under.length) { if (may) el.firstChild.onclick = act(choose); el.classList.toggle('open', isOpen); }
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
   };
