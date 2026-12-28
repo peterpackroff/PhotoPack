@@ -740,7 +740,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     onAdjust = { open(it, PlusBox.Actions) },
                     onDelete = { open(it, PlusBox.Delete) },
                     onMore = { open(it, PlusBox.Actions) },
-                    placeOf = { null },
+                    placeOf = { it.place },
                 ),
                 onBack = { viewing = null },
             )
@@ -819,7 +819,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             })
             PlusBox.Info -> InfoBox(
                 lines = targets.firstOrNull()?.let { photo ->
-                    listOf(rfc3339(photo.takenAtEpochMillis).replace('T', ' ').take(16), "${photo.width} x ${photo.height}")
+                    listOfNotNull(photo.place, rfc3339(photo.takenAtEpochMillis).replace('T', ' ').take(16), "${photo.width} x ${photo.height}")
                 }.orEmpty(),
                 onDismiss = { plusBox = null },
             )

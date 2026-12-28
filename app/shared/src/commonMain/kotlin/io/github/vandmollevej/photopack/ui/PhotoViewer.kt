@@ -2,50 +2,149 @@ package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.style.TextAlign
-import io.github.vandmollevej.photopack.resources.library_loading
-import io.github.vandmollevej.photopack.resources.photo_not_shown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.Photo
-import io.github.vandmollevej.photopack.library.ThumbnailLoader
+import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.net.LoginKeys
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.back
+import io.github.vandmollevej.photopack.resources.library_loading
+import io.github.vandmollevej.photopack.resources.photo_not_shown
+import io.github.vandmollevej.photopack.resources.viewer_adjust
+import io.github.vandmollevej.photopack.resources.viewer_delete
+import io.github.vandmollevej.photopack.resources.viewer_favorite
+import io.github.vandmollevej.photopack.resources.viewer_info
+import io.github.vandmollevej.photopack.resources.viewer_live
+import io.github.vandmollevej.photopack.resources.viewer_months
+import io.github.vandmollevej.photopack.resources.viewer_more
+import io.github.vandmollevej.photopack.resources.viewer_pause
+import io.github.vandmollevej.photopack.resources.viewer_play
+import io.github.vandmollevej.photopack.resources.viewer_share
+import io.github.vandmollevej.photopack.resources.viewer_video_failed
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import io.ktor.http.HttpMethod
+import io.ktor.http.encodeURLPathPart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.io.buffered
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
-// UNSPECIFIED: no look has been given for the full screen view yet. The photo in its own shape on cream, and the back button of
-// the other screens (see docs/DESIGN.md). The button to fetch the full size (requirement R21) is not built yet.
+/** What the buttons of the viewer do; the screen that opens the viewer decides. */
+data class ViewerActions(
+    val isFavorite: (Photo) -> Boolean,
+    val onFavorite: (Photo) -> Unit,
+    val onShare: (Photo) -> Unit,
+    val onInfo: (Photo) -> Unit,
+    val onAdjust: (Photo) -> Unit,
+    val onDelete: (Photo) -> Unit,
+    val onMore: (Photo) -> Unit,
+    val placeOf: (Photo) -> String?,
+)
 
-/** A photo opened by a tap in the overview: the large picture over the whole app, with a way back. */
+// The layout is that of the iPhone's own Photos viewer, in the app's colours, with the owner's changes: taller thumbnails
+// at the bottom, the place as plain text with a pin just above the picture, and the LIVE button on the picture itself.
+private val ThumbWidth = CircleSize
+private val ThumbHeight = CircleSize + EdgePadding
+private val ThumbGap = 2.dp
+private val CurrentThumbGap = EdgePadding / 2
+private val SmallIconSize = 18.dp
+private const val MaxZoom = 5f
+
+/** Just above the middle, so that the picture does not sit low under an empty space. */
+private val PictureAlignment = BiasAlignment(0f, -0.5f)
+
+/**
+ * One photo or video over the whole app. [photos] is in the order shown, newest first; as in the iPhone's Photos app the
+ * newest is at the right. A [start] that is not among [photos] is shown alone.
+ */
 @Composable
-internal fun PhotoViewer(photo: Photo, thumbnails: ThumbnailLoader<ImageBitmap>, onBack: () -> Unit) {
-    // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
-    var loading by remember(photo.id) { mutableStateOf(true) }
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id) {
-        value = thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
-        loading = false
-    }
+fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, actions: ViewerActions, onBack: () -> Unit) {
+    // Decided once: a start photo that is deleted later must give way to its neighbour, not be shown alone.
+    val alone = remember(start.id) { photos.none { it.id == start.id } }
+    val list = if (alone) listOf(start) else photos
+    val current by rememberUpdatedState(list)
+    val first = remember(start.id) { list.indexOfFirst { it.id == start.id }.coerceAtLeast(0) }
+    val pager = rememberPagerState(initialPage = first) { current.size }
+    val strip = rememberLazyListState(initialFirstVisibleItemIndex = first)
+    val scope = rememberCoroutineScope()
+    var zoomed by remember { mutableStateOf(false) }
+
+    val cache = rememberCacheFolder() + "-viewer"
+    DisposableEffect(cache) { onDispose { deleteFiles(cache) } }
+
     SystemBack(onBack)
-    Box(
+    val leave by rememberUpdatedState(onBack)
+    LaunchedEffect(list.isEmpty()) { if (list.isEmpty()) leave() }
+    val photo = list.getOrNull(pager.currentPage) ?: list.lastOrNull() ?: return
+
+    LaunchedEffect(pager.currentPage, list.size) { strip.animateScrollToItem(pager.currentPage.coerceIn(0, list.lastIndex)) }
+
+    Column(
         Modifier
             .swipeBack(onBack)
             .fillMaxSize()
@@ -53,22 +152,433 @@ internal fun PhotoViewer(photo: Photo, thumbnails: ThumbnailLoader<ImageBitmap>,
             .pointerInput(Unit) { detectTapGestures { } }
             .safeDrawingPadding(),
     ) {
-        if (image == null) {
-            Text(
-                stringResource(if (loading) Res.string.library_loading else Res.string.photo_not_shown),
-                color = PhotoPackColors.Brown,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(EdgePadding),
+        TopRow(photo, onBack, onMore = { actions.onMore(photo) })
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            reverseLayout = true,
+            userScrollEnabled = !zoomed,
+            pageSpacing = EdgePadding,
+            key = { list.getOrNull(it)?.id ?: it },
+        ) { page ->
+            val shown = list.getOrNull(page) ?: return@HorizontalPager
+            Page(
+                photo = shown,
+                current = page == pager.settledPage,
+                place = actions.placeOf(shown),
+                services = services,
+                cache = cache,
+                onZoomed = { zoomed = it },
             )
         }
-        image?.let {
-            Image(
-                bitmap = it,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(top = TopButtonSize + EdgePadding * 2),
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding / 2)) {
+            // Room at both ends, so that also the first and the last thumbnail can stand in the middle.
+            val side = ((maxWidth - ThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
+            LazyRow(
+                state = strip,
+                reverseLayout = true,
+                contentPadding = PaddingValues(horizontal = side),
+                modifier = Modifier.fillMaxWidth().height(ThumbHeight),
+            ) {
+                itemsIndexed(list, key = { _, item -> item.id }) { index, item ->
+                    StripThumb(item, selected = item.id == photo.id, services = services) {
+                        scope.launch { pager.scrollToPage(index) }
+                    }
+                }
+            }
         }
-        CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack, Modifier.align(Alignment.TopStart).padding(EdgePadding))
+        BottomRow(photo, actions)
+    }
+}
+
+@Composable
+private fun TopRow(photo: Photo, onBack: () -> Unit, onMore: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding / 2)) {
+        CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack, Modifier.align(Alignment.CenterStart))
+        Box(
+            Modifier
+                .align(Alignment.Center)
+                .height(TopButtonSize)
+                .pill()
+                .padding(horizontal = EdgePadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(dateAndTime(photo), color = PhotoPackColors.Brown, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+        CircleButton(ViewerSymbols.More, stringResource(Res.string.viewer_more), onMore, Modifier.align(Alignment.CenterEnd))
+    }
+}
+
+/** "5 May  09.50". The server gives the time of the camera's own clock as UTC, so it is read as UTC. */
+@Composable
+private fun dateAndTime(photo: Photo): String {
+    val months = stringArrayResource(Res.array.viewer_months)
+    val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
+    val minutes = (photo.takenAtEpochMillis.mod(86_400_000L) / 60_000L).toInt()
+    val hour = (minutes / 60).toString().padStart(2, '0')
+    val minute = (minutes % 60).toString().padStart(2, '0')
+    return "${date.day} ${months.getOrNull(date.month - 1).orEmpty()}  $hour.$minute"
+}
+
+@Composable
+private fun BottomRow(photo: Photo, actions: ViewerActions) {
+    val favorite = actions.isFavorite(photo)
+    Box(Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, bottom = EdgePadding / 2)) {
+        CircleButton(
+            Symbols.Share,
+            stringResource(Res.string.viewer_share),
+            { actions.onShare(photo) },
+            Modifier.align(Alignment.CenterStart),
+            size = CircleSize,
+            iconSize = IconSize,
+        )
+        Row(Modifier.align(Alignment.Center).height(CircleSize).pill()) {
+            PillIcon(
+                if (favorite) ViewerSymbols.HeartFilled else ViewerSymbols.Heart,
+                stringResource(Res.string.viewer_favorite),
+                selected = favorite,
+            ) { actions.onFavorite(photo) }
+            PillIcon(ViewerSymbols.Info, stringResource(Res.string.viewer_info)) { actions.onInfo(photo) }
+            PillIcon(ViewerSymbols.Adjust, stringResource(Res.string.viewer_adjust)) { actions.onAdjust(photo) }
+        }
+        CircleButton(
+            ViewerSymbols.Delete,
+            stringResource(Res.string.viewer_delete),
+            { actions.onDelete(photo) },
+            Modifier.align(Alignment.CenterEnd),
+            size = CircleSize,
+            iconSize = IconSize,
+        )
+    }
+}
+
+/** Cream with the edge line, as the round buttons are. */
+@Composable
+private fun Modifier.pill(): Modifier =
+    clip(CircleShape).glass(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
+
+@Composable
+private fun PillIcon(icon: ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(CircleSize)
+            .clip(CircleShape)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (selected) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown,
+            modifier = Modifier.size(TopIconSize),
+        )
+    }
+}
+
+@Composable
+private fun StripThumb(photo: Photo, selected: Boolean, services: AppServices, onClick: () -> Unit) {
+    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
+        value = services.thumbnails.load(photo.id, ThumbSize.Small, ThumbFit.Square, photo.turn)
+    }
+    Box(
+        Modifier
+            .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
+            .width(ThumbWidth)
+            .height(ThumbHeight)
+            .background(PhotoPackColors.Edge)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val bitmap = image
+        if (bitmap != null) {
+            Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (photo.kind == MediaKind.Video) {
+            Icon(ViewerSymbols.Play, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(SmallIconSize))
+        }
+    }
+}
+
+/** One page: the place, and under it the picture or the video. */
+@Composable
+private fun Page(
+    photo: Photo,
+    current: Boolean,
+    place: String?,
+    services: AppServices,
+    cache: String,
+    onZoomed: (Boolean) -> Unit,
+) {
+    // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
+    var loading by remember(photo.id) { mutableStateOf(true) }
+    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
+        value = services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
+        loading = false
+    }
+    val video = photo.kind == MediaKind.Video
+    val live = photo.kind == MediaKind.Live
+    var started by remember(photo.id) { mutableStateOf(false) } // the play button or a tap on LIVE
+    var paused by remember(photo.id) { mutableStateOf(false) }
+    var held by remember(photo.id) { mutableStateOf(false) } // a finger is being held on the picture
+    var failed by remember(photo.id) { mutableStateOf(false) }
+    var scale by remember(photo.id) { mutableStateOf(1f) }
+    var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(current) {
+        if (!current) {
+            started = false
+            paused = false
+            held = false
+            scale = 1f
+            offset = Offset.Zero
+        }
+    }
+    LaunchedEffect(current, scale > 1f) { if (current) onZoomed(scale > 1f) }
+
+    val wantsVideo = current && (video || live) && (started || held)
+    val playing = held || (started && !paused)
+    val source by produceState<MediaSource?>(initialValue = null, photo.id, wantsVideo) {
+        value = null
+        if (wantsVideo) {
+            failed = false
+            value = mediaSource(services, photo, cache)
+            if (value == null) failed = true
+        }
+    }
+
+    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = PictureAlignment) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!place.isNullOrBlank()) {
+                Row(
+                    Modifier.padding(horizontal = EdgePadding, vertical = EdgePadding / 4),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4),
+                ) {
+                    Icon(Symbols.LocationOn, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(SmallIconSize))
+                    Text(
+                        place,
+                        color = PhotoPackColors.Brown,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            // The box has the shape of the picture, so that the place and the LIVE button sit right on its edges.
+            val bitmap = image
+            val ratio = when {
+                photo.width > 0 && photo.height > 0 -> photo.width.toFloat() / photo.height
+                bitmap != null && bitmap.height > 0 -> bitmap.width.toFloat() / bitmap.height
+                else -> null
+            }
+            val shape = if (ratio != null) Modifier.weight(1f, fill = false).aspectRatio(ratio) else Modifier.weight(1f).fillMaxWidth()
+            Box(
+                shape
+                    .pointerInput(photo.id) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var moved = Offset.Zero
+                            do {
+                                val event = awaitPointerEvent()
+                                val fingers = event.changes.count { it.pressed }
+                                if (fingers >= 2 || scale > 1f) {
+                                    val pan = event.calculatePan()
+                                    moved += pan
+                                    // A finger that rests on a zoomed picture is left to the hold that plays it.
+                                    if (fingers >= 2 || moved.getDistance() > viewConfiguration.touchSlop) {
+                                        scale = (scale * event.calculateZoom()).coerceIn(1f, MaxZoom)
+                                        val x = size.width * (scale - 1f) / 2f
+                                        val y = size.height * (scale - 1f) / 2f
+                                        offset = Offset((offset.x + pan.x * scale).coerceIn(-x, x), (offset.y + pan.y * scale).coerceIn(-y, y))
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
+                    .pointerInput(photo.id) {
+                        detectTapGestures(
+                            onPress = {
+                                tryAwaitRelease()
+                                held = false
+                            },
+                            onLongPress = { if (video || live) held = true },
+                            onDoubleTap = {
+                                scale = if (scale > 1f) 1f else 2f
+                                offset = Offset.Zero
+                            },
+                            onTap = { if (video && started) paused = !paused },
+                        )
+                    }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                } else if (!video) {
+                    Note(stringResource(if (loading) Res.string.library_loading else Res.string.photo_not_shown))
+                }
+                val from = source
+                if (wantsVideo && from != null && !failed) {
+                    VideoPlayer(
+                        source = from,
+                        playing = playing,
+                        onEnded = {
+                            started = false
+                            paused = false
+                        },
+                        onFailed = { failed = true },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (wantsVideo && failed) Note(stringResource(Res.string.viewer_video_failed))
+                if (video && !held && scale == 1f) {
+                    if (!playing) {
+                        CircleButton(
+                            ViewerSymbols.Play,
+                            stringResource(Res.string.viewer_play),
+                            {
+                                started = true
+                                paused = false
+                            },
+                            size = CircleSize,
+                            iconSize = IconSize,
+                        )
+                    } else {
+                        CircleButton(
+                            ViewerSymbols.Pause,
+                            stringResource(Res.string.viewer_pause),
+                            { paused = true },
+                            Modifier.align(Alignment.BottomCenter).padding(EdgePadding / 2),
+                        )
+                    }
+                }
+                if (live && scale == 1f) {
+                    LiveButton(
+                        onTap = { started = !started },
+                        onHold = { held = it },
+                        modifier = Modifier.align(Alignment.TopStart).padding(EdgePadding / 2),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, color = PhotoPackColors.Brown, textAlign = TextAlign.Center, modifier = Modifier.padding(EdgePadding))
+}
+
+/** The LIVE button on the picture: a tap plays the video once, holding it plays for as long as it is held. */
+@Composable
+private fun LiveButton(onTap: () -> Unit, onHold: (Boolean) -> Unit, modifier: Modifier) {
+    val tap by rememberUpdatedState(onTap)
+    val hold by rememberUpdatedState(onHold)
+    val label = stringResource(Res.string.viewer_live)
+    Row(
+        modifier
+            .pill()
+            .semantics { contentDescription = label }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        tryAwaitRelease()
+                        hold(false)
+                    },
+                    onLongPress = { hold(true) },
+                    onTap = { tap() },
+                )
+            }
+            .padding(horizontal = EdgePadding / 2, vertical = EdgePadding / 4),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4),
+    ) {
+        Icon(ViewerSymbols.Live, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(SmallIconSize))
+        Text(label, color = PhotoPackColors.Brown, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+/**
+ * Where the player gets the video. With a remembered login it streams from the server with the session of that login.
+ * A login that is not remembered is not in the store: the whole file is then fetched into the cache first.
+ */
+private suspend fun mediaSource(services: AppServices, photo: Photo, cache: String): MediaSource? {
+    val part = if (photo.kind == MediaKind.Live) "live" else "original"
+    val path = "/photos/${photo.id.encodeURLPathPart()}/$part"
+    val baseUrl = services.store.read(LoginKeys.BaseUrl)
+    val sid = services.store.read(LoginKeys.SessionId)
+    if (baseUrl != null && sid != null) {
+        val headers = mutableMapOf("Cookie" to "id=$sid")
+        services.store.read(LoginKeys.SynoToken)?.let { headers["X-SYNO-TOKEN"] = it }
+        return MediaSource(baseUrl.trimEnd('/') + "/photopack/api/v1" + path, headers)
+    }
+    return withContext(Dispatchers.Default) {
+        val name = "$cache/${photo.id.filter { it.isLetterOrDigit() }}-$part"
+        listOf("$name.mov", "$name.mp4").firstOrNull { SystemFileSystem.exists(Path(it)) }?.let { return@withContext MediaSource(it) }
+        val reply = services.api.send(HttpMethod.Get, path)
+        if (reply == null || reply.first != 200) return@withContext null
+        val bytes = reply.second
+        // The players go by the ending of the name; a QuickTime file says so in its first bytes.
+        val quickTime = bytes.size > 12 && bytes.decodeToString(8, 10) == "qt"
+        val file = name + if (quickTime) ".mov" else ".mp4"
+        try {
+            SystemFileSystem.createDirectories(Path(cache))
+            SystemFileSystem.sink(Path("$file.part")).buffered().use { it.write(bytes) }
+            SystemFileSystem.atomicMove(Path("$file.part"), Path(file))
+            MediaSource(file)
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
+
+private fun deleteFiles(folder: String) {
+    try {
+        val path = Path(folder)
+        if (!SystemFileSystem.exists(path)) return
+        SystemFileSystem.list(path).forEach { SystemFileSystem.delete(it, mustExist = false) }
+    } catch (e: Exception) {
+        // The phone empties its cache itself when it needs the room.
+    }
+}
+
+/** Material Symbols outlined, 24 px (see [Symbols]). */
+private object ViewerSymbols {
+    val More: ImageVector by lazy {
+        materialSymbol("more_horiz", "M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z")
+    }
+    val Heart: ImageVector by lazy {
+        materialSymbol("favorite", "m480-120-58-52q-101-91-167-157T150-447.5Q111-500 95.5-544T80-634q0-94 63-157t157-63q52 0 99 22t81 62q34-40 81-62t99-22q94 0 157 63t63 157q0 46-15.5 90T810-447.5Q771-395 705-329T538-172l-58 52Zm0-108q96-86 158-147.5t98-107q36-45.5 50-81t14-70.5q0-60-40-100t-100-40q-47 0-87 26.5T518-680h-76q-15-41-55-67.5T300-774q-60 0-100 40t-40 100q0 35 14 70.5t50 81q36 45.5 98 107T480-228Zm0-273Z")
+    }
+    val HeartFilled: ImageVector by lazy {
+        materialSymbol("favorite_fill1", "m480-120-58-52q-101-91-167-157T150-447.5Q111-500 95.5-544T80-634q0-94 63-157t157-63q52 0 99 22t81 62q34-40 81-62t99-22q94 0 157 63t63 157q0 46-15.5 90T810-447.5Q771-395 705-329T538-172l-58 52Z")
+    }
+    val Info: ImageVector by lazy {
+        materialSymbol("info", "M440-280h80v-240h-80v240Zm40-320q17 0 28.5-11.5T520-640q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640q0 17 11.5 28.5T480-600Zm0 520q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z")
+    }
+    val Adjust: ImageVector by lazy {
+        materialSymbol("tune", "M440-120v-240h80v80h320v80H520v80h-80Zm-320-80v-80h240v80H120Zm160-160v-80H120v-80h160v-80h80v240h-80Zm160-80v-80h400v80H440Zm160-160v-240h80v80h160v80H680v80h-80Zm-480-80v-80h400v80H120Z")
+    }
+    val Delete: ImageVector by lazy {
+        materialSymbol("delete", "M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z")
+    }
+    val Play: ImageVector by lazy {
+        materialSymbol("play_arrow", "M320-200v-560l440 280-440 280Zm80-280Zm0 134 210-134-210-134v268Z")
+    }
+    val Pause: ImageVector by lazy {
+        materialSymbol("pause", "M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Zm400-80h80v-400h-80v400Zm-320 0h80v-400h-80v400Zm0-400v400-400Zm320 0v400-400Z")
+    }
+    val Live: ImageVector by lazy {
+        materialSymbol("motion_photos_on", "M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-43 9-84.5t26-80.5l62 62q-8 26-12.5 51.5T160-480q0 134 93 227t227 93q134 0 227-93t93-227q0-134-93-227t-227-93q-27 0-52.5 4.5T377-783l-61-61q40-18 80-27t84-9q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80ZM220-680q-25 0-42.5-17.5T160-740q0-25 17.5-42.5T220-800q25 0 42.5 17.5T280-740q0 25-17.5 42.5T220-680Zm260 200Z")
     }
 }

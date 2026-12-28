@@ -319,4 +319,28 @@
     <string name="tag_saved">%1$d files tagged.</string>
     <string name="tag_not_saved">%1$d files could not be tagged.</string>
     <string name="tag_no_write">PhotoPack may not change files in this folder. Give it write access on the NAS.</string>
+    <string name="viewer_more">More</string>
+    <string name="viewer_share">Share</string>
+    <string name="viewer_favorite">Favourite</string>
+    <string name="viewer_info">Info</string>
+    <string name="viewer_adjust">Adjust</string>
+    <string name="viewer_delete">Delete</string>
+    <string name="viewer_live">LIVE</string>
+    <string name="viewer_play">Play</string>
+    <string name="viewer_pause">Pause</string>
+    <string name="viewer_video_failed">This video cannot be played.</string>
+    <string-array name="viewer_months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
 </resources>
