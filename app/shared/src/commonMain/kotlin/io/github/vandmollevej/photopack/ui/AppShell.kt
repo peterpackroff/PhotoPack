@@ -440,7 +440,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                                     )
                                 }
                             } else {
-                                LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
+                                LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(if (state.phase == LibraryPhase.Failed) Alignment.TopStart else Alignment.Center).padding(EdgePadding))
                             }
                         }
                     }
@@ -504,22 +504,35 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         )
                     }
                 } else if (tab == FooterTool.Albums) {
-                    if (albumsState.albums.isEmpty() && albumsState.loading) {
-                        ShowLoading()
-                    } else if (albumsState.albums.isEmpty()) {
-                        Text(
-                            stringResource(Res.string.album_none),
-                            color = PhotoPackColors.Brown,
-                            modifier = Modifier.align(Alignment.Center),
+                    // The filter and the search stand at the top, as over the photos, and what went wrong right under them.
+                    Column(Modifier.fillMaxSize()) {
+                        LibraryBar(
+                            onSort = { albumFilterOpen = true },
+                            onSearch = { albumSearchOpen = true },
+                            sorting = albumKind != null,
                         )
-                    } else {
-                        AlbumGrid(
-                            albumsState.albums.topLevel().sortedFor(albumSort),
-                            thumbnails,
-                            onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
-                            modifier = Modifier.fillMaxSize().padding(top = EdgePadding),
-                            contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
-                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            val problem = albumsState.listFailure?.problem
+                            if (albumsState.albums.isEmpty() && albumsState.loading) {
+                                ShowLoading()
+                            } else if (albumsState.albums.isEmpty() && problem != null) {
+                                FailureMessage(problem.sentence(), onRetry = albums::refresh, modifier = Modifier.padding(EdgePadding))
+                            } else if (albumsState.albums.isEmpty()) {
+                                Text(
+                                    stringResource(Res.string.album_none),
+                                    color = PhotoPackColors.Brown,
+                                    modifier = Modifier.padding(EdgePadding),
+                                )
+                            } else {
+                                AlbumGrid(
+                                    albumsState.albums.topLevel().sortedFor(albumSort),
+                                    thumbnails,
+                                    onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
+                                )
+                            }
+                        }
                     }
                 } else if (tab == FooterTool.Shared) {
                     if (sharedPhotos.isNotEmpty()) {
@@ -555,8 +568,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                 val failure = albumsState.failure
                 // Photos already says why the library could not be read; the same is not said twice.
                 val saidAbove = tab == FooterTool.Photos && state.phase == LibraryPhase.Failed && failure?.problem == state.problem
+                // The page of albums says at the top why its list could not be read.
+                val saidOnAlbums = tab == FooterTool.Albums && openAlbum == null && albumsState.albums.isEmpty() && failure == albumsState.listFailure
                 val message = when {
-                    failure != null && !saidAbove -> failure.message ?: stringResource(failure.problem.sentence())
+                    failure != null && !saidAbove && !saidOnAlbums -> failure.message ?: stringResource(failure.problem.sentence())
                     albumsState.uploading > 0 -> stringResource(Res.string.album_uploading, albumsState.uploading)
                     albumsState.uploaded?.let { it.failed > 0 } == true ->
                         stringResource(Res.string.album_upload_failed, albumsState.uploaded!!.sent, albumsState.uploaded!!.failed)
@@ -579,17 +594,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         modifier = Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
                             .windowInsetsPadding(underButtons).padding(end = BottomPadding, bottom = BottomPadding + CircleSize + EdgePadding).widthIn(max = 260.dp),
                     )
-                }
-                // Albums: the filter and, nearest the camera, the search.
-                if (tab == FooterTool.Albums && openAlbum == null) {
-                    Row(
-                        Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
-                            .windowInsetsPadding(underButtons).padding(end = BottomPadding + CircleSize + 12.dp, bottom = BottomPadding),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onClick = { albumFilterOpen = true }, selected = albumKind != null, size = CircleSize, iconSize = IconSize)
-                        CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), onClick = { albumSearchOpen = true }, size = CircleSize, iconSize = IconSize)
-                    }
                 }
                 CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
             }
@@ -1114,15 +1118,28 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
             state.folders.isEmpty() -> Res.string.library_no_folders
             else -> Res.string.library_empty
         }
-        text?.let {
-            // A sentence of two lines has its heading in the first.
-            val lines = stringResource(it).split('\n')
-            if (lines.size > 1) Text(lines.first(), color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
-            Text(lines.last(), color = PhotoPackColors.Brown)
-        }
         if (state.phase == LibraryPhase.Failed) {
-            PillButton(Res.string.library_retry, onRetry, Modifier.width(ButtonWidth * 2))
+            text?.let { FailureMessage(it, onRetry) }
+        } else {
+            text?.let { Sentence(it) }
         }
+    }
+}
+
+/** A sentence of two lines has its heading in the first. */
+@Composable
+private fun Sentence(text: StringResource) {
+    val lines = stringResource(text).split('\n')
+    if (lines.size > 1) Text(lines.first(), color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
+    Text(lines.last(), color = PhotoPackColors.Brown)
+}
+
+/** What went wrong, and a button to try again. */
+@Composable
+private fun FailureMessage(text: StringResource, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Sentence(text)
+        PillButton(Res.string.library_retry, onRetry, Modifier.width(ButtonWidth * 2))
     }
 }
 
