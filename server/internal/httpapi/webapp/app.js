@@ -1690,7 +1690,6 @@ function openViewer(list, at) {
       round('person', 'Add person', () => peopleOnPhoto(p)),
       round('crop', 'Edit', () => editPicture(p, async () => { await loadPhotos(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); })),
       round('aspect_ratio', 'Actual size', () => { actual = !actual; draw(); }, actual),
-      round('info', 'Info', () => { side = side ? '' : 'info'; draw(); }, !!side),
       round('delete', 'Delete', () => deleteBox([p.id], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } })));
     const when = day(p.taken_at) + ' · ' + p.taken_at.slice(11, 16);
     // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
