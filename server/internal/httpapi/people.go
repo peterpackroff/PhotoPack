@@ -295,7 +295,7 @@ func (s *Server) faceCrop(w http.ResponseWriter, r *http.Request, _ access.User,
 	}
 	file, err := os.Open(people.CropPath(dir, f.ID))
 	if errors.Is(err, os.ErrNotExist) {
-		// A face that was found before the pictures were blurred gets its new one when it is first asked for.
+		// A face that was found before the pictures were cut closer gets its new one when it is first asked for.
 		if p, perr := s.deps.Store.PhotoByID(r.Context(), f.PhotoID); perr == nil {
 			if folder, ferr := s.deps.Store.Folder(r.Context(), p.FolderID); ferr == nil {
 				s.keepCrop(r, p, folder, f.ID, people.Box{X: f.X, Y: f.Y, W: f.W, H: f.H})
@@ -304,7 +304,7 @@ func (s *Server) faceCrop(w http.ResponseWriter, r *http.Request, _ access.User,
 		file, err = os.Open(people.CropPath(dir, f.ID))
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		file, err = os.Open(people.SharpCropPath(dir, f.ID))
+		file, err = os.Open(people.OldCropPath(dir, f.ID))
 	}
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not found")
