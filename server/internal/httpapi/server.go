@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -207,6 +209,14 @@ type photoJSON struct {
 	Place     string   `json:"place,omitempty"`
 	Latitude  *float64 `json:"latitude,omitempty"`
 	Longitude *float64 `json:"longitude,omitempty"`
+
+	// AddedAt is when PhotoPack first indexed the item. Favorite (above), Hidden and Mine are the caller's own.
+	AddedAt      string `json:"added_at"`
+	Hidden       bool   `json:"hidden"`
+	Edited       bool   `json:"edited"`
+	Mine         bool   `json:"mine"`
+	InAlbum      bool   `json:"in_album"`
+	SharedWithMe bool   `json:"shared_with_me"`
 }
 
 func toPhotoJSON(p store.Photo) photoJSON {
@@ -217,8 +227,103 @@ func toPhotoJSON(p store.Photo) photoJSON {
 	}
 }
 
+// mark fills in what the answers say about each photo beyond its file, as the user sees it. out and items are in the same
+// order. It asks the index for a page at a time, never photo by photo.
+func (s *Server) mark(ctx context.Context, u access.User, items []store.Photo, out []photoJSON) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]string, len(items))
+	for i, p := range items {
+		ids[i] = p.ID
+	}
+	flags, err := s.deps.Store.FlagsOf(ctx, u.ID, ids)
+	if err != nil {
+		return err
+	}
+	folders, err := s.deps.Store.Folders(ctx)
+	if err != nil {
+		return err
+	}
+	roots := make(map[string]string, len(folders))
+	for _, f := range folders {
+		roots[f.ID] = filepath.ToSlash(f.RootPath)
+	}
+	home, err := regexp.Compile(`(?i)^(/volume[0-9]+|/var/services)/homes/` + regexp.QuoteMeta(u.Name) + `/`)
+	if err != nil {
+		return err
+	}
+	shared, err := s.sharedWith(ctx, u, items)
+	if err != nil {
+		return err
+	}
+	for i, p := range items {
+		f := flags[p.ID]
+		added := f.AddedAt
+		if added.IsZero() {
+			added = p.ModTime
+		}
+		out[i].AddedAt = added.UTC().Format(time.RFC3339)
+		out[i].Favorite, out[i].Hidden, out[i].Edited = f.Favorite, f.Hidden, f.Edited
+		out[i].Mine = f.Uploaded || (u.Name != "" && home.MatchString(path.Join(roots[p.FolderID], p.RelPath)))
+		out[i].InAlbum = path.Dir(p.RelPath) != "."
+		out[i].SharedWithMe = shared[p.ID]
+	}
+	return nil
+}
+
+// sharedWith says which of the photos are in a working share that names the user or a group of the user.
+func (s *Server) sharedWith(ctx context.Context, u access.User, items []store.Photo) (map[string]bool, error) {
+	out := map[string]bool{}
+	if s.deps.Shares == nil {
+		return out, nil
+	}
+	found, err := s.deps.Shares.ReceivedBy(ctx, u.ID, u.Groups)
+	if err != nil {
+		return nil, err
+	}
+	for _, sh := range found {
+		if sh.Ended(s.now()) != "" {
+			continue
+		}
+		ok, err := s.deps.Shares.OwnerMayStillShare(ctx, sh)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		limited, confirmed, err := s.shareContext(ctx, sh)
+		if err != nil {
+			return nil, err
+		}
+		if !confirmed {
+			continue
+		}
+		var listed map[string]bool
+		if sh.FolderID == "" {
+			ids, err := s.deps.Shares.PhotoIDs(ctx, sh.ID)
+			if err != nil {
+				return nil, err
+			}
+			listed = make(map[string]bool, len(ids))
+			for _, id := range ids {
+				listed[id] = true
+			}
+		}
+		hidden := visibility.From(limited)
+		for _, p := range items {
+			in := listed[p.ID] || (sh.FolderID != "" && sh.FolderID == p.FolderID)
+			if in && !slices.Contains(hidden[p.FolderID], path.Dir(p.RelPath)) {
+				out[p.ID] = true
+			}
+		}
+	}
+	return out, nil
+}
+
 // photosJSON turns photos into their answers, with where each one is.
-func (s *Server) photosJSON(ctx context.Context, items []store.Photo) ([]photoJSON, error) {
+func (s *Server) photosJSON(ctx context.Context, u access.User, items []store.Photo) ([]photoJSON, error) {
 	ids := make([]string, len(items))
 	for i, p := range items {
 		ids[i] = p.ID
@@ -247,6 +352,9 @@ func (s *Server) photosJSON(ctx context.Context, items []store.Photo) ([]photoJS
 			}
 		}
 		out = append(out, j)
+	}
+	if err := s.mark(ctx, u, items, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -416,7 +524,7 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 		writeError(w, http.StatusInternalServerError, "could not list photos")
 		return
 	}
-	out, err := s.photosJSON(r.Context(), items)
+	out, err := s.photosJSON(r.Context(), u, items)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list photos")
 		return
@@ -433,7 +541,7 @@ func (s *Server) photo(w http.ResponseWriter, r *http.Request, u access.User) {
 	if !ok {
 		return
 	}
-	out, err := s.photosJSON(r.Context(), []store.Photo{p})
+	out, err := s.photosJSON(r.Context(), u, []store.Photo{p})
 	if err != nil || len(out) != 1 {
 		writeError(w, http.StatusInternalServerError, "could not read the photo")
 		return

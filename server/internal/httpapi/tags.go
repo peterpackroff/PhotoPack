@@ -147,6 +147,9 @@ func (s *Server) tagFile(ctx context.Context, folders map[string]store.Folder, i
 			if err := s.deps.Store.SavePhotos(ctx, read[i:i+1]); err != nil {
 				return "could not write"
 			}
+			if err := s.deps.Store.SetEdited(ctx, id); err != nil {
+				return "could not write"
+			}
 		}
 	}
 	return ""

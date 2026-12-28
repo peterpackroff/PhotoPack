@@ -136,6 +136,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateDated(db) },
 		func() error { return migrateRootID(db) },
 		func() error { return migrateTags(db) },
+		func() error { return migrateState(db) },
 		func() error { _, err := db.Exec(geoView); return err },
 	}
 	for _, step := range steps {
@@ -264,7 +265,9 @@ func (s *Store) Folder(ctx context.Context, id string) (Folder, error) {
 
 const upsertPhoto = `
 INSERT INTO photos(id, folder_id, rel_path, video_path, media, taken_at, width, height, size, mtime, dated, tagged)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES(?, ?, ?, ?, ?,
+  COALESCE((SELECT taken_at FROM photo_date WHERE photo_id = ?), ?), ?, ?, ?, ?,
+  COALESCE((SELECT 1 FROM photo_date WHERE photo_id = ?), ?), ?)
 ON CONFLICT(id) DO UPDATE SET
   rel_path = excluded.rel_path, video_path = excluded.video_path, media = excluded.media,
   taken_at = excluded.taken_at, width = excluded.width, height = excluded.height,
@@ -278,6 +281,12 @@ func saveInTx(ctx context.Context, tx *sql.Tx, folderID string, items []Photo) e
 		return err
 	}
 	defer stmt.Close()
+	added, err := tx.PrepareContext(ctx, `INSERT OR IGNORE INTO photo_added(photo_id, added_at) VALUES(?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer added.Close()
+	now := time.Now().Unix()
 	for _, p := range items {
 		var video any
 		if p.VideoPath != "" {
@@ -287,7 +296,10 @@ func saveInTx(ctx context.Context, tx *sql.Tx, folderID string, items []Photo) e
 		if fid == "" {
 			fid = p.FolderID
 		}
-		if _, err := stmt.ExecContext(ctx, p.ID, fid, p.RelPath, video, p.Media, p.TakenAt.Unix(), p.Width, p.Height, p.Size, p.ModTime.Unix(), p.Dated, p.KeywordsRead); err != nil {
+		if _, err := stmt.ExecContext(ctx, p.ID, fid, p.RelPath, video, p.Media, p.ID, p.TakenAt.Unix(), p.Width, p.Height, p.Size, p.ModTime.Unix(), p.ID, p.Dated, p.KeywordsRead); err != nil {
+			return err
+		}
+		if _, err := added.ExecContext(ctx, p.ID, now); err != nil {
 			return err
 		}
 		// An item that is saved again without its file having been read keeps the tags it has.
@@ -607,4 +619,184 @@ func migrateRootID(db *sql.DB) error {
 	}
 	_, err := db.Exec(`ALTER TABLE folders ADD COLUMN root_id INTEGER NOT NULL DEFAULT 0`)
 	return err
+}
+
+// What PhotoPack itself knows about a photo. The tables have no foreign key to the photos: a photo that is missing from
+// the index for a while (a folder that could not be read) still has all of it when it is back.
+const stateSchema = `
+CREATE TABLE IF NOT EXISTS photo_favorite(photo_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(photo_id, user_id));
+CREATE TABLE IF NOT EXISTS photo_hidden(photo_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(photo_id, user_id));
+CREATE TABLE IF NOT EXISTS photo_uploader(photo_id TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(photo_id, user_id));
+-- The date that a person gave a photo, in place of what its file says (the file is not touched).
+CREATE TABLE IF NOT EXISTS photo_date(photo_id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL);
+-- The photos whose files PhotoPack has written tags into.
+CREATE TABLE IF NOT EXISTS photo_edited(photo_id TEXT PRIMARY KEY);
+`
+
+// stateTables are the tables of stateSchema, and photo_added.
+var stateTables = []string{"photo_added", "photo_favorite", "photo_hidden", "photo_uploader", "photo_date", "photo_edited"}
+
+// migrateState makes the tables of stateSchema and photo_added, which says when a photo was first indexed. The photos of
+// an index from before it get the time their file was last changed, or else when they were taken.
+func migrateState(db *sql.DB) error {
+	if _, err := db.Exec(stateSchema); err != nil {
+		return err
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'photo_added'`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`CREATE TABLE photo_added(photo_id TEXT PRIMARY KEY, added_at INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO photo_added(photo_id, added_at) SELECT id, CASE WHEN mtime > 0 THEN mtime ELSE taken_at END FROM photos`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Flags is what PhotoPack knows about a photo, as one user sees it.
+type Flags struct {
+	AddedAt                            time.Time // when it was first indexed
+	Favorite, Hidden, Edited, Uploaded bool     // Favorite, Hidden and Uploaded are the user's own
+}
+
+// FlagsOf returns the flags of the named photos, by photo id.
+func (s *Store) FlagsOf(ctx context.Context, userID string, ids []string) (map[string]Flags, error) {
+	out := make(map[string]Flags, len(ids))
+	for start := 0; start < len(ids); start += sqlBatch {
+		part := ids[start:min(start+sqlBatch, len(ids))]
+		args := []any{userID, userID, userID}
+		for _, id := range part {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT p.id, COALESCE(a.added_at, NULLIF(p.mtime, 0), p.taken_at),
+  EXISTS(SELECT 1 FROM photo_favorite f WHERE f.photo_id = p.id AND f.user_id = ?),
+  EXISTS(SELECT 1 FROM photo_hidden h WHERE h.photo_id = p.id AND h.user_id = ?),
+  EXISTS(SELECT 1 FROM geotag_override o WHERE o.photo_id = p.id)
+    OR EXISTS(SELECT 1 FROM photo_date d WHERE d.photo_id = p.id)
+    OR EXISTS(SELECT 1 FROM photo_edited e WHERE e.photo_id = p.id),
+  EXISTS(SELECT 1 FROM photo_uploader u WHERE u.photo_id = p.id AND u.user_id = ?)
+FROM photos p LEFT JOIN photo_added a ON a.photo_id = p.id WHERE p.id IN (`+placeholders(len(part))+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			var added int64
+			var f Flags
+			if err := rows.Scan(&id, &added, &f.Favorite, &f.Hidden, &f.Edited, &f.Uploaded); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			f.AddedAt = time.Unix(added, 0).UTC()
+			out[id] = f
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// setMark adds or removes the row of a photo and a user in a table of marks.
+func (s *Store) setMark(ctx context.Context, table, photoID, userID string, on bool) error {
+	query := `DELETE FROM ` + table + ` WHERE photo_id = ? AND user_id = ?`
+	if on {
+		query = `INSERT OR IGNORE INTO ` + table + `(photo_id, user_id) VALUES(?, ?)`
+	}
+	_, err := s.db.ExecContext(ctx, query, photoID, userID)
+	return err
+}
+
+// SetFavorite marks or unmarks a photo as a favorite of the user.
+func (s *Store) SetFavorite(ctx context.Context, photoID, userID string, on bool) error {
+	return s.setMark(ctx, "photo_favorite", photoID, userID, on)
+}
+
+// SetHidden hides a photo for the user, or shows it again. Lists still hold it: the app leaves it out.
+func (s *Store) SetHidden(ctx context.Context, photoID, userID string, on bool) error {
+	return s.setMark(ctx, "photo_hidden", photoID, userID, on)
+}
+
+// SetUploaded notes that the user uploaded the photo.
+func (s *Store) SetUploaded(ctx context.Context, photoID, userID string) error {
+	return s.setMark(ctx, "photo_uploader", photoID, userID, true)
+}
+
+// SetEdited notes that PhotoPack has written into the file of the photo.
+func (s *Store) SetEdited(ctx context.Context, photoID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO photo_edited(photo_id) VALUES(?)`, photoID)
+	return err
+}
+
+// SetTakenAt gives a photo a date, which it keeps when its file is read again.
+func (s *Store) SetTakenAt(ctx context.Context, photoID string, at time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO photo_date(photo_id, taken_at) VALUES(?, ?)
+ON CONFLICT(photo_id) DO UPDATE SET taken_at = excluded.taken_at`, photoID, at.Unix()); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE photos SET taken_at = ?, dated = 1 WHERE id = ?`, at.Unix(), photoID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// CopyPhotoState gives the copy of a photo, which is in the index, the date and the place of the original.
+func (s *Store) CopyPhotoState(ctx context.Context, fromID, toID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{
+		`INSERT OR REPLACE INTO photo_date(photo_id, taken_at) SELECT ?, taken_at FROM photo_date WHERE photo_id = ?`,
+		`INSERT OR REPLACE INTO photo_edited(photo_id) SELECT ? FROM photo_edited WHERE photo_id = ?`,
+		`INSERT OR REPLACE INTO photo_geo(photo_id, lat, lon, country, place, geo_version)
+SELECT ?, lat, lon, country, place, geo_version FROM photo_geo WHERE photo_id = ?`,
+		`INSERT OR REPLACE INTO geotag_override(photo_id, kind, country, place, lat, lon, batch_id, user_id, set_at)
+SELECT ?, kind, country, place, lat, lon, batch_id, user_id, set_at FROM geotag_override WHERE photo_id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, toID, fromID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE photos SET taken_at = COALESCE((SELECT taken_at FROM photo_date WHERE photo_id = ?), taken_at) WHERE id = ?`, toID, toID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ForgetPhoto takes a deleted photo out of the index, with what PhotoPack knew about it, so that another file that gets
+// its name later does not inherit it.
+func (s *Store) ForgetPhoto(ctx context.Context, id string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, table := range append([]string{"geotag_override"}, stateTables...) {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE photo_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM photos WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

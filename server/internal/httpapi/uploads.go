@@ -45,6 +45,10 @@ func (s *Server) uploadRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/folders/{id}/uploads/check", s.withUser(s.checkUploads))
 	mux.HandleFunc("PUT /api/v1/folders/{id}/files", s.withUser(s.upload))
 	mux.HandleFunc("POST /api/v1/photos/delete", s.withUser(s.deletePhotos))
+	mux.HandleFunc("POST /api/v1/photos/favorite", s.withUser(s.favoritePhotos))
+	mux.HandleFunc("POST /api/v1/photos/hide", s.withUser(s.hidePhotos))
+	mux.HandleFunc("POST /api/v1/photos/duplicate", s.withUser(s.duplicatePhotos))
+	mux.HandleFunc("POST /api/v1/photos/date", s.withUser(s.datePhotos))
 }
 
 // validFileName reports whether an uploaded file can have the name: a photo or a video, directly in the folder.
@@ -120,7 +124,7 @@ func (s *Server) checkUploads(w http.ResponseWriter, r *http.Request, u access.U
 				}
 			} else if size, sum, err := hashFile(root, rel); err == nil {
 				c.Exists, c.Size, c.SHA256 = true, size, sum
-				c.Photo = s.photoAt(r.Context(), folder, rel)
+				c.Photo = s.photoAt(r.Context(), u, folder, rel)
 				if it.Latitude != nil && it.Longitude != nil {
 					if lookup, err := geo.Default(); err == nil {
 						p := lookup.Find(*it.Latitude, *it.Longitude)
@@ -135,12 +139,12 @@ func (s *Server) checkUploads(w http.ResponseWriter, r *http.Request, u access.U
 }
 
 // photoAt is the indexed photo with the file name, or nil.
-func (s *Server) photoAt(ctx context.Context, f store.Folder, name string) *photoJSON {
+func (s *Server) photoAt(ctx context.Context, u access.User, f store.Folder, name string) *photoJSON {
 	p, err := s.deps.Store.PhotoByID(ctx, indexer.ID(f.ID, name))
 	if err != nil || p.RelPath != name {
 		return nil
 	}
-	out, err := s.photosJSON(ctx, []store.Photo{p})
+	out, err := s.photosJSON(ctx, u, []store.Photo{p})
 	if err != nil || len(out) != 1 {
 		return nil
 	}
@@ -304,6 +308,11 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 		}
 	}
 	id := s.indexUpload(ctx, folder, root, final)
+	if id != "" && !existing {
+		if err := s.deps.Store.SetUploaded(ctx, id, u.ID); err != nil {
+			log.Printf("upload: could not note who uploaded a file: %v", err)
+		}
+	}
 	status := http.StatusCreated
 	if existing {
 		status = http.StatusOK
@@ -427,7 +436,7 @@ func (s *Server) trashFile(ctx context.Context, u access.User, f store.Folder, n
 	if err := s.deps.Trash.Trash(ctx, u, paths); err != nil {
 		return err
 	}
-	return s.deps.Store.DeletePhoto(ctx, id)
+	return s.deps.Store.ForgetPhoto(ctx, id)
 }
 
 func writeTrashError(w http.ResponseWriter, err error) {
@@ -447,6 +456,7 @@ type deleteRequest struct {
 }
 
 type deleteResultJSON struct {
+	Changed int          `json:"changed"`
 	Deleted int          `json:"deleted"`
 	Failed  []failedJSON `json:"failed"`
 }
@@ -473,6 +483,7 @@ func (s *Server) deletePhotos(w http.ResponseWriter, r *http.Request, u access.U
 			continue
 		}
 		result.Deleted++
+		result.Changed++
 	}
 	writeJSON(w, http.StatusOK, result)
 }
@@ -505,7 +516,7 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 		return "not found"
 	}
 	if s.deps.Trash == nil {
-		return noRecycleBin
+		return "no recycle bin"
 	}
 	paths := []string{path.Join(f.RootPath, p.RelPath)}
 	if p.VideoPath != "" {
@@ -513,15 +524,181 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 	}
 	switch err := s.deps.Trash.Trash(ctx, u, paths); {
 	case errors.Is(err, access.ErrNoRecycleBin):
-		return noRecycleBin
+		return "no recycle bin"
 	case errors.Is(err, access.ErrForbidden):
 		return "not allowed"
 	case err != nil:
 		log.Printf("upload: could not delete: %v", err)
 		return "could not delete"
 	}
-	if err := s.deps.Store.DeletePhoto(ctx, id); err != nil {
+	if err := s.deps.Store.ForgetPhoto(ctx, id); err != nil {
 		log.Printf("upload: the index did not follow a deleted photo: %v", err)
+	}
+	return ""
+}
+
+// maxChangedPhotos is how many photos one change of favorites, hidden photos, dates or copies may name, as for tags.
+const maxChangedPhotos = maxTaggedPhotos
+
+type changedJSON struct {
+	Changed int          `json:"changed"`
+	Failed  []failedJSON `json:"failed"`
+}
+
+// changeEach does one thing to each of the photos that the user has the right need for, and answers with how many it did
+// and why not the others. one returns "" or why not.
+func (s *Server) changeEach(w http.ResponseWriter, r *http.Request, u access.User, ids []string, need access.Right, one func(ctx context.Context, id string) string) {
+	if len(ids) == 0 || len(ids) > maxChangedPhotos {
+		writeError(w, http.StatusBadRequest, "photo_ids must name 1 to 500 photos")
+		return
+	}
+	// A request that is cut off must not leave a new file that the index does not know of.
+	ctx := context.WithoutCancel(r.Context())
+	check := &changeCheck{s: s, r: r, u: u, byFolder: map[string]error{}, need: need}
+	result := changedJSON{Failed: []failedJSON{}}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		why, err := check.check(id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check the rights")
+			return
+		}
+		if why == "" {
+			why = one(ctx, id)
+		}
+		if why != "" {
+			result.Failed = append(result.Failed, failedJSON{PhotoID: id, Error: why})
+			continue
+		}
+		result.Changed++
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) favoritePhotos(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req struct {
+		PhotoIDs []string `json:"photo_ids"`
+		Favorite *bool    `json:"favorite"`
+	}
+	if !decodeBigJSON(w, r, &req) {
+		return
+	}
+	if req.Favorite == nil {
+		writeError(w, http.StatusBadRequest, "favorite must be true or false")
+		return
+	}
+	s.changeEach(w, r, u, req.PhotoIDs, access.Read, func(ctx context.Context, id string) string {
+		if err := s.deps.Store.SetFavorite(ctx, id, u.ID, *req.Favorite); err != nil {
+			return "could not change"
+		}
+		return ""
+	})
+}
+
+func (s *Server) hidePhotos(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req struct {
+		PhotoIDs []string `json:"photo_ids"`
+		Hidden   *bool    `json:"hidden"`
+	}
+	if !decodeBigJSON(w, r, &req) {
+		return
+	}
+	if req.Hidden == nil {
+		writeError(w, http.StatusBadRequest, "hidden must be true or false")
+		return
+	}
+	s.changeEach(w, r, u, req.PhotoIDs, access.Read, func(ctx context.Context, id string) string {
+		if err := s.deps.Store.SetHidden(ctx, id, u.ID, *req.Hidden); err != nil {
+			return "could not change"
+		}
+		return ""
+	})
+}
+
+// datePhotos gives photos the date that PhotoPack uses for them. The files are not changed.
+func (s *Server) datePhotos(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req struct {
+		PhotoIDs []string `json:"photo_ids"`
+		TakenAt  string   `json:"taken_at"`
+	}
+	if !decodeBigJSON(w, r, &req) {
+		return
+	}
+	at, err := time.Parse(time.RFC3339, req.TakenAt)
+	if err != nil || at.Year() < 1800 || at.Year() > 2200 {
+		writeError(w, http.StatusBadRequest, "taken_at must be an RFC 3339 time")
+		return
+	}
+	s.changeEach(w, r, u, req.PhotoIDs, access.Upload, func(ctx context.Context, id string) string {
+		if err := s.deps.Store.SetTakenAt(ctx, id, at); err != nil {
+			return "could not change"
+		}
+		return ""
+	})
+}
+
+// duplicatePhotos copies the files of photos next to themselves.
+func (s *Server) duplicatePhotos(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req struct {
+		PhotoIDs []string `json:"photo_ids"`
+	}
+	if !decodeBigJSON(w, r, &req) {
+		return
+	}
+	s.moveMu.Lock()
+	defer s.moveMu.Unlock()
+	s.changeEach(w, r, u, req.PhotoIDs, access.Upload, s.duplicateOne)
+}
+
+// duplicateOne copies one photo and indexes the copy, or tells in a word why it could not.
+func (s *Server) duplicateOne(ctx context.Context, id string) string {
+	p, err := s.deps.Store.PhotoByID(ctx, id)
+	if err != nil {
+		return "not found"
+	}
+	f, err := s.deps.Store.Folder(ctx, p.FolderID)
+	if err != nil {
+		return "not found"
+	}
+	to, err := albums.Copy(f.RootPath, p.RelPath, p.VideoPath)
+	switch {
+	case errors.Is(err, albums.ErrNoAccess):
+		return "no write access"
+	case errors.Is(err, albums.ErrNotFound):
+		return "not found"
+	case err != nil:
+		log.Printf("duplicate: could not copy a photo: %v", err)
+		return "could not copy"
+	}
+	rels := []string{to.File}
+	if to.Video != "" {
+		rels = append(rels, to.Video)
+	}
+	// From here on the copy is there: what cannot be indexed now is found by the next reading of the folder.
+	items, err := indexer.Files(f.ID, f.RootPath, rels)
+	if err != nil {
+		log.Printf("duplicate: could not index a copy: %v", err)
+		return ""
+	}
+	for _, c := range items {
+		if c.RelPath != to.File {
+			continue
+		}
+		// A photo that has been renamed keeps the id of its old name: the copy must not take it over.
+		if other, err := s.deps.Store.PhotoByID(ctx, c.ID); err == nil && other.RelPath != c.RelPath {
+			c.ID = indexer.ID(f.ID, c.RelPath+"\x00"+p.ID)
+		}
+		if err := s.deps.Store.SavePhotos(ctx, []store.Photo{c}); err != nil {
+			log.Printf("duplicate: could not index a copy: %v", err)
+			return ""
+		}
+		if err := s.deps.Store.CopyPhotoState(ctx, p.ID, c.ID); err != nil {
+			log.Printf("duplicate: could not copy the date and place: %v", err)
+		}
 	}
 	return ""
 }

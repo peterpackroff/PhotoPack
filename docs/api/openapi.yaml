@@ -606,7 +606,74 @@ paths:
               properties:
                 photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
       responses:
-        "200": { description: "deleted (a number) and failed [{photo_id, error}]" }
+        "200": { description: "changed and deleted (the same number) and failed [{photo_id, error}]; error is e.g. not allowed or no recycle bin" }
+  /photos/favorite:
+    post:
+      tags: [photos]
+      summary: Mark or unmark photos as the caller's favorites
+      description: Takes the Read right.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_ids, favorite]
+              properties:
+                photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
+                favorite: { type: boolean }
+      responses:
+        "200": { description: "changed (a number) and failed [{photo_id, error}]" }
+  /photos/hide:
+    post:
+      tags: [photos]
+      summary: Hide photos for the caller, or show them again (lists still hold them, with hidden true)
+      description: Takes the Read right.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_ids, hidden]
+              properties:
+                photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
+                hidden: { type: boolean }
+      responses:
+        "200": { description: "changed (a number) and failed [{photo_id, error}]" }
+  /photos/duplicate:
+    post:
+      tags: [photos]
+      summary: Copy photos (with the video of a Live Photo) next to themselves under free names
+      description: Takes the Upload right, and PhotoPack needs write access to the shared folder.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_ids]
+              properties:
+                photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
+      responses:
+        "200": { description: "changed (a number) and failed [{photo_id, error}]" }
+  /photos/date:
+    post:
+      tags: [photos]
+      summary: Set the date PhotoPack uses for photos (the files are not changed)
+      description: Takes the Upload right.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_ids, taken_at]
+              properties:
+                photo_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 500 }
+                taken_at: { type: string, format: date-time }
+      responses:
+        "200": { description: "changed (a number) and failed [{photo_id, error}]" }
   /folders/{folderId}/uploads/check:
     post:
       tags: [sync]
@@ -1403,7 +1470,13 @@ components:
         country: { type: string, nullable: true, description: ISO 3166-1 alpha-2 code. }
         latitude: { type: number, nullable: true }
         longitude: { type: number, nullable: true }
-        favorite: { type: boolean }
+        favorite: { type: boolean, description: Favorite of the caller. }
+        hidden: { type: boolean, description: Hidden by the caller. }
+        added_at: { type: string, format: date-time, description: When PhotoPack first indexed the item. }
+        edited: { type: boolean, description: "Date, place or tags were changed through PhotoPack." }
+        mine: { type: boolean, description: "Uploaded by the caller through PhotoPack, or in the caller's home folder." }
+        in_album: { type: boolean, description: In a folder below the attached folder. }
+        shared_with_me: { type: boolean, description: Part of a working share that names the caller. }
         tags:
           type: array
           items: { type: string }

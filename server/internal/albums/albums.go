@@ -187,6 +187,43 @@ func Run(m Move) (Moved, error) {
 	return to, nil
 }
 
+// Copy makes a copy of a photo, and of the video of a Live Photo (video may be empty), next to it under free names. When
+// one of the two cannot be copied, neither is left.
+func Copy(root, file, video string) (Moved, error) {
+	if !fs.ValidPath(file) || (video != "" && !fs.ValidPath(video)) {
+		return Moved{}, ErrNotFound
+	}
+	r, err := pathsafe.OpenRoot(root)
+	if err != nil {
+		return Moved{}, mapError(err)
+	}
+	defer r.Close()
+	to, err := freeNames(r, Move{File: file, Video: video, Dir: path.Dir(file)})
+	if err != nil {
+		return Moved{}, err
+	}
+	one := func(from, to string) error {
+		info, err := r.Lstat(from)
+		if err != nil {
+			return mapError(err)
+		}
+		if !info.Mode().IsRegular() {
+			return ErrNotFound
+		}
+		return copyFile(r, from, info, r, to)
+	}
+	if err := one(file, to.File); err != nil {
+		return Moved{}, err
+	}
+	if video != "" {
+		if err := one(video, to.Video); err != nil {
+			_ = r.Remove(to.File)
+			return Moved{}, err
+		}
+	}
+	return to, nil
+}
+
 // freeNames finds names in the album that no file has, the same for the picture and its video.
 func freeNames(target *os.Root, m Move) (Moved, error) {
 	ext := path.Ext(m.File)
@@ -236,6 +273,19 @@ func moveFile(source *os.Root, from string, target *os.Root, to string) error {
 			return mapError(err)
 		}
 	}
+	if err := copyFile(source, from, info, target, to); err != nil {
+		return err
+	}
+	if err := source.Remove(from); err != nil {
+		_ = target.Remove(to) // the old file is still where it was
+		return mapError(err)
+	}
+	return nil
+}
+
+// copyFile writes a whole copy of from, with its permissions and modification time, into the new file to. It never writes
+// over a file.
+func copyFile(source *os.Root, from string, info fs.FileInfo, target *os.Root, to string) error {
 	in, err := source.Open(from)
 	if err != nil {
 		return mapError(err)
@@ -258,11 +308,8 @@ func moveFile(source *os.Root, from string, target *os.Root, to string) error {
 	if err == nil {
 		err = target.Chtimes(to, info.ModTime(), info.ModTime())
 	}
-	if err == nil {
-		err = source.Remove(from)
-	}
 	if err != nil {
-		_ = target.Remove(to) // the old file is still where it was
+		_ = target.Remove(to)
 		return mapError(err)
 	}
 	return nil

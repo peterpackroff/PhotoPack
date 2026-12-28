@@ -99,6 +99,7 @@ type changeCheck struct {
 	r        *http.Request
 	u        access.User
 	byFolder map[string]error
+	need     access.Right // the right that is needed; empty means Upload
 }
 
 func (c *changeCheck) check(photoID string) (string, error) {
@@ -111,7 +112,11 @@ func (c *changeCheck) check(photoID string) (string, error) {
 	}
 	ferr, known := c.byFolder[p.FolderID]
 	if !known {
-		ferr = access.Authorize(c.r.Context(), c.s.deps.Access, c.u, access.FolderID(p.FolderID), access.Upload)
+		need := c.need
+		if need == "" {
+			need = access.Upload
+		}
+		ferr = access.Authorize(c.r.Context(), c.s.deps.Access, c.u, access.FolderID(p.FolderID), need)
 		c.byFolder[p.FolderID] = ferr
 	}
 	if ferr == nil {

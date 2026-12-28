@@ -156,3 +156,74 @@ func TestUploadIntoAlbumAndMove(t *testing.T) {
 	}
 	there("Screenshots/b.png")
 }
+
+func TestFavoriteHideDateAndDuplicate(t *testing.T) {
+	f := newAttach(t)
+	rec := post(f.handler, "/api/v1/folders", "admin", `{"name":"Photos","path":"`+filepath.ToSlash(filepath.Join(f.root, "photo"))+`"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("attach: %d %s", rec.Code, rec.Body)
+	}
+	var folder folderJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &folder); err != nil {
+		t.Fatal(err)
+	}
+	f.grants["parent"][access.FolderID(folder.ID)] = access.Rights{Read: true, Upload: true}
+	f.grants["guest"][access.FolderID(folder.ID)] = access.Rights{Read: true}
+	f.scanner.Wait()
+
+	photos := func(user string) map[string]photoJSON {
+		got, code := list(t, f.handler, "/api/v1/photos", user)
+		if code != http.StatusOK {
+			t.Fatalf("list: %d", code)
+		}
+		out := map[string]photoJSON{}
+		for _, p := range got.Items {
+			out[p.Name] = p
+		}
+		return out
+	}
+	change := func(path, user, body string) changedJSON {
+		w := post(f.handler, "/api/v1/photos/"+path, user, body)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		var out changedJSON
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+
+	before := photos("parent")
+	a, b := before["a.jpg"], before["b.jpg"]
+	if a.AddedAt == "" || !a.InAlbum || b.InAlbum || a.Edited || a.Mine || a.SharedWithMe {
+		t.Fatalf("new photos: %+v %+v", a, b)
+	}
+	ids := `{"photo_ids":["` + a.ID + `","nothing"]`
+	if out := change("favorite", "guest", ids+`,"favorite":true}`); out.Changed != 1 || len(out.Failed) != 1 || out.Failed[0].Error != "not found" {
+		t.Fatalf("favorite: %+v", out)
+	}
+	change("hide", "guest", ids+`,"hidden":true}`)
+	if g, p := photos("guest")["a.jpg"], photos("parent")["a.jpg"]; !g.Favorite || !g.Hidden || p.Favorite || p.Hidden {
+		t.Fatalf("marks are per user: %+v %+v", g, p)
+	}
+	date := `{"photo_ids":["` + a.ID + `"],"taken_at":"2001-02-03T04:05:06Z"}`
+	if out := change("date", "guest", date); out.Changed != 0 || out.Failed[0].Error != "not allowed" {
+		t.Fatalf("a reader changed a date: %+v", out)
+	}
+	change("date", "parent", date)
+	if out := change("duplicate", "parent", `{"photo_ids":["`+a.ID+`"]}`); out.Changed != 1 {
+		t.Fatalf("duplicate: %+v", out)
+	}
+	if w := post(f.handler, "/api/v1/folders/"+folder.ID+"/scan", "admin", ""); w.Code >= 300 {
+		t.Fatalf("scan: %d %s", w.Code, w.Body)
+	}
+	f.scanner.Wait()
+	after := photos("parent")
+	for _, name := range []string{"a.jpg", "a (2).jpg"} {
+		if p := after[name]; p.TakenAt != "2001-02-03T04:05:06Z" || !p.Edited {
+			t.Fatalf("%s: %+v", name, p)
+		}
+	}
+	if after["a.jpg"].AddedAt != a.AddedAt {
+		t.Fatalf("added_at changed: %s %s", a.AddedAt, after["a.jpg"].AddedAt)
+	}
+}

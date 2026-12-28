@@ -832,6 +832,15 @@ func (s *Server) sharePhotos(w http.ResponseWriter, r *http.Request, u access.Us
 		}
 		out = append(out, j)
 	}
+	if err := s.mark(r.Context(), u, items, out); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list the photos")
+		return
+	}
+	if sh.OwnerID != u.ID {
+		for i := range out {
+			out[i].InAlbum, out[i].SharedWithMe = false, true
+		}
+	}
 	resp := map[string]any{"items": out}
 	if next != "" {
 		resp["next_cursor"] = next
