@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.text.input.VisualTransformation
+import io.github.vandmollevej.photopack.domain.AlbumSort
+import io.github.vandmollevej.photopack.resources.sort_name
+import io.github.vandmollevej.photopack.resources.sort_date
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -8,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -15,6 +20,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.net.OwnPlace
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import androidx.compose.foundation.background
@@ -93,13 +99,15 @@ internal enum class SearchKind(val title: StringResource, val hint: StringResour
 }
 
 /** A place that was found: a country, or a place in it. */
-internal data class FoundPlace(val title: String, val country: String, val place: String?, val count: Int)
+internal data class FoundPlace(val title: String, val country: String, val place: String?, val count: Int, val ownPlace: String? = null)
 
 /** Everything that can be found, as far as it has come from the server. */
 internal data class Searchable(
     val people: List<Person> = emptyList(),
     val places: PlacesSummary? = null,
     val tags: List<TagCount> = emptyList(),
+    /** The places that people made. */
+    val own: List<OwnPlace> = emptyList(),
     val loading: Boolean = true,
 )
 
@@ -112,6 +120,8 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
         services.albums.refresh()
         val places = services.api.places()
         if (places is ApiResult.Ok) found = found.copy(places = places.value)
+        val own = services.api.ownPlaces()
+        if (own is ApiResult.Ok) found = found.copy(own = own.value.places)
         val tags = services.api.tags()
         if (tags is ApiResult.Ok) found = found.copy(tags = tags.value)
         val people = mutableListOf<Person>()
@@ -230,14 +240,14 @@ internal fun SortMenu(
                     onView(view.copy(byAdded = false))
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            BoxDivider()
             if (onKind != null) {
                 SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+                BoxDivider()
             }
-            Text(stringResource(Res.string.items_filter), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+            MenuHeading(stringResource(Res.string.items_filter))
             listOf(
-                ItemFilter.All to SearchSymbols.GridView,
+                ItemFilter.All to null,
                 ItemFilter.Favourites to SearchSymbols.Favorite,
                 ItemFilter.Edited to SearchSymbols.Tune,
                 ItemFilter.SharedWithYou to Symbols.Group,
@@ -247,15 +257,15 @@ internal fun SortMenu(
             ).forEach { (filter, icon) ->
                 MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
             }
-            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true) { media = !media }
+            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
             if (media) {
                 ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
             }
             MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide) {
                 show(ItemFilter.Hidden)
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
-            MenuRow(stringResource(Res.string.items_view_options), more = true) { options = !options }
+            BoxDivider()
+            MenuRow(stringResource(Res.string.items_view_options), more = true, open = options) { options = !options }
             if (options) {
                 MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
                     onView(view.copy(columns = (view.columns - 2).coerceAtLeast(1)))
@@ -266,8 +276,8 @@ internal fun SortMenu(
                 MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
                     onView(view.copy(aspectGrid = !view.aspectGrid))
                 }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
-                Text(stringResource(Res.string.view_show), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+                BoxDivider()
+                MenuHeading(stringResource(Res.string.view_show))
                 MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
                     onView(view.copy(screenshots = !view.screenshots))
                 }
@@ -297,18 +307,42 @@ private fun OrderCell(icon: ImageVector, title: String, chosen: Boolean, modifie
     }
 }
 
-/** One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
+/** The name of a part of a box, as high and as large as the lines under it. */
 @Composable
-internal fun MenuRow(title: String, chosen: Boolean = false, icon: ImageVector? = null, more: Boolean = false, onClick: () -> Unit) {
+internal fun MenuHeading(title: String) {
+    Box(Modifier.fillMaxWidth().height(PillHeight), contentAlignment = Alignment.CenterStart) {
+        Text(title, color = PhotoPackColors.Brown)
+    }
+}
+
+/** The mark of a choice, everywhere in the app: a tick on the chosen line only, and the same room on the others. */
+@Composable
+internal fun TickMark(chosen: Boolean) {
+    Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+}
+
+/**
+ * One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
+@Composable
+internal fun MenuRow(
+    title: String,
+    chosen: Boolean = false,
+    icon: ImageVector? = null,
+    more: Boolean = false,
+    open: Boolean = false,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+        TickMark(chosen)
         Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown) }
         Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-        if (more) Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = PhotoPackColors.Brown)
+        if (more) {
+            Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f))
+        }
     }
 }
 
@@ -341,9 +375,57 @@ internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modi
 }
 
 /**
- * The search field: a pill 44 dp high, as the iPhone's own, on both platforms. With [onFilter] the filter icon is inside
- * it, blue when [filtered].
+ * The text field of the app: a pill 44 dp high, blue frame while it is in use and the edge colour otherwise, with [hint]
+ * in it while it is empty. Every field of the app is this one (the owner, 2026-12-28). With [onOpen] nothing is typed
+ * here: a touch opens the box that the typing is done in.
  */
+@Composable
+internal fun PillField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onOpen: (() -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val brown = PhotoPackColors.Brown
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(PillHeight)
+            .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
+            .background(PhotoPackColors.Cream, CircleShape)
+            .then(if (onOpen == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onOpen))
+            .padding(start = 16.dp, end = if (trailing == null) 16.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        leading?.invoke()
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(hint, color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (onOpen == null) BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                enabled = enabled,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
+                cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
+                visualTransformation = visualTransformation,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = hint },
+            )
+        }
+        trailing?.invoke()
+    }
+}
+
+/** The search field. With [onFilter] the filter icon is inside it, blue when [filtered]. */
 @Composable
 internal fun SearchField(
     text: String,
@@ -352,47 +434,40 @@ internal fun SearchField(
     filtered: Boolean,
     onFilter: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpen: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
-    var focused by remember { mutableStateOf(false) }
     val brown = PhotoPackColors.Brown
-    Row(
-        modifier
-            .height(PillHeight)
-            .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
-            .background(PhotoPackColors.Cream, CircleShape)
-            .padding(start = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onFilter == null) Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp))
-        Box(Modifier.weight(1f)) {
-            if (text.isEmpty()) Text(stringResource(hint), color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
-                value = text,
-                onValueChange = onText,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = brown),
-                cursorBrush = SolidColor(PhotoPackColors.RoyalBlue),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-            )
-        }
-        val label = stringResource(Res.string.search_filter)
-        if (onFilter != null) Box(
-            Modifier
-                .size(PillHeight)
-                .clip(CircleShape)
-                .clickable(role = Role.Button) {
-                    focus.clearFocus()
-                    onFilter()
+    val label = stringResource(Res.string.search_filter)
+    PillField(
+        value = text,
+        onValueChange = onText,
+        hint = stringResource(hint),
+        modifier = modifier,
+        onOpen = onOpen,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        leading = if (onFilter != null) null else {
+            { Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp)) }
+        },
+        trailing = if (onFilter == null) null else {
+            {
+                Box(
+                    Modifier
+                        .size(PillHeight)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) {
+                            focus.clearFocus()
+                            onFilter()
+                        }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
                 }
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
-        }
-    }
+            }
+        },
+    )
 }
 
 /** What a screen reader calls a view. */
@@ -404,10 +479,14 @@ internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
     ViewMode.Detail -> Res.string.view_detail
 }
 
-/** The box of the filter: what to search among. A tap on the chosen one takes the choice away. */
+/**
+ * The box of the filter: what to search among, and at the bottom, on its own, how the albums are ordered (the owner,
+ * 2026-12-28). A tap on the chosen kind takes the choice away.
+ */
 @Composable
-internal fun FilterBox(chosen: SearchKind?, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
+internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort) -> Unit, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
     BoxOverlay(onDismiss) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
         SearchKind.entries.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { kind ->
@@ -420,6 +499,11 @@ internal fun FilterBox(chosen: SearchKind?, onDismiss: () -> Unit, onChoose: (Se
                     IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }
                 }
             }
+        }
+        BoxDivider(0.dp)
+        Column(Modifier.fillMaxWidth()) {
+            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
+            MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
         }
     }
 }
@@ -445,7 +529,7 @@ internal fun SearchResults(
     fun shows(k: SearchKind) = kind == null || kind == k
     val people = if (shows(SearchKind.People)) all.people.filter { p -> p.name?.let(::matches) == true } else emptyList()
     val places = if (shows(SearchKind.Places)) {
-        all.places?.countries.orEmpty().flatMap { c ->
+        all.own.filter { matches(it.name) }.map { FoundPlace(it.name, "", null, it.count, it.id) } + all.places?.countries.orEmpty().flatMap { c ->
             listOf(FoundPlace(c.name, c.code, null, c.count)) + c.places.map { FoundPlace("${it.name}, ${c.name}", c.code, it.name, it.count) }
         }.filter { matches(it.title) }
     } else {
@@ -457,7 +541,7 @@ internal fun SearchResults(
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(LineSpace),
     ) {
         if (people.isNotEmpty()) {
             item { SectionHeading(SearchKind.People.title) }
@@ -512,9 +596,9 @@ private fun <T> Cells(row: List<T>, columns: Int, cell: @Composable (T) -> Unit)
 
 @Composable
 private fun FoundRow(title: String, count: Int, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(LineSpace)) {
         Text("$title · $count", color = PhotoPackColors.Brown)
-        HorizontalDivider(color = PhotoPackColors.Edge)
+        BoxDivider(0.dp)
     }
 }
 
@@ -607,8 +691,8 @@ private fun suggestions(photos: List<Photo>, places: PlacesSummary?): List<Sugge
 }
 
 /**
- * The search page, after the one of the iPhone's own Photos app (the owner's choice, 2026-12-28): "Recents" with the sorting
- * icon to its right, the suggestions, and at the bottom the search field with the button that closes the page.
+ * The search, in a box over the photos with the same shape and start height as the sorting box (the owner, 2026-12-28: no new
+ * window). The close cross at the top left, "Recents" with the sorting icon, the suggestions, and the search field at the bottom.
  */
 @Composable
 internal fun SearchPage(
@@ -624,20 +708,13 @@ internal fun SearchPage(
     onSuggestion: (Suggestion) -> Unit,
     onSort: () -> Unit,
     onClose: () -> Unit,
+    header: @Composable () -> Unit,
     results: @Composable (Modifier) -> Unit,
 ) {
     val brown = PhotoPackColors.Brown
-    Column(
-        Modifier.fillMaxSize().background(PhotoPackColors.Cream).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding(),
-    ) {
-        Text(
-            stringResource(Res.string.search_results),
-            color = brown,
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = EdgePadding, vertical = 8.dp),
-        )
-        Row(Modifier.fillMaxWidth().padding(horizontal = EdgePadding), verticalAlignment = Alignment.CenterVertically) {
+    BoxOverlay(onClose, scrolls = false, header = header) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onClose, modifier = Modifier.align(Alignment.Start))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(Res.string.search_recents),
                 color = brown,
@@ -648,9 +725,9 @@ internal fun SearchPage(
             CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort)
         }
         if (text.isNotBlank() || kind != null) {
-            results(Modifier.weight(1f))
+            results(Modifier.weight(1f, fill = false))
         } else {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(Res.string.search_viewed to viewed, Res.string.search_shared to shared).forEach { (title, list) ->
                         val name = stringResource(title)
@@ -675,14 +752,7 @@ internal fun SearchPage(
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = false, onFilter = null, modifier = Modifier.weight(1f))
-            CircleButton(PeopleSymbols.Close, stringResource(Res.string.back), onClose, size = CircleSize, iconSize = IconSize)
-        }
+        SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = false, onFilter = null, modifier = Modifier.fillMaxWidth())
     }
 }
 

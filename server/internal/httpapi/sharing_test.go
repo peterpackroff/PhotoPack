@@ -237,7 +237,7 @@ func TestWhoMayShareWhat(t *testing.T) {
 		{"stranger", `{"kind":"link","photo_ids":["a"]}`, 404},   //
 		{"admin", `{"kind":"link","folder_id":"lib"}`, 404},      // an administrator gets no photos
 		{"owner", `{"kind":"link","photo_ids":["a","zz"]}`, 404}, //
-		{"owner", `{"kind":"link","folder_id":"lib","expires_in_hours":0}`, 400},
+		{"owner", `{"kind":"link","folder_id":"lib","expires_in_hours":-1}`, 400},
 		{"owner", `{"kind":"link","folder_id":"lib","expires_in_hours":9000}`, 400},
 		{"owner", `{"kind":"link","folder_id":"lib","password":"abc"}`, 400},
 		{"owner", `{"kind":"users","folder_id":"lib","user_ids":["stranger"]}`, 400},

@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.menu_close
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -50,9 +52,7 @@ import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.net.saveEdit
 import io.github.vandmollevej.photopack.resources.Res
-import io.github.vandmollevej.photopack.resources.back
 import io.github.vandmollevej.photopack.resources.edit_brightness
-import io.github.vandmollevej.photopack.resources.edit_cancel
 import io.github.vandmollevej.photopack.resources.edit_contrast
 import io.github.vandmollevej.photopack.resources.edit_cool
 import io.github.vandmollevej.photopack.resources.edit_copy
@@ -131,7 +131,6 @@ internal fun straightenZoom(width: Float, height: Float, degrees: Float): Float 
  */
 @Composable
 internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () -> Unit, onBack: () -> Unit) {
-    SystemBack(onBack)
     val scope = rememberCoroutineScope()
     var rotate by remember { mutableStateOf(0) }
     var flip by remember { mutableStateOf(false) }
@@ -151,6 +150,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
     val matrix = colorMatrixOf(brightness, contrast, saturation, filter)
     val change = PictureChange(rotate, flip, angle, crop.takeIf { it != Whole }, matrix)
     val video = photo.kind == MediaKind.Video
+    SystemBack { if (asking) asking = false else onBack() }
 
     fun save(overwrite: Boolean) {
         busy = true
@@ -171,18 +171,13 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
     Column(
         Modifier
             .fillMaxSize()
+            .then(if (asking) Modifier.blur(BackgroundBlur) else Modifier)
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
             .safeDrawingPadding(),
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding / 2)) {
-            CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack, Modifier.align(Alignment.CenterStart))
-            TextPill(
-                stringResource(Res.string.edit_save),
-                { asking = true },
-                Modifier.align(Alignment.CenterEnd).width(EditPillWidth),
-                enabled = !busy && !video && !change.isNothing,
-            )
+            CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onBack, Modifier.align(Alignment.CenterStart))
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(EdgePadding), contentAlignment = Alignment.Center) {
             val bitmap = image
@@ -197,59 +192,65 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
             Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding / 2),
             verticalArrangement = Arrangement.spacedBy(EdgePadding / 2),
         ) {
-            if (asking) {
-                Text(stringResource(Res.string.edit_overwrite_warning), color = PhotoPackColors.Brown)
-                TextPill(stringResource(Res.string.edit_copy), { save(overwrite = false) }, Modifier.fillMaxWidth())
-                QuietPill(Res.string.edit_overwrite, { save(overwrite = true) }, Modifier.fillMaxWidth())
-                QuietPill(Res.string.edit_cancel, { asking = false }, Modifier.fillMaxWidth())
-            } else {
-                if (light) {
-                    Amount(Res.string.edit_brightness, brightness, 1f) { brightness = it }
-                    Amount(Res.string.edit_contrast, contrast, 1f) { contrast = it }
-                    Amount(Res.string.edit_saturation, saturation, 1f) { saturation = it }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
-                        Filter.entries.forEach { choice ->
-                            Choice(choice.label, choice == filter, Modifier.weight(1f)) { filter = choice }
-                        }
-                    }
-                } else {
-                    Amount(Res.string.edit_straighten, angle, MaxAngle) { angle = it }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
-                        QuietPill(
-                            Res.string.edit_rotate,
-                            {
-                                // The server turns before it mirrors: a mirrored picture is turned the other way there.
-                                rotate = (rotate + if (flip) 270 else 90) % 360
-                                crop = Whole
-                            },
-                            Modifier.weight(1f),
-                        )
-                        QuietPill(
-                            Res.string.edit_flip,
-                            {
-                                flip = !flip
-                                angle = -angle
-                                crop = crop.copy(x = 1f - crop.x - crop.w)
-                            },
-                            Modifier.weight(1f),
-                        )
-                        QuietPill(
-                            Res.string.edit_reset,
-                            {
-                                rotate = 0
-                                flip = false
-                                angle = 0f
-                                crop = Whole
-                            },
-                            Modifier.weight(1f),
-                        )
+            if (light) {
+                Amount(Res.string.edit_brightness, brightness, 1f) { brightness = it }
+                Amount(Res.string.edit_contrast, contrast, 1f) { contrast = it }
+                Amount(Res.string.edit_saturation, saturation, 1f) { saturation = it }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
+                    Filter.entries.forEach { choice ->
+                        Choice(choice.label, choice == filter, Modifier.weight(1f)) { filter = choice }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
-                    Choice(Res.string.edit_crop, !light, Modifier.weight(1f)) { light = false }
-                    Choice(Res.string.edit_light, light, Modifier.weight(1f)) { light = true }
+            } else {
+                Amount(Res.string.edit_straighten, angle, MaxAngle) { angle = it }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
+                    QuietPill(
+                        Res.string.edit_rotate,
+                        {
+                            // The server turns before it mirrors: a mirrored picture is turned the other way there.
+                            rotate = (rotate + if (flip) 270 else 90) % 360
+                            crop = Whole
+                        },
+                        Modifier.weight(1f),
+                    )
+                    QuietPill(
+                        Res.string.edit_flip,
+                        {
+                            flip = !flip
+                            angle = -angle
+                            crop = crop.copy(x = 1f - crop.x - crop.w)
+                        },
+                        Modifier.weight(1f),
+                    )
+                    QuietPill(
+                        Res.string.edit_reset,
+                        {
+                            rotate = 0
+                            flip = false
+                            angle = 0f
+                            crop = Whole
+                        },
+                        Modifier.weight(1f),
+                    )
                 }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
+                Choice(Res.string.edit_crop, !light, Modifier.weight(1f)) { light = false }
+                Choice(Res.string.edit_light, light, Modifier.weight(1f)) { light = true }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, top = EdgePadding, bottom = EdgePadding),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            PillButton(Res.string.edit_save, { asking = true }, Modifier.width(EditPillWidth), enabled = !busy && !video && !change.isNothing)
+        }
+    }
+    if (asking) {
+        BoxOverlay({ asking = false }) {
+            Text(stringResource(Res.string.edit_overwrite_warning), color = PhotoPackColors.Brown)
+            PillButton(Res.string.edit_copy, { save(overwrite = false) }, Modifier.fillMaxWidth())
+            QuietPill(Res.string.edit_overwrite, { save(overwrite = true) }, Modifier.fillMaxWidth())
         }
     }
 }

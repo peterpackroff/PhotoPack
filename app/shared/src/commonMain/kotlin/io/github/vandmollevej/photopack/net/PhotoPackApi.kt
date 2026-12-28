@@ -156,6 +156,33 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         query = listOf("q" to text, "limit" to limit.toString()),
     ) { element -> (element as? JsonArray)?.mapNotNull(::parseCity) }
 
+    /** The places that people made, and the addresses used last. */
+    suspend fun ownPlaces(): ApiResult<OwnPlaces> = getJson("/myplaces") { parseOwnPlaces(it) }
+
+    /** Makes a place: a circle of [radius] metres round [position]. [address] is the one searched for, if any. */
+    suspend fun addOwnPlace(name: String, icon: String, position: PlacePosition, radius: Double, address: String?): ApiResult<OwnPlace> = postJson(
+        "/myplaces",
+        JsonObject(
+            mapOf(
+                "name" to JsonPrimitive(name),
+                "icon" to JsonPrimitive(icon),
+                "latitude" to JsonPrimitive(position.latitude),
+                "longitude" to JsonPrimitive(position.longitude),
+                "radius" to JsonPrimitive(radius),
+                "address" to JsonPrimitive(address.orEmpty()),
+            ),
+        ).toString(),
+    ) { parseOwnPlace(it) }
+
+    /** Addresses found by a text. The NAS asks OpenStreetMap (or Google) for them. */
+    suspend fun addresses(text: String): ApiResult<List<Address>> = getJson("/addresses", query = listOf("q" to text)) { element ->
+        (element as? JsonArray)?.mapNotNull(::parseAddress)
+    }
+
+    /** One vector tile of the street map, or null when it cannot be had. */
+    suspend fun tile(z: Int, x: Int, y: Int): ByteArray? =
+        (fetch("/tiles/$z/$x/$y", emptyList(), accept = "*/*") as? Fetched.Reply)?.takeIf { it.status == 200 }?.body
+
     /** The countries that a place can be given in, by name (requirement R66). */
     suspend fun countries(): ApiResult<List<CountryName>> = getJson("/countries") { element ->
         (element as? JsonArray)?.mapNotNull(::parseCountryName)
@@ -482,6 +509,5 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         sharedWithMe = o["shared_with_me"].asBool() == true,
         sharedByMe = o["shared_by_me"].asBool() == true,
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
-        tags = (o["tags"] as? JsonArray)?.mapNotNull { it.asText() }.orEmpty(),
     )
 }

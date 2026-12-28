@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,6 +55,7 @@ import io.github.vandmollevej.photopack.resources.menu_face_training
 import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
+import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.menu_shared_items
 import io.github.vandmollevej.photopack.resources.menu_sharing
@@ -120,9 +126,10 @@ private fun MenuCell(item: MenuItem, modifier: Modifier, onClick: () -> Unit) {
 }
 
 /**
- * A box with rounded corners in the middle of the screen, inside the safe area. The screen behind it is blurred by whoever
- * shows the box (see [BackgroundBlur]). A touch anywhere outside the box calls [onDismiss]; the layer that catches it is
- * invisible, because no colour for a dimmed one has been given.
+ * A box with rounded corners, inside the safe area, with the closing X at its top left. The screen behind it is blurred by
+ * whoever shows the box (see [BackgroundBlur]). A touch anywhere outside the box calls [onDismiss]; the layer that catches
+ * it is invisible, because no colour for a dimmed one has been given. Every ordinary box starts at the same height, under
+ * the buttons at the top of the screen; a [large] window starts at the top (the owner, 2026-12-28).
  */
 @Composable
 internal fun BoxOverlay(
@@ -132,6 +139,16 @@ internal fun BoxOverlay(
     bottom: Dp? = null,
     /** Given for a box that hangs from the top of the screen, under this. */
     header: (@Composable () -> Unit)? = null,
+    large: Boolean = false,
+    /** The box reaches down to the bottom (or the bar), for a grid or a list that fills it. */
+    tall: Boolean = large,
+    /** The content fills the box to its edges, as a map does, and the cross lies on top of it. */
+    bleed: Boolean = false,
+    title: String? = null,
+    /** What stands over the screen outside the box, in the safe area. */
+    corner: (@Composable BoxScope.() -> Unit)? = null,
+    /** The buttons of the box, in a cream bar at the bottom of the screen, at the right. */
+    bar: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val close = stringResource(Res.string.menu_close)
@@ -147,7 +164,24 @@ internal fun BoxOverlay(
                     onClick = onDismiss,
                 ),
         )
-        val box: @Composable () -> Unit = {
+        val box: @Composable () -> Unit = if (bleed) {
+            {
+                Box(
+                    Modifier
+                        .padding(EdgePadding)
+                        .clip(BoxShape)
+                        .background(PhotoPackColors.Cream)
+                        .border(1.dp, PhotoPackColors.Edge, BoxShape)
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .widthIn(max = 420.dp)
+                        .fillMaxSize(),
+                ) {
+                    Column(Modifier.fillMaxSize(), content = content)
+                    CircleButton(PeopleSymbols.Close, close, onDismiss, Modifier.padding(BoxPadding))
+                }
+            }
+        } else {
+            {
             Column(
                 Modifier
                     .padding(EdgePadding)
@@ -158,14 +192,27 @@ internal fun BoxOverlay(
                     .pointerInput(Unit) { detectTapGestures { } }
                     // Not so wide that nothing is left to close it on.
                     .widthIn(max = 420.dp)
-                    .then(if (bottom == null && header == null) Modifier else Modifier.fillMaxWidth())
-                    // A box with a list of its own scrolls that list instead.
-                    .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .fillMaxWidth()
+                    .then(if (tall) Modifier.fillMaxHeight() else Modifier)
                     .padding(BoxPadding),
-                horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(ButtonGap),
-                content = content,
-            )
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                    CircleButton(PeopleSymbols.Close, close, onDismiss)
+                    if (title != null) Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = tall)
+                        // A box with a list of its own scrolls that list instead.
+                        .then(if (scrolls && !tall) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(ButtonGap),
+                    content = content,
+                )
+            }
+            }
         }
         if (header != null) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -173,15 +220,46 @@ internal fun BoxOverlay(
                 Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = Alignment.TopCenter) { box() }
             }
         } else {
-            val area = if (bottom == null) {
-                Modifier.fillMaxSize().safeDrawingPadding()
-            } else {
-                Modifier.fillMaxWidth().height(bottom)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+            val insets = if (bar == null && bottom == null) sides + WindowInsetsSides.Bottom else sides
+            val top = if (large) 0.dp else BoxTop - EdgePadding
+            Column(if (bottom == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(bottom)) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(insets)).padding(top = top),
+                    contentAlignment = Alignment.TopCenter,
+                ) { box() }
+                if (bar != null) BottomBar(bar)
             }
-            Box(area, contentAlignment = Alignment.Center) { box() }
         }
+        if (corner != null) Box(Modifier.fillMaxSize().safeDrawingPadding(), content = corner)
     }
+}
+
+/** The cream bar at the bottom that is kept for buttons, always at the same place. */
+@Composable
+private fun BottomBar(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(PhotoPackColors.Cream)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(start = BottomPadding, end = BottomPadding, top = EdgePadding, bottom = EdgePadding),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGap, Alignment.End),
+        content = content,
+    )
+}
+
+/** The room above and below a line, the same everywhere in the app (the owner, 2026-12-28). */
+internal val LineSpace = 12.dp
+
+/** Where an ordinary box starts, under the safe area: below the buttons at the top of a screen. */
+private val BoxTop = TopButtonSize + EdgePadding
+
+/** The line between two parts, with its room above and below. Where the room is given by the layout, [space] is 0. */
+@Composable
+internal fun BoxDivider(space: Dp = LineSpace) {
+    HorizontalDivider(Modifier.padding(vertical = space), color = PhotoPackColors.Edge)
 }
 
 /** The symbol of a menu item. */
@@ -191,6 +269,7 @@ private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.Geotags -> Symbols.LocationOn
     MenuItem.People -> Symbols.Person
     MenuItem.FaceTraining -> Symbols.Face
+    MenuItem.RecycleBin -> SearchSymbols.Delete
     MenuItem.LogOut -> Symbols.Logout
     MenuItem.Settings -> Symbols.Settings
 }
@@ -202,6 +281,7 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.Geotags -> Res.string.menu_geotags
     MenuItem.People -> Res.string.menu_people
     MenuItem.FaceTraining -> Res.string.menu_face_training
+    MenuItem.RecycleBin -> Res.string.menu_recycle_bin
     MenuItem.LogOut -> Res.string.menu_log_out
     MenuItem.Settings -> Res.string.menu_settings
 }

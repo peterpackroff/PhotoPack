@@ -76,6 +76,9 @@ type Query struct {
 	// Only the photos that were taken inside this area.
 	Area *Area
 
+	// Only the photos that were taken in this place that a person made.
+	OwnPlace *OwnPlace
+
 	// Only the photos that have this tag.
 	Tag string
 
@@ -118,6 +121,16 @@ CREATE TABLE IF NOT EXISTS meta(
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recycled(
+  folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  rel_path TEXT NOT NULL,
+  video_path TEXT NOT NULL DEFAULT '',
+  user_id TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,
+  deleted_at INTEGER NOT NULL,
+  PRIMARY KEY(folder_id, rel_path)
+);
 `
 
 // Open opens (and creates) the database file at path. It uses a write-ahead log, so that listing photos does not wait
@@ -140,6 +153,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateState(db) },
 		func() error { _, err := db.Exec(passkeySchema); return err },
 		func() error { _, err := db.Exec(geoView); return err },
+		func() error { _, err := db.Exec(ownPlaceSchema); return err },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -459,11 +473,16 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		args = append(args, q.Tag)
 	}
 	from := "photos"
-	if q.Country != "" || q.NoPlace || q.Area != nil {
+	if q.Country != "" || q.NoPlace || q.Area != nil || q.OwnPlace != nil {
 		from = "photos LEFT JOIN photo_place ON photo_place.photo_id = photos.id"
 		if q.Area != nil {
 			where = append(where, "photo_place.lat BETWEEN ? AND ? AND photo_place.lon BETWEEN ? AND ?")
 			args = append(args, q.Area.South, q.Area.North, q.Area.West, q.Area.East)
+		}
+		if q.OwnPlace != nil {
+			cond, more := q.OwnPlace.within()
+			where = append(where, cond)
+			args = append(args, more...)
 		}
 		if q.NoPlace {
 			where = append(where, "photo_place.country IS NULL")
@@ -633,10 +652,12 @@ CREATE TABLE IF NOT EXISTS photo_uploader(photo_id TEXT NOT NULL, user_id TEXT N
 CREATE TABLE IF NOT EXISTS photo_date(photo_id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL);
 -- The photos whose files PhotoPack has written tags into.
 CREATE TABLE IF NOT EXISTS photo_edited(photo_id TEXT PRIMARY KEY);
+-- The text that a person wrote for a photo (the file is not touched).
+CREATE TABLE IF NOT EXISTS photo_caption(photo_id TEXT PRIMARY KEY, caption TEXT NOT NULL);
 `
 
 // stateTables are the tables of stateSchema, and photo_added.
-var stateTables = []string{"photo_added", "photo_favorite", "photo_hidden", "photo_uploader", "photo_date", "photo_edited"}
+var stateTables = []string{"photo_added", "photo_favorite", "photo_hidden", "photo_uploader", "photo_date", "photo_edited", "photo_caption"}
 
 // migrateState makes the tables of stateSchema and photo_added, which says when a photo was first indexed. The photos of
 // an index from before it get the time their file was last changed, or else when they were taken.
@@ -769,6 +790,7 @@ func (s *Store) CopyPhotoState(ctx context.Context, fromID, toID string) error {
 	for _, q := range []string{
 		`INSERT OR REPLACE INTO photo_date(photo_id, taken_at) SELECT ?, taken_at FROM photo_date WHERE photo_id = ?`,
 		`INSERT OR REPLACE INTO photo_edited(photo_id) SELECT ? FROM photo_edited WHERE photo_id = ?`,
+		`INSERT OR REPLACE INTO photo_caption(photo_id, caption) SELECT ?, caption FROM photo_caption WHERE photo_id = ?`,
 		`INSERT OR REPLACE INTO photo_geo(photo_id, lat, lon, country, place, geo_version)
 SELECT ?, lat, lon, country, place, geo_version FROM photo_geo WHERE photo_id = ?`,
 		`INSERT OR REPLACE INTO geotag_override(photo_id, kind, country, place, lat, lon, batch_id, user_id, set_at)
@@ -801,4 +823,46 @@ func (s *Store) ForgetPhoto(ctx context.Context, id string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// Recycled is a file that a user deleted through PhotoPack. Size and MTime tell it from another file that later lands at
+// the same place in the recycle bin.
+type Recycled struct {
+	FolderID, RelPath, VideoPath, UserID string
+	Size, MTime                          int64
+	DeletedAt                            time.Time
+}
+
+// SaveRecycled remembers who deleted a file. A later deletion from the same place takes over.
+func (s *Store) SaveRecycled(ctx context.Context, r Recycled) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO recycled(folder_id, rel_path, video_path, user_id, size, mtime, deleted_at)
+VALUES(?, ?, ?, ?, ?, ?, ?)`, r.FolderID, r.RelPath, r.VideoPath, r.UserID, r.Size, r.MTime, r.DeletedAt.Unix())
+	return err
+}
+
+// RecycledBy returns what the user has deleted, newest first.
+func (s *Store) RecycledBy(ctx context.Context, userID string) ([]Recycled, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT folder_id, rel_path, video_path, size, mtime, deleted_at FROM recycled
+WHERE user_id = ? ORDER BY deleted_at DESC, rel_path`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Recycled
+	for rows.Next() {
+		r := Recycled{UserID: userID}
+		var at int64
+		if err := rows.Scan(&r.FolderID, &r.RelPath, &r.VideoPath, &r.Size, &r.MTime, &at); err != nil {
+			return nil, err
+		}
+		r.DeletedAt = time.Unix(at, 0)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ForgetRecycled drops the memory of a deletion, when the file is out of the recycle bin again.
+func (s *Store) ForgetRecycled(ctx context.Context, folderID, relPath string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM recycled WHERE folder_id = ? AND rel_path = ?`, folderID, relPath)
+	return err
 }

@@ -33,6 +33,10 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .row{display:flex;gap:4px;margin-bottom:4px}
 .squares{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell,170px),1fr));gap:4px;margin-bottom:4px}
 .squares.tight{gap:0;margin:0}
+main.periods{display:flex;flex-direction:column-reverse}main.periods>*{flex:none}
+.periods h2{text-align:right;font-weight:400;margin:16px 0 12px}
+.per{display:flex;flex-direction:row-reverse;flex-wrap:wrap-reverse;gap:4px}
+.per .ph{flex:0 0 calc((100% - (var(--n) - 1) * 4px) / var(--n));aspect-ratio:1}
 .ph{position:relative;background:none;border:0;padding:0;overflow:hidden;min-width:0}
 .squares .ph{aspect-ratio:1}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
@@ -45,9 +49,7 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .detail{display:flex;flex-direction:column;gap:12px;max-width:700px;margin:0 auto}.detail .ph{width:100%}
 .scrub{position:fixed;right:16px;top:150px;bottom:120px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font-size:13px;overflow:hidden}
 .scrub button{background:none;border:0;padding:0}
-.big{height:280px;border-radius:16px;margin-bottom:12px;position:relative;width:100%}
-.big span,.card2 span{position:absolute;left:12px;bottom:12px;background:#F9F2E6;border-radius:12px;padding:2px 10px}
-.two{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}.two .big{margin:0}
+.card2 span{position:absolute;left:12px;bottom:12px;background:#F9F2E6;border-radius:12px;padding:2px 10px}
 .drop,.dlg{position:fixed;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 150px);overflow:auto;z-index:20}
 .drop{top:80px;right:24px;width:320px;max-height:calc(100% - 188px)}
 .dlg.tall{top:0;bottom:96px;max-height:none;width:640px}.dlg.tall .map{min-height:120px}
@@ -63,7 +65,7 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .r b{width:22px;display:flex;flex:none}.r span{flex:1}
 hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 /* The same room above and below a line: a heading in a menu is as high as a row. */
-.drop>small{display:flex;align-items:center;min-height:36px;flex:none}
+.drop>small{display:flex;align-items:center;min-height:36px;flex:none;font-size:inherit}
 .sel{gap:8px}.sel strong{white-space:nowrap}
 .acts{margin-left:auto;display:flex;gap:4px;overflow:auto}
 .act{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;text-align:center;background:none;border:0;padding:0}
@@ -85,9 +87,10 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .vbar{display:flex;justify-content:center;gap:16px;padding:0 0 16px;flex:none}
 .vbar .c{width:64px;height:64px}.vbar svg{width:28px;height:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{display:inline-flex;align-items:center;gap:6px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:18px;padding:6px 14px}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
+.chip{background:#F9F2E6;border:1px solid #E0D0C0;border-radius:18px;padding:6px 14px}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
 .albums{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding-top:8px}
 .album{background:none;border:0;padding:0;text-align:left}.album .ph{height:200px;border-radius:12px;width:100%;display:block}
+.find{flex-wrap:nowrap}.find .field{flex:1}.drop .albums{grid-template-columns:1fr 1fr}.drop .album .ph{height:auto;aspect-ratio:1}
 .faces{display:flex;flex-wrap:wrap;gap:16px;padding-top:8px}
 .face{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .face .ph{width:160px;height:160px;border-radius:50%}
@@ -99,7 +102,7 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 #note{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:#F9F2E6;border:1px solid #0255C9;border-radius:22px;padding:10px 20px;z-index:30}
 @media (max-width:700px){.bar{padding:0 12px}.box{inset:8px}aside{position:absolute;inset:72px 0 0;width:auto;background:#F9F2E6;z-index:3}nav{gap:12px;margin:0}header{padding:8px 12px}header img{height:32px}.sub{padding-right:84px;padding-left:12px}main{padding:0 12px 24px}.scrub{display:none}.seg button{min-width:0}}
 .pic .c,.pic .kind{z-index:1}.pic .c{position:relative}
-.veil.cover.top{z-index:13}.box.top{z-index:14}
+.veil.cover.top{z-index:13}.box.top{z-index:14}.box.top main{flex:1;overflow:auto}
 .tagger{display:flex;flex-direction:column;align-items:center;gap:12px}.tagger p{margin:0}
 .marking-pic{position:relative;flex:none;touch-action:none;user-select:none}
 .marking-pic img,.marking-pic canvas{display:block;max-width:100%;max-height:52vh}
@@ -111,3 +114,51 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .cropping{overflow:visible}
 .edit-tools{display:flex;flex-direction:column;align-items:center;gap:10px;width:420px;max-width:100%}
 .amount{width:100%}.amount span{width:96px;flex:none}.amount input{flex:1;accent-color:#0255C9}
+/* Own places: the list, the street map and the icons. */
+div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;padding:12px 0;text-align:left}
+.fold{width:44px;height:44px;border-radius:50%;background:none;border:0;display:flex;align-items:center;justify-content:center;flex:none}
+.address{padding-left:36px}
+.fields{display:flex;align-items:center;gap:12px;padding:0 24px 12px;flex:none}.fields .field{flex:1}
+.c.small{width:44px;height:44px}
+.over-map{position:absolute;top:12px;left:24px;right:24px;max-width:480px;display:flex;flex-direction:column;gap:8px;max-height:calc(100% - 24px)}
+.found{background:#F9F2E6;border:1px solid #E0D0C0;overflow:auto}.found:empty{display:none}.found>*{padding:12px}
+.knob{position:absolute;width:28px;height:28px;border-radius:50%;background:#0255C9;border:0;transform:translate(-50%,-50%);touch-action:none;cursor:ew-resize}
+.street canvas{touch-action:none}
+.metres{position:absolute;transform:translateX(-50%);pointer-events:none}
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:12px;justify-items:center;padding:12px 0}
+.btn:disabled{opacity:1;background:#F9F2E6;color:#62200C;border-color:#E0D0C0;cursor:default}
+/* The three dots, the details under the large picture, the tags and the location. */
+.end{display:flex;justify-content:flex-end;align-items:center;gap:12px;flex:none}
+.tops{display:flex;flex:none}.topact{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:4px 0}
+.r.open svg:last-child{transform:rotate(90deg)}
+.dots{margin-left:auto}
+.viewer.open>header{display:none}
+.viewer.open .vw{flex:2;padding-top:0}.viewer.open .stage{padding-bottom:0}
+.details{flex:3;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px;width:100%;max-width:640px;margin:0 auto}
+.detail-card{flex-direction:row;align-items:center;gap:12px;min-height:56px;padding:12px 16px;cursor:pointer}
+.detail-card>svg{flex:none}.grow{flex:1;min-width:0}.right{flex:1;text-align:right;white-space:nowrap}.detail-card .field{flex:1}
+.who{flex:1;display:flex;flex-wrap:wrap;gap:8px}.name{background:#0255C9;color:#F9F2E6;border-radius:18px;padding:6px 14px}
+.tagrow{display:flex;gap:8px;width:148px;flex:none;overflow-x:auto;scrollbar-width:none;cursor:default}
+.shot{position:absolute;top:8px;left:8px;z-index:1;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;padding:4px 12px}
+.pic{touch-action:pan-x}
+.dlg.full{top:80px;bottom:96px;max-height:none}
+.top .mine{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.has{display:flex;align-items:center;background:none;border:0;padding:0}
+.taggrid{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:56px;gap:12px;justify-items:center;padding-top:36px}
+.tag{position:relative;width:56px;height:56px;border-radius:50%;border:1px solid #E0D0C0;background:#F9F2E6;display:flex;align-items:center;justify-content:center;padding:0}
+.tag.on{background:#0255C9;color:#F9F2E6}
+.tag small{display:none;position:absolute;bottom:62px;white-space:nowrap;background:#F9F2E6;color:#62200C;border:1px solid #E0D0C0;border-radius:12px;padding:4px 12px;z-index:1}
+.tag.named small{display:block}
+.addicon{background:none;border:0;padding:12px 0}
+.box.locate{max-width:640px}.box.locate .map{min-height:0}
+.box.locate>.c{position:absolute;top:12px;left:12px}.box.locate .over-map{top:68px;left:16px;right:16px}
+.pinpoint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#0255C9;pointer-events:none}
+/* A tag without an icon is its name. */
+.c.small.named{width:auto;border-radius:22px;padding:0 12px;white-space:nowrap}
+.tag.text{width:100%;border-radius:28px;padding:0 6px;font-size:13px}.tag.text>span{overflow:hidden;max-height:2.6em;line-height:1.3}
+.tagrow .c{flex:none}
+/* The icons: one screen high, a screen at a time to the side. */
+main.pages{overflow:hidden;display:flex}
+main.pages .icons{flex:1;min-width:0;height:100%;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(auto-fill,48px);grid-auto-columns:calc((100% - 36px) / 4);align-content:start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none}
+main.pages .icons>*{scroll-snap-align:start}
+.under{display:flex;flex-direction:column;padding-left:32px;flex:none}
+.foot{display:flex;justify-content:flex-end;position:sticky;bottom:-16px;background:#F9F2E6;padding:8px 0;flex:none}

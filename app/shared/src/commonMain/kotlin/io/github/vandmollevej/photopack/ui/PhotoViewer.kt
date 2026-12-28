@@ -1,5 +1,15 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import io.github.vandmollevej.photopack.resources.details_screenshot
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -104,6 +113,11 @@ data class ViewerActions(
     val onDelete: (Photo) -> Unit,
     val onMore: (Photo) -> Unit,
     val placeOf: (Photo) -> String?,
+    val onAlbum: (Photo) -> Unit,
+    val onLocation: (Photo) -> Unit,
+    val onTags: (Photo) -> Unit,
+    /** Goes up when something about a photo has been changed, so that the details are read again. */
+    val revision: Int = 0,
 )
 
 // The layout is that of the iPhone's own Photos viewer, in the app's colours, with the owner's changes: taller thumbnails
@@ -114,6 +128,14 @@ private val ThumbGap = 2.dp
 private val CurrentThumbGap = EdgePadding / 2
 private val SmallIconSize = 18.dp
 private const val MaxZoom = 5f
+
+// Measured on the owner's picture of the iPhone's viewer (402 points wide).
+private val MiddleWidth = 162.dp
+private val HomeIndicator = 40.dp
+
+/** How far a finger goes up or down before the details come or go, and the share of the screen the picture keeps. */
+private val SwipeDistance = 48.dp
+private const val PictureShare = 0.4f
 
 /** Just above the middle, so that the picture does not sit low under an empty space. */
 private val PictureAlignment = BiasAlignment(0f, -0.5f)
@@ -133,11 +155,15 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
     val strip = rememberLazyListState(initialFirstVisibleItemIndex = first)
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
+    // A swipe up on the picture shows what is known of the photo; a swipe down puts it away again.
+    var details by remember { mutableStateOf(false) }
+    val swipeDistance = with(LocalDensity.current) { SwipeDistance.toPx() }
+    val canSwipe by rememberUpdatedState(!zoomed)
 
     val cache = rememberCacheFolder() + "-viewer"
     DisposableEffect(cache) { onDispose { deleteFiles(cache) } }
 
-    SystemBack(onBack)
+    SystemBack { if (details) details = false else onBack() }
     val leave by rememberUpdatedState(onBack)
     LaunchedEffect(list.isEmpty()) { if (list.isEmpty()) leave() }
     val photo = list.getOrNull(pager.currentPage) ?: list.lastOrNull() ?: return
@@ -150,12 +176,23 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
             .fillMaxSize()
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
-            .safeDrawingPadding(),
+            // Not at the bottom: the bottom row sets its own distance to the edge of the screen.
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        TopRow(photo, onBack, onMore = { actions.onMore(photo) })
+        if (!details) TopRow(photo, onBack, onMore = { actions.onMore(photo) })
         HorizontalPager(
             state = pager,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            // The picture moves up and gives the lower part of the screen to the details.
+            modifier = Modifier.weight(if (details) PictureShare else 1f).fillMaxWidth().pointerInput(Unit) {
+                var moved = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { moved = 0f },
+                    onDragEnd = {
+                        if (canSwipe && moved < -swipeDistance) details = true
+                        if (canSwipe && moved > swipeDistance) details = false
+                    },
+                ) { _, amount -> moved += amount }
+            },
             reverseLayout = true,
             userScrollEnabled = !zoomed,
             pageSpacing = EdgePadding,
@@ -169,9 +206,12 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
                 services = services,
                 cache = cache,
                 onZoomed = { zoomed = it },
+                screenshotTag = details && shown.isScreenshot,
             )
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding / 2)) {
+        if (details) {
+            PhotoDetailsList(photo, services, actions, Modifier.weight(1f - PictureShare).fillMaxWidth())
+        } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding / 2)) {
             // Room at both ends, so that also the first and the last thumbnail can stand in the middle.
             val side = ((maxWidth - ThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
             LazyRow(
@@ -223,7 +263,10 @@ private fun dateAndTime(photo: Photo): String {
 @Composable
 private fun BottomRow(photo: Photo, actions: ViewerActions) {
     val favorite = actions.isFavorite(photo)
-    Box(Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, bottom = EdgePadding / 2)) {
+    // As on the iPhone: the row ends 28 dp above the edge, over the home indicator. A taller system bar is kept clear.
+    val inset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+    val below = if (inset <= HomeIndicator) BottomPadding else inset + EdgePadding / 2
+    Box(Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, bottom = below)) {
         CircleButton(
             Symbols.Share,
             stringResource(Res.string.viewer_share),
@@ -232,7 +275,10 @@ private fun BottomRow(photo: Photo, actions: ViewerActions) {
             size = CircleSize,
             iconSize = IconSize,
         )
-        Row(Modifier.align(Alignment.Center).height(CircleSize).pill()) {
+        Row(
+            Modifier.align(Alignment.Center).width(MiddleWidth).height(CircleSize).pill(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
             PillIcon(
                 if (favorite) ViewerSymbols.HeartFilled else ViewerSymbols.Heart,
                 stringResource(Res.string.viewer_favorite),
@@ -312,6 +358,7 @@ private fun Page(
     services: AppServices,
     cache: String,
     onZoomed: (Boolean) -> Unit,
+    screenshotTag: Boolean,
 ) {
     // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
     var loading by remember(photo.id) { mutableStateOf(true) }
@@ -351,6 +398,19 @@ private fun Page(
     }
 
     Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = PictureAlignment) {
+        if (screenshotTag) {
+            Text(
+                stringResource(Res.string.details_screenshot),
+                color = PhotoPackColors.Brown,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .zIndex(1f)
+                    .padding(EdgePadding / 2)
+                    .pill()
+                    .padding(horizontal = EdgePadding * 3 / 4, vertical = EdgePadding / 4),
+            )
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (!place.isNullOrBlank()) {
                 Row(
@@ -553,7 +613,7 @@ private fun deleteFiles(folder: String) {
 }
 
 /** Material Symbols outlined, 24 px (see [Symbols]). */
-private object ViewerSymbols {
+internal object ViewerSymbols {
     val More: ImageVector by lazy {
         materialSymbol("more_horiz", "M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z")
     }

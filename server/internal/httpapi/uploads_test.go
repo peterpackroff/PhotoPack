@@ -108,6 +108,37 @@ func TestUploadAndDelete(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.root, "photo", "n.jpg")); !os.IsNotExist(err) {
 		t.Fatalf("the file is still there: %v", err)
 	}
+
+	// Only who deleted a file sees it in the recycle bin, and can put it back.
+	f.grants["guest"][id] = access.Rights{Read: true, Upload: true, Delete: true}
+	binned := func(user string) []recycledJSON {
+		var out struct{ Items []recycledJSON }
+		_ = json.Unmarshal(get(f.handler, "/api/v1/recycle", user).Body.Bytes(), &out)
+		return out.Items
+	}
+	restore := func(user string) restoreResultJSON {
+		var out restoreResultJSON
+		_ = json.Unmarshal(post(f.handler, "/api/v1/recycle/restore", user, `{"items":[{"folder_id":"`+folder.ID+`","path":"n.jpg"}]}`).Body.Bytes(), &out)
+		return out
+	}
+	if items := binned("parent"); len(items) != 1 || items[0].Path != "n.jpg" {
+		t.Fatalf("own deletions: %+v", items)
+	}
+	if items := binned("guest"); len(items) != 0 {
+		t.Fatalf("another user's deletions: %+v", items)
+	}
+	if out := restore("guest"); out.Restored != 0 || len(out.Failed) != 1 {
+		t.Fatalf("restored another user's file: %+v", out)
+	}
+	if out := restore("parent"); out.Restored != 1 {
+		t.Fatalf("restore: %+v", out)
+	}
+	if data, err := os.ReadFile(filepath.Join(f.root, "photo", "n.jpg")); err != nil || string(data) != "three" {
+		t.Fatalf("not back: %q %v", data, err)
+	}
+	if items := binned("parent"); len(items) != 0 {
+		t.Fatalf("still in the bin: %+v", items)
+	}
 }
 
 func TestUploadIntoAlbumAndMove(t *testing.T) {

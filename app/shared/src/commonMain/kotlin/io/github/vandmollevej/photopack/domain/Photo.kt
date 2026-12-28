@@ -31,6 +31,4 @@ data class Photo(
     val sharedByMe: Boolean = false,
     /** The city or place where it was taken, when the server knows it. */
     val place: String? = null,
-    /** The tags that its file has. */
-    val tags: List<String> = emptyList(),
 )

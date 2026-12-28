@@ -285,7 +285,19 @@ func TestTheStatusSaysHowEachReadingWent(t *testing.T) {
 	}
 
 	// The folder is gone: the reading fails and says why, and what the last finished reading found stays as it was.
-	if err := os.RemoveAll(f.root); err != nil {
+	// It is emptied and moved aside, not removed: a folder made anew under the same name may get another identity,
+	// and the scanner rightly refuses that one.
+	entries, err := os.ReadDir(f.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(f.root, e.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	away := f.root + ".away"
+	if err := os.Rename(f.root, away); err != nil {
 		t.Fatal(err)
 	}
 	f.scan()
@@ -295,6 +307,9 @@ func TestTheStatusSaysHowEachReadingWent(t *testing.T) {
 	}
 
 	// Back again with something in it: done again, and the error is gone.
+	if err := os.Rename(away, f.root); err != nil {
+		t.Fatal(err)
+	}
 	f.put("c.jpg", "2024:05:06 07:08:11", mtime)
 	f.scan()
 	st = onlyStatus(t, f.sc)

@@ -138,12 +138,10 @@ internal fun LoginField(
     imeAction: ImeAction = ImeAction.Next,
     onDone: () -> Unit = {},
 ) {
-    val brown = PhotoPackColors.Brown
-    OutlinedTextField(
+    PillField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
+        hint = stringResource(label),
         enabled = enabled,
         visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
@@ -153,22 +151,6 @@ internal fun LoginField(
             imeAction = imeAction,
         ),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = brown,
-            unfocusedTextColor = brown,
-            disabledTextColor = brown,
-            focusedContainerColor = PhotoPackColors.Cream,
-            unfocusedContainerColor = PhotoPackColors.Cream,
-            disabledContainerColor = PhotoPackColors.Cream,
-            cursorColor = PhotoPackColors.RoyalBlue,
-            focusedBorderColor = PhotoPackColors.RoyalBlue,
-            unfocusedBorderColor = PhotoPackColors.Edge,
-            disabledBorderColor = PhotoPackColors.Edge,
-            focusedLabelColor = PhotoPackColors.RoyalBlue,
-            unfocusedLabelColor = brown,
-            disabledLabelColor = brown,
-        ),
-        modifier = Modifier.fillMaxWidth(),
     )
 }
 

@@ -139,30 +139,13 @@ internal fun NameField(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val brown = PhotoPackColors.Brown
-    OutlinedTextField(
+    PillField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(stringResource(label)) },
-        singleLine = true,
+        hint = stringResource(label),
+        modifier = modifier,
         enabled = enabled,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = brown,
-            unfocusedTextColor = brown,
-            disabledTextColor = brown,
-            focusedContainerColor = PhotoPackColors.Cream,
-            unfocusedContainerColor = PhotoPackColors.Cream,
-            disabledContainerColor = PhotoPackColors.Cream,
-            cursorColor = PhotoPackColors.RoyalBlue,
-            focusedBorderColor = PhotoPackColors.RoyalBlue,
-            unfocusedBorderColor = PhotoPackColors.Edge,
-            disabledBorderColor = PhotoPackColors.Edge,
-            focusedLabelColor = PhotoPackColors.RoyalBlue,
-            unfocusedLabelColor = brown,
-            disabledLabelColor = brown,
-        ),
-        modifier = modifier.fillMaxWidth(),
     )
 }

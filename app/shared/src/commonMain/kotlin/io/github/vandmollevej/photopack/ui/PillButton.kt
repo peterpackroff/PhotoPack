@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -55,10 +60,29 @@ internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Mo
             .height(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(stringResource(label), color = PhotoPackColors.Cream)
+    }
+}
+
+/** The blue pill with only an icon, for Delete and Share. [label] is only what a screen reader says. */
+@Composable
+internal fun IconPill(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val said = stringResource(label)
+    Box(
+        modifier
+            .height(PillHeight)
+            .clip(CircleShape)
+            .background(PhotoPackColors.RoyalBlue)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = said }
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize))
     }
 }
 
