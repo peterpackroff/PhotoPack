@@ -543,8 +543,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             if (!editing) {
                 val moved = albumsState.moved
                 val failure = albumsState.failure
+                // Photos already says why the library could not be read; the same is not said twice.
+                val saidAbove = tab == FooterTool.Photos && state.phase == LibraryPhase.Failed && failure?.problem == state.problem
                 val message = when {
-                    failure != null -> failure.message ?: stringResource(failure.problem.sentence())
+                    failure != null && !saidAbove -> failure.message ?: stringResource(failure.problem.sentence())
                     albumsState.uploading > 0 -> stringResource(Res.string.album_uploading, albumsState.uploading)
                     albumsState.uploaded?.let { it.failed > 0 } == true ->
                         stringResource(Res.string.album_upload_failed, albumsState.uploaded!!.sent, albumsState.uploaded!!.failed)
@@ -1076,7 +1078,7 @@ private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String
 private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: Modifier) {
     Column(
         modifier.widthIn(max = 420.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val text = when {
@@ -1085,7 +1087,7 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
             state.folders.isEmpty() -> Res.string.library_no_folders
             else -> Res.string.library_empty
         }
-        text?.let { Text(stringResource(it), color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
+        text?.let { Text(stringResource(it), color = PhotoPackColors.Brown) }
         if (state.phase == LibraryPhase.Failed) {
             PillButton(Res.string.library_retry, onRetry, Modifier.width(ButtonWidth * 2))
         }
