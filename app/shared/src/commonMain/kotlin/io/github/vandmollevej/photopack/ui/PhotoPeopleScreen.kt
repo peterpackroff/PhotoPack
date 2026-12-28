@@ -185,9 +185,11 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                     }
                 }
             }
-            if (known.isNotEmpty()) {
+            // The suggestions are the names that hold what is typed.
+            val matching = known.filter { it.name.orEmpty().contains(name.trim(), ignoreCase = true) }
+            if (matching.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
-                    items(known, key = { it.id }) { person ->
+                    items(matching, key = { it.id }) { person ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
                             FaceCircle(person.coverFaceId, faces, Modifier.size(PillHeight))
                             QuietTextPill(person.name.orEmpty(), { add(person.name.orEmpty()) }, Modifier.width(PersonPillWidth), enabled = !busy)

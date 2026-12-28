@@ -463,7 +463,7 @@ func (s *Service) listPeople(ctx context.Context, readable []string, one string,
 	query := `
 SELECT p.id, COALESCE(p.name, ''), p.scope, COUNT(*), COUNT(DISTINCT f.photo_id),
   (SELECT c.id FROM faces c WHERE c.person_id = p.id AND c.folder_id IN ` + coverIn + ` AND c.state != '` + StateIgnored + `'` + coverHidden + `
-   ORDER BY (c.state = '` + StateConfirmed + `') DESC, c.score * MIN(c.size_px, 400.0) DESC, c.id LIMIT 1)
+   ORDER BY c.taken_at DESC, (c.state = '` + StateConfirmed + `') DESC, c.score * MIN(c.size_px, 400.0) DESC, c.id LIMIT 1)
 FROM people p JOIN faces f ON f.person_id = p.id
 WHERE ` + where + `
 GROUP BY p.id ` + having + `
