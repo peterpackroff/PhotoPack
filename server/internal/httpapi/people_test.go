@@ -564,13 +564,13 @@ func filesIn(t *testing.T, ids ...string) string {
 
 func TestAPersonCanBePutOnAPhotoByHandAndTakenOffAgain(t *testing.T) {
 	env := newPeopleLibrary(t)
-	tags := func(user string) []tagJSON {
+	tags := func(user string) []photoTagJSON {
 		rec := peopleCall(env.h, "GET", "/api/v1/photos/"+pubPic+"/people", user, "")
 		if rec.Code != http.StatusOK {
 			t.Fatalf("list: %d %s", rec.Code, rec.Body)
 		}
 		var out struct {
-			Items []tagJSON `json:"items"`
+			Items []photoTagJSON `json:"items"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
@@ -582,7 +582,7 @@ func TestAPersonCanBePutOnAPhotoByHandAndTakenOffAgain(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("add: %d %s", rec.Code, rec.Body)
 	}
-	var added tagJSON
+	var added photoTagJSON
 	if err := json.Unmarshal(rec.Body.Bytes(), &added); err != nil {
 		t.Fatal(err)
 	}

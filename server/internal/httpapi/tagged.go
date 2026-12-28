@@ -21,7 +21,7 @@ type boxJSON struct {
 	H float64 `json:"h"`
 }
 
-type tagJSON struct {
+type photoTagJSON struct {
 	FaceID   string  `json:"face_id"`
 	PersonID string  `json:"person_id,omitempty"`
 	Name     string  `json:"name,omitempty"`
@@ -29,8 +29,8 @@ type tagJSON struct {
 	Manual   bool    `json:"manual"`
 }
 
-func toTagJSON(t people.Tag) tagJSON {
-	return tagJSON{FaceID: t.FaceID, PersonID: t.PersonID, Name: t.Name, Manual: t.Manual,
+func toPhotoTagJSON(t people.Tag) photoTagJSON {
+	return photoTagJSON{FaceID: t.FaceID, PersonID: t.PersonID, Name: t.Name, Manual: t.Manual,
 		Box: boxJSON{t.Box.X, t.Box.Y, t.Box.W, t.Box.H}}
 }
 
@@ -45,9 +45,9 @@ func (s *Server) photoPeople(w http.ResponseWriter, r *http.Request, u access.Us
 		peopleError(w, err)
 		return
 	}
-	out := make([]tagJSON, len(tags))
+	out := make([]photoTagJSON, len(tags))
 	for i, t := range tags {
-		out[i] = toTagJSON(t)
+		out[i] = toPhotoTagJSON(t)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
 }
@@ -82,7 +82,7 @@ func (s *Server) addPhotoPerson(w http.ResponseWriter, r *http.Request, u access
 	if req.FaceID == "" {
 		s.keepTagCrop(r, p, folder, tag)
 	}
-	writeJSON(w, http.StatusOK, toTagJSON(tag))
+	writeJSON(w, http.StatusOK, toPhotoTagJSON(tag))
 }
 
 // keepTagCrop makes the small picture of a person that was put on by hand. It is best effort: without it the person has
