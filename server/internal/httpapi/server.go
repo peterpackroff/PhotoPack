@@ -224,9 +224,8 @@ type photoJSON struct {
 	Latitude  *float64 `json:"latitude,omitempty"`
 	Longitude *float64 `json:"longitude,omitempty"`
 
-	// AddedAt is when PhotoPack first indexed the item. Favorite (above), Hidden and Mine are the caller's own.
+	// AddedAt is when PhotoPack first indexed the item. Favorite (above) and Mine are the caller's own.
 	AddedAt      string `json:"added_at"`
-	Hidden       bool   `json:"hidden"`
 	Edited       bool   `json:"edited"`
 	Mine         bool   `json:"mine"`
 	InAlbum      bool   `json:"in_album"`
@@ -279,7 +278,7 @@ func (s *Server) mark(ctx context.Context, u access.User, items []store.Photo, o
 			added = p.ModTime
 		}
 		out[i].AddedAt = added.UTC().Format(time.RFC3339)
-		out[i].Favorite, out[i].Hidden, out[i].Edited = f.Favorite, f.Hidden, f.Edited
+		out[i].Favorite, out[i].Edited = f.Favorite, f.Edited
 		out[i].Mine = f.Uploaded || (u.Name != "" && home.MatchString(path.Join(roots[p.FolderID], p.RelPath)))
 		out[i].InAlbum = path.Dir(p.RelPath) != "."
 		out[i].SharedWithMe = shared[p.ID]

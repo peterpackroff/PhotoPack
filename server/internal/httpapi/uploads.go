@@ -46,7 +46,6 @@ func (s *Server) uploadRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/folders/{id}/files", s.withUser(s.upload))
 	mux.HandleFunc("POST /api/v1/photos/delete", s.withUser(s.deletePhotos))
 	mux.HandleFunc("POST /api/v1/photos/favorite", s.withUser(s.favoritePhotos))
-	mux.HandleFunc("POST /api/v1/photos/hide", s.withUser(s.hidePhotos))
 	mux.HandleFunc("POST /api/v1/photos/duplicate", s.withUser(s.duplicatePhotos))
 	mux.HandleFunc("POST /api/v1/photos/{id}/edit", s.withUser(s.editPhoto))
 	mux.HandleFunc("POST /api/v1/photos/date", s.withUser(s.datePhotos))
@@ -544,7 +543,7 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 	return ""
 }
 
-// maxChangedPhotos is how many photos one change of favorites, hidden photos, dates or copies may name, as for tags.
+// maxChangedPhotos is how many photos one change of favorites, dates or copies may name, as for tags.
 const maxChangedPhotos = maxTaggedPhotos
 
 type changedJSON struct {
@@ -600,26 +599,6 @@ func (s *Server) favoritePhotos(w http.ResponseWriter, r *http.Request, u access
 	}
 	s.changeEach(w, r, u, req.PhotoIDs, access.Read, func(ctx context.Context, id string) string {
 		if err := s.deps.Store.SetFavorite(ctx, id, u.ID, *req.Favorite); err != nil {
-			return "could not change"
-		}
-		return ""
-	})
-}
-
-func (s *Server) hidePhotos(w http.ResponseWriter, r *http.Request, u access.User) {
-	var req struct {
-		PhotoIDs []string `json:"photo_ids"`
-		Hidden   *bool    `json:"hidden"`
-	}
-	if !decodeBigJSON(w, r, &req) {
-		return
-	}
-	if req.Hidden == nil {
-		writeError(w, http.StatusBadRequest, "hidden must be true or false")
-		return
-	}
-	s.changeEach(w, r, u, req.PhotoIDs, access.Read, func(ctx context.Context, id string) string {
-		if err := s.deps.Store.SetHidden(ctx, id, u.ID, *req.Hidden); err != nil {
 			return "could not change"
 		}
 		return ""

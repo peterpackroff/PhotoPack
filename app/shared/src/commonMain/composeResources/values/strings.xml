@@ -275,7 +275,6 @@
     <string name="items_edited">Edited</string>
     <string name="items_mine">Captured by Me</string>
     <string name="items_no_album">Not in an Album</string>
-    <string name="items_hidden">Hidden</string>
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Added</string>
     <string name="sort_captured">Captured</string>
@@ -285,8 +284,6 @@
     <string name="view_show">Show:</string>
     <string name="action_copy">Copy</string>
     <string name="action_duplicate">Duplicate</string>
-    <string name="action_hide">Hide</string>
-    <string name="action_unhide">Unhide</string>
     <string name="action_share">Share</string>
     <string name="action_favourite">Favourite</string>
     <string name="action_unfavourite">Remove Favourite</string>

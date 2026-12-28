@@ -165,13 +165,12 @@ internal enum class ItemFilter(val title: StringResource) {
     Photos(Res.string.items_photos),
     Live(Res.string.items_live),
     Videos(Res.string.items_videos),
-    Screenshots(Res.string.items_screenshots),
-    Hidden(Res.string.items_hidden);
+    Screenshots(Res.string.items_screenshots);
 
     /** Whether it is one of the lines under Media Types. */
     val isMedia: Boolean get() = this == Photos || this == Live || this == Videos || this == Screenshots
 
-    fun shows(photo: Photo): Boolean = if (photo.hidden) this == Hidden else when (this) {
+    fun shows(photo: Photo): Boolean = when (this) {
         All -> true
         Favourites -> photo.favorite
         Edited -> photo.edited
@@ -183,7 +182,6 @@ internal enum class ItemFilter(val title: StringResource) {
         Live -> photo.kind == MediaKind.Live
         Videos -> photo.kind == MediaKind.Video
         Screenshots -> photo.isScreenshot
-        Hidden -> false
     }
 }
 
@@ -260,9 +258,6 @@ internal fun SortMenu(
             MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
             if (media) {
                 ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
-            }
-            MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide) {
-                show(ItemFilter.Hidden)
             }
             BoxDivider()
             MenuRow(stringResource(Res.string.items_view_options), more = true, open = options) { options = !options }
