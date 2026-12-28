@@ -15,6 +15,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.net.OwnPlace
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import androidx.compose.foundation.background
@@ -93,13 +94,15 @@ internal enum class SearchKind(val title: StringResource, val hint: StringResour
 }
 
 /** A place that was found: a country, or a place in it. */
-internal data class FoundPlace(val title: String, val country: String, val place: String?, val count: Int)
+internal data class FoundPlace(val title: String, val country: String, val place: String?, val count: Int, val ownPlace: String? = null)
 
 /** Everything that can be found, as far as it has come from the server. */
 internal data class Searchable(
     val people: List<Person> = emptyList(),
     val places: PlacesSummary? = null,
     val tags: List<TagCount> = emptyList(),
+    /** The places that people made. */
+    val own: List<OwnPlace> = emptyList(),
     val loading: Boolean = true,
 )
 
@@ -112,6 +115,8 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
         services.albums.refresh()
         val places = services.api.places()
         if (places is ApiResult.Ok) found = found.copy(places = places.value)
+        val own = services.api.ownPlaces()
+        if (own is ApiResult.Ok) found = found.copy(own = own.value.places)
         val tags = services.api.tags()
         if (tags is ApiResult.Ok) found = found.copy(tags = tags.value)
         val people = mutableListOf<Person>()
@@ -445,7 +450,7 @@ internal fun SearchResults(
     fun shows(k: SearchKind) = kind == null || kind == k
     val people = if (shows(SearchKind.People)) all.people.filter { p -> p.name?.let(::matches) == true } else emptyList()
     val places = if (shows(SearchKind.Places)) {
-        all.places?.countries.orEmpty().flatMap { c ->
+        all.own.filter { matches(it.name) }.map { FoundPlace(it.name, "", null, it.count, it.id) } + all.places?.countries.orEmpty().flatMap { c ->
             listOf(FoundPlace(c.name, c.code, null, c.count)) + c.places.map { FoundPlace("${it.name}, ${c.name}", c.code, it.name, it.count) }
         }.filter { matches(it.title) }
     } else {

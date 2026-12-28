@@ -98,6 +98,7 @@ data class PhotoFilter(
     val to: String? = null,
     val area: MapArea? = null,
     val tag: String? = null,
+    val ownPlace: String? = null,
 ) {
     internal fun query(): List<Pair<String, String>> = listOfNotNull(
         country?.let { "country" to it },
@@ -107,6 +108,7 @@ data class PhotoFilter(
         to?.let { "to" to it },
         area?.let { "bbox" to it.wire },
         tag?.let { "tag" to it },
+        ownPlace?.let { "own_place" to it },
     )
 }
 
@@ -195,5 +197,58 @@ internal fun parseUndoResult(element: JsonElement): UndoResult? {
         o["skipped"].asInt() ?: 0,
         o["files_restored"].asInt() ?: 0,
         o["files_skipped"].asInt() ?: 0,
+    )
+}
+
+/** A place that a person made: a circle with a name and the name of an icon, and how many photos lie in it. */
+data class OwnPlace(
+    val id: String,
+    val name: String,
+    val icon: String,
+    val position: PlacePosition,
+    val radius: Double,
+    val count: Int,
+    val first: String,
+    val last: String,
+)
+
+/** An address with where it is. [country] is known only for the last used ones. */
+data class Address(val text: String, val country: String, val position: PlacePosition)
+
+/** The places people made, the addresses used last (by anyone), and whether this user may make places. */
+data class OwnPlaces(val places: List<OwnPlace>, val addresses: List<Address>, val canCreate: Boolean)
+
+private fun JsonObject.number(name: String) = (this[name] as? JsonPrimitive)?.doubleOrNull
+
+internal fun parseAddress(element: JsonElement): Address? {
+    val o = element as? JsonObject ?: return null
+    return Address(
+        o["address"].asText() ?: return null,
+        o["country"].asText().orEmpty(),
+        PlacePosition(o.number("latitude") ?: return null, o.number("longitude") ?: return null),
+    )
+}
+
+internal fun parseOwnPlace(element: JsonElement): OwnPlace? {
+    val o = element as? JsonObject ?: return null
+    return OwnPlace(
+        id = o["id"].asText() ?: return null,
+        name = o["name"].asText() ?: return null,
+        icon = o["icon"].asText().orEmpty(),
+        position = PlacePosition(o.number("latitude") ?: return null, o.number("longitude") ?: return null),
+        radius = o.number("radius") ?: return null,
+        count = o["count"].asInt() ?: 0,
+        first = o["first"].asText().orEmpty(),
+        last = o["last"].asText().orEmpty(),
+    )
+}
+
+internal fun parseOwnPlaces(element: JsonElement): OwnPlaces? {
+    val o = element as? JsonObject ?: return null
+    val places = o["places"] as? JsonArray ?: return null
+    return OwnPlaces(
+        places.mapNotNull(::parseOwnPlace),
+        (o["addresses"] as? JsonArray).orEmpty().mapNotNull(::parseAddress),
+        (o["can_create"] as? JsonPrimitive)?.content == "true",
     )
 }

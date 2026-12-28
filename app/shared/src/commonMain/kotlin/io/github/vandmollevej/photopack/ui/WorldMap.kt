@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +39,7 @@ import io.github.vandmollevej.photopack.domain.worldX
 import io.github.vandmollevej.photopack.domain.worldY
 import io.github.vandmollevej.photopack.net.MapArea
 import io.github.vandmollevej.photopack.net.MapPoint
+import io.github.vandmollevej.photopack.net.OwnPlace
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlin.math.roundToInt
@@ -56,6 +58,10 @@ internal fun WorldMap(
     onCameraChange: (MapCamera) -> Unit,
     onOpen: (MapArea, Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** The places that people made, each shown with its icon. */
+    places: List<OwnPlace> = emptyList(),
+    icons: IconSet? = null,
+    onPlace: (OwnPlace) -> Unit = {},
 ) {
     var land by remember { mutableStateOf<Path?>(null) }
     LaunchedEffect(Unit) {
@@ -95,6 +101,24 @@ internal fun WorldMap(
             }) {
                 drawPath(path, PhotoPackColors.Cream)
                 drawPath(path, PhotoPackColors.Edge, style = Stroke(line / shown.scale))
+            }
+        }
+        places.forEach { place ->
+            val icon = icons?.icon(place.icon) ?: return@forEach
+            val x = shown.x + worldX(place.position.longitude) * shown.scale
+            val y = shown.y + worldY(place.position.latitude) * shown.scale
+            if (x > -pin && x < width + pin && y > -pin && y < height + pin) {
+                Box(
+                    Modifier
+                        .offset { IntOffset((x - pin / 2).roundToInt(), (y - pin * 1.5f).roundToInt()) }
+                        .size(PillHeight)
+                        .clip(CircleShape)
+                        .background(PhotoPackColors.RoyalBlue)
+                        .clickable(role = Role.Button) { onPlace(place) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = place.name, tint = PhotoPackColors.Cream)
+                }
             }
         }
         val pins = remember(points, shown.scale) { clusters(points, pin / shown.scale) }

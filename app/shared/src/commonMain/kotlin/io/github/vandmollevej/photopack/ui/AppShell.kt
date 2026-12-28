@@ -315,7 +315,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
     var columnTop by remember { mutableStateOf(0f) }
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen
+    // Geotags is a box over the app, so what is behind it is blurred as behind the other boxes.
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || route == Route.Geotags
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -546,7 +547,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (plusBox != null || route == Route.Geotags) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -685,7 +686,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     faces = faces,
                     bottomPadding = 0.dp,
                     onPerson = { foundPerson = it },
-                    onPlace = { foundPhotos = it.title to listOf(PhotoFilter(country = it.country, place = it.place)) },
+                    onPlace = {
+                        val filter = if (it.ownPlace != null) PhotoFilter(ownPlace = it.ownPlace) else PhotoFilter(country = it.country, place = it.place)
+                        foundPhotos = it.title to listOf(filter)
+                    },
                     onAlbum = {
                         closeSearch()
                         openPinned(FooterItem.Pinned(it.folderId, it.path, it.name, it.covers.firstOrNull()))
