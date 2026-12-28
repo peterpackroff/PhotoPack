@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -182,6 +184,25 @@ internal fun BoxOverlay(
             Box(area, contentAlignment = Alignment.Center) { box() }
         }
     }
+}
+
+/** The room above and below a line, the same everywhere in the app (the owner, 2026-12-28). */
+internal val LineSpace = 12.dp
+
+/** The line between two parts, with its room above and below. Where the room is given by the layout, [space] is 0. */
+@Composable
+internal fun BoxDivider(space: Dp = LineSpace) {
+    HorizontalDivider(Modifier.padding(vertical = space), color = PhotoPackColors.Edge)
+}
+
+/** The radio button of the app: a brown ring, and a thick blue one when chosen. */
+@Composable
+internal fun RadioDot(chosen: Boolean) {
+    Box(
+        Modifier
+            .size(20.dp)
+            .border(if (chosen) 6.dp else 2.dp, if (chosen) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown, CircleShape),
+    )
 }
 
 /** The symbol of a menu item. */

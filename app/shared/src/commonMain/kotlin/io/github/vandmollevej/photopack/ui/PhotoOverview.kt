@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
@@ -81,6 +82,9 @@ fun PhotoOverview(
     modifier: Modifier = Modifier,
     period: Zoom? = null,
     columns: Int? = null,
+    /** A year or a month ("2026" or "2026-12") to stand at when the sections are ready; [onJumped] is then called. */
+    jumpTo: String? = null,
+    onJumped: () -> Unit = {},
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
@@ -117,6 +121,12 @@ fun PhotoOverview(
     // A new period starts at the bottom again.
     val gridState = remember(period) { LazyGridState() }
     val staggeredState = remember(period) { LazyStaggeredGridState() }
+    LaunchedEffect(jumpTo, sections) {
+        val wanted = jumpTo ?: return@LaunchedEffect
+        val index = indexOf(sections, wanted, period) ?: return@LaunchedEffect
+        if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) staggeredState.scrollToItem(index) else gridState.scrollToItem(index)
+        onJumped()
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
         if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) {
@@ -160,6 +170,25 @@ fun PhotoOverview(
             }
         }
     }
+}
+
+/**
+ * The item of the grid that holds the newest photo of the year or month [wanted]: the end line is the first item, and each
+ * section is its photos and then its title. Null while [sections] are still those of another period.
+ */
+private fun indexOf(sections: List<Section>, wanted: String, period: Zoom?): Int? {
+    var index = 1
+    for (section in sections) {
+        if (period == null) {
+            if (section.key != OneRun) return null
+            val at = section.photos.indexOfFirst { groupTimeline(listOf(it), Zoom.Month).first().key.startsWith(wanted) }
+            return if (at < 0) null else index + at
+        }
+        if (section.key.length != if (period == Zoom.Year) 4 else 7) return null
+        if (section.key.startsWith(wanted)) return index
+        index += section.photos.size + 1
+    }
+    return null
 }
 
 /** The key of the one section of a view without dates. */
