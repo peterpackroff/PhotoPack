@@ -149,3 +149,27 @@ The owner's choices:
 The search field is a pill 44 dp high, as the iPhone's own, on both platforms (the owner's choice, 2026-12-28). In the editor of the left column, the Albums part has the same field with the filter (albums, people, places or tags, any of which can become a shortcut) and the Name and Date sorting of the Albums tab.
 
 Placeholders: the filter box and the tag box are the boxes of the plus; a place or a tag is a brown line with its count and a line in the edge colour under it.
+
+## Proportions of the iPhone's Photos app (2026-12-28)
+
+The owner's choice, replacing the 64 dp of earlier sections: the proportions of the Library of the iPhone's own Photos app, measured on his picture of it (920 px for 402 pt).
+
+- Buttons at the top (back, view, plus of Sharing): 44 dp, icon 26 dp, 16 dp from the edge. Pills stay 44 dp.
+- Buttons at the bottom (left column and camera): 48 dp, icon 30 dp, 12 dp apart, 28 dp from the side and from the bottom edge of the screen (on an iPhone over the home indicator, on Android above the navigation buttons).
+- The left column is glass: the photos behind a button are blurred (20 dp, Haze library; Android before version 12 cannot blur) under the colour of the button, 25 % see-through. The camera button stays solid. The colours are still the app's own, not the grey of Apple.
+
+## Library order, period and magnifying glass (2026-12-28)
+
+The owner's choice, after the Library of the iPhone's own Photos app:
+
+- Newest photo at the bottom right, older ones above; the overview opens at the bottom. This replaces the rows that filled from the right with the newest at the top.
+- The sorting button has the sorting icon of that picture (three lines, each shorter than the one above: Material Symbols `filter_list`) in PhotoPack's colours, whatever view is shown.
+- The top row of Photos is the view button, the pill "Years / Months / All" (48 dp high, the chosen one blue with cream text) and the round magnifying glass (Material Symbols `search`). The glass turns the row into the search field with a `close` button. Years and Months are one section per year or month, with the title the days have.
+
+## Sorting box and search page (2026-12-28)
+
+The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
+
+- The sorting button opens a box: All Items, Shared with You (opens Shared items), Media Types (Photos, Live Photos, Videos, Screenshots) and View Options (the five views). On the search page it also has People, Places, Albums and Tags. Added, Favourites, Edited, Captured by Me and Not in an Album are not built: the server has nothing for them yet.
+- The search page covers the app: "Search", "Recents" with the sorting button to its right, the cards Recently Viewed and Recently Shared (116 dp, 16 dp corners, brown fading in behind cream text), the suggestions as 44 dp framed boxes (the city with the most photos, the season of the newest photo, the trips of its year) and at the bottom the search field with the close button.
+

@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.Color
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,10 +26,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
-// The owner's choice (2026-12-27): every round button is as big as the camera button (64 dp, with a 28 dp icon).
-internal val CircleSize = 64.dp
+// The owner's choice (2026-12-28): the proportions of the iPhone's own Photos app, measured on his picture of the Library
+// (920 px for 402 pt). The buttons at the bottom are 48 and stand 28 from the edges; those at the top are 44.
+internal val CircleSize = 48.dp
+internal val TopButtonSize = 44.dp
 internal val EdgePadding = 16.dp
-internal val IconSize = 28.dp
+internal val BottomPadding = 28.dp
+internal val IconSize = 30.dp
+internal val TopIconSize = 26.dp
+
+/** What the glass of a button blurs: set only for the buttons that lie over the photos. */
+internal val LocalGlass = compositionLocalOf<HazeState?> { null }
+
+/** The glass under a button: what is behind it blurred, with [color] 25 % see-through over it. */
+@Composable
+internal fun Modifier.glass(color: Color): Modifier {
+    val state = LocalGlass.current ?: return background(color.copy(alpha = ButtonAlpha))
+    val style = HazeStyle(
+        backgroundColor = PhotoPackColors.Cream,
+        tint = HazeTint(color.copy(alpha = ButtonAlpha)),
+        blurRadius = BackgroundBlur,
+        noiseFactor = 0f,
+    )
+    return hazeEffect(state, style)
+}
 
 // The owner's choice (2026-12-28): the background behind an icon is 25 % see-through; the icon itself is not.
 internal const val ButtonAlpha = 0.75f
@@ -40,13 +66,13 @@ internal fun CircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    size: Dp = CircleSize,
-    iconSize: Dp = IconSize,
+    size: Dp = TopButtonSize,
+    iconSize: Dp = TopIconSize,
 ) {
     val look = if (selected) {
-        Modifier.background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha))
+        Modifier.glass(PhotoPackColors.RoyalBlue)
     } else {
-        Modifier.background(PhotoPackColors.Cream.copy(alpha = ButtonAlpha)).border(1.dp, PhotoPackColors.Edge, CircleShape)
+        Modifier.glass(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
     Box(
         modifier

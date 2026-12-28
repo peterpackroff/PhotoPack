@@ -251,6 +251,57 @@
     <string name="shared_new_password">New password</string>
     <string name="shared_set_password">Set password</string>
     <string name="shared_remove_password">Remove password</string>
+    <string name="period_years">Years</string>
+    <string name="period_months">Months</string>
+    <string name="period_all">All</string>
+    <string name="items_favourites">Favourites</string>
+    <string name="items_edited">Edited</string>
+    <string name="items_mine">Captured by Me</string>
+    <string name="items_no_album">Not in an Album</string>
+    <string name="items_hidden">Hidden</string>
+    <string name="items_filter">Filter:</string>
+    <string name="sort_added">Added</string>
+    <string name="sort_captured">Captured</string>
+    <string name="view_zoom_in">Zoom In</string>
+    <string name="view_zoom_out">Zoom Out</string>
+    <string name="view_aspect_grid">Aspect Ratio Grid</string>
+    <string name="view_show">Show:</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_hide">Hide</string>
+    <string name="action_unhide">Unhide</string>
+    <string name="action_share">Share</string>
+    <string name="action_favourite">Favourite</string>
+    <string name="action_unfavourite">Remove Favourite</string>
+    <string name="action_add_to">Add To</string>
+    <string name="action_adjust">Adjust Info</string>
+    <string name="action_date">Date</string>
+    <string name="action_location">Location</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete_question">Move %1$d to the recycle bin on the NAS?</string>
+    <string name="action_done">%1$d changed.</string>
+    <string name="action_failed">%1$d changed, %2$d could not be.</string>
+    <string name="action_copied">Copied.</string>
+    <string name="action_not_copied">Could not copy.</string>
+    <string name="items_all">All Items</string>
+    <string name="items_shared">Shared with You</string>
+    <string name="items_media">Media Types</string>
+    <string name="items_view_options">View Options</string>
+    <string name="items_photos">Photos</string>
+    <string name="items_live">Live Photos</string>
+    <string name="items_videos">Videos</string>
+    <string name="items_screenshots">Screenshots</string>
+    <string name="search_recents">Recents</string>
+    <string name="search_viewed">Recently Viewed</string>
+    <string name="search_shared">Recently Shared</string>
+    <string name="search_library">Search your library...</string>
+    <string name="season_winter">Winter</string>
+    <string name="season_spring">Spring</string>
+    <string name="season_summer">Summer</string>
+    <string name="season_autumn">Autumn</string>
+    <string name="suggest_season">%1$s %2$d</string>
+    <string name="suggest_trips">Trips in %1$d</string>
     <string name="search_all">Search</string>
     <string name="search_people">Search people</string>
     <string name="search_places">Search places</string>
@@ -268,4 +319,28 @@
     <string name="tag_saved">%1$d files tagged.</string>
     <string name="tag_not_saved">%1$d files could not be tagged.</string>
     <string name="tag_no_write">PhotoPack may not change files in this folder. Give it write access on the NAS.</string>
+    <string name="viewer_more">More</string>
+    <string name="viewer_share">Share</string>
+    <string name="viewer_favorite">Favourite</string>
+    <string name="viewer_info">Info</string>
+    <string name="viewer_adjust">Adjust</string>
+    <string name="viewer_delete">Delete</string>
+    <string name="viewer_live">LIVE</string>
+    <string name="viewer_play">Play</string>
+    <string name="viewer_pause">Pause</string>
+    <string name="viewer_video_failed">This video cannot be played.</string>
+    <string-array name="viewer_months">
+        <item>January</item>
+        <item>February</item>
+        <item>March</item>
+        <item>April</item>
+        <item>May</item>
+        <item>June</item>
+        <item>July</item>
+        <item>August</item>
+        <item>September</item>
+        <item>October</item>
+        <item>November</item>
+        <item>December</item>
+    </string-array>
 </resources>

@@ -189,7 +189,7 @@ func (s *Server) personOne(w http.ResponseWriter, r *http.Request, _ access.User
 	writeJSON(w, http.StatusOK, toPersonJSON(p))
 }
 
-func (s *Server) personPhotos(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
+func (s *Server) personPhotos(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
 	limit, ok := intParam(w, r, "limit", 100, 1, 500)
 	if !ok {
 		return
@@ -204,6 +204,7 @@ func (s *Server) personPhotos(w http.ResponseWriter, r *http.Request, _ access.U
 		return
 	}
 	out := make([]photoJSON, 0, len(refs))
+	items := make([]store.Photo, 0, len(refs))
 	for _, ref := range refs {
 		p, err := s.deps.Store.PhotoByID(r.Context(), ref.ID)
 		if errors.Is(err, store.ErrNotFound) {
@@ -214,6 +215,11 @@ func (s *Server) personPhotos(w http.ResponseWriter, r *http.Request, _ access.U
 			return
 		}
 		out = append(out, toPhotoJSON(p))
+		items = append(items, p)
+	}
+	if err := s.mark(r.Context(), u, items, out); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read a photo")
+		return
 	}
 	ids := make([]string, len(out))
 	for i := range out {

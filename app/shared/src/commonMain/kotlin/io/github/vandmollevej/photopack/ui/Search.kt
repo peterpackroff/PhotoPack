@@ -1,9 +1,28 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import io.github.vandmollevej.photopack.domain.MediaKind
+import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.net.ThumbFit
+import io.github.vandmollevej.photopack.net.ThumbSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.semantics.selected
+import io.github.vandmollevej.photopack.domain.Zoom
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -38,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.vandmollevej.photopack.domain.Album
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.domain.Selection
@@ -109,29 +128,211 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 }
 
 /**
- * The free row at the top of Photos: the search field with the filter icon inside it, and beside it the icon that changes
- * the view (requirement R71). Nothing else is in the row.
+ * The free row at the top of Photos, laid out as the bar of the iPhone's own Library (the owner's choice, 2026-12-28): the
+ * sorting icon that opens [SortMenu], the choice of period, and the magnifying glass that opens [SearchPage].
  */
 @Composable
-internal fun SearchBar(
-    text: String,
-    onText: (String) -> Unit,
-    kind: SearchKind?,
-    onFilter: () -> Unit,
-    mode: ViewMode,
-    onMode: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val focus = LocalFocusManager.current
-    val brown = PhotoPackColors.Brown
+internal fun LibraryBar(period: Zoom?, onPeriod: (Zoom?) -> Unit, onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = EdgePadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SearchField(text, onText, kind?.hint ?: Res.string.search_all, filtered = kind != null, onFilter = onFilter, modifier = Modifier.weight(1f))
-        val (icon, label) = viewIcon(mode)
-        CircleButton(icon, stringResource(label), onMode)
+        CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort, size = CircleSize, iconSize = IconSize)
+        PeriodPicker(period, onPeriod, Modifier.weight(1f))
+        CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), onSearch, size = CircleSize, iconSize = IconSize)
+    }
+}
+
+/** Which of the photos are shown. */
+internal enum class ItemFilter(val title: StringResource) {
+    All(Res.string.items_all),
+    Favourites(Res.string.items_favourites),
+    Edited(Res.string.items_edited),
+    SharedWithYou(Res.string.items_shared),
+    CapturedByMe(Res.string.items_mine),
+    NotInAlbum(Res.string.items_no_album),
+    Photos(Res.string.items_photos),
+    Live(Res.string.items_live),
+    Videos(Res.string.items_videos),
+    Screenshots(Res.string.items_screenshots),
+    Hidden(Res.string.items_hidden);
+
+    /** Whether it is one of the lines under Media Types. */
+    val isMedia: Boolean get() = this == Photos || this == Live || this == Videos || this == Screenshots
+
+    fun shows(photo: Photo): Boolean = if (photo.hidden) this == Hidden else when (this) {
+        All -> true
+        Favourites -> photo.favorite
+        Edited -> photo.edited
+        SharedWithYou -> photo.sharedWithMe
+        CapturedByMe -> photo.mine
+        NotInAlbum -> !photo.inAlbum
+        Photos -> photo.kind == MediaKind.Photo && !photo.isScreenshot
+        Live -> photo.kind == MediaKind.Live
+        Videos -> photo.kind == MediaKind.Video
+        Screenshots -> photo.isScreenshot
+        Hidden -> false
+    }
+}
+
+/** What the sorting box sets: the order, what is shown, and how (the View Options). */
+internal data class LibraryView(
+    val byAdded: Boolean = false,
+    val filter: ItemFilter = ItemFilter.All,
+    val columns: Int = 3,
+    val aspectGrid: Boolean = false,
+    val screenshots: Boolean = true,
+    val sharedWithYou: Boolean = true,
+) {
+    val mode: ViewMode get() = if (aspectGrid) ViewMode.ActualSize else ViewMode.Filled
+
+    /** The photos it shows, in the order they were taken or added. */
+    fun apply(photos: List<Photo>): List<Photo> {
+        val kept = photos.filter {
+            filter.shows(it) &&
+                (screenshots || !it.isScreenshot || filter == ItemFilter.Screenshots) &&
+                (sharedWithYou || !it.sharedWithMe || it.mine || filter == ItemFilter.SharedWithYou)
+        }
+        // The overview sorts by the time of a photo, so by date added it gets that time. It is only for showing.
+        return if (byAdded) kept.map { it.copy(takenAtEpochMillis = it.addedAtEpochMillis) } else kept
+    }
+}
+
+/**
+ * The box of the sorting icon, after the one of the iPhone's own Library: Added or Captured, the filter, the media types and
+ * the view options. On the search page it also has what to search among, when [onKind] is given.
+ */
+@Composable
+internal fun SortMenu(
+    view: LibraryView,
+    onView: (LibraryView) -> Unit,
+    onDismiss: () -> Unit,
+    kind: SearchKind? = null,
+    onKind: ((SearchKind?) -> Unit)? = null,
+) {
+    var media by remember { mutableStateOf(view.filter.isMedia) }
+    var options by remember { mutableStateOf(false) }
+    fun show(filter: ItemFilter) {
+        onView(view.copy(filter = filter))
+        onDismiss()
+    }
+    BoxOverlay(onDismiss) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OrderCell(SearchSymbols.Added, stringResource(Res.string.sort_added), view.byAdded, Modifier.weight(1f)) {
+                    onView(view.copy(byAdded = true))
+                }
+                OrderCell(Symbols.PhotoCamera, stringResource(Res.string.sort_captured), !view.byAdded, Modifier.weight(1f)) {
+                    onView(view.copy(byAdded = false))
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            if (onKind != null) {
+                SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            }
+            Text(stringResource(Res.string.items_filter), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+            listOf(
+                ItemFilter.All to SearchSymbols.GridView,
+                ItemFilter.Favourites to SearchSymbols.Favorite,
+                ItemFilter.Edited to SearchSymbols.Tune,
+                ItemFilter.SharedWithYou to Symbols.Group,
+                ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
+                ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
+            ).forEach { (filter, icon) ->
+                MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
+            }
+            MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true) { media = !media }
+            if (media) {
+                ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
+            }
+            MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide) {
+                show(ItemFilter.Hidden)
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+            MenuRow(stringResource(Res.string.items_view_options), more = true) { options = !options }
+            if (options) {
+                MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
+                    onView(view.copy(columns = (view.columns - 2).coerceAtLeast(1)))
+                }
+                MenuRow(stringResource(Res.string.view_zoom_out), icon = SearchSymbols.ZoomOut) {
+                    onView(view.copy(columns = (view.columns + 2).coerceAtMost(7)))
+                }
+                MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
+                    onView(view.copy(aspectGrid = !view.aspectGrid))
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = PhotoPackColors.Edge)
+                Text(stringResource(Res.string.view_show), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+                MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
+                    onView(view.copy(screenshots = !view.screenshots))
+                }
+                MenuRow(stringResource(Res.string.items_shared), chosen = view.sharedWithYou, icon = Symbols.Group) {
+                    onView(view.copy(sharedWithYou = !view.sharedWithYou))
+                }
+            }
+        }
+    }
+}
+
+/** Added or Captured: an icon over its name, the chosen one blue. */
+@Composable
+private fun OrderCell(icon: ImageVector, title: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val tint = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = chosen }
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint)
+        Text(title, color = tint)
+    }
+}
+
+/** One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
+@Composable
+internal fun MenuRow(title: String, chosen: Boolean = false, icon: ImageVector? = null, more: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+        Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown) }
+        Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        if (more) Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = PhotoPackColors.Brown)
+    }
+}
+
+/** Years, Months or All in one pill, as high as the round buttons beside it; the chosen one is blue. */
+@Composable
+private fun PeriodPicker(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modifier) {
+    Row(
+        modifier
+            .height(CircleSize)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape)
+            .background(PhotoPackColors.Cream, CircleShape)
+            .padding(4.dp),
+    ) {
+        listOf(Zoom.Year to Res.string.period_years, Zoom.Month to Res.string.period_months, null to Res.string.period_all).forEach { (value, title) ->
+            val chosen = value == period
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
+                    .semantics { selected = chosen }
+                    .clickable(role = Role.Tab) { onPeriod(value) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(stringResource(title), color = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown, maxLines = 1)
+            }
+        }
     }
 }
 
@@ -145,7 +346,7 @@ internal fun SearchField(
     onText: (String) -> Unit,
     hint: StringResource,
     filtered: Boolean,
-    onFilter: () -> Unit,
+    onFilter: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val focus = LocalFocusManager.current
@@ -159,6 +360,7 @@ internal fun SearchField(
             .padding(start = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onFilter == null) Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp))
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) Text(stringResource(hint), color = brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
@@ -173,7 +375,7 @@ internal fun SearchField(
             )
         }
         val label = stringResource(Res.string.search_filter)
-        Box(
+        if (onFilter != null) Box(
             Modifier
                 .size(PillHeight)
                 .clip(CircleShape)
@@ -189,13 +391,13 @@ internal fun SearchField(
     }
 }
 
-/** The icon of a view, and what a screen reader calls it. */
-internal fun viewIcon(mode: ViewMode): Pair<ImageVector, StringResource> = when (mode) {
-    ViewMode.Filled -> SearchSymbols.Apps to Res.string.view_filled
-    ViewMode.Squares -> SearchSymbols.GridView to Res.string.view_squares
-    ViewMode.ActualSize -> SearchSymbols.Photo to Res.string.view_actual_size
-    ViewMode.Adapted -> SearchSymbols.CropFree to Res.string.view_adapted
-    ViewMode.Detail -> SearchSymbols.ViewAgenda to Res.string.view_detail
+/** What a screen reader calls a view. */
+internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
+    ViewMode.Filled -> Res.string.view_filled
+    ViewMode.Squares -> Res.string.view_squares
+    ViewMode.ActualSize -> Res.string.view_actual_size
+    ViewMode.Adapted -> Res.string.view_adapted
+    ViewMode.Detail -> Res.string.view_detail
 }
 
 /** The box of the filter: what to search among. A tap on the chosen one takes the choice away. */
@@ -317,26 +519,29 @@ private fun FoundRow(title: String, count: Int, onClick: () -> Unit) {
 internal fun FoundPhotos(
     services: AppServices,
     title: String,
-    filter: PhotoFilter,
+    filters: List<PhotoFilter>,
     mode: ViewMode,
     onOpen: (Photo) -> Unit,
     onBack: () -> Unit,
+    fixed: List<Photo> = emptyList(),
 ) {
-    var photos by remember(filter) { mutableStateOf<List<Photo>>(emptyList()) }
-    var loading by remember(filter) { mutableStateOf(true) }
-    var failed by remember(filter) { mutableStateOf(false) }
-    LaunchedEffect(filter) {
-        var cursor: String? = null
-        var pages = 0
-        do {
-            val page = services.api.photos(cursor, filter = filter)
-            if (page !is ApiResult.Ok) {
-                failed = true
-                break
-            }
-            photos = photos + page.value.photos
-            cursor = page.value.nextCursor?.takeIf { it != cursor }
-        } while (cursor != null && ++pages < 2_000)
+    var photos by remember(filters, fixed) { mutableStateOf(fixed) }
+    var loading by remember(filters, fixed) { mutableStateOf(filters.isNotEmpty()) }
+    var failed by remember(filters, fixed) { mutableStateOf(false) }
+    LaunchedEffect(filters) {
+        for (filter in filters) {
+            var cursor: String? = null
+            var pages = 0
+            do {
+                val page = services.api.photos(cursor, filter = filter)
+                if (page !is ApiResult.Ok) {
+                    failed = true
+                    break
+                }
+                photos = photos + page.value.photos
+                cursor = page.value.nextCursor?.takeIf { it != cursor }
+            } while (cursor != null && ++pages < 2_000)
+        }
         loading = false
     }
     ScreenFrame(title = Res.string.search_results, onBack = onBack, name = title) {
@@ -354,5 +559,141 @@ internal fun FoundPhotos(
                 onOpen = onOpen,
             )
         }
+    }
+}
+
+/** Something the search page offers to open with one tap: its name and the photos it asks the NAS for. */
+internal data class Suggestion(val title: String, val filters: List<PhotoFilter>)
+
+/** The season of a month, as in the names of the suggestions. */
+private fun season(month: Int): Int = (month % 12) / 3
+
+private val SeasonNames = listOf(Res.string.season_winter, Res.string.season_spring, Res.string.season_summer, Res.string.season_autumn)
+
+/** The season of the newest photo, the city with the most photos, and the trips of the newest year: what there is of them. */
+@Composable
+private fun suggestions(photos: List<Photo>, places: PlacesSummary?): List<Suggestion> {
+    val newest = photos.maxByOrNull { it.takenAtEpochMillis }?.let { civilFromEpochMillis(it.takenAtEpochMillis, 0) } ?: return emptyList()
+    val found = mutableListOf<Suggestion>()
+    val countries = places?.countries.orEmpty()
+    countries.flatMap { c -> c.places.map { c to it } }.maxByOrNull { it.second.count }?.let { (country, city) ->
+        found += Suggestion(city.name, listOf(PhotoFilter(country = country.code, place = city.name)))
+    }
+    // Winter runs over the new year: December belongs to the winter that begins in it.
+    val which = season(newest.month)
+    val first = if (which == 0) 12 else which * 3
+    val year = if (which == 0 && newest.month < 3) newest.year - 1 else newest.year
+    val endYear = if (which == 0) year + 1 else year
+    val endMonth = if (which == 0) 3 else first + 3
+    fun start(y: Int, m: Int) = "$y-${m.toString().padStart(2, '0')}-01T00:00:00Z"
+    found += Suggestion(
+        stringResource(Res.string.suggest_season, stringResource(SeasonNames[which]), year),
+        listOf(PhotoFilter(from = start(year, first), to = start(endYear, endMonth))),
+    )
+    // A trip is a photo taken in another country than the one with the most photos.
+    val home = countries.maxByOrNull { it.count }?.code
+    val abroad = countries.filter { it.code != home && it.first.take(4) <= "${newest.year}" && it.last.take(4) >= "${newest.year}" }
+    if (abroad.isNotEmpty()) {
+        found += Suggestion(
+            stringResource(Res.string.suggest_trips, newest.year),
+            abroad.map { PhotoFilter(country = it.code, from = start(newest.year, 1), to = start(newest.year + 1, 1)) },
+        )
+    }
+    return found
+}
+
+/**
+ * The search page, after the one of the iPhone's own Photos app (the owner's choice, 2026-12-28): "Recents" with the sorting
+ * icon to its right, the suggestions, and at the bottom the search field with the button that closes the page.
+ */
+@Composable
+internal fun SearchPage(
+    text: String,
+    onText: (String) -> Unit,
+    kind: SearchKind?,
+    photos: List<Photo>,
+    places: PlacesSummary?,
+    viewed: List<Photo>,
+    shared: List<Photo>,
+    thumbnails: ThumbnailLoader<ImageBitmap>,
+    onRecent: (String, List<Photo>) -> Unit,
+    onSuggestion: (Suggestion) -> Unit,
+    onSort: () -> Unit,
+    onClose: () -> Unit,
+    results: @Composable (Modifier) -> Unit,
+) {
+    val brown = PhotoPackColors.Brown
+    Column(
+        Modifier.fillMaxSize().background(PhotoPackColors.Cream).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding(),
+    ) {
+        Text(
+            stringResource(Res.string.search_results),
+            color = brown,
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = EdgePadding, vertical = 8.dp),
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = EdgePadding), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.search_recents),
+                color = brown,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort)
+        }
+        if (text.isNotBlank() || kind != null) {
+            results(Modifier.weight(1f))
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Res.string.search_viewed to viewed, Res.string.search_shared to shared).forEach { (title, list) ->
+                        val name = stringResource(title)
+                        if (list.isNotEmpty()) RecentCard(name, list.first(), thumbnails) { onRecent(name, list) }
+                    }
+                }
+                Column(Modifier.padding(top = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    suggestions(photos, places).forEach { suggestion ->
+                        val shape = RoundedCornerShape(16.dp)
+                        Box(
+                            Modifier
+                                .height(PillHeight)
+                                .clip(shape)
+                                .border(1.dp, PhotoPackColors.Edge, shape)
+                                .clickable(role = Role.Button) { onSuggestion(suggestion) }
+                                .padding(horizontal = 24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(suggestion.title, color = brown, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = false, onFilter = null, modifier = Modifier.weight(1f))
+            CircleButton(PeopleSymbols.Close, stringResource(Res.string.back), onClose, size = CircleSize, iconSize = IconSize)
+        }
+    }
+}
+
+/** A square card with a photo and its name over the lower part of it. */
+@Composable
+private fun RecentCard(title: String, cover: Photo, thumbnails: ThumbnailLoader<ImageBitmap>, onClick: () -> Unit) {
+    val image by produceState<ImageBitmap?>(initialValue = null, cover.id, thumbnails) {
+        value = thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn)
+    }
+    Box(
+        Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).background(PhotoPackColors.Edge).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to PhotoPackColors.Brown)))
+        Text(title, color = PhotoPackColors.Cream, modifier = Modifier.padding(12.dp))
     }
 }

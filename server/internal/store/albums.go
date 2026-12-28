@@ -52,7 +52,7 @@ func (s *Store) AlbumStatsOf(ctx context.Context, folderID string, skip map[stri
 }
 
 // The tables that name a photo of the index by its id. share_photos belongs to package shares, which may not be in use.
-var photoIDTables = []string{"photo_geo", "geotag_override", "geotag_batch_item", "geotag_file_backup", "share_photos"}
+var photoIDTables = append([]string{"photo_geo", "geotag_override", "geotag_batch_item", "geotag_file_backup", "share_photos"}, stateTables...)
 
 // MovePhoto notes that a photo has been moved: it gets the id of its new place (ids are made of the folder and the path, so
 // that the next reading of the folder finds it again), and everything that named it keeps naming it: its place, the
