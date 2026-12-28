@@ -224,7 +224,7 @@ func (s *Server) setTagIcon(w http.ResponseWriter, r *http.Request, u access.Use
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return
 	}
-	may := slices.ContainsFunc(visible, func(f store.Folder) bool {
+	may := slices.ContainsFunc(visible, func(f folderJSON) bool {
 		return access.Authorize(r.Context(), s.deps.Access, u, access.FolderID(f.ID), access.Upload) == nil
 	})
 	if !may {

@@ -307,6 +307,12 @@ private fun MenuHeading(title: String) {
     }
 }
 
+/** The mark of a choice, everywhere in the app: a tick on the chosen line only, and the same room on the others. */
+@Composable
+internal fun TickMark(chosen: Boolean) {
+    Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+}
+
 /**
  * One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
 @Composable
@@ -323,7 +329,7 @@ internal fun MenuRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
+        TickMark(chosen)
         Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown) }
         Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
         if (more) {

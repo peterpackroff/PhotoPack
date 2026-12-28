@@ -375,7 +375,7 @@ private fun CategoryRow(title: String, chosen: Boolean, icon: String?, modifier:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RadioDot(chosen)
+        TickMark(chosen)
         tagIcon(icon)?.let { Icon(it, contentDescription = null, tint = PhotoPackColors.Brown) }
         Text(title, color = PhotoPackColors.Brown)
     }

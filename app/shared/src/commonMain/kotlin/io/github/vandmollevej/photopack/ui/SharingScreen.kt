@@ -69,7 +69,7 @@ internal val Lifetimes: List<Pair<Int, StringResource>> = listOf(
     8760 to Res.string.share_1_year,
 )
 
-/** One of a few: the radio button of the app and the name. Every single choice of the app is this one. */
+/** One of a few: the tick of the chosen one and the name. Every single choice of the app is this one. */
 @Composable
 internal fun Choice(label: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
@@ -77,7 +77,7 @@ internal fun Choice(label: String, chosen: Boolean, modifier: Modifier = Modifie
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RadioDot(chosen)
+        TickMark(chosen)
         Text(label, color = PhotoPackColors.Brown)
     }
 }

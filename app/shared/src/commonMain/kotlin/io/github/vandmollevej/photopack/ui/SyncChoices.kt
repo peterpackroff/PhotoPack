@@ -48,7 +48,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 // The choices of the upload, each used both by the setup at the first login and by Settings, so that the two say the same.
-// Nothing new in look: brown text, the checkbox and the fields of the login, and the radio button of the app.
+// Nothing new in look: brown text, the checkbox and the fields of the login, and the tick of the app.
 
 @Composable
 private fun Line(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown)
