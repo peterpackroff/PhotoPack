@@ -36,13 +36,13 @@ import io.github.vandmollevej.photopack.people.PeoplePhase
 import io.github.vandmollevej.photopack.people.PeopleState
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.library_retry
+import io.github.vandmollevej.photopack.resources.menu_face_training
 import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.people_none_yet
 import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
 import io.github.vandmollevej.photopack.resources.people_progress
 import io.github.vandmollevej.photopack.resources.people_unnamed
-import io.github.vandmollevej.photopack.resources.people_who_is_this
 import io.github.vandmollevej.photopack.resources.people_working
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
@@ -50,7 +50,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * People (requirement R47), opened from the burger menu: the people of the photos as round pictures of their faces with
- * their names, the named ones first, and a button at the top that asks who the faces are that nobody has named
+ * their names, the named ones first, and the face finder at the top right that asks who the faces are that nobody has named
  * ([FaceTrainingScreen]). A tap on a person opens the photos that the person is in. What is shown rests only on the folders
  * that the user may read in DSM: the server sees to that. [services] holds the server, the library and the thumbnails.
  */
@@ -78,12 +78,27 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
             open = null
             controller.retry() // a face may have been taken out, or the person renamed
         })
-        else -> ScreenFrame(title = Res.string.menu_people, onBack = onBack) {
+        else -> ScreenFrame(
+            title = Res.string.menu_people,
+            onBack = onBack,
+            action = if ((state.status?.faces ?: 0) > 0) {
+                {
+                    CircleButton(
+                        Symbols.Person,
+                        stringResource(Res.string.menu_face_training),
+                        onClick = { training = true },
+                        mark = Symbols.FaceFinderMark,
+                        gap = Symbols.FaceFinderGap,
+                    )
+                }
+            } else {
+                null
+            },
+        ) {
             PeopleContent(
                 state = state,
                 faces = faces,
                 onOpen = { open = it },
-                onTrain = { training = true },
                 onRetry = controller::retry,
             )
         }
@@ -100,12 +115,11 @@ private fun PeopleContent(
     state: PeopleState,
     faces: FaceImageLoader<ImageBitmap>,
     onOpen: (Person) -> Unit,
-    onTrain: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val centred = Modifier.fillMaxSize().padding(EdgePadding)
     when {
-        state.phase == PeoplePhase.Loading -> ShowLoading()
+        state.phase == PeoplePhase.Loading -> ShowLoading(state.fraction)
         state.phase == PeoplePhase.NotSetUp -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_not_set_up) }
         state.phase == PeoplePhase.Off -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_off) }
         state.phase == PeoplePhase.Failed && state.people.isEmpty() ->
@@ -113,7 +127,7 @@ private fun PeopleContent(
                 Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                 PillButton(Res.string.library_retry, onRetry, Modifier.widthIn(max = 420.dp).fillMaxWidth())
             }
-        else -> PeopleGrid(state, faces, onOpen, onTrain, onRetry)
+        else -> PeopleGrid(state, faces, onOpen, onRetry)
     }
 }
 
@@ -122,7 +136,6 @@ private fun PeopleGrid(
     state: PeopleState,
     faces: FaceImageLoader<ImageBitmap>,
     onOpen: (Person) -> Unit,
-    onTrain: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val status = state.status
@@ -138,9 +151,6 @@ private fun PeopleGrid(
                 if (state.phase == PeoplePhase.Failed) {
                     Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown)
                     PillButton(Res.string.library_retry, onRetry, Modifier.fillMaxWidth())
-                }
-                if ((status?.faces ?: 0) > 0) {
-                    PillButton(Res.string.people_who_is_this, onTrain, Modifier.fillMaxWidth())
                 }
                 if (status != null && status.state == "working") {
                     Text(stringResource(Res.string.people_working), color = PhotoPackColors.Brown)

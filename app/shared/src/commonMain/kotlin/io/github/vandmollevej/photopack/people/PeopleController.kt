@@ -37,6 +37,8 @@ data class PeopleState(
     /** The people with a name first, then the groups of faces that nobody has named. After a failure, those that came before it. */
     val people: List<Person> = emptyList(),
     val problem: Problem? = null,
+    /** How many of the people have come while the first pages are read, or null when the server has not said how many there are. */
+    val fraction: Float? = null,
 )
 
 /**
@@ -99,12 +101,16 @@ class PeopleController(
                 is PeopleResult.Failed -> return fail(result.problem)
             }
             people += page.people
+            val total = page.total
+            if (total != null && total > 0 && page.nextCursor != null) {
+                mutableState.update { it.copy(fraction = (people.size.toFloat() / total).coerceAtMost(1f)) }
+            }
             val next = page.nextCursor
             // A server that keeps handing out the same cursor must not keep the app asking for ever.
             if (next != null && (next == cursor || ++pages >= MAX_PAGES)) return fail(Problem.ServerFailed)
             cursor = next
         } while (cursor != null)
-        mutableState.update { it.copy(phase = PeoplePhase.Ready, status = status, people = people, problem = null) }
+        mutableState.update { it.copy(phase = PeoplePhase.Ready, status = status, people = people, problem = null, fraction = null) }
         return when {
             status.state == "working" || status.state == "preparing" -> pollMillis
             else -> null

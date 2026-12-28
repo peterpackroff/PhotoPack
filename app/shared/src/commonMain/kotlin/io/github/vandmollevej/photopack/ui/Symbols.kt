@@ -77,6 +77,26 @@ internal object Symbols {
         materialSymbol("face", "M360-390q-21 0-35.5-14.5T310-440q0-21 14.5-35.5T360-490q21 0 35.5 14.5T410-440q0 21-14.5 35.5T360-390Zm240 0q-21 0-35.5-14.5T550-440q0-21 14.5-35.5T600-490q21 0 35.5 14.5T650-440q0 21-14.5 35.5T600-390ZM480-160q134 0 227-93t93-227q0-24-3-46.5T786-570q-21 5-42 7.5t-44 2.5q-91 0-172-39T390-708q-32 78-91.5 135.5T160-486v6q0 134 93 227t227 93Zm0 80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm-54-715q42 70 114 112.5T700-640q14 0 27-1.5t27-3.5q-42-70-114-112.5T480-800q-14 0-27 1.5t-27 3.5ZM177-581q51-29 89-75t57-103q-51 29-89 75t-57 103Zm249-214Zm-103 36Z")
     }
 
+    /**
+     * The face finder at the top of People is a bust with a large question mark across it (the owner, 2026-12-28): [Person]
+     * with [FaceFinderMark] over it, both Material Symbols, the mark at 80 %. [FaceFinderGap] is the mark drawn wider, in
+     * the colour of the screen, so the two do not run into each other.
+     */
+    val FaceFinderMark: ImageVector by lazy { faceFinderMark("question_mark", 0f) }
+
+    val FaceFinderGap: ImageVector by lazy { faceFinderMark("question_mark_gap", 90f) }
+
+    private fun faceFinderMark(name: String, stroke: Float): ImageVector = symbolBuilder(name)
+        .addGroup(translationY = 960f)
+        .addGroup(translationX = 96f, translationY = -20f, scaleX = 0.8f, scaleY = 0.8f)
+        .addPath(
+            PathParser().parsePathString("M424-320q0-81 14.5-116.5T500-514q41-36 62.5-62.5T584-637q0-41-27.5-68T480-732q-51 0-77.5 31T365-638l-103-44q21-64 77-111t141-47q105 0 161.5 58.5T698-641q0 50-21.5 85.5T609-475q-49 47-59.5 71.5T539-320H424Zm56 240q-33 0-56.5-23.5T400-160q0-33 23.5-56.5T480-240q33 0 56.5 23.5T560-160q0 33-23.5 56.5T480-80Z").toNodes(),
+            fill = SolidColor(Color.Black),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = stroke,
+        )
+        .build()
+
     /** Log out, in the burger menu. */
     val Logout: ImageVector by lazy {
         materialSymbol("logout", "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h280v80H200Zm440-160-55-58 102-102H360v-80h327L585-622l55-58 200 200-200 200Z")
@@ -102,13 +122,15 @@ internal object Symbols {
  * One Material Symbol from the `d` of the `path` in its SVG file. The SVG files draw in a box that runs from -960 to 0 up
  * the page, so the group moves the path 960 down into the 0 to 960 box of the vector.
  */
-internal fun materialSymbol(name: String, path: String): ImageVector = ImageVector.Builder(
+internal fun materialSymbol(name: String, path: String): ImageVector = symbolBuilder(name)
+    .addGroup(translationY = 960f)
+    .addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black))
+    .build()
+
+private fun symbolBuilder(name: String) = ImageVector.Builder(
     name = name,
     defaultWidth = 24.dp,
     defaultHeight = 24.dp,
     viewportWidth = 960f,
     viewportHeight = 960f,
 )
-    .addGroup(translationY = 960f)
-    .addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black))
-    .build()
