@@ -229,7 +229,7 @@ func (s *Server) restoreOne(ctx context.Context, f store.Folder, item store.Recy
 			video = ""
 		}
 	}
-	moved, err := albums.Run(albums.Move{SourceRoot: bin, File: item.RelPath, Video: video, TargetRoot: f.RootPath, Dir: dir})
+	moved, err := albums.Run(albums.Move{SourceRoot: bin, File: item.RelPath, Video: video, TargetRoot: f.RootPath, Dir: dir, ToRoot: true})
 	switch {
 	case errors.Is(err, albums.ErrNoAccess):
 		return "no write access"

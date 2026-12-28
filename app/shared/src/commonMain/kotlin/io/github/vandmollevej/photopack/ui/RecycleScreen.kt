@@ -97,7 +97,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                 CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onBack)
                 Text(stringResource(Res.string.menu_recycle_bin), color = PhotoPackColors.Brown)
             }
-            val message = failure?.let { it.message ?: stringResource(it.problem.sentence()) }
+            val message = failure?.let { stringResource(it.problem.sentence()) }
                 ?: notRestored?.let {
                     if (it > 0) stringResource(Res.string.recycle_not_restored, it) else stringResource(Res.string.problem_unexpected)
                 }

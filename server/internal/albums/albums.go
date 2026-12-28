@@ -140,6 +140,7 @@ func IsAlbum(root, rel string) bool {
 type Move struct {
 	SourceRoot, File, Video string // Video may be empty
 	TargetRoot, Dir         string
+	ToRoot                  bool // Dir may be the attached folder itself, "."
 }
 
 // Moved is where the files are now, relative to TargetRoot.
@@ -150,7 +151,7 @@ type Moved struct {
 // Run moves the files. When a file with the name is there already, the new one gets a number after its name. When the
 // video of a Live Photo cannot be moved, the picture is moved back.
 func Run(m Move) (Moved, error) {
-	if !IsAlbum(m.TargetRoot, m.Dir) {
+	if !(m.ToRoot && m.Dir == ".") && !IsAlbum(m.TargetRoot, m.Dir) {
 		return Moved{}, ErrNotFound
 	}
 	if !fs.ValidPath(m.File) || (m.Video != "" && !fs.ValidPath(m.Video)) {
