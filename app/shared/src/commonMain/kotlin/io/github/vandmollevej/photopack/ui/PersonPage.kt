@@ -390,11 +390,11 @@ private fun SwipeCheck(
                     Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
                 }
             }
-            // The latest chosen in the first third, nothing in the middle, the latest refused in the last third.
+            // The latest refused to the left, nothing in the middle, the latest chosen to the right: the side that was swiped to.
             Row(Modifier.fillMaxWidth().padding(EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pool(yes, faces, ::again, Modifier.weight(1f))
-                Spacer(Modifier.weight(1f))
                 Pool(no, faces, ::again, Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
+                Pool(yes, faces, ::again, Modifier.weight(1f))
             }
         }
     }
