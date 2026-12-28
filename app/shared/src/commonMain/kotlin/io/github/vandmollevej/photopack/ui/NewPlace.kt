@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.BoxWithConstraints
 import io.github.vandmollevej.photopack.net.Address
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,9 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -183,9 +183,12 @@ internal fun NewPlaceBox(
     }
 }
 
+private const val IconsInRow = 4
+private val IconGap = 12.dp
+
 /**
- * The box where the icon of a place is chosen: a search field with the filter by Google's subjects in it, every icon
- * below, and OK at the bottom when one is marked. A tap on the marked one takes the mark away.
+ * The box where the icon of a place is chosen: a search field with the filter by Google's subjects in it, the icons
+ * below, a screen at a time to the side, and OK at the bottom when one is marked. A tap on the marked one takes the mark away.
  */
 @Composable
 internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Unit, onClose: () -> Unit) {
@@ -221,22 +224,31 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                         val shown = remember(icons, wanted, subject) {
                             icons.names.filter { it.contains(wanted) && (subject == null || icons.subject(it) == subject) }
                         }
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(4),
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = EdgePadding, vertical = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(shown, key = { it }) { name ->
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    icons.icon(name)?.let { icon ->
-                                        CircleButton(
-                                            icon,
-                                            name.replace('_', ' '),
-                                            onClick = { marked = if (marked == name) "" else name },
-                                            selected = marked == name,
-                                            size = CircleSize,
-                                        )
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = EdgePadding, vertical = 12.dp)) {
+                            // As many whole rows as the height holds; the rest is on the pages to the side.
+                            val rows = ((maxHeight + IconGap) / (CircleSize + IconGap)).toInt().coerceAtLeast(1)
+                            val pages = remember(shown, rows) { shown.chunked(rows * IconsInRow) }
+                            val pager = rememberPagerState { pages.size }
+                            LaunchedEffect(shown) { pager.scrollToPage(0) }
+                            HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = EdgePadding, verticalAlignment = Alignment.Top) { page ->
+                                Column(verticalArrangement = Arrangement.spacedBy(IconGap)) {
+                                    pages.getOrNull(page).orEmpty().chunked(IconsInRow).forEach { row ->
+                                        Row(Modifier.fillMaxWidth()) {
+                                            row.forEach { name ->
+                                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                                    icons.icon(name)?.let { icon ->
+                                                        CircleButton(
+                                                            icon,
+                                                            name.replace('_', ' '),
+                                                            onClick = { marked = if (marked == name) "" else name },
+                                                            selected = marked == name,
+                                                            size = CircleSize,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            repeat(IconsInRow - row.size) { Box(Modifier.weight(1f)) }
+                                        }
                                     }
                                 }
                             }

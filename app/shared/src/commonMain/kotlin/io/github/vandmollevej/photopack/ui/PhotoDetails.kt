@@ -1,10 +1,11 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.addTags
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -84,6 +85,7 @@ internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: View
         if (found is ApiResult.Ok) value = found.value
     }
     val symbols = rememberIconSet()
+    val scope = rememberCoroutineScope()
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(EdgePadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -121,11 +123,23 @@ internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: View
         DetailCard({ actions.onTags(photo) }) {
             CardIcon(SearchSymbols.Tag)
             Row(Modifier.width(TagWindow).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
                 tags.sortedByDescending { it.count }.forEach { tag ->
-                    val icon = tag.icon?.let { symbols?.icon(it) } ?: return@forEach
-                    // What a tap on one of these does is not decided yet: it does nothing, and does not open the box.
-                    IconRing(Modifier.size(TopButtonSize).clickable(remember { MutableInteractionSource() }, indication = null) {}) {
-                        Icon(icon, contentDescription = tag.name, tint = PhotoPackColors.Brown)
+                    val on = details?.tags.orEmpty().any { it.equals(tag.name, ignoreCase = true) }
+                    val add: () -> Unit = {
+                        scope.launch {
+                            if (!on && services.api.addTags(listOf(photo.id), listOf(tag.name)) is ApiResult.Ok) saved++
+                        }
+                    }
+                    val icon = tag.icon?.let { symbols?.icon(it) }
+                    val ink = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown
+                    val shape = if (icon != null) Modifier.size(TopButtonSize) else Modifier.height(TopButtonSize)
+                    IconRing(shape.clip(CircleShape).clickable(role = Role.Button, onClick = add), on) {
+                        if (icon != null) {
+                            Icon(icon, contentDescription = tag.name, tint = ink)
+                        } else {
+                            Text(tag.name, color = ink, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+                        }
                     }
                 }
             }

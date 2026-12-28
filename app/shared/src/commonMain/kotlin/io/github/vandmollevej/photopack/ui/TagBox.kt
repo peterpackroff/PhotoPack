@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -128,13 +132,19 @@ internal fun TagBox(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     chosen.forEach { tag ->
-                        val symbol = icons[tag.lowercase()]?.let { symbols?.icon(it) } ?: return@forEach
+                        val symbol = icons[tag.lowercase()]?.let { symbols?.icon(it) }
                         val remove = stringResource(Res.string.tags_remove, tag)
                         Row(
                             Modifier.clip(CircleShape).clickable(role = Role.Button) { take(tag) }.semantics { contentDescription = remove },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconRing(Modifier.size(TopButtonSize)) { Icon(symbol, contentDescription = null, tint = PhotoPackColors.Brown) }
+                            IconRing(if (symbol != null) Modifier.size(TopButtonSize) else Modifier.height(TopButtonSize)) {
+                                if (symbol != null) {
+                                    Icon(symbol, contentDescription = null, tint = PhotoPackColors.Brown)
+                                } else {
+                                    Text(tag, color = PhotoPackColors.Brown, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+                                }
+                            }
                             Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown)
                         }
                     }
@@ -143,7 +153,7 @@ internal fun TagBox(
             bar = { PillButton(Res.string.tags_create, { step = TagStep.New; name = ""; icon = null }) },
         ) {
             PillField(search, { search = it }, stringResource(Res.string.tags_search))
-            val shown = known.filter { it.name.contains(search.trim(), ignoreCase = true) && it.icon?.let { name -> symbols?.icon(name) } != null }.sortedByDescending { it.count }
+            val shown = known.filter { it.name.contains(search.trim(), ignoreCase = true) }.sortedByDescending { it.count }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 // Room over the first row for the name of a tag that is held.
                 val top = 36.dp
@@ -209,7 +219,8 @@ private fun TagCell(name: String, chosen: Boolean, icon: ImageVector?, onTap: ()
     Box(contentAlignment = Alignment.TopCenter) {
         IconRing(
             Modifier
-                .size(TagSize)
+                // Without an icon it is a pill with the name, as wide as its column.
+                .then(if (icon == null) Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(TagSize) else Modifier.size(TagSize))
                 .pointerInput(name) {
                     detectTapGestures(
                         onPress = {
@@ -231,7 +242,20 @@ private fun TagCell(name: String, chosen: Boolean, icon: ImageVector?, onTap: ()
                 },
             chosen,
         ) {
-            icon?.let { Icon(it, contentDescription = null, tint = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown) }
+            val ink = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = ink)
+            } else {
+                Text(
+                    name,
+                    color = ink,
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            }
         }
         if (held) {
             val shape = RoundedCornerShape(12.dp)

@@ -695,11 +695,11 @@ async function tagBox(ids) {
     draw();
   };
   const draw = () => {
-    mine.replaceChildren(...[...chosen].filter(iconOf).map((n) => h('button.has', { title: 'Remove ' + n, ariaLabel: 'Remove ' + n, onclick: () => toggle(n) }, h('span.c.small', null, icons.icon(iconOf(n), 24)), svg('close', 18))));
+    mine.replaceChildren(...[...chosen].map((n) => h('button.has', { title: 'Remove ' + n, ariaLabel: 'Remove ' + n, onclick: () => toggle(n) }, h('span.c.small' + (iconOf(n) ? '' : '.named'), null, iconOf(n) ? icons.icon(iconOf(n), 24) : n), svg('close', 18))));
     const wanted = search.value.trim().toLowerCase();
-    grid.replaceChildren(...known.filter((t) => t.icon && t.name.toLowerCase().includes(wanted)).sort((a, b) => b.count - a.count).map((t) => {
+    grid.replaceChildren(...known.filter((t) => t.name.toLowerCase().includes(wanted)).sort((a, b) => b.count - a.count).map((t) => {
       let timer = 0, held = false;
-      const b = h('button.tag' + (has(t.name) ? '.on' : ''), { title: t.name, ariaLabel: t.name }, icons.icon(t.icon, 26), h('small', null, t.name));
+      const b = h('button.tag' + (has(t.name) ? '.on' : '') + (t.icon ? '' : '.text'), { title: t.name, ariaLabel: t.name }, t.icon ? icons.icon(t.icon, 26) : h('span', null, t.name), h('small', null, t.name));
       b.onpointerdown = () => { held = false; timer = setTimeout(() => { held = true; b.classList.add('named'); }, 500); };
       b.onpointerup = b.onpointerleave = b.onpointercancel = () => { clearTimeout(timer); b.classList.remove('named'); };
       b.onclick = () => { if (!held) toggle(t.name); };
@@ -1025,7 +1025,9 @@ function pickIcon(current, chosen, back) {
     let marked = current, subject = '', shown = [], next = 0;
     const search = field('Search');
     const grid = h('div.icons');
-    const main = h('main', null, grid);
+    const main = h('main.pages', null, grid);
+    // The wheel of a mouse goes sideways too.
+    grid.onwheel = (e) => { if (e.deltaY) { e.preventDefault(); grid.scrollLeft += e.deltaY; } };
     const veil = h('div.veil.cover.top');
     const el = h('div.box.top');
     const close = () => { veil.remove(); el.remove(); };
@@ -1043,9 +1045,9 @@ function pickIcon(current, chosen, back) {
     const draw = () => {
       const wanted = search.value.trim().toLowerCase().replace(/ /g, '_');
       shown = [...icons.all.keys()].filter((n) => n.includes(wanted) && (!subject || icons.all.get(n).subject === subject));
-      next = 0; grid.replaceChildren(); more(); main.scrollTop = 0;
+      next = 0; grid.replaceChildren(); more(); grid.scrollLeft = 0;
     };
-    main.onscroll = () => { if (next < shown.length && main.scrollTop + main.clientHeight > main.scrollHeight - 600) more(); };
+    grid.onscroll = () => { if (next < shown.length && grid.scrollLeft + grid.clientWidth * 2 > grid.scrollWidth) more(); };
     search.oninput = draw;
     const subjects = [...new Set([...icons.all.values()].map((x) => x.subject).filter(Boolean))].sort();
     const filter = () => {
@@ -1609,9 +1611,18 @@ function detailsList(p, symbolsRead, redrawn) {
   const people = h('div.who');
   api('GET', 'photos/' + encodeURIComponent(p.id) + '/people').then((r) => people.replaceChildren(...[...new Set(r.items.map((t) => t.name).filter(Boolean))].map((n) => h('span.name', null, n)))).catch(() => {});
   const tags = h('div.tagrow', { onclick: (e) => e.stopPropagation() });
-  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...(all.items || []).filter((t) => t.icon).sort((a, b) => b.count - a.count)
-    // What a tap on one of these does is not decided yet: it does nothing.
-    .map((t) => h('span.c.small', { title: t.name }, icons.icon(t.icon, 24))))).catch(() => {});
+  // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
+  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...(all.items || []).sort((a, b) => b.count - a.count).map((t) => {
+    const on = (p.tags || []).some((x) => x.toLowerCase() === t.name.toLowerCase());
+    return h('button.c.small' + (on ? '.on' : '') + (t.icon ? '' : '.named'), { title: t.name, ariaLabel: t.name, onclick: act(async () => {
+      if (on) return;
+      const r = await api('POST', 'tags', { photo_ids: [p.id], tags: [t.name] });
+      if ((r.failed || []).length) { say('The tag could not be saved.'); return; }
+      Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
+      redrawn();
+      loadPhotos();
+    }) }, t.icon ? icons.icon(t.icon, 24) : t.name);
+  }))).catch(() => {});
 
   const caption = field('Caption', p.caption || '');
   caption.hidden = true;

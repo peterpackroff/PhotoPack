@@ -151,3 +151,11 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .box.locate{max-width:640px}.box.locate .map{min-height:0}
 .box.locate>.c{position:absolute;top:12px;left:12px}.box.locate .over-map{top:68px;left:16px;right:16px}
 .pinpoint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#0255C9;pointer-events:none}
+/* A tag without an icon is its name. */
+.c.small.named{width:auto;border-radius:22px;padding:0 12px;white-space:nowrap}
+.tag.text{width:100%;border-radius:28px;padding:0 6px;font-size:13px}.tag.text>span{overflow:hidden;max-height:2.6em;line-height:1.3}
+.tagrow .c{flex:none}
+/* The icons: one screen high, a screen at a time to the side. */
+main.pages{overflow:hidden;display:flex}
+main.pages .icons{flex:1;min-width:0;height:100%;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(auto-fill,48px);grid-auto-columns:calc((100% - 36px) / 4);align-content:start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none}
+main.pages .icons>*{scroll-snap-align:start}
