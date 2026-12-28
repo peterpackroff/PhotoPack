@@ -3,4 +3,3 @@
 *.png binary
 *.bat text eol=crlf
 *.jar binary
-*.gz binary

@@ -830,7 +830,7 @@ function foldArrow(open) {
 // Every outlined Material Symbol, read once: a line each with the name, Google's subject of it and the path.
 let symbolSet = null;
 function symbols() {
-  symbolSet = symbolSet || fetch('web/symbols.txt').then((a) => a.text()).then((text) => {
+  symbolSet = symbolSet || fetch('web/symbols.txt').then((a) => { if (!a.ok) { symbolSet = null; throw new Error('The icons could not be fetched. Try again.'); } return a.text(); }).then((text) => {
     const all = new Map();
     for (const line of text.split('\n')) { const [name, subject, d] = line.trim().split('\t'); if (d) all.set(name, { subject, d }); }
     return {
