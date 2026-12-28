@@ -144,7 +144,7 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 @Composable
 internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding - (CircleSize - TopButtonSize) / 2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
@@ -520,8 +520,19 @@ internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort)
         }
         BoxDivider(0.dp)
         Column(Modifier.fillMaxWidth()) {
-            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
             MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
+            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
+        }
+    }
+}
+
+/** The box of the sort icon: the cross, and one line for each order, the chosen one ticked. */
+@Composable
+internal fun SortBox(orders: List<Pair<String, Boolean>>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    BoxOverlay(onDismiss) {
+        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onDismiss, modifier = Modifier.align(Alignment.Start))
+        Column(Modifier.fillMaxWidth()) {
+            orders.forEachIndexed { index, (name, chosen) -> MenuRow(name, chosen = chosen) { onChoose(index) } }
         }
     }
 }
@@ -743,7 +754,7 @@ internal fun SearchPage(
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = kind != null, onFilter = onFilter, modifier = Modifier.weight(1f))
-            CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.search_sort), onSort, selected = sorting)
+            CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onSort, selected = sorting)
         }
         if (text.isNotBlank() || kind != null) {
             results(Modifier.weight(1f, fill = false))

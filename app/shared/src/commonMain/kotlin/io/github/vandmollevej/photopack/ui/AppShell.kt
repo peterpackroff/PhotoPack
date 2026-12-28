@@ -123,6 +123,9 @@ import io.github.vandmollevej.photopack.library.LibraryPhase
 import io.github.vandmollevej.photopack.library.LibraryState
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.sort
+import io.github.vandmollevej.photopack.resources.sort_date
+import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.album_new
 import io.github.vandmollevej.photopack.resources.camera
 import io.github.vandmollevej.photopack.resources.empty_screen
@@ -165,7 +168,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newShare by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(ViewMode.Filled) }
-    var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Name) }
+    var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Date) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var tagging by remember { mutableStateOf<Photo?>(null) }
@@ -321,14 +324,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     // The search and the filter of Albums, each a box.
     var albumSearchOpen by remember { mutableStateOf(false) }
     var albumFilterOpen by remember { mutableStateOf(false) }
+    var albumSortOpen by remember { mutableStateOf(false) }
     var albumText by remember { mutableStateOf("") }
     var albumKind by remember { mutableStateOf<SearchKind?>(null) }
     val closeAlbumSearch = {
         albumSearchOpen = false
         albumFilterOpen = false
+        albumSortOpen = false
         albumText = ""
     }
-    val albumBoxOpen = albumSearchOpen || albumFilterOpen
+    val albumBoxOpen = albumSearchOpen || albumFilterOpen || albumSortOpen
     // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
     val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || route == Route.Geotags || route == Route.RecycleBin
     // The photos that the screen shows now: those of the open album, or all of them.
@@ -445,7 +450,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     // An album with folders in it shows those, and under them the photos that lie in the album itself.
                     if (inside.isNotEmpty()) {
                         Column(Modifier.fillMaxSize().padding(top = 76.dp)) {
-                            AlbumSortRow(albumSort, ::sortAlbums, Modifier.padding(start = EdgePadding, bottom = 12.dp))
                             AlbumGrid(
                                 inside,
                                 thumbnails,
@@ -484,7 +488,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
                         Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
                     }
-                    ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier.align(Alignment.TopEnd).padding(EdgePadding))
+                    Row(Modifier.align(Alignment.TopEnd).padding(EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Only an album with folders in it has something to order.
+                        if (inside.isNotEmpty()) {
+                            CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = { albumSortOpen = true }, selected = albumSortOpen)
+                        }
+                        ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
+                    }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
                         ShowLoading()
                     } else if (albumsState.photos.isEmpty() && inside.isEmpty()) {
@@ -688,6 +698,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     }
                 }
             }
+        }
+        if (albumSortOpen) {
+            SortBox(
+                listOf(
+                    stringResource(Res.string.sort_date) to (albumSort == AlbumSort.Date),
+                    stringResource(Res.string.sort_name) to (albumSort == AlbumSort.Name),
+                ),
+                onChoose = {
+                    sortAlbums(if (it == 0) AlbumSort.Date else AlbumSort.Name)
+                    albumSortOpen = false
+                },
+                onDismiss = { albumSortOpen = false },
+            )
         }
         if (albumFilterOpen) {
             FilterBox(
@@ -1113,7 +1136,12 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
             state.folders.isEmpty() -> Res.string.library_no_folders
             else -> Res.string.library_empty
         }
-        text?.let { Text(stringResource(it), color = PhotoPackColors.Brown) }
+        text?.let {
+            // A sentence of two lines has its heading in the first.
+            val lines = stringResource(it).split('\n')
+            if (lines.size > 1) Text(lines.first(), color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
+            Text(lines.last(), color = PhotoPackColors.Brown)
+        }
         if (state.phase == LibraryPhase.Failed) {
             PillButton(Res.string.library_retry, onRetry, Modifier.width(ButtonWidth * 2))
         }
