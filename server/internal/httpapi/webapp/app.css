@@ -113,3 +113,5 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .cropping{overflow:visible}
 .edit-tools{display:flex;flex-direction:column;align-items:center;gap:10px;width:420px;max-width:100%}
 .amount{width:100%}.amount span{width:96px;flex:none}.amount input{flex:1;accent-color:#0255C9}
+.under{display:flex;flex-direction:column;padding-left:32px;flex:none}
+.foot{display:flex;justify-content:flex-end;position:sticky;bottom:-16px;background:#F9F2E6;padding:8px 0;flex:none}
