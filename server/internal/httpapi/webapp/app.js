@@ -339,8 +339,8 @@ function addScrub(main) {
   if (years.length < 2) return;
   page.append(h('div.scrub', null, years.map((y) => h('button', { onclick: () => main.showYear(y) }, y))));
 }
-// Years and Months, as in the app: every photo under the name of its year or month, the newest at the bottom right. The
-// column is laid out from the bottom up, so it opens at the newest and older sections are added above.
+// Years and Months, as in the app: every photo under the name of its year or month, the newest at the top. The rows fill
+// from the right, and older sections are added below.
 function periods(main, list) {
   const years = state.period === 'Years';
   const sections = [];
@@ -385,14 +385,13 @@ function periods(main, list) {
     const at = sections.findIndex((s) => s.key.startsWith(key));
     if (at < 0) return;
     while (next <= at) more(120);
-    main.querySelectorAll('section')[at].scrollIntoView({ block: 'end' });
+    main.querySelectorAll('section')[at].scrollIntoView();
   };
   setTimeout(() => {
-    // Counted from the bottom, the way up is negative.
     const back = keepScroll;
     keepScroll = 0;
     if (!next) more(120);
-    while (back && next < sections.length && main.scrollHeight < Math.abs(back) + main.clientHeight) more(120);
+    while (back && next < sections.length && main.scrollHeight < back + main.clientHeight) more(120);
     if (back) main.scrollTop = back;
     new IntersectionObserver((e, o) => { if (e[0].isIntersecting) { more(120); if (next >= sections.length) o.disconnect(); else { o.unobserve(end); o.observe(end); } } }, { root: main, rootMargin: '800px' }).observe(end);
   }, 0);
