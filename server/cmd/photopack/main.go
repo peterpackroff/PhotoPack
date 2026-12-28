@@ -20,6 +20,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/httpapi"
+	"github.com/Vandmollevej/PhotoPack/server/internal/metasync"
 	"github.com/Vandmollevej/PhotoPack/server/internal/modelfetch"
 	"github.com/Vandmollevej/PhotoPack/server/internal/people"
 	"github.com/Vandmollevej/PhotoPack/server/internal/rename"
@@ -104,6 +105,14 @@ func main() {
 		deps.People, deps.Faces, deps.Models = svc, job, models
 	}
 	api := httpapi.New(cfg, deps)
+	// What users give their photos is written into the files, also what was given before this was built.
+	if cfg.WriteFiles {
+		if writer, err := metasync.New(st, deps.People, log.Printf); err != nil {
+			log.Printf("metadata: off: %v", err)
+		} else {
+			go writer.Run(ctx, time.Minute)
+		}
+	}
 	// The thumbnails of the newest photos are made ahead of time, one photo at a time, in the background.
 	var warmed sync.WaitGroup
 	warmed.Add(1)

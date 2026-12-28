@@ -218,7 +218,7 @@ func heifXMP(r io.ReaderAt, size int64) []byte {
 	return out
 }
 
-func heifWithKeywords(data []byte, all []string) ([]byte, error) {
+func heifWithKeywords(data []byte, all []string, edit xmpEdit) ([]byte, error) {
 	size := int64(len(data))
 	r := bytes.NewReader(data)
 	// Every box at the top must have a plain size, so that one can be added at the end.
@@ -250,7 +250,7 @@ func heifWithKeywords(data []byte, all []string) ([]byte, error) {
 	if !ok {
 		return nil, ErrDamaged
 	}
-	packet, err := withSubjects(heifXMP(r, size), all)
+	packet, err := edit.or(all)(heifXMP(r, size))
 	if err != nil {
 		return nil, err
 	}
