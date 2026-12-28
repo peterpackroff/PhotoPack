@@ -26,7 +26,6 @@
     <string name="geotags_search">Search</string>
     <string name="geotags_sort_name">A–Z</string>
     <string name="geotags_sort_date">Date</string>
-    <string name="geotags_on_map">On the map</string>
     <string name="geotags_no_match">Nothing matches.</string>
     <string name="geotags_no_place">No place</string>
     <string name="geotags_count_one">1 photo</string>
