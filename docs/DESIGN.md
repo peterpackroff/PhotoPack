@@ -177,3 +177,5 @@ The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
 ## The web page of the library (/photopack/web)
 
 The owner approved a mockup on 2026-12-28: the layout of Synology Photos on the web with the four colours and the app's icons and texts. Tabs at the top; a row under them with upload, search, the view button, menu and filter; the initials of the user in a blue circle at the far right, at the same place on every screen (Profile, Settings, Recycle bin, Log out). No word about the NAS in any text. Two-factor login is mandatory: the DSM login and a passkey (Face ID, Touch ID, Windows Hello).
+
+Screens that lie over the page (Geotags, People, Face training, Settings, Recycle bin, search results, shared photos) are boxes like the sorting box of the app: rounded (28 px), cream with the edge-coloured border, the page blurred (20 px) behind, and closed with an X, not a back arrow (the owner, 2026-12-28).
