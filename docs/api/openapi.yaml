@@ -1288,6 +1288,19 @@ paths:
         "204": { description: Removed }
         "403":
           $ref: "#/components/responses/Forbidden"
+  /recycle:
+    get:
+      tags: [photos]
+      summary: The photos and videos in the recycle bins of the folders where the user may delete (newest first, at most 500)
+      responses:
+        "200": { description: "items [{folder_id, path, name, deleted_at}]; the picture is at /recycle/thumbnail?folder_id=&path=" }
+  /web/passkey:
+    get:
+      tags: [settings]
+      summary: Whether the user has a passkey for the web page, and whether this browser has used it
+      description: POST /web/passkey/challenge, /register and /verify are the WebAuthn steps. A request from a browser (with Sec-Fetch-Site) needs the cookie that they give.
+      responses:
+        "200": { description: "{registered, verified}" }
 components:
   securitySchemes:
     dsmSession:
