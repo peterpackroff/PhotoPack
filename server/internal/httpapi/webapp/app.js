@@ -1249,18 +1249,23 @@ async function upload(files, album) {
 }
 
 // ---- sharing ----
+// The button that does it stands at the bottom right of the box.
+const primary = (button) => h('div.foot', null, button);
 function shareBox(ids) {
-  let kind = 'group', hours = 168, group = '', files = null;
+  let kind = 'group', hours = 0, group = '', files = null;
   // The phone's own share dialog; a browser without one does not offer the choice.
   const canSend = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
+  const password = field('Password (optional, at least 6 characters)', '', 'password'); password.autocomplete = 'new-password';
+  const download = check('Allow download', true);
+  const once = check('One-time download', false);
+  const invited = field('Who is it for? (name, email or phone)');
   const draw = () => {
-    const kinds = h('div.chips', null, [['group', 'Share with group'], canSend ? ['others', 'Share with others'] : null, ['link', 'Link']].filter(Boolean).map(([v, t]) => h('button.chip' + (kind === v ? '.on' : ''), { onclick: () => { kind = v; draw(); } }, t)));
-    const times = h('div.chips', null, [[1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => h('button.chip' + (hours === v ? '.on' : ''), { onclick: (e) => { hours = v; times.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === e.target)); } }, t)));
-    const who = kind === 'group' ? h('div.chips', null, (me.groups || []).map((g) => h('button.chip' + (group === g ? '.on' : ''), { onclick: () => { group = g; draw(); } }, g))) : null;
-    const password = field('Password (optional, at least 6 characters)', '', 'password'); password.autocomplete = 'new-password';
-    const download = check('Allow download', true);
-    const once = check('One-time download', false);
-    const invited = field('Who is it for? (name, email or phone)');
+    // One ticked row for each choice, as in the other boxes; the groups stand in under their choice.
+    const choose = (value, label) => row('', label, () => { kind = value; draw(); }, kind === value);
+    const kinds = [choose('group', 'Share with group'),
+      kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = g; draw(); }, group === g))) : null,
+      canSend ? choose('others', 'Share with others') : null, choose('link', 'Share link')];
+    const times = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => row('', t, () => { hours = v; draw(); }, hours === v));
     const names = (input) => input.value.split(',').map((s) => s.trim()).filter(Boolean);
     const create = async () => {
       const body = { kind, photo_ids: ids.slice(0, 1000), expires_in_hours: hours };
@@ -1289,10 +1294,10 @@ function shareBox(ids) {
       try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') throw new Error('The photos could not be shared.'); return; }
       state.marked.clear(); redraw(); closeLayer();
     };
-    const heading = ['Share · ' + ids.length + ' selected', h('small', null, 'Share with'), kinds];
-    if (kind === 'others') { dialog(...heading, files ? iconBtn('share', 'Share', send) : btn('Fetch photos', fetchFiles), cancel()); return; }
-    dialog(...heading, who, h('hr'), h('small', null, 'Expires after'), times,
-      ...(kind === 'link' ? [password, download, once, invited] : []), kind === 'link' ? btn('Create link', create) : iconBtn('share', 'Share', create), cancel());
+    const heading = ['Share · ' + ids.length + ' selected', h('small', null, 'Share with'), ...kinds.filter(Boolean)];
+    if (kind === 'others') { dialog(...heading, files ? primary(iconBtn('share', 'Share', send)) : primary(btn('Fetch photos', fetchFiles))); return; }
+    dialog(...heading, ...(kind === 'link' ? [h('hr'), password, download, once, invited] : []), h('hr'), h('small', null, 'Expires after'), ...times,
+      primary(iconBtn('share', 'Share', create)));
   };
   draw();
 }
@@ -1301,11 +1306,11 @@ async function showShares(scope) {
   const list = await api('GET', 'shares?scope=' + (scope === 'mine' ? 'mine' : 'with_me'));
   state.tab = 'delte';
   const change = (s) => {
-    const days = h('select.field', null, [['', 'Expires after'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => h('option', { value: v }, t)));
+    const days = h('select.field', null, [['', 'Expires after'], [0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, t]) => h('option', { value: v }, t)));
     const password = field('New password', '', 'password');
     const patch = async (body) => { await api('PATCH', 'shares/' + s.id, body); closeLayer(); await showShares(scope); };
     dialog(s.title || 'Change', days, s.kind === 'link' ? password : null,
-      btn('Save', () => patch({ ...(days.value ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
+      btn('Save', () => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
       s.password_protected ? btn('Remove password', () => patch({ password: '' }), true) : null, cancel());
   };
   const open = async (s) => {
@@ -1314,7 +1319,7 @@ async function showShares(scope) {
   };
   const card = (s) => {
     const live = s.state === 'live';
-    const facts = [{ link: 'Link', users: 'People', group: 'Group' }[s.kind], 'Photos: ' + s.item_count, live ? 'Expires ' + day(s.expires_at) : 'Stopped', s.downloads ? 'Downloads: ' + s.downloads : null, s.password_protected ? 'Password protected' : null, s.mine ? null : 'From ' + s.owner.name].filter(Boolean).join(' · ');
+    const facts = [{ link: 'Link', users: 'People', group: 'Group' }[s.kind], 'Photos: ' + s.item_count, live ? (s.expires_at.startsWith('9999') ? 'Never expires' : 'Expires ' + day(s.expires_at)) : 'Stopped', s.downloads ? 'Downloads: ' + s.downloads : null, s.password_protected ? 'Password protected' : null, s.mine ? null : 'From ' + s.owner.name].filter(Boolean).join(' · ');
     const remove = act(async () => { await api('DELETE', 'shares/' + s.id); await showShares(scope); });
     return h('div.card.share', null, h('div', null, h('strong', null, s.title || (s.recipients || []).concat(s.user_ids || [], s.groups || []).join(', ') || 'Link'), h('br'), h('small', null, facts)),
       h('div.tools', null, live ? btn('Photos', () => open(s), true) : null, s.mine && live ? btn('Change', () => change(s), true) : null, s.mine ? h('button.btn', { onclick: remove }, live ? 'Stop sharing' : 'Remove') : null));
@@ -1356,178 +1361,27 @@ async function showRecycle() {
   closeLayer();
   const data = await api('GET', 'recycle');
   state.tab = 'recycle';
-  box('Recycle bin', leaveOver, [], h('main', null, data.items.length ? h('div.squares', null, data.items.map((item) =>
-    h('span.ph.blank', { title: item.path + ' · ' + day(item.deleted_at) }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path }))))) : h('p', null, 'Nothing here yet')));
-}
-
-// ---- who is in a photo, and editing a picture (opened from the large view) ----
-// Both lie over the large view as a box of the app.
-function panel(title, tools, ...body) {
-  const veil = h('div.veil.cover.top');
-  const el = h('div.box.top');
-  const close = () => { veil.remove(); el.remove(); };
-  el.append(h('div.sub', null, h('h2', null, title), h('div.tools', null, tools, round('close', 'Close', close))), ...body);
-  document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
-  return close;
-}
-const loadImage = (url) => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('This photo cannot be shown.')); i.src = url; });
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-// Where the pointer is, in fractions of the element.
-const spot = (e, el) => { const r = el.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
-const place = (el, b) => { el.style.left = b.x * 100 + '%'; el.style.top = b.y * 100 + '%'; el.style.width = b.w * 100 + '%'; el.style.height = b.h * 100 + '%'; };
-
-async function peopleOnPhoto(p) {
-  const path = 'photos/' + encodeURIComponent(p.id) + '/people';
-  let tags = [], face = '', mark = null;
-  const img = h('img', { alt: p.name, draggable: false });
-  const marks = h('div.marks');
-  const stage = h('div.marking-pic', null, img, marks);
-  const names = h('div.chips'), known = h('div.chips');
-  const name = field('Name');
-  const show = () => {
-    const boxes = tags.filter((t) => t.box.w > 0).map((t) => { const d = h('div.frame' + (t.face_id === face ? '.on' : ''), { title: t.name || '' }); place(d, t.box); return d; });
-    if (mark) { const d = h('div.frame.on'); place(d, mark); boxes.push(d); }
-    marks.replaceChildren(...boxes);
-    names.replaceChildren(...tags.filter((t) => t.name).map((t) => h('button.chip.on', { onclick: act(async () => { await api('POST', 'faces/' + t.face_id + '/unassign'); await load(); }) }, t.name + '  ×')));
-  };
-  const load = async () => { tags = (await api('GET', path)).items; show(); };
-  const add = async (who) => {
-    if (!who.trim()) return;
-    await api('POST', path, { name: who.trim(), face_id: face || undefined, box: !face && mark ? mark : undefined });
-    name.value = ''; face = ''; mark = null;
-    await load();
-  };
-  let from = null;
-  marks.onpointerdown = (e) => { from = spot(e, marks); marks.setPointerCapture(e.pointerId); face = ''; mark = null; };
-  marks.onpointermove = (e) => {
-    if (!from) return;
-    const to = spot(e, marks);
-    const b = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
-    mark = b.w >= 0.03 && b.h >= 0.03 ? b : null;
-    show();
-  };
-  marks.onpointerup = () => {
-    if (from && !mark) {
-      const hit = tags.find((t) => from.x >= t.box.x && from.x <= t.box.x + t.box.w && from.y >= t.box.y && from.y <= t.box.y + t.box.h);
-      face = hit ? hit.face_id : '';
-    }
-    from = null; show();
-  };
-  name.onkeydown = (e) => { if (e.key === 'Enter') act(() => add(name.value))(); };
-  img.src = await picture(thumb(p.id, 'large'));
-  await load();
-  const people = await api('GET', 'people?limit=500');
-  known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip', { onclick: act(() => add(x.name)) }, x.name)));
-  panel('Add person', [], h('main.tagger', null, stage, h('p', null, 'Tap a face or drag a frame, then choose a name.'), names, known,
-    h('div.tools', null, name, btn('Add', () => add(name.value)))));
-}
-
-const FILTERS = [['Original', 1, 1, 1], ['B&W', 1, 1, 1, true], ['Warm', 1.1, 1, 0.9], ['Cool', 0.9, 1, 1.1]];
-// The same numbers as the app and the server.
-function colorMatrix(brightness, contrast, saturation, filter) {
-  const [name, red, green, blue, mono] = filter;
-  if (!brightness && !contrast && !saturation && name === 'Original') return null;
-  const s = mono ? 0 : 1 + saturation, c = 1 + contrast / 2, add = 128 * (1 - c) + brightness * 100;
-  const luma = [0.2126, 0.7152, 0.0722], gain = [red, green, blue], out = new Array(20).fill(0);
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) out[row * 5 + col] = gain[row] * c * (luma[col] * (1 - s) + (row === col ? s : 0));
-    out[row * 5 + 4] = gain[row] * add;
-  }
-  out[18] = 1;
-  return out;
-}
-async function editPicture(p, saved) {
-  if (p.media === 'video') { say('Videos cannot be edited.'); return; }
-  const source = await loadImage(await picture(thumb(p.id, 'large')));
-  const whole = () => ({ x: 0, y: 0, w: 1, h: 1 });
-  const s = { rotate: 0, flip: false, angle: 0, crop: whole(), brightness: 0, contrast: 0, saturation: 0, filter: FILTERS[0], light: false };
-  const canvas = h('canvas'), frame = h('div.frame.on.crop', null, h('i.nw'), h('i.ne'), h('i.sw'), h('i.se'));
-  const stage = h('div.marking-pic.cropping', null, canvas, frame);
-  const tools = h('div.edit-tools');
-  const paint = () => {
-    const side = s.rotate % 180 !== 0;
-    const w = side ? source.naturalHeight : source.naturalWidth, height = side ? source.naturalWidth : source.naturalHeight;
-    canvas.width = w; canvas.height = height;
-    const g = canvas.getContext('2d', { willReadFrequently: true });
-    const rad = s.angle * Math.PI / 180;
-    const zoom = Math.cos(rad) + Math.abs(Math.sin(rad)) * Math.max(w / height, height / w);
-    g.translate(w / 2, height / 2); g.rotate(rad); g.scale(zoom * (s.flip ? -1 : 1), zoom); g.rotate(s.rotate * Math.PI / 180);
-    g.drawImage(source, -source.naturalWidth / 2, -source.naturalHeight / 2);
-    const m = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
-    if (m) {
-      const data = g.getImageData(0, 0, w, height), d = data.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const r = d[i], gr = d[i + 1], b = d[i + 2];
-        d[i] = m[0] * r + m[1] * gr + m[2] * b + m[4];
-        d[i + 1] = m[5] * r + m[6] * gr + m[7] * b + m[9];
-        d[i + 2] = m[10] * r + m[11] * gr + m[12] * b + m[14];
-      }
-      g.putImageData(data, 0, 0);
-    }
-    place(frame, s.crop);
-  };
-  // A corner of the frame is dragged, or the whole frame.
-  let held = null;
-  frame.onpointerdown = (e) => { held = { corner: e.target === frame ? '' : e.target.className, last: spot(e, stage) }; frame.setPointerCapture(e.pointerId); };
-  frame.onpointerup = () => { held = null; };
-  frame.onpointermove = (e) => {
-    if (!held) return;
-    const now = spot(e, stage), dx = now.x - held.last.x, dy = now.y - held.last.y;
-    held.last = now;
-    let x0 = s.crop.x, y0 = s.crop.y, x1 = x0 + s.crop.w, y1 = y0 + s.crop.h;
-    const c = held.corner;
-    if (c) {
-      if (c[1] === 'w') x0 = clamp(x0 + dx, 0, x1 - 0.1); else x1 = clamp(x1 + dx, x0 + 0.1, 1);
-      if (c[0] === 'n') y0 = clamp(y0 + dy, 0, y1 - 0.1); else y1 = clamp(y1 + dy, y0 + 0.1, 1);
-    } else {
-      const mx = clamp(dx, -x0, 1 - x1), my = clamp(dy, -y0, 1 - y1);
-      x0 += mx; x1 += mx; y0 += my; y1 += my;
-    }
-    s.crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-    place(frame, s.crop);
-  };
-  const slider = (label, key, limit, step) => {
-    const input = h('input', { type: 'range', min: -limit, max: limit, step, value: s[key], ariaLabel: label });
-    input.oninput = () => { s[key] = Number(input.value); paint(); };
-    return h('label.amount', null, h('span', null, label), input);
-  };
-  const choice = (label, on, run) => h('button.chip' + (on ? '.on' : ''), { onclick: act(run) }, label);
-  const controls = () => {
-    tools.replaceChildren(...(s.light
-      ? [slider('Brightness', 'brightness', 1, 0.01), slider('Contrast', 'contrast', 1, 0.01), slider('Colour', 'saturation', 1, 0.01),
-        h('div.chips', null, FILTERS.map((f) => choice(f[0], s.filter === f, () => { s.filter = f; controls(); paint(); })))]
-      : [slider('Straighten', 'angle', 45, 0.5), h('div.chips', null,
-        // The server turns before it mirrors: a mirrored picture is turned the other way there.
-        choice('Rotate', false, () => { s.rotate = (s.rotate + (s.flip ? 270 : 90)) % 360; s.crop = whole(); paint(); }),
-        choice('Mirror', false, () => { s.flip = !s.flip; s.angle = -s.angle; s.crop.x = 1 - s.crop.x - s.crop.w; controls(); paint(); }),
-        choice('Reset', false, () => { Object.assign(s, { rotate: 0, flip: false, angle: 0, crop: whole() }); controls(); paint(); }))]),
-      h('div.chips', null, choice('Crop', !s.light, () => { s.light = false; controls(); }), choice('Light and colour', s.light, () => { s.light = true; controls(); })));
-  };
-  let close = null;
-  const save = () => {
-    const color = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
-    const c = s.crop, cropped = c.x > 0.001 || c.y > 0.001 || c.w < 0.999 || c.h < 0.999;
-    if (!s.rotate && !s.flip && !s.angle && !cropped && !color) return;
-    const send = async (mode) => {
-      closeLayer();
-      await api('POST', 'photos/' + encodeURIComponent(p.id) + '/edit', { mode, rotate: s.rotate, flip: s.flip, angle: s.angle, crop: cropped ? c : undefined, color: color || undefined });
-      close();
-      if (mode === 'overwrite') await forgetPictures(p.id);
-      say('Saved.');
-      await saved();
+  state.marked.clear();
+  // Only what the user deleted is here, and only that can be put back.
+  const marked = new Set();
+  const restore = btn('Restore', async () => {
+    const answer = await api('POST', 'recycle/restore', { items: [...marked].map((item) => ({ folder_id: item.folder_id, path: item.path })) });
+    await showRecycle();
+    if (answer.failed.length) say(answer.failed.length + ' could not be restored.');
+  });
+  restore.hidden = true;
+  const squares = h('div.squares', null, data.items.map((item) => {
+    const cell = h('button.ph.blank', { title: item.path + ' · ' + day(item.deleted_at) }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
+    cell.onclick = () => {
+      if (!marked.delete(item)) marked.add(item);
+      cell.classList.toggle('marked', marked.has(item));
+      squares.classList.toggle('marking', marked.size > 0);
+      restore.hidden = !marked.size;
     };
-    dialog('Overwriting cannot be undone.', btn('Save as a copy', () => send('copy')), btn('Overwrite the original', () => send('overwrite'), true), cancel());
-  };
-  controls(); paint();
-  close = panel('Edit', [btn('Save', save)], h('main.tagger', null, stage, tools));
-}
-// The file has changed: its pictures are fetched anew, past what the browser has kept.
-async function forgetPictures(id) {
-  const start = 'photos/' + encodeURIComponent(id) + '/';
-  for (const key of [...pictures.keys()]) if (key.startsWith(start)) pictures.delete(key);
-  for (const path of [thumb(id, 'small'), thumb(id), thumb(id, 'large'), start + 'original']) {
-    await fetch(base + 'api/v1/' + path, { headers: token ? { 'X-SYNO-TOKEN': token } : {}, cache: 'reload' }).catch(() => {});
-  }
+    return cell;
+  }));
+  box('Recycle bin', leaveOver, [], h('main', null, data.items.length ? squares : h('p', null, 'Nothing here yet')));
+  overlay.lastChild.querySelector(':scope > .bar').append(restore);
 }
 
 // ---- the large view ----

@@ -328,8 +328,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
         albumText = ""
     }
     val albumBoxOpen = albumSearchOpen || albumFilterOpen
-    // Geotags and the search are boxes over the app, so what is behind them is blurred as behind the other boxes.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || route == Route.Geotags
+    // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || route == Route.Geotags || route == Route.RecycleBin
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
@@ -385,7 +385,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
         }
         val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
-        Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
+        val sharingBox = route == Route.Sharing && sharing.isNotEmpty()
+        Box(Modifier.fillMaxSize().then(if (boxOpen || sharingBox) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
             // The photos and the buttons above them stay clear of the status bar, or the buttons cannot be reached.
             Box(Modifier.fillMaxSize().hazeSource(glass).background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                 val album = openAlbum
@@ -523,7 +524,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         )
                     } else {
                         ShareButton(
-                            Modifier.align(Alignment.Center),
+                            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(underButtons).padding(BottomPadding),
                             onClick = {
                                 newShare = true
                                 route = Route.Sharing
@@ -594,7 +595,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null || albumBoxOpen || route == Route.Geotags) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (plusBox != null || albumBoxOpen || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -1035,6 +1036,7 @@ private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String
         Route.People -> PeopleScreen(services, onBack)
         Route.FaceTraining -> FaceTrainingScreen(services, onBack)
         Route.Settings -> SettingsScreen(services, onBack)
+        Route.RecycleBin -> RecycleScreen(services, onBack)
     }
 }
 

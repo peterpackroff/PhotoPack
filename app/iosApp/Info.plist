@@ -7,7 +7,7 @@
 	<true/>
 	<!-- iOS asks the user before an app talks to a device on the home network, and shows this sentence. -->
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>PhotoPack connects to your NAS on the home network.</string>
+	<string>PhotoPack connects over the home network.</string>
 	<!-- The upload while the app is closed, when iOS gives time for it. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>

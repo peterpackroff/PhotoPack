@@ -52,6 +52,7 @@ import io.github.vandmollevej.photopack.resources.menu_face_training
 import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
+import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.menu_shared_items
 import io.github.vandmollevej.photopack.resources.menu_sharing
@@ -202,6 +203,7 @@ private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.Geotags -> Symbols.LocationOn
     MenuItem.People -> Symbols.Person
     MenuItem.FaceTraining -> Symbols.Face
+    MenuItem.RecycleBin -> SearchSymbols.Delete
     MenuItem.LogOut -> Symbols.Logout
     MenuItem.Settings -> Symbols.Settings
 }
@@ -213,6 +215,7 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.Geotags -> Res.string.menu_geotags
     MenuItem.People -> Res.string.menu_people
     MenuItem.FaceTraining -> Res.string.menu_face_training
+    MenuItem.RecycleBin -> Res.string.menu_recycle_bin
     MenuItem.LogOut -> Res.string.menu_log_out
     MenuItem.Settings -> Res.string.menu_settings
 }

@@ -127,3 +127,5 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .metres{position:absolute;transform:translateX(-50%);pointer-events:none}
 .icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:12px;justify-items:center;padding:12px 0}
 .btn:disabled{opacity:1;background:#F9F2E6;color:#62200C;border-color:#E0D0C0;cursor:default}
+.under{display:flex;flex-direction:column;padding-left:32px;flex:none}
+.foot{display:flex;justify-content:flex-end;position:sticky;bottom:-16px;background:#F9F2E6;padding:8px 0;flex:none}
