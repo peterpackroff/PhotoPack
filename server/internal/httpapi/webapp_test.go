@@ -18,7 +18,7 @@ func TestWebPageIsServed(t *testing.T) {
 	h := newPlain()
 	for path, want := range map[string]string{
 		"/web": "text/html", "/web/app.js": "text/javascript", "/web/app.css": "text/css",
-		"/web/icons.js": "text/javascript", "/web/logo.png": "image/png", "/web/world.bin": "application/octet-stream",
+		"/web/icons.js": "text/javascript", "/web/symbols.txt": "text/plain", "/web/logo.png": "image/png", "/web/world.bin": "application/octet-stream",
 	} {
 		res := get(h, path, "")
 		if res.Code != http.StatusOK || !strings.HasPrefix(res.Header().Get("Content-Type"), want) {

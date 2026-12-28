@@ -528,6 +528,7 @@ async function searchBox() {
   const box = drop(input, results);
   input.focus();
   const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => ({ items: [] })), api('GET', 'albums').catch(() => ({ items: [] })), api('GET', 'places').catch(() => ({}))]);
+  const own = await ownPlaces();
   const tagList = tags.items || [], albumList = albums.items || [];
   const placeList = (places.countries || []).flatMap((c) => [{ name: c.name, q: 'country=' + c.code }, ...(c.places || []).map((p) => ({ name: p.name, q: 'country=' + c.code + '&place=' + encodeURIComponent(p.name) }))]);
   const showList = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, leaveOver); };
@@ -541,6 +542,7 @@ async function searchBox() {
     results.style.flexDirection = 'column'; results.style.alignItems = 'stretch';
     results.replaceChildren(
       ...(q ? [] : group('Recents', [chip('Recently Viewed', () => { closeLayer(); showSet('Recently Viewed', byId(new Set(store.get('viewed', []))), leaveOver); }), chip('Recently Shared', () => showShares('mine')), chip('Trips in ' + year, () => showList('Trips in ' + year, 'from=' + year + '-01-01T00:00:00Z'))])),
+      ...group('Own places', own.places.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showOwnPlace(p, leaveOver)))),
       ...group('Places', placeList.filter((p) => hit(p.name)).slice(0, 8).map((p) => chip(p.name, () => showList(p.name, p.q)))),
       ...group('Albums', (albumList || []).filter((a) => hit(a.name)).slice(0, 8).map((a) => chip(a.name, () => showAlbum(a)))),
       ...group('Tags', (tagList || []).filter((t) => hit(t.name)).slice(0, 12).map((t) => chip(t.name, () => showList(t.name, 'tag=' + encodeURIComponent(t.name))))),
@@ -675,21 +677,40 @@ function placeBox(ids, after) {
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
   closeLayer();
-  const data = await api('GET', 'places');
+  const [data, own, icons] = await Promise.all([api('GET', 'places'), ownPlaces(), symbols()]);
   const search = field('Search');
   const rows = h('div');
+  const folded = {};
   let byDate = false;
-  const line = (name, n, open) => h('button.line', { onclick: act(open) }, h('strong', null, name), h('br'), h('small', null, n.count + ' photos · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10)));
+  const summary = (n) => n.count + ' photos' + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
+  const line = (name, n, open, icon, arrow) => h('div.line', null,
+    h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
+  // The photos taken within about 150 m of an address.
+  const atAddress = async (x) => {
+    const found = await api('GET', 'photos?limit=500&bbox=' + [x.latitude - 0.0015, x.longitude - 0.0025, x.latitude + 0.0015, x.longitude + 0.0025].join(','));
+    showSet(x.address, found.items, showPlaces);
+  };
   const draw = () => {
-    const list = [...data.countries].sort((a, b) => (byDate ? String(b.last).localeCompare(String(a.last)) : a.name.localeCompare(b.name)))
-      .filter((c) => c.name.toLowerCase().includes(search.value.toLowerCase()));
-    rows.replaceChildren(...list.map((c) => line(c.name, c, () => showPlace(c))), ...(data.no_place ? [line('No place', data.no_place, () => showPlace(null))] : []));
-    if (!rows.childElementCount) rows.append(h('p', null, 'There are no photos to sort by place yet.'));
+    const wanted = search.value.trim().toLowerCase();
+    const hit = (t) => String(t).toLowerCase().includes(wanted);
+    const countries = [...data.countries].sort((a, b) => (byDate ? String(b.last).localeCompare(String(a.last)) : a.name.localeCompare(b.name)))
+      .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
+    rows.replaceChildren(
+      ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), icons.icon(p.icon, 24))),
+      ...countries.flatMap((c, i) => {
+        const addresses = own.addresses.filter((x) => String(x.country).toUpperCase() === c.code.toUpperCase());
+        // The top country is open to begin with.
+        const open = !(folded[c.code] ?? i !== 0);
+        const arrow = addresses.length ? h('button.fold' + (open ? '.open' : ''), { title: open ? 'Fold' : 'Unfold', ariaLabel: open ? 'Fold' : 'Unfold', onclick: () => { folded[c.code] = open; draw(); } }, foldArrow(open)) : null;
+        return [line(c.name, c, () => showPlace(c), null, arrow), ...(open ? addresses.map((x) => h('button.line.address', { onclick: act(() => atAddress(x)) }, x.address)) : [])];
+      }),
+      ...(data.no_place && hit('No place') ? [line('No place', data.no_place, () => showPlace(null))] : []));
+    if (!rows.childElementCount) rows.append(h('p', null, wanted ? 'Nothing found.' : 'There are no photos to sort by place yet.'));
   };
   search.oninput = draw; draw();
   state.tab = 'geotags';
-  const main = h('main', null, rows);
-  box('Geotags', leaveOver, [search, btn('A–Z', () => { byDate = false; draw(); }, true), btn('Date', () => { byDate = true; draw(); }, true), btn('Map', showMap, true)], main);
+  const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), 'New place') : null;
+  box('Geotags', leaveOver, [search, btn('A–Z', () => { byDate = false; draw(); }, true), btn('Date', () => { byDate = true; draw(); }, true), btn('Map', showMap, true), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
   let query = PLACE_PARAMS(country, place);
@@ -717,7 +738,7 @@ async function showPlace(country, place, from, to) {
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
 let borders = null;
-async function worldMap(map, points, open) {
+async function worldMap(map, points, open, own) {
   borders = borders || await fetch('web/world.bin').then((a) => a.arrayBuffer());
   const v = new DataView(borders);
   let at = 0;
@@ -759,6 +780,11 @@ async function worldMap(map, points, open) {
       groups.set(key, c);
     }
     map.querySelectorAll('.pin').forEach((e) => e.remove());
+    for (const p of own || []) {
+      const pin = h('button.pin', { title: p.name, ariaLabel: p.name, onclick: act(p.open) }, p.icon);
+      pin.style.left = ox + wx(p.longitude) * scale + 'px'; pin.style.top = oy + wy(p.latitude) * scale + 'px';
+      map.append(pin);
+    }
     for (const c of groups.values()) {
       const pin = h('button.pin', { onclick: act(() => open(c)) }, String(c.n));
       pin.style.left = c.x / c.n + 'px'; pin.style.top = c.y / c.n + 'px';
@@ -778,11 +804,271 @@ async function worldMap(map, points, open) {
   };
 }
 async function showMap() {
-  const points = await api('GET', 'places/map');
+  const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box('Geotags', leaveOver, [btn('List', showPlaces, true)], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); });
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('On the map', data.items, showMap); },
+    own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
+}
+
+// ---- own places ----
+const ownPlaces = () => api('GET', 'myplaces').catch(() => ({ places: [], addresses: [], can_create: false }));
+async function showOwnPlace(place, back) {
+  const data = await api('GET', 'photos?limit=500&own_place=' + encodeURIComponent(place.id));
+  closeLayer();
+  showSet(place.name, data.items, back);
+}
+// A thin arrow: down when folded, up when open.
+function foldArrow(open) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const e = document.createElementNS(ns, 'svg');
+  e.setAttribute('viewBox', '0 0 14 8'); e.setAttribute('width', 14); e.setAttribute('height', 8); e.setAttribute('fill', 'none');
+  e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', 1.5); e.setAttribute('stroke-linecap', 'round');
+  const p = document.createElementNS(ns, 'path'); p.setAttribute('d', open ? 'M0 8 7 0l7 8' : 'M0 0l7 8 7-8'); e.append(p); return e;
+}
+// Every outlined Material Symbol, read once: a line each with the name, Google's subject of it and the path.
+let symbolSet = null;
+function symbols() {
+  symbolSet = symbolSet || fetch('web/symbols.txt').then((a) => a.text()).then((text) => {
+    const all = new Map();
+    for (const line of text.split('\n')) { const [name, subject, d] = line.trim().split('\t'); if (d) all.set(name, { subject, d }); }
+    return {
+      all,
+      icon(name, size) {
+        const e = svg('', size); e.firstChild.setAttribute('d', (all.get(name) || { d: '' }).d); return e;
+      },
+    };
+  });
+  return symbolSet;
+}
+
+async function newPlace(kept) {
+  const icons = await symbols();
+  let draft = kept;
+  if (!draft) {
+    // The map begins where the most photos are.
+    const points = await api('GET', 'places/map').catch(() => []);
+    const most = points.reduce((m, p) => (!m || p.count > m.count ? p : m), null);
+    draft = { name: '', icon: '', query: '', address: '', lat: most ? most.latitude : 56, lon: most ? most.longitude : 10.5, zoom: most ? 16 : 6, radius: 150 };
+  }
+  state.tab = 'geotags';
+  const name = field('Name, e.g. Home', draft.name);
+  const address = field('Search address', draft.query);
+  const found = h('div.found');
+  const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: 'Radius', ariaLabel: 'Radius' }), h('span.metres'), h('div.over-map', null, address, found));
+  const save = btn('Save', async () => {
+    await api('POST', 'myplaces', { name: draft.name.trim(), icon: draft.icon, latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address });
+    await showPlaces();
+  });
+  const ready = () => { save.disabled = !draft.name.trim() || !draft.icon; };
+  name.oninput = () => { draft.name = name.value; ready(); };
+  const choose = h('button.c.small', { title: 'Icon', ariaLabel: 'Icon', onclick: act(() => pickIcon(draft)) }, icons.icon(draft.icon || 'image', 24));
+  box('New place', showPlaces, [save], h('div.fields', null, name, choose), map);
+  ready();
+  const street = streetMap(map, draft);
+  // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.oninput = () => { draft.query = address.value; };
+  address.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter' || address.value.trim().length < 2) return;
+    const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
+    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
+      Object.assign(draft, { address: x.address, query: x.address, lat: x.latitude, lon: x.longitude, zoom: 17 });
+      address.value = x.address; found.replaceChildren(); street();
+    } }, x.address)) : [h('p', null, 'Nothing found.')]));
+  });
+}
+
+function pickIcon(draft) {
+  symbols().then((icons) => {
+    let marked = draft.icon, subject = '', shown = [], next = 0;
+    const search = field('Search');
+    const grid = h('div.icons');
+    const main = h('main', null, grid);
+    const ok = btn('OK', () => { draft.icon = marked; return newPlace(draft); });
+    ok.hidden = !marked;
+    const more = () => {
+      grid.append(...shown.slice(next, next + 200).map((n) => h('button.c' + (marked === n ? '.on' : ''), { title: n.replace(/_/g, ' '), ariaLabel: n.replace(/_/g, ' '), onclick: (e) => {
+        marked = marked === n ? '' : n;
+        grid.querySelectorAll('.c.on').forEach((c) => c.classList.remove('on'));
+        if (marked) e.currentTarget.classList.add('on');
+        ok.hidden = !marked;
+      } }, icons.icon(n, 24))));
+      next += 200;
+    };
+    const draw = () => {
+      const wanted = search.value.trim().toLowerCase().replace(/ /g, '_');
+      shown = [...icons.all.keys()].filter((n) => n.includes(wanted) && (!subject || icons.all.get(n).subject === subject));
+      next = 0; grid.replaceChildren(); more(); main.scrollTop = 0;
+    };
+    main.onscroll = () => { if (next < shown.length && main.scrollTop + main.clientHeight > main.scrollHeight - 600) more(); };
+    search.oninput = draw;
+    const subjects = [...new Set([...icons.all.values()].map((x) => x.subject).filter(Boolean))].sort();
+    const filter = () => {
+      const pick = (value) => () => { subject = value; closeLayer(); draw(); };
+      drop(row('', 'All', pick(''), !subject), ...subjects.map((x) => row('', x, pick(x), subject === x)));
+    };
+    box('Icon', () => newPlace(draft), [ok], h('div.fields', null, search, round('filter_list', 'Filter', filter)), main);
+    draw();
+  }).catch((e) => say(e.message));
+}
+
+// The street map is drawn here from the vector tiles that PhotoPack fetches, in the four colours. The circle lies in the
+// middle: the map is moved under it, and the blue knob on its right side changes its size.
+const tileCache = new Map();
+function readTile(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const text = new TextDecoder();
+  const reader = (at, end) => ({
+    more: () => at < end,
+    number() { let v = 0, m = 1, c; do { c = bytes[at++]; v += (c & 127) * m; m *= 128; } while (c & 128 && at < end); return v; },
+    sub() { const n = this.number(); const r = reader(at, at + n); at += n; return r; },
+    text: () => text.decode(bytes.subarray(at, end)),
+    skip(wire) { if (wire === 0) this.number(); else if (wire === 1) at += 8; else if (wire === 2) this.sub(); else if (wire === 5) at += 4; else throw new Error('The map could not be read.'); },
+  });
+  const layers = {};
+  const tile = reader(0, bytes.length);
+  while (tile.more()) {
+    const key = tile.number();
+    if (key >> 3 !== 3) { tile.skip(key & 7); continue; }
+    const layer = tile.sub();
+    let name = '', extent = 4096;
+    const keys = [], values = [], features = [];
+    while (layer.more()) {
+      const k = layer.number();
+      if (k >> 3 === 1) name = layer.sub().text();
+      else if (k >> 3 === 2) features.push(layer.sub());
+      else if (k >> 3 === 3) keys.push(layer.sub().text());
+      else if (k >> 3 === 4) { const v = layer.sub(); let t = ''; while (v.more()) { const x = v.number(); if (x >> 3 === 1) t = v.sub().text(); else v.skip(x & 7); } values.push(t); }
+      else if (k >> 3 === 5) extent = layer.number();
+      else layer.skip(k & 7);
+    }
+    if (!['water', 'building', 'transportation', 'transportation_name'].includes(name)) continue;
+    layers[name] = { extent, features: features.map((f) => {
+      const out = { type: 0, tags: {}, parts: [] };
+      while (f.more()) {
+        const k = f.number();
+        if (k >> 3 === 2) { const p = f.sub(); while (p.more()) { const a = keys[p.number()], b = values[p.number()]; out.tags[a] = b; } }
+        else if (k >> 3 === 3) out.type = f.number();
+        else if (k >> 3 === 4) {
+          const g = f.sub();
+          let x = 0, y = 0, part = [];
+          const zig = (v) => (v % 2 ? -(v + 1) / 2 : v / 2);
+          while (g.more()) {
+            const c = g.number(), id = c & 7;
+            if (id === 7) { if (part.length) part.push(part[0]); continue; }
+            for (let i = c >>> 3; i > 0; i--) {
+              if (id === 1) { if (part.length) out.parts.push(part); part = []; }
+              x += zig(g.number()); y += zig(g.number()); part.push([x, y]);
+            }
+          }
+          if (part.length) out.parts.push(part);
+        } else f.skip(k & 7);
+      }
+      return out;
+    }) };
+  }
+  return layers;
+}
+function streetMap(map, draft) {
+  const canvas = map.querySelector('canvas'), knob = map.querySelector('.knob'), metres = map.querySelector('.metres');
+  const width = map.clientWidth, height = map.clientHeight;
+  canvas.width = width; canvas.height = height;
+  const g = canvas.getContext('2d');
+  const EARTH = 40075016.686;
+  const world = () => 256 * 2 ** draft.zoom;
+  const mx = (lon) => (lon + 180) / 360;
+  const my = (lat) => { const r = Math.max(-85, Math.min(85, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(Math.PI / 4 + r / 2)) / Math.PI) / 2; };
+  const perPixel = () => EARTH * Math.cos(draft.lat * Math.PI / 180) / world();
+  const path = (parts, scale, x, y, close) => {
+    for (const part of parts) { part.forEach(([px, py], i) => g[i ? 'lineTo' : 'moveTo'](x + px * scale, y + py * scale)); if (close) g.closePath(); }
+  };
+  const draw = () => {
+    if (!map.isConnected) return;
+    const size = world(), left = mx(draft.lon) * size - width / 2, top = my(draft.lat) * size - height / 2;
+    const z = Math.max(0, Math.min(14, Math.floor(draft.zoom))), tile = size / 2 ** z, last = 2 ** z - 1;
+    const clamp = (v) => Math.max(0, Math.min(last, Math.floor(v)));
+    g.fillStyle = '#F9F2E6'; g.fillRect(0, 0, width, height);
+    const names = new Set();
+    const labels = [];
+    for (let tx = clamp(left / tile); tx <= clamp((left + width) / tile); tx++) {
+      for (let ty = clamp(top / tile); ty <= clamp((top + height) / tile); ty++) {
+        const key = z + '/' + tx + '/' + ty;
+        if (!tileCache.has(key)) {
+          if (tileCache.size > 64) tileCache.clear();
+          tileCache.set(key, null);
+          request('GET', 'tiles/' + key).then((a) => a.arrayBuffer()).then((b) => { tileCache.set(key, readTile(b)); draw(); }).catch(() => tileCache.delete(key));
+        }
+        const data = tileCache.get(key);
+        if (!data) continue;
+        const x = tx * tile - left, y = ty * tile - top;
+        const scale = (layer) => tile / layer.extent;
+        g.save(); g.beginPath(); g.rect(x, y, tile, tile); g.clip();
+        g.fillStyle = '#E0D0C0';
+        for (const name of ['water', 'building']) {
+          const layer = data[name];
+          if (!layer) continue;
+          g.beginPath();
+          for (const f of layer.features) if (f.type === 3) path(f.parts, scale(layer), x, y, true);
+          g.fill('evenodd');
+        }
+        const roads = data.transportation;
+        if (roads) {
+          g.strokeStyle = '#62200C'; g.lineCap = 'round'; g.lineJoin = 'round';
+          const widths = { motorway: 6, trunk: 6, primary: 6, secondary: 4, tertiary: 4, path: 1, track: 1, rail: 0, transit: 0, ferry: 0 };
+          for (const w of [1, 2, 4, 6]) {
+            g.lineWidth = w; g.beginPath();
+            for (const f of roads.features) if (f.type === 2 && (widths[f.tags.class] ?? 2) === w) path(f.parts, scale(roads), x, y, false);
+            g.stroke();
+          }
+        }
+        g.restore();
+        const named = data.transportation_name;
+        // Names of streets only when near enough to tell the streets apart.
+        if (named && draft.zoom >= 15) {
+          for (const f of named.features) {
+            const part = f.parts[0];
+            if (!f.tags.name || !part) continue;
+            const [px, py] = part[Math.floor(part.length / 2)];
+            labels.push([f.tags.name, x + px * scale(named), y + py * scale(named)]);
+          }
+        }
+      }
+    }
+    g.font = '13px -apple-system,Segoe UI,sans-serif'; g.textBaseline = 'top';
+    for (const [name, x, y] of labels) {
+      if (x < 0 || x > width || y < 0 || y > height || names.has(name)) continue;
+      names.add(name);
+      g.fillStyle = '#F9F2E6'; g.fillRect(x, y, g.measureText(name).width, 16);
+      g.fillStyle = '#62200C'; g.fillText(name, x, y);
+    }
+    const circle = draft.radius / perPixel();
+    g.strokeStyle = '#0255C9'; g.fillStyle = '#0255C9'; g.lineWidth = 2;
+    g.beginPath(); g.arc(width / 2, height / 2, circle, 0, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.arc(width / 2, height / 2, 5, 0, 2 * Math.PI); g.fill();
+    knob.style.left = width / 2 + circle + 'px'; knob.style.top = height / 2 + 'px';
+    const m = Math.round(draft.radius);
+    metres.textContent = m < 1000 ? m + ' m' : (m / 1000).toFixed(1) + ' km';
+    metres.style.left = width / 2 + 'px'; metres.style.top = Math.min(height - 24, height / 2 + circle + 12) + 'px';
+  };
+  const zoomTo = (zoom) => { draft.zoom = Math.max(3, Math.min(18, zoom)); draw(); };
+  canvas.onwheel = (e) => { e.preventDefault(); zoomTo(draft.zoom + (e.deltaY < 0 ? 0.5 : -0.5)); };
+  const drag = (element, moved) => {
+    element.onpointerdown = (e) => {
+      element.setPointerCapture(e.pointerId);
+      let x = e.clientX, y = e.clientY;
+      element.onpointermove = (m) => { moved(m.clientX - x, m.clientY - y); x = m.clientX; y = m.clientY; draw(); };
+    };
+    element.onpointerup = element.onpointercancel = () => { element.onpointermove = null; };
+  };
+  drag(canvas, (dx, dy) => {
+    const size = world(), x = mx(draft.lon) - dx / size, y = my(draft.lat) - dy / size;
+    draft.lon = Math.max(0, Math.min(1, x)) * 360 - 180;
+    draft.lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0, Math.min(1, y))))) * 180 / Math.PI;
+  });
+  drag(knob, (dx) => { draft.radius = Math.max(20, Math.min(50000, draft.radius + dx * perPixel())); });
+  draw();
+  return draw;
 }
 
 // ---- people ----

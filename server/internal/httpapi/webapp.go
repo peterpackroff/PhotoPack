@@ -43,6 +43,17 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	file("/web/app.css", "app.css", "text/css; charset=utf-8")
 	file("/web/app.js", "app.js", "text/javascript; charset=utf-8")
 	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
+	mux.HandleFunc("GET /web/symbols.txt", func(w http.ResponseWriter, _ *http.Request) {
+		data, err := webApp.ReadFile("webapp/symbols.txt.gz")
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the icons")
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		_, _ = w.Write(data)
+	})
 	mux.HandleFunc("GET /web/world.bin", func(w http.ResponseWriter, _ *http.Request) {
 		data, err := geo.Borders()
 		if err != nil {
