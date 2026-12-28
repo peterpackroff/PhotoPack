@@ -233,12 +233,12 @@ internal fun SortMenu(
             }
             BoxDivider()
             if (onKind != null) {
-                SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind, radio = true) { onKind(it.takeIf { k -> k != kind }) } }
+                SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
                 BoxDivider()
             }
             MenuHeading(stringResource(Res.string.items_filter))
             listOf(
-                ItemFilter.All to SearchSymbols.GridView,
+                ItemFilter.All to null,
                 ItemFilter.Favourites to SearchSymbols.Favorite,
                 ItemFilter.Edited to SearchSymbols.Tune,
                 ItemFilter.SharedWithYou to Symbols.Group,
@@ -246,13 +246,13 @@ internal fun SortMenu(
                 ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
                 ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
             ).forEach { (filter, icon) ->
-                MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon, radio = true) { show(filter) }
+                MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
             }
             MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
             if (media) {
-                ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it, radio = true) { show(it) } }
+                ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
             }
-            MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide, radio = true) {
+            MenuRow(stringResource(Res.string.items_hidden), chosen = view.filter == ItemFilter.Hidden, icon = SearchSymbols.Hide) {
                 show(ItemFilter.Hidden)
             }
             BoxDivider()
@@ -307,14 +307,13 @@ internal fun MenuHeading(title: String) {
 }
 
 /**
- * One line of a box: the tick of the chosen one (a radio button with [radio], where only one can be chosen), the icon, the name, and an arrow where more lines open under it. */
+ * One line of a box: the tick of the chosen one, the icon, the name, and an arrow where more lines open under it. */
 @Composable
 internal fun MenuRow(
     title: String,
     chosen: Boolean = false,
     icon: ImageVector? = null,
     more: Boolean = false,
-    radio: Boolean = false,
     open: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -323,9 +322,7 @@ internal fun MenuRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(TopIconSize), contentAlignment = Alignment.Center) {
-            if (radio) RadioDot(chosen) else if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown)
-        }
+        Box(Modifier.size(TopIconSize)) { if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown) }
         Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown) }
         Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
         if (more) {
