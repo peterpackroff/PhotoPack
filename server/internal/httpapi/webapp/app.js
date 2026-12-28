@@ -500,7 +500,7 @@ function filterBox() {
   drop(seg,
     h('small', null, 'Sort'), row('schedule', 'Added', set('sort', 'added'), state.sort === 'added', false, true), row('photo_camera', 'Captured', set('sort', 'captured'), state.sort === 'captured', false, true), h('hr'),
     h('small', null, 'Filter:'),
-    filter('grid_view', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
+    filter('', 'All Items', 'all'), filter('favorite', 'Favourites', 'favourites'), filter('tune', 'Edited', 'edited'), filter('group', 'Shared with You', 'shared'),
     filter('share', 'Shared by Me', 'byme'), filter('frame_person', 'Captured by Me', 'mine'), filter('hide_image', 'Not in an Album', 'unfiled'),
     row('photo_library', 'Media Types', mediaBox, !!state.media, true), filter('visibility_off', 'Hidden', 'hidden'), h('hr'),
     row('', 'View Options', viewBox, false, true));

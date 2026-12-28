@@ -238,7 +238,7 @@ internal fun SortMenu(
             }
             MenuHeading(stringResource(Res.string.items_filter))
             listOf(
-                ItemFilter.All to SearchSymbols.GridView,
+                ItemFilter.All to null,
                 ItemFilter.Favourites to SearchSymbols.Favorite,
                 ItemFilter.Edited to SearchSymbols.Tune,
                 ItemFilter.SharedWithYou to Symbols.Group,
