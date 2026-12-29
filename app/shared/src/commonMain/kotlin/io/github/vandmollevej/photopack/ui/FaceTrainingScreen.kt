@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.Problem
@@ -41,11 +42,13 @@ import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu_face_training
 import io.github.vandmollevej.photopack.resources.people_loading
 import io.github.vandmollevej.photopack.resources.people_none_yet
+import io.github.vandmollevej.photopack.resources.people_cancel
 import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
 import io.github.vandmollevej.photopack.resources.people_photos_count
 import io.github.vandmollevej.photopack.resources.training_done
 import io.github.vandmollevej.photopack.resources.training_ignore_person
+import io.github.vandmollevej.photopack.resources.training_ignore_question
 import io.github.vandmollevej.photopack.resources.training_name_hint
 import io.github.vandmollevej.photopack.resources.training_not_a_face
 import io.github.vandmollevej.photopack.resources.training_not_this
@@ -108,9 +111,11 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
 @Composable
 private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController) {
     var typed by remember(item.personId) { mutableStateOf("") }
+    var ignoring by remember(item.personId) { mutableStateOf(false) }
     val canAnswer = !state.busy
+    Column(Modifier.fillMaxSize()) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(EdgePadding),
+        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -174,8 +179,30 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             QuietPill(Res.string.training_skip, controller::skip, Modifier.weight(1f), enabled = canAnswer)
             QuietPill(Res.string.training_not_a_face, controller::notAFace, Modifier.weight(1f), enabled = canAnswer)
         }
-        QuietPill(Res.string.training_ignore_person, controller::ignorePerson, Modifier.widthIn(max = 420.dp).fillMaxWidth(), enabled = canAnswer)
         state.message?.let { Text(it, color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
         state.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
+    }
+    // Alone at the bottom, away from Skip, and it asks first.
+    QuietPill(
+        Res.string.training_ignore_person,
+        { ignoring = true },
+        Modifier.align(Alignment.CenterHorizontally).padding(EdgePadding).widthIn(max = 420.dp).fillMaxWidth(),
+        enabled = canAnswer,
+    )
+    }
+    if (ignoring) {
+        BoxOverlay({ ignoring = false }) {
+            Text(stringResource(Res.string.training_ignore_question), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+            PillButton(
+                Res.string.training_ignore_person,
+                {
+                    ignoring = false
+                    controller.ignorePerson()
+                },
+                Modifier.fillMaxWidth(),
+                enabled = canAnswer,
+            )
+            QuietPill(Res.string.people_cancel, { ignoring = false }, Modifier.fillMaxWidth())
+        }
     }
 }
