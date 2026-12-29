@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.vandmollevej.photopack.domain.AlbumOrder
+import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.MapCamera
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
@@ -145,7 +147,8 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     val icons = rememberIconSet()
     var camera by remember { mutableStateOf<MapCamera?>(null) }
     var query by remember { mutableStateOf("") }
-    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY) != "name") }
+    // Older builds kept "date" and "name".
+    var order by remember { mutableStateOf(AlbumOrder.of(services.store.read(SORT_KEY)?.replaceFirstChar { it.uppercase() })) }
     var sortOpen by remember { mutableStateOf(false) }
     val atTop = state.open == null && !picking && !pickingPeriod
 
@@ -263,7 +266,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 icons = icons,
                 query = query,
                 onQueryChange = { query = it },
-                byDate = byDate,
+                order = order,
                 sorting = sortOpen,
                 onSort = { sortOpen = true },
                 onOpen = controller::open,
@@ -294,14 +297,13 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     }
     if (sortOpen) {
         SystemBack { sortOpen = false }
-        SortBox(
-            listOf(
-                stringResource(Res.string.geotags_sort_date) to byDate,
-                stringResource(Res.string.geotags_sort_name) to !byDate,
-            ),
+        ArrowSortBox(
+            listOf(stringResource(Res.string.geotags_sort_date), stringResource(Res.string.geotags_sort_name)),
+            chosen = if (order.by == AlbumSort.Date) 0 else 1,
+            ascending = order.ascending,
             onChoose = {
-                byDate = it == 0
-                services.store.write(SORT_KEY, if (byDate) "date" else "name")
+                order = order.chose(if (it == 0) AlbumSort.Date else AlbumSort.Name)
+                services.store.write(SORT_KEY, order.stored)
                 sortOpen = false
             },
             onDismiss = { sortOpen = false },
@@ -336,7 +338,7 @@ private fun PlacesList(
     icons: IconSet?,
     query: String,
     onQueryChange: (String) -> Unit,
-    byDate: Boolean,
+    order: AlbumOrder,
     sorting: Boolean,
     onSort: () -> Unit,
     onOpen: (OpenPlace) -> Unit,
@@ -367,7 +369,8 @@ private fun PlacesList(
             // A country is found by its name and by the name of a city in it; by date, the one with the newest photo is first.
             val countries = summary.countries
                 .filter { c -> c.name.contains(wanted, ignoreCase = true) || c.places.any { it.name.contains(wanted, ignoreCase = true) } }
-                .let { found -> if (byDate) found.sortedByDescending { it.last } else found.sortedBy { it.name.lowercase() } }
+                .let { found -> if (order.by == AlbumSort.Date) found.sortedByDescending { it.last } else found.sortedBy { it.name.lowercase() } }
+                .let { found -> if (order.reversed) found.reversed() else found }
             val noPlace = summary.noPlace?.takeIf { stringResource(Res.string.geotags_no_place).contains(wanted, ignoreCase = true) }
             val own = state.own?.places.orEmpty().filter { it.name.contains(wanted, ignoreCase = true) }
             // The top country is open to begin with; a tap on the arrow folds or unfolds.
