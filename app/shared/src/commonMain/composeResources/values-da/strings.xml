@@ -18,6 +18,9 @@
     <string name="places_search_icon">Søg</string>
     <string name="places_all">Alle</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Galleri</string>
+    <string name="places_device_photos">Billeder på denne enhed</string>
+    <string name="places_own_photos">Billeder i PhotoPack</string>
     <string name="places_fold">Fold sammen</string>
     <string name="places_unfold">Fold ud</string>
     <string name="geotags_map">Kort</string>

@@ -8,5 +8,16 @@ import androidx.compose.ui.graphics.ImageBitmap
  */
 expect fun decodeImage(bytes: ByteArray): ImageBitmap?
 
+/** The side of the picture of a place, in pixels. */
+const val PlacePictureSide = 256
+
+/**
+ * The middle of a picture as a square JPEG of [side] pixels, the right way up, or null when the bytes are not a picture.
+ */
+expect fun squareJpeg(bytes: ByteArray, side: Int = PlacePictureSide): ByteArray?
+
+/** The same of a file, which is removed: it was only made for this. */
+expect fun takeSquareJpeg(path: String, side: Int = PlacePictureSide): ByteArray?
+
 /** What a decoded picture takes in memory (four bytes a pixel), for the budget of the thumbnail cache. */
 fun ImageBitmap.memoryBytes(): Int = (width.toLong() * height.toLong() * 4L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

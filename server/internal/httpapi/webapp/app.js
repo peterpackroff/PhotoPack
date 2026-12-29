@@ -1099,7 +1099,7 @@ async function showPlaces() {
     const countries = [...data.countries].sort((a, b) => (geoOrder.up ? 1 : -1) * (geoOrder.by === 'date' ? String(a.last).localeCompare(String(b.last)) : a.name.localeCompare(b.name)))
       .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
     rows.replaceChildren(
-      ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), icons.icon(p.icon, 24))),
+      ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), placeMark(p, icons, 24))),
       ...countries.flatMap((c, i) => {
         const addresses = own.addresses.filter((x) => String(x.country).toUpperCase() === c.code.toUpperCase());
         // The top country is open to begin with.
@@ -1260,7 +1260,7 @@ async function showMap() {
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
   await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showPlaceSet(mainPlace(data.items), data.items, showMap); },
-    own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
+    own.places.map((p) => ({ ...p, icon: placeMark(p, icons, 44), open: () => showOwnPlace(p, showMap) })));
 }
 
 // ---- own places ----
@@ -1269,6 +1269,48 @@ async function showOwnPlace(place, back) {
   const data = await api('GET', 'photos?limit=500&own_place=' + encodeURIComponent(place.id));
   closeLayer();
   showPlaceSet(place.name, data.items, back);
+}
+// What stands for a place: its picture, cut round, or else its icon.
+function placeMark(p, icons, size) {
+  if (!p.picture) return icons.icon(p.icon, size);
+  const img = h('img.placepic', { alt: '', src: 'data:image/jpeg;base64,' + p.picture });
+  img.style.width = img.style.height = size + 'px';
+  return img;
+}
+// The middle of a picture as a square JPEG of 256 pixels, in base64.
+async function squareJpeg(url) {
+  const img = await loadImage(url);
+  const side = 256, small = Math.min(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side;
+  canvas.getContext('2d').drawImage(img, (img.naturalWidth - small) / 2, (img.naturalHeight - small) / 2, small, small, 0, 0, side, side);
+  return canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+}
+// A picture taken now (capture) or chosen among the files of the device.
+function devicePicture(capture, chosen) {
+  const input = h('input', { type: 'file', accept: 'image/*' });
+  if (capture) input.setAttribute('capture', 'environment');
+  input.onchange = act(async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    try { await chosen(await squareJpeg(url)); } finally { URL.revokeObjectURL(url); }
+  });
+  input.click();
+}
+// The photos of PhotoPack, the newest first: a click on one makes it the picture of the place.
+async function pickOwnPhoto(chosen, back) {
+  const grid = h('div.squares');
+  const more = btn(t('More'), () => next(), true);
+  let cursor = '';
+  const next = async () => {
+    const data = await api('GET', 'photos?limit=60' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+    grid.append(...data.items.map((p) => h('button.ph', { title: p.name, onclick: act(async () => chosen(await squareJpeg(await picture(thumb(p.id) + '&fit=square')))) }, lazy(thumb(p.id) + '&fit=square'))));
+    cursor = data.next_cursor || '';
+    more.hidden = !cursor;
+  };
+  await next();
+  box(t('Photos in PhotoPack'), back, [], h('main', null, grid, more));
 }
 // A thin arrow: down when folded, up when open.
 function foldArrow(open) {
@@ -1301,7 +1343,7 @@ async function newPlace(kept) {
     // The map begins where the most photos are.
     const points = await api('GET', 'places/map').catch(() => []);
     const most = points.reduce((m, p) => (!m || p.count > m.count ? p : m), null);
-    draft = { name: '', icon: '', query: '', address: '', lat: most ? most.latitude : 56, lon: most ? most.longitude : 10.5, zoom: most ? 16 : 6, radius: 150 };
+    draft = { name: '', icon: '', picture: '', query: '', address: '', lat: most ? most.latitude : 56, lon: most ? most.longitude : 10.5, zoom: most ? 16 : 6, radius: 150 };
   }
   state.tab = 'geotags';
   const name = field(t('Name, e.g. Home'), draft.name);
@@ -1309,13 +1351,27 @@ async function newPlace(kept) {
   const found = h('div.found');
   const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: t('Radius'), ariaLabel: t('Radius') }), h('span.metres'), h('div.over-map', null, address, found));
   const save = saveBtn(async () => {
-    await api('POST', 'myplaces', { name: draft.name.trim(), icon: draft.icon, latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address });
+    const place = { name: draft.name.trim(), icon: draft.icon || 'image', latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address };
+    // Only sent when there is one. The icon goes with it: an app from before shows that.
+    if (draft.picture) place.picture = draft.picture;
+    await api('POST', 'myplaces', place);
     await showPlaces();
   });
-  const ready = () => { save.disabled = !draft.name.trim() || !draft.icon; };
+  const ready = () => { save.disabled = !draft.name.trim() || !(draft.icon || draft.picture); };
   name.oninput = () => { draft.name = name.value; ready(); };
-  const choose = h('button.c.small', { title: t('Icon'), ariaLabel: t('Icon'), onclick: act(() => pickIcon(draft.icon, (icon) => { draft.icon = icon; return newPlace(draft); }, () => newPlace(draft))) }, icons.icon(draft.icon || 'image', 24));
-  box(t('New place'), showPlaces, [save], h('div.fields', null, name, choose), map);
+  // What stands for the place: an icon, a photo taken now, or one from a gallery.
+  const use = (jpeg) => { draft.picture = jpeg; return newPlace(draft); };
+  const circle = (label, mark, run, on) => h('span', null, h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, mark), label);
+  const gallery = () => {
+    const from = (label, run) => row('', label, () => { closeLayer(); return run(); });
+    menu(from(t('Photos on this device'), () => devicePicture(false, use)), from(t('Photos in PhotoPack'), () => pickOwnPhoto(use, () => newPlace(draft))));
+  };
+  const marks = h('div.marks', null,
+    circle(t('Icon'), draft.picture ? placeMark(draft, icons, 58) : icons.icon(draft.icon || 'image', 26),
+      () => pickIcon(draft.icon, (icon) => { draft.icon = icon; draft.picture = ''; return newPlace(draft); }, () => newPlace(draft)), !draft.picture && !!draft.icon),
+    circle(t('Camera'), icons.icon('photo_camera', 26), () => devicePicture(true, use)),
+    circle(t('Gallery'), icons.icon('photo_library', 26), gallery));
+  box(t('New place'), showPlaces, [save], h('div.fields', null, name), map, marks);
   ready();
   const street = streetMap(map, draft);
   // The address search is sent with Enter: the service does not allow a search for every letter.
