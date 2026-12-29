@@ -1017,12 +1017,14 @@ function closeLayer() { layer.replaceChildren(); }
 // The X of a box is always at the same place: its top left corner.
 const cross = () => round('close', t('Close'), closeLayer);
 function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
-// The sort box hangs right under the icon that opened it, which is blue meanwhile.
+// The sort box hangs right under the icon that opened it, or right above one in the bottom bar, so that it is on the
+// screen; the icon is blue meanwhile.
 function sortMenu(button, ...rows) {
   menu(...rows);
   const box = layer.lastChild, at = button.getBoundingClientRect();
   box.classList.add('sorts');
-  box.style.top = at.bottom + 8 + 'px';
+  if (button.closest('.bar')) { box.style.top = 'auto'; box.style.bottom = document.documentElement.clientHeight - at.top + 8 + 'px'; }
+  else box.style.top = at.bottom + 8 + 'px';
   box.style.right = document.documentElement.clientWidth - at.right + 'px';
   button.classList.add('on');
   new MutationObserver((changes, seen) => { if (!box.isConnected) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
@@ -1444,7 +1446,6 @@ async function showPlaces() {
     const hit = (t) => String(t).toLowerCase().includes(wanted);
     const countries = [...data.countries].sort((a, b) => (geoOrder.up ? 1 : -1) * (geoOrder.by === 'date' ? String(a.last).localeCompare(String(b.last)) : a.name.localeCompare(b.name)))
       .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
-    if (reversed) countries.reverse();
     rows.replaceChildren(
       ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), placeMark(p, icons, 24))),
       ...countries.flatMap((c, i) => {
