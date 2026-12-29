@@ -61,6 +61,7 @@
     <string name="people_working">Leder efter ansigter på fotoene. Første gang tager det lang tid, og personer vises, efterhånden som de findes.</string>
     <string name="people_progress">%1$d af %2$d fotos læst</string>
     <string name="people_none_yet">Der er endnu ikke fundet nogen ansigter.</string>
+    <string name="people_none_identified">Ingen personer identificeret</string>
     <string name="people_unnamed">Uden navn</string>
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">Hvem er det?</string>
