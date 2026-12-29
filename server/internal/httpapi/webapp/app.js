@@ -28,8 +28,10 @@ const overlay = document.getElementById('over');
 // and a touch on it closes the box (the owner, 2026-12-29). A box that takes the place of another keeps the same button.
 let pressedButton = null, triggerCopy = null;
 const press = (e) => {
+  // A press in the box itself keeps the button that opened it, also while the next box is fetched.
+  if (layer.contains(e.target)) return;
   const button = e.target.closest?.('button:not(.ph)');
-  pressedButton = button && !layer.contains(button) ? { button, at: button.getBoundingClientRect() } : null;
+  pressedButton = button ? { button, at: button.getBoundingClientRect() } : null;
 };
 addEventListener('pointerdown', press, true);
 addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') press(e); }, true);
@@ -38,9 +40,9 @@ new MutationObserver(() => {
   if (!veil) { triggerCopy = null; return; }
   if (!triggerCopy) {
     const { button, at } = pressedButton || {};
-    // The sort and filter icons under their box already lie over the blur.
-    if (!button || !at.width || button.classList.contains('over')) return;
+    if (!button || !at.width) return;
     triggerCopy = button.cloneNode(true);
+    triggerCopy.classList.remove('over');
     triggerCopy.classList.add('trigger');
     triggerCopy.onclick = closeLayer;
     Object.assign(triggerCopy.style, { left: at.left + 'px', top: at.top + 'px', width: at.width + 'px', height: at.height + 'px' });
