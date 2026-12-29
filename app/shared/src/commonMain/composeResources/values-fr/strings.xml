@@ -505,4 +505,5 @@
     <string name="sort_deleted">Date de suppression</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Grille</string>
+    <string name="filter_persons">Personnes</string>
 </resources>

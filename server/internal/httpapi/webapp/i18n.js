@@ -98,6 +98,7 @@ const TEXTS = {
   'Captured by Me': ['Taget af mig', 'Prises par moi', 'Tomadas por mí', 'Von mir aufgenommen'],
   'Not in an Album': ['Ikke i et album', 'Hors album', 'Sin álbum', 'In keinem Album'],
   'Media Types': ['Medietyper', 'Types de médias', 'Tipos de archivo', 'Medientypen'],
+  'Persons': ['Personer', 'Personnes', 'Personas', 'Personen'],
   'View Options': ['Visning', 'Options d’affichage', 'Opciones de vista', 'Darstellung'],
   'Live Photos': ['Live Photos', 'Live Photos', 'Live Photos', 'Live Photos'],
   'Videos': ['Videoer', 'Vidéos', 'Vídeos', 'Videos'],
