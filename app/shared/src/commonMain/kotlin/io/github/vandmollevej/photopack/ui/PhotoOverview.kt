@@ -1,5 +1,23 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import io.github.vandmollevej.photopack.domain.markedByDrag
+import kotlin.math.abs
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.kind_live
 import io.github.vandmollevej.photopack.resources.kind_photo
@@ -108,6 +126,8 @@ fun PhotoOverview(
     }
     val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
     val padding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding)
+    val drag = remember { DragMarking<String>() }
+    val ordered = remember(sections) { sections.flatMap { section -> section.photos.map { it.id } } }
     val cell: @Composable (Photo) -> Unit = { photo ->
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             PhotoCell(
@@ -119,7 +139,7 @@ fun PhotoOverview(
                 onTap = {
                     if (tapSelects || selection.isSelecting) onSelectionChange(selection.toggle(photo.id)) else onOpen?.invoke(photo)
                 },
-                onLongPress = { onSelectionChange(selection.toggle(photo.id)) },
+                modifier = Modifier.dragMarkingCell(drag, photo.id),
             )
         }
     }
@@ -133,6 +153,15 @@ fun PhotoOverview(
         if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) staggeredState.scrollToItem(index) else gridState.scrollToItem(index)
         onJumped()
     }
+    val marking = Modifier.dragMarking(
+        drag = drag,
+        ordered = ordered,
+        marked = selection.ids,
+        selecting = tapSelects || selection.isSelecting,
+        list = if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) staggeredState else gridState,
+        bottomPadding = bottomPadding,
+        onMarked = { onSelectionChange(Selection(it)) },
+    )
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
@@ -141,7 +170,7 @@ fun PhotoOverview(
                     columns = StaggeredGridCells.Fixed(across),
                     state = staggeredState,
                     contentPadding = padding,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(marking),
                     verticalItemSpacing = 4.dp,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -163,7 +192,7 @@ fun PhotoOverview(
                     columns = GridCells.Fixed(across),
                     state = gridState,
                     contentPadding = padding,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(marking),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -242,7 +271,7 @@ private fun PhotoCell(
     selecting: Boolean,
     thumbnails: ThumbnailLoader<ImageBitmap>?,
     onTap: () -> Unit,
-    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val ratio = when (mode) {
         ViewMode.Filled, ViewMode.Squares -> 1f
@@ -259,20 +288,20 @@ private fun PhotoCell(
     }
     // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
     val tap by rememberUpdatedState(onTap)
-    val longPress by rememberUpdatedState(onLongPress)
     val frame = Modifier
         .fillMaxWidth()
         .aspectRatio(ratio)
         // Nothing is drawn where a picture is missing. While marking, the frame shows, so that the mark circle can be seen.
         .then(if (selecting) Modifier.background(PhotoPackColors.Edge) else Modifier)
         .pointerInput(photo.id) {
-            detectTapGestures(onTap = { tap() }, onLongPress = { longPress() })
+            // A held finger is taken by dragMarking; the empty long press only keeps it from being a tap here.
+            detectTapGestures(onTap = { tap() }, onLongPress = {})
         }
         // A finger swiping sideways over a photo is not a tap on it: taking the movement cancels the tap above.
         .pointerInput(photo.id) {
             detectHorizontalDragGestures { change, _ -> change.consume() }
         }
-    Column {
+    Column(modifier) {
         Box(frame) {
             image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             // While marking, each photo has a round circle at the top left: a cream ring, or blue with a cream tick when marked.
@@ -300,6 +329,139 @@ private fun MarkCircle(marked: Boolean, modifier: Modifier) {
     Box(modifier.size(24.dp).then(look), contentAlignment = Alignment.Center) {
         if (marked) {
             Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/** How close to the top or the bottom a dragging finger makes the list scroll, and the most it scrolls in one frame. */
+private val DragScrollEdge = 72.dp
+private val DragScrollStep = 18.dp
+
+/** How much more up or down than sideways a finger may start and still be marking, not scrolling: about 60 degrees. */
+private const val DragSteepness = 1.7f
+
+/** Where the pictures of one list are on the screen, so that a dragged finger can be told which one it is on. */
+internal class DragMarking<T : Any> {
+    val cells = HashMap<T, Rect>()
+    var origin = Offset.Zero
+
+    /** The picture right under [at], a point of the list. */
+    fun under(at: Offset): T? = cells.entries.firstOrNull { it.value.contains(at + origin) }?.key
+
+    /** The picture of the row at [at] that is nearest sideways, so that a finger beside the last row still counts. */
+    fun inRow(at: Offset): T? {
+        val point = at + origin
+        return cells.entries
+            .filter { !it.value.isEmpty && point.y >= it.value.top && point.y < it.value.bottom }
+            .minByOrNull { abs(it.value.center.x - point.x) }?.key
+    }
+}
+
+/** A picture that [dragMarking] can find. */
+internal fun <T : Any> Modifier.dragMarkingCell(drag: DragMarking<T>, key: T): Modifier = composed {
+    DisposableEffect(drag, key) { onDispose { drag.cells.remove(key) } }
+    onGloballyPositioned { drag.cells[key] = it.boundsInWindow() }
+}
+
+/** One drag of a finger: where it began, what was marked then, and whether it marks or unmarks. */
+private class Stroke<T>(val from: Int, val before: Set<T>, val add: Boolean, var on: T)
+
+/**
+ * Marking by dragging, as in the iPhone's Photos (requirement R34). A finger held on a picture marks it, and dragged on it
+ * marks everything from that picture to the one under it, in the order of [ordered]; so up or down takes whole rows. While
+ * [selecting], a finger that sets off sideways or aslant on a picture does the same without being held; one that goes up or
+ * down scrolls. Starting on a marked picture unmarks instead. Near the top or the bottom the [list] scrolls by itself.
+ */
+internal fun <T : Any> Modifier.dragMarking(
+    drag: DragMarking<T>,
+    ordered: List<T>,
+    marked: Set<T>,
+    selecting: Boolean,
+    list: ScrollableState,
+    bottomPadding: Dp,
+    onMarked: (Set<T>) -> Unit,
+): Modifier = composed {
+    val items by rememberUpdatedState(ordered)
+    val now by rememberUpdatedState(marked)
+    val marking by rememberUpdatedState(selecting)
+    val report by rememberUpdatedState(onMarked)
+    val scrolls by rememberUpdatedState(list)
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    var stroke by remember { mutableStateOf<Stroke<T>?>(null) }
+    var height by remember { mutableStateOf(0) }
+    fun follow(at: Offset) {
+        val one = stroke ?: return
+        val key = drag.inRow(at) ?: return
+        if (key == one.on) return
+        val to = items.indexOf(key)
+        if (to < 0 || one.from > items.lastIndex) return
+        one.on = key
+        report(markedByDrag(one.before, items, one.from, to, one.add))
+    }
+    val density = LocalDensity.current
+    LaunchedEffect(finger != null) {
+        val edge = with(density) { DragScrollEdge.toPx() }
+        val step = with(density) { DragScrollStep.toPx() }
+        val below = with(density) { bottomPadding.toPx() }
+        while (finger != null) {
+            withFrameNanos {}
+            val at = finger ?: break
+            val up = (edge - at.y) / edge
+            val down = (at.y - (height - below - edge)) / edge
+            val move = when {
+                up > 0f -> -step * up.coerceAtMost(1f)
+                down > 0f -> step * down.coerceAtMost(1f)
+                else -> 0f
+            }
+            if (move != 0f && scrolls.scrollBy(move) != 0f) follow(at)
+        }
+    }
+    onGloballyPositioned {
+        drag.origin = it.positionInWindow()
+        height = it.size.height
+    }.pointerInput(drag) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.isConsumed) return@awaitEachGesture
+            val start = drag.under(down.position) ?: return@awaitEachGesture
+            // True: it set off as a mark. False: it is a tap or a scroll. Null: the finger was held.
+            val sideways = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                var answer: Boolean? = null
+                while (answer == null) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed || change.isConsumed || event.changes.size > 1) {
+                        answer = false
+                    } else {
+                        val moved = change.position - down.position
+                        if (moved.getDistance() > viewConfiguration.touchSlop) {
+                            answer = marking && abs(moved.y) < abs(moved.x) * DragSteepness
+                            if (answer == true) change.consume()
+                        }
+                    }
+                }
+                answer
+            }
+            if (sideways == false) return@awaitEachGesture
+            val from = items.indexOf(start)
+            if (from < 0) return@awaitEachGesture
+            val one = Stroke(from, now, start !in now, start)
+            stroke = one
+            report(markedByDrag(one.before, items, from, from, one.add))
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    // Also the lifting is taken, so that it is not a tap on the picture.
+                    event.changes.forEach { it.consume() }
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    finger = change.position
+                    follow(change.position)
+                }
+            } finally {
+                finger = null
+                stroke = null
+            }
         }
     }
 }
