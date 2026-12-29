@@ -984,13 +984,13 @@ func (s *Server) setShareGrant(w http.ResponseWriter, r *http.Request, u access.
 			break
 		}
 		if _, err := s.deps.Directory.GroupsOf(name); err != nil {
-			writeError(w, http.StatusBadRequest, "there is no such user on the NAS: "+name)
+			writeError(w, http.StatusBadRequest, "there is no such user: "+name)
 			return
 		}
 	}
 	for _, name := range groups {
 		if s.deps.Directory != nil && !s.deps.Directory.GroupExists(name) {
-			writeError(w, http.StatusBadRequest, "there is no such group on the NAS: "+name)
+			writeError(w, http.StatusBadRequest, "there is no such group: "+name)
 			return
 		}
 	}
