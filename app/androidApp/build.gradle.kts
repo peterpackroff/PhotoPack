@@ -25,6 +25,14 @@ android {
         versionCode = System.getenv("PHOTOPACK_VERSION_CODE")?.toInt() ?: 1
         versionName = "0.1.0"
     }
+    buildTypes {
+        getByName("release") {
+            // Keeps the bundle small: unused code and resources are left out.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
+        }
+    }
     if (uploadKeystore != null) {
         signingConfigs {
             create("release") {
