@@ -5,6 +5,8 @@ import UIKit
 import UserNotifications
 
 private let syncTask = "io.github.vandmollevej.photopack.sync"
+// A short round that iOS also gives when the phone does not charge, for the messages of the phone.
+private let checkTask = "io.github.vandmollevej.photopack.check"
 
 @main
 struct PhotoPackApp: App {
@@ -13,12 +15,14 @@ struct PhotoPackApp: App {
 
     init() {
         // Has to be registered before the app has finished starting.
-        BGTaskScheduler.shared.register(forTaskWithIdentifier: syncTask, using: .main) { task in
+        for identifier in [syncTask, checkTask] {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
             askForBackgroundTime()
             let stop = IosBackgroundKt.startBackgroundSync(secureStore: KeychainStore()) { success in
                 task.setTaskCompleted(success: success.boolValue)
             }
             task.expirationHandler = { stop() }
+        }
         }
     }
 
@@ -69,6 +73,9 @@ private func askForBackgroundTime() {
     request.requiresNetworkConnectivity = true
     request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
     try? BGTaskScheduler.shared.submit(request)
+    let check = BGAppRefreshTaskRequest(identifier: checkTask)
+    check.earliestBeginDate = Date(timeIntervalSinceNow: 4 * 60 * 60)
+    try? BGTaskScheduler.shared.submit(check)
 }
 
 struct ComposeView: UIViewControllerRepresentable {

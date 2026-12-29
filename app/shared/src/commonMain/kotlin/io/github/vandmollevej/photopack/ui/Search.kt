@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.Canvas
 import io.github.vandmollevej.photopack.people.ApiPeopleSource
 import io.github.vandmollevej.photopack.net.personPhotos
 import androidx.compose.ui.window.PopupProperties
@@ -341,16 +346,21 @@ internal fun MenuHeading(title: String) {
     }
 }
 
-/** The mark of a choice, everywhere in the app: a square with a thin line, blue with a cream tick when chosen. */
+/** The mark of a choice, everywhere in the app: a square with a thin line, and a thick tick when chosen; never filled. */
 @Composable
 internal fun TickBox(chosen: Boolean) {
-    val shape = RoundedCornerShape(2.dp)
-    Box(
-        Modifier.size(18.dp)
-            .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue, shape) else Modifier.border(1.dp, PhotoPackColors.Edge, shape)),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
+    Box(Modifier.size(18.dp).border(1.dp, PhotoPackColors.Edge, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) {
+        if (chosen) {
+            Canvas(Modifier.size(16.dp)) {
+                val u = size.width / 24f
+                val tick = Path().apply {
+                    moveTo(4 * u, 12.5f * u)
+                    lineTo(9 * u, 17.5f * u)
+                    lineTo(20 * u, 6.5f * u)
+                }
+                drawPath(tick, PhotoPackColors.Brown, style = Stroke(4 * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
     }
 }
 

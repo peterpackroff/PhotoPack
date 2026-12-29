@@ -19,7 +19,7 @@ internal fun iosDataFolder(): String {
 /** One round of the upload in the background time that iOS gave. [done] is called when it is over; the result stops it. */
 fun startBackgroundSync(secureStore: SecureStore, done: (Boolean) -> Unit): () -> Unit {
     val job: Job = CoroutineScope(Dispatchers.Main).launch {
-        syncOnce(secureStore, iosPhotoLibrary, iosDataFolder())
+        syncOnce(secureStore, iosPhotoLibrary, iosDataFolder(), ::showNotice)
     }
     job.invokeOnCompletion { cause -> done(cause == null) }
     return { job.cancel() }

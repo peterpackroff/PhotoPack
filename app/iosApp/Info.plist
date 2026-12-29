@@ -20,10 +20,12 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>io.github.vandmollevej.photopack.sync</string>
+		<string>io.github.vandmollevej.photopack.check</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>processing</string>
+		<string>fetch</string>
 	</array>
 	<!-- PhotoPack asks for the photos itself; iOS must not ask again at every start when only some are chosen. -->
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>

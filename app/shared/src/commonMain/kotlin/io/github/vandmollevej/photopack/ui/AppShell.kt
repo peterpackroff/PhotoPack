@@ -1189,6 +1189,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // The sync's questions cover the photos, but not a screen that is open.
         val syncSettings by services.sync.settings.collectAsState()
         if (syncSettings.setupSeen) SyncPrompts(services)
+        val askNotices = rememberAskNotices()
+        LaunchedEffect(syncSettings.setupSeen) {
+            if (syncSettings.setupSeen && services.store.read("notices.asked") == null) {
+                services.store.write("notices.asked", "1")
+                askNotices()
+            }
+        }
 
         // Last, so that it covers everything, the footer included.
         route?.let {

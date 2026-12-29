@@ -54,6 +54,10 @@ import org.jetbrains.compose.resources.stringResource
 // UNSPECIFIED: no look has been given for buttons yet (see docs/DESIGN.md). This is the pill of the footer buttons.
 internal val PillHeight = 44.dp
 
+/** Text and squares outside a pill start where the straight line of a pill begins, at both sides (the owner, 2026-12-29). */
+internal val TextInset = 22.dp
+internal val TextSides = Modifier.padding(horizontal = TextInset)
+
 /** Tags and names, so that they are never taken for a button or a field. */
 internal val NameHeight = 40.dp
 

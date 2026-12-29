@@ -119,11 +119,11 @@ import io.github.vandmollevej.photopack.resources.sync_yes
 // Nothing new in look: brown text, the fields of the login and the mark of the app.
 
 @Composable
-private fun Line(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown)
+private fun Line(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, modifier = TextSides)
 
 /** The words over a field or a set of choices: a little heavier than body text, and close to what is under them. */
 @Composable
-internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -218,7 +218,8 @@ internal fun FolderRow(
     Row(
         Modifier.fillMaxWidth().height(PillHeight)
             .clickable(role = Role.Button, onClick = if (more) onOpen else onChoose ?: onOpen)
-            .semantics { selected = chosen },
+            .semantics { selected = chosen }
+            .padding(start = TextInset),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -339,7 +340,7 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DropdownField(chosen.apply(EXAMPLE_STAMP, EXAMPLE_NAME), open) { open = !open }
         if (open) {
-            Column(Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, shape).clip(shape).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, shape).clip(shape).padding(horizontal = TextInset, vertical = 8.dp)) {
                 NameFormat.entries.forEach { form ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = PillHeight)
@@ -361,14 +362,14 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
 
 @Composable
 private fun Example(label: StringResource, name: String) = Column {
-    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
-    Text(name, color = PhotoPackColors.Brown)
+    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+    Text(name, color = PhotoPackColors.Brown, modifier = TextSides)
 }
 
 /** What happens to a photo whose name is taken on the server by another file. */
 @Composable
 internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = Column {
-    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
     listOf(
         ConflictPolicy.Ask to Res.string.sync_conflicts_ask,
         ConflictPolicy.KeepBoth to Res.string.conflict_keep_both,
@@ -389,7 +390,8 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = PillHeight)
-            .toggleable(value = settings.useLimits, role = Role.Checkbox) { choose(settings.copy(useLimits = it)) },
+            .toggleable(value = settings.useLimits, role = Role.Checkbox) { choose(settings.copy(useLimits = it)) }
+            .padding(horizontal = TextInset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -447,7 +449,7 @@ private fun DropdownField(text: String, open: Boolean = false, onClick: () -> Un
     val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier.fillMaxWidth().heightIn(min = PillHeight).border(1.dp, PhotoPackColors.Edge, shape).clip(shape)
-            .clickable(role = Role.DropdownList, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+            .clickable(role = Role.DropdownList, onClick = onClick).padding(horizontal = TextInset, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
