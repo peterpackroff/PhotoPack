@@ -75,7 +75,7 @@
     <string name="check_swipe">Gesichter wischen</string>
     <string name="check_remove">Nicht diese Person</string>
     <string name="check_reload">Neu laden</string>
-    <string name="settings_reset_people">Meine Personenauswahl zurücksetzen</string>
+    <string name="people_reset_person">Gesichtserkennung für diese Person zurücksetzen</string>
     <string name="settings_reset_people_note">Nur deine eigenen Auswahlen werden zurückgesetzt.</string>
     <string name="settings_reset">Zurücksetzen</string>
     <string name="training_not_a_face">Keine Person</string>
@@ -465,7 +465,8 @@
         <item>Sonntag</item>
     </string-array>
     <string name="settings_section_language">Sprache</string>
-    <string name="settings_min_photos">Fotos, bevor eine Person angezeigt wird</string>
+    <string name="settings_min_photos">%1$d ähnliche Gesichter erkennen, bevor die Person vorgeschlagen wird</string>
+    <string name="settings_front_only">Nur Gesichter von vorn vorschlagen</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>

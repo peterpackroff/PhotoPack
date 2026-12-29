@@ -206,7 +206,8 @@ const TEXTS = {
   'Nothing is shared.': ['Intet er delt.', 'Rien n’est partagé.', 'No hay nada compartido.', 'Nichts ist geteilt.'],
   // Settings and recycle bin
   'Language': ['Sprog', 'Langue', 'Idioma', 'Sprache'],
-  'Photos before a person is shown': ['Billeder før en person vises', 'Photos avant qu’une personne soit affichée', 'Fotos antes de mostrar a una persona', 'Fotos, bevor eine Person angezeigt wird'],
+  'Identify {0} similar faces before suggesting person': ['Find {0} ens ansigter, før personen foreslås', 'Identifier {0} visages semblables avant de proposer la personne', 'Identificar {0} caras parecidas antes de sugerir la persona', '{0} ähnliche Gesichter erkennen, bevor die Person vorgeschlagen wird'],
+  'Only suggest faces seen from the front': ['Foreslå kun ansigter set forfra', 'Ne proposer que les visages vus de face', 'Sugerir solo caras vistas de frente', 'Nur Gesichter von vorn vorschlagen'],
   'Place screenshots in their own folder': ['Læg skærmbilleder i deres egen mappe', 'Placer les captures d’écran dans leur propre dossier', 'Guardar las capturas en su propia carpeta', 'Bildschirmfotos in einen eigenen Ordner legen'],
   'Name of the folder': ['Mappens navn', 'Nom du dossier', 'Nombre de la carpeta', 'Name des Ordners'],
   'Rewrite your images...': ['Omdøb dine billeder...', 'Renommer vos images...', 'Renombrar tus imágenes...', 'Bilder umbenennen...'],
@@ -218,7 +219,7 @@ const TEXTS = {
   'Cache': ['Cache', 'Cache', 'Caché', 'Cache'],
   'Maximum cache size': ['Maksimal cachestørrelse', 'Taille maximale du cache', 'Tamaño máximo de la caché', 'Maximale Cachegröße'],
   'Clear cache': ['Ryd cache', 'Vider le cache', 'Vaciar caché', 'Cache leeren'],
-  'Reset my people choices': ['Nulstil mine personvalg', 'Réinitialiser mes choix de personnes', 'Restablecer mis elecciones de personas', 'Meine Personenauswahl zurücksetzen'],
+  'Reset face-recognition for this person': ['Nulstil ansigtsgenkendelsen for denne person', 'Réinitialiser la reconnaissance faciale de cette personne', 'Restablecer el reconocimiento facial de esta persona', 'Gesichtserkennung für diese Person zurücksetzen'],
   'Only the choices you made yourself are reset.': ['Kun de valg, du selv har truffet, nulstilles.', 'Seuls vos propres choix sont réinitialisés.', 'Solo se restablecen las elecciones que hiciste tú.', 'Nur die von Ihnen selbst getroffenen Entscheidungen werden zurückgesetzt.'],
   'Reset': ['Nulstil', 'Réinitialiser', 'Restablecer', 'Zurücksetzen'],
   '+ Add another device': ['+ Tilføj en anden enhed', '+ Ajouter un autre appareil', '+ Añadir otro dispositivo', '+ Weiteres Gerät hinzufügen'],
