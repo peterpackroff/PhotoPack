@@ -1296,6 +1296,9 @@ async function searchBox() {
 }
 // A list of photos that is not the whole library: a search, an album, a person, a place.
 function showSet(title, items, back, ...tools) {
+  // A node with the class "lead" stands first in the page, under the buttons at the top.
+  const lead = tools.find((x) => x?.classList?.contains('lead'));
+  tools = tools.filter((x) => x !== lead);
   const asPage = back === showAlbums;
   under = asPage ? null : under || { tab: state.tab, main: currentMain, list: currentList, redraw };
   const draw = () => {
@@ -1303,6 +1306,7 @@ function showSet(title, items, back, ...tools) {
     currentMain = main; currentList = items;
     if (asPage) frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools), main);
     else box(title, back, tools, main);
+    if (lead) main.append(lead);
     if (!items.length) main.append(h('p', null, t('Nothing here yet')));
     else grid(main, items, 'squares');
   };
@@ -2162,7 +2166,22 @@ async function showPerson(person) {
   // The two ways to check who is in the person stand at the top, opposite the X.
   const checks = person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
   const reset = h('button.plain', { onclick: act(() => dialog(t('Only the choices you made yourself are reset.'), btn(t('Reset'), async () => { await api('DELETE', 'people/' + person.id + '/choices'); closeLayer(); say(t('Saved')); await showPeople(); }), cancel())) }, t('Reset face-recognition for this person'));
-  showSet(person.name || t('Unnamed'), data.items, showPeople, person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null, btn(t('Rename'), rename, true), btn(t('Recognised'), faces, true), checks);
+  // The face of the person in the newest photo (by when it was taken, not by when it was named).
+  const picture = h('span.ph.skel');
+  const lead = h('div.who.lead', null, picture);
+  const newestFace = async () => {
+    const newest = data.items[0]?.id;
+    let cursor = '';
+    do {
+      const f = await api('GET', 'people/' + person.id + '/faces?limit=500' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+      const found = f.items.find((face) => face.photo_id === newest);
+      if (found) return found.id;
+      cursor = f.next_cursor;
+    } while (cursor);
+    return person.cover_face_id;
+  };
+  newestFace().catch(() => person.cover_face_id).then((id) => { picture.classList.remove('skel'); picture.replaceChildren(facePic(id)); });
+  showSet(person.name || t('Unnamed'), data.items, showPeople, lead, person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null, btn(t('Rename'), rename, true), btn(t('Recognised'), faces, true), checks);
 }
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));

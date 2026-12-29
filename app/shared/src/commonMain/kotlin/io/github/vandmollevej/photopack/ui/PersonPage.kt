@@ -168,6 +168,15 @@ internal fun PersonPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                     ) {
+                        // The face of the person in the newest photo (by when it was taken, not by when it was named).
+                        val newest = photoState.photos.firstOrNull()?.id
+                        val face = faceState.faces.firstOrNull { it.photoId == newest }?.id
+                        if (face == null && (photoState.loading || faceState.loading)) {
+                            SkeletonCell(round = true, modifier = Modifier.size(CheckCoverSize))
+                        } else {
+                            FaceCircle(face ?: person.coverFaceId, faces, Modifier.size(CheckCoverSize))
+                        }
+                        Spacer(Modifier.weight(1f))
                         if (person.name != null) {
                             QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.widthIn(min = RenameWidth))
                         }
