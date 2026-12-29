@@ -27,9 +27,10 @@ import androidx.compose.ui.unit.Dp
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 // The owner's choice (2026-12-28): the proportions of the iPhone's own Photos app, measured on his picture of the Library
-// (920 px for 402 pt). The buttons at the bottom are 48 and stand 28 from the edges; those at the top are 44.
-internal val CircleSize = 48.dp
-internal val TopButtonSize = 44.dp
+// (920 px for 402 pt). The bottom buttons stand 28 from the edges. Every round button is 58, as the flashlight and the
+// camera on the iPhone's lock screen (the owner, 2026-12-29).
+internal val CircleSize = 58.dp
+internal val TopButtonSize = 58.dp
 internal val EdgePadding = 16.dp
 internal val BottomPadding = 28.dp
 internal val IconSize = 30.dp

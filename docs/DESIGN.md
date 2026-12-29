@@ -155,8 +155,10 @@ Placeholders: the filter box and the tag box are the boxes of the plus; a place 
 
 The owner's choice, replacing the 64 dp of earlier sections: the proportions of the Library of the iPhone's own Photos app, measured on his picture of it (920 px for 402 pt).
 
-- Buttons at the top (back, view, plus of Sharing): 44 dp, icon 26 dp, 16 dp from the edge. Pills stay 44 dp.
-- Buttons at the bottom (left column and camera): 48 dp, icon 30 dp, 12 dp apart, 28 dp from the side and from the bottom edge of the screen (on an iPhone over the home indicator, on Android above the navigation buttons).
+Every round button is 58 dp (58 px on the web), as the flashlight and the camera on the iPhone's lock screen (the owner, 2026-12-29; replaces 44 and 48).
+
+- Buttons at the top (back, view, plus of Sharing): 58 dp, icon 26 dp, 16 dp from the edge. Pills stay 44 dp.
+- Buttons at the bottom (left column and camera): 58 dp, icon 30 dp, 12 dp apart, 28 dp from the side and from the bottom edge of the screen (on an iPhone over the home indicator, on Android above the navigation buttons).
 - The left column is glass: the photos behind a button are blurred (20 dp, Haze library; Android before version 12 cannot blur) under the colour of the button, 25 % see-through. The camera button stays solid. The colours are still the app's own, not the grey of Apple.
 
 ## Library order, period and magnifying glass (2026-12-28)
@@ -165,7 +167,7 @@ The owner's choice, after the Library of the iPhone's own Photos app:
 
 - Newest photo at the top, older ones below, and the rows fill from the right; the overview opens at the top, in the app and on the web page (the owner, 2026-12-28: unlike the iPhone). This replaces the newest at the bottom right.
 - The sorting button has the sorting icon of that picture (three lines, each shorter than the one above: Material Symbols `filter_list`) in PhotoPack's colours, whatever view is shown.
-- The top row of Photos is the view button, the pill "Years / Months / All" (48 dp high, the chosen one blue with cream text) and the round magnifying glass (Material Symbols `search`). The glass turns the row into the search field with a `close` button. Years and Months are one section per year or month, with the title the days have.
+- The top row of Photos is the view button, the pill "Years / Months / All" (58 dp high, the chosen one blue with cream text) and the round magnifying glass (Material Symbols `search`). The glass turns the row into the search field with a `close` button. Years and Months are one section per year or month, with the title the days have.
 
 ## Sorting box and search page (2026-12-28)
 
