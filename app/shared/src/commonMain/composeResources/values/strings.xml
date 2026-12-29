@@ -30,7 +30,6 @@
     <string name="geotags_no_place">No place</string>
     <string name="geotags_count_one">1 photo</string>
     <string name="geotags_count_many">%1$s photos</string>
-    <string name="geotags_select_all">Select all</string>
     <string name="geotags_marked">%1$s marked</string>
     <string name="geotags_set_place">Set place</string>
     <string name="geotags_remove_place">Remove place</string>

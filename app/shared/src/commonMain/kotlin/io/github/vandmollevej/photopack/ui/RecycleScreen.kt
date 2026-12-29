@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +65,8 @@ import org.jetbrains.compose.resources.stringResource
 internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     var deleted by remember { mutableStateOf<List<Recycled>?>(null) }
     var marked by remember { mutableStateOf(emptySet<Recycled>()) }
+    val drag = remember { DragMarking<Recycled>() }
+    val grid = rememberLazyGridState()
     var failure by remember { mutableStateOf<ApiResult.Failed?>(null) }
     // Null: nothing to say. Zero or less: the server could not be asked.
     var notRestored by remember { mutableStateOf<Int?>(null) }
@@ -108,12 +111,14 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                 list.isEmpty() -> Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(3),
-                    Modifier.weight(1f).fillMaxWidth(),
+                    Modifier.weight(1f).fillMaxWidth()
+                        .dragMarking(drag, list, marked, selecting = true, grid, bottomPadding = 0.dp) { marked = it },
+                    state = grid,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(list, key = { it.folderId + "/" + it.path }) { item ->
-                        RecycledCell(services, item, item in marked) {
+                        RecycledCell(services, item, item in marked, Modifier.dragMarkingCell(drag, item)) {
                             marked = if (item in marked) marked - item else marked + item
                         }
                     }
@@ -151,12 +156,12 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
 }
 
 @Composable
-private fun RecycledCell(services: AppServices, item: Recycled, marked: Boolean, onClick: () -> Unit) {
+private fun RecycledCell(services: AppServices, item: Recycled, marked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val image by produceState<ImageBitmap?>(initialValue = null, item) {
         value = services.api.recycledThumbnail(item)?.let { withContext(Dispatchers.Default) { runCatching { decodeImage(it) }.getOrNull() } }
     }
     Box(
-        Modifier
+        modifier
             .aspectRatio(1f)
             .background(PhotoPackColors.Edge)
             .then(if (marked) Modifier.border(3.dp, PhotoPackColors.RoyalBlue) else Modifier)

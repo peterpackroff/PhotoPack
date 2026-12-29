@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MapCamera
@@ -89,7 +91,6 @@ import io.github.vandmollevej.photopack.resources.geotags_place_name
 import io.github.vandmollevej.photopack.resources.geotags_remove_place
 import io.github.vandmollevej.photopack.resources.geotags_save
 import io.github.vandmollevej.photopack.resources.geotags_search_city
-import io.github.vandmollevej.photopack.resources.geotags_select_all
 import io.github.vandmollevej.photopack.resources.sort
 import io.github.vandmollevej.photopack.resources.geotags_set_place
 import io.github.vandmollevej.photopack.resources.geotags_undo
@@ -314,13 +315,6 @@ private fun Message(text: StringResource, onRetry: (() -> Unit)? = null) {
 private fun countText(count: Int): String =
     if (count == 1) stringResource(Res.string.geotags_count_one) else stringResource(Res.string.geotags_count_many, count.toString())
 
-/** The dates of the oldest and the newest photo, as the server writes them (year, month and day). */
-private fun period(first: String, last: String): String {
-    val from = first.take(10)
-    val to = last.take(10)
-    return if (from == to) from else "$from – $to"
-}
-
 @Composable
 private fun PlacesList(
     state: GeotagsState,
@@ -375,8 +369,6 @@ private fun PlacesList(
                     PlaceRow(
                         title = place.name,
                         count = place.count,
-                        first = place.first,
-                        last = place.last,
                         onClick = { onOpen(OpenPlace(null, place.name, null, place.first, place.last, ownPlace = place.id)) },
                         leading = icons?.icon(place.icon),
                     )
@@ -388,8 +380,6 @@ private fun PlacesList(
                         PlaceRow(
                             title = country.name,
                             count = country.count,
-                            first = country.first,
-                            last = country.last,
                             onClick = { onOpen(OpenPlace(country.code, country.name, null, country.first, country.last)) },
                             unfolded = if (addresses.isEmpty()) null else open,
                             onFold = { folded = folded + (country.code to open) },
@@ -411,8 +401,6 @@ private fun PlacesList(
                         PlaceRow(
                             title = stringResource(Res.string.geotags_no_place),
                             count = none.count,
-                            first = none.first,
-                            last = none.last,
                             onClick = { onOpen(OpenPlace(null, "", null, none.first, none.last)) },
                         )
                     }
@@ -426,20 +414,16 @@ private fun PlacesList(
 private fun PlaceRow(
     title: String,
     count: Int,
-    first: String,
-    last: String,
     onClick: () -> Unit,
     leading: ImageVector? = null,
     unfolded: Boolean? = null,
     onFold: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (leading != null) Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
-            Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                Text(title, color = PhotoPackColors.Brown)
-                Text(if (count == 0) countText(count) else countText(count) + " · " + period(first, last), color = PhotoPackColors.Brown)
-            }
+            Text(title, color = PhotoPackColors.Brown, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(countText(count), color = PhotoPackColors.Brown)
             if (unfolded != null) FoldArrow(unfolded, onFold)
         }
         BoxDivider(0.dp)
@@ -548,10 +532,15 @@ private fun PlaceOfPhotos(
             Modifier.padding(start = EdgePadding, end = EdgePadding, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // A place tapped on the map has no name, so it has no heading either.
-            if (open.area == null || open.name.isNotEmpty()) {
+            // A place tapped on the map is headed by the city most of its photos were taken in.
+            val heading = when {
+                open.country == null && open.area == null && open.ownPlace == null -> stringResource(Res.string.geotags_no_place)
+                open.name.isNotEmpty() -> open.name
+                else -> state.photos.mapNotNull { it.place }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            }
+            if (heading != null) {
                 Text(
-                    if (open.country == null && open.area == null && open.ownPlace == null) stringResource(Res.string.geotags_no_place) else open.name,
+                    heading,
                     color = PhotoPackColors.Brown,
                 )
             }
@@ -621,15 +610,7 @@ private fun PlaceOfPhotos(
             }
             // The buttons come with the marking: a finger held on a photo starts it.
             if (selection.isSelecting) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillButton(
-                        Res.string.geotags_select_all,
-                        { onSelectionChange(Selection(state.photos.map { it.id }.toSet())) },
-                        Modifier.weight(1f),
-                        enabled = state.photos.isNotEmpty() && !state.working,
-                    )
-                    Text(stringResource(Res.string.geotags_marked, selection.ids.size.toString()), color = PhotoPackColors.Brown)
-                }
+                Text(stringResource(Res.string.geotags_marked, selection.ids.size.toString()), color = PhotoPackColors.Brown)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(Res.string.geotags_set_place, onSetPlace, Modifier.weight(1f), enabled = !state.working)
                     PillButton(Res.string.geotags_remove_place, onClear, Modifier.weight(1f), enabled = !state.working)

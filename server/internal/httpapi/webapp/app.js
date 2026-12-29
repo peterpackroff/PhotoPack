@@ -13,6 +13,18 @@ const svg = (name, size) => {
   s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('width', size || 24); s.setAttribute('height', size || 24); s.setAttribute('fill', 'currentColor');
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name] || ''); s.append(p); return s;
 };
+// The face finder: the bust with a large question mark across it, drawn as in the app (ui/Symbols.kt).
+const faceFinder = () => {
+  const s = svg('person');
+  const mark = 'M424-320q0-81 14.5-116.5T500-514q41-36 62.5-62.5T584-637q0-41-27.5-68T480-732q-51 0-77.5 31T365-638l-103-44q21-64 77-111t141-47q105 0 161.5 58.5T698-641q0 50-21.5 85.5T609-475q-49 47-59.5 71.5T539-320H424Zm56 240q-33 0-56.5-23.5T400-160q0-33 23.5-56.5T480-240q33 0 56.5 23.5T560-160q0 33-23.5 56.5T480-80Z';
+  for (const gap of [true, false]) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', mark); p.setAttribute('transform', 'translate(96 -20) scale(0.8)');
+    if (gap) { p.setAttribute('fill', '#F9F2E6'); p.setAttribute('stroke', '#F9F2E6'); p.setAttribute('stroke-width', '90'); }
+    s.append(p);
+  }
+  return s;
+};
 // The Face ID mark.
 const faceId = (size) => {
   const ns = 'http://www.w3.org/2000/svg';
@@ -497,6 +509,11 @@ function cell(p, list, main) {
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
     p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.kind', null, 'LIVE') : null);
   e.dataset.id = p.id;
+  e.pick = {
+    has: () => state.marked.has(p.id),
+    set: (on) => { if (on) state.marked.add(p.id); else state.marked.delete(p.id); state.last = p.id; state.list = list; },
+    show: showMarks,
+  };
   e.onclick = (ev) => {
     if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || state.marked.size) { toggle(p, list, ev.shiftKey); return; }
     openViewer(list, list.indexOf(p));
@@ -547,6 +564,84 @@ function showMarks() {
   else page.firstChild.replaceWith(head || topBar);
   dockActions(head, (host ? host.parentElement : page).querySelector(':scope > .bar'));
 }
+
+// Marking by dragging, as in the app. A finger held on a photo marks it, and dragged on it marks everything from that photo
+// to the one under it, in the order of the list, so up or down takes whole rows. While marking, setting off sideways or
+// aslant does the same without holding, and up or down scrolls; a mouse drags any way. Starting on a marked photo unmarks.
+// A photo takes part when it has a pick: has(), set(on) and show().
+let drag = null;
+let dragged = false;
+function dragStart(ev) {
+  dragged = false;
+  if (drag) dragEnd();
+  const e = ev.target.closest('.ph');
+  if (!e?.pick || !ev.isPrimary || ev.button > 0) return;
+  const main = e.closest('main');
+  drag = { id: ev.pointerId, mouse: ev.pointerType === 'mouse', main, from: e, to: e, x: ev.clientX, y: ev.clientY, at: ev, on: false,
+    marking: main.matches('.marking') || !!main.querySelector('.marking') || !!ev.target.closest('.mark') };
+  if (!drag.mouse) drag.timer = setTimeout(dragOn, 500);
+}
+function dragOn() {
+  clearTimeout(drag.timer);
+  drag.on = true;
+  dragged = true;
+  drag.cells = [...drag.main.querySelectorAll('.ph')].filter((c) => c.pick);
+  drag.before = drag.cells.map((c) => c.pick.has());
+  drag.add = !drag.from.pick.has();
+  dragTo(drag.from);
+  drag.frame = requestAnimationFrame(dragScroll);
+}
+function dragTo(to) {
+  // Sections further down are drawn while the list scrolls.
+  const cells = [...drag.main.querySelectorAll('.ph')].filter((c) => c.pick);
+  while (drag.cells.length < cells.length) { drag.before.push(cells[drag.cells.length].pick.has()); drag.cells.push(cells[drag.cells.length]); }
+  drag.to = to;
+  const a = drag.cells.indexOf(drag.from), b = drag.cells.indexOf(to);
+  if (a < 0 || b < 0) return;
+  drag.cells.forEach((c, i) => c.pick.set(i >= Math.min(a, b) && i <= Math.max(a, b) ? drag.add : drag.before[i]));
+  drag.from.pick.show();
+}
+// The photo of the row under the finger that is nearest sideways, so that a finger beside the last row still counts.
+function dragFollow() {
+  let near = null, far = Infinity;
+  for (const c of drag.main.querySelectorAll('.ph')) {
+    if (!c.pick) continue;
+    const r = c.getBoundingClientRect();
+    const away = Math.abs((r.left + r.right) / 2 - drag.at.clientX);
+    if (drag.at.clientY >= r.top && drag.at.clientY < r.bottom && away < far) { near = c; far = away; }
+  }
+  if (near && near !== drag.to) dragTo(near);
+}
+function dragScroll() {
+  const r = drag.main.getBoundingClientRect(), edge = 72, y = drag.at.clientY;
+  const up = (r.top + edge - y) / edge, down = (y - (r.bottom - edge)) / edge;
+  const move = up > 0 ? -18 * Math.min(up, 1) : down > 0 ? 18 * Math.min(down, 1) : 0;
+  if (move) { const was = drag.main.scrollTop; drag.main.scrollTop += move; if (drag.main.scrollTop !== was) dragFollow(); }
+  drag.frame = requestAnimationFrame(dragScroll);
+}
+function dragMove(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  drag.at = ev;
+  if (drag.on) return dragFollow();
+  const x = Math.abs(ev.clientX - drag.x), y = Math.abs(ev.clientY - drag.y);
+  if (Math.hypot(x, y) <= 8) return;
+  if (drag.marking && (drag.mouse || y < x * 1.7)) { dragOn(); dragFollow(); } else dragEnd();
+}
+function dragEnd() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  cancelAnimationFrame(drag.frame);
+  drag = null;
+}
+addEventListener('pointerdown', dragStart, true);
+addEventListener('pointermove', dragMove, true);
+addEventListener('pointerup', dragEnd, true);
+addEventListener('pointercancel', dragEnd, true);
+addEventListener('touchmove', (ev) => { if (drag?.on) ev.preventDefault(); }, { passive: false, capture: true });
+// The click that ends a drag is not a tap on the photo.
+addEventListener('click', (ev) => { if (dragged) { dragged = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+addEventListener('contextmenu', (ev) => { if (ev.target.closest('.ph')) ev.preventDefault(); });
+addEventListener('dragstart', (ev) => { if (ev.target.closest('.ph')) ev.preventDefault(); });
 
 // A screen that lies over the page, as a box of the app: rounded, the page blurred behind it, closed with an X.
 // What is under it is kept, and is there again when the box is closed.
@@ -948,7 +1043,7 @@ async function showPlace(country, place, from, to) {
   filter.classList.add('top');
   showSet(country ? country.name : t('No place'), data.items, showPlaces,
     filter, cities.length ? btn(place || t('All places'), nextCity, true) : null,
-    picked(btn(t('Select all'), () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true)), picked(btn(t('Set place'), () => placeBox(marked(), again))),
+    picked(btn(t('Set place'), () => placeBox(marked(), again))),
     picked(btn(t('Remove place'), () => change('clear'), true)), picked(btn(t('Reset place'), () => change('reset'), true)));
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
@@ -1055,12 +1150,18 @@ function mapGestures(element, move) {
   // The end of a drag or a pinch is no tap.
   element.addEventListener('click', (e) => { if (moving && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
+// The city most of the photos were taken in.
+function mainPlace(items) {
+  const count = new Map();
+  for (const p of items) if (p.place) count.set(p.place, (count.get(p.place) || 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
 async function showMap() {
   const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('', data.items, showMap); },
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet(mainPlace(data.items), data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 
@@ -1339,7 +1440,7 @@ async function showPeople() {
   const [status, people] = await Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]);
   state.tab = 'people';
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : !people.items.length ? t('No faces have been found yet.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
-  box(t('People'), leaveOver, [btn(t('Face training'), showTraining, true)], h('main', null, text ? h('p', null, text) : null,
+  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], h('main', null, text ? h('p', null, text) : null,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
 }
 async function showPerson(person) {
@@ -1737,12 +1838,13 @@ async function showRecycle() {
   restore.hidden = true;
   const squares = h('div.squares', null, data.items.map((item) => {
     const cell = h('button.ph.blank', { title: item.path + ' · ' + day(item.deleted_at) }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
-    cell.onclick = () => {
-      if (!marked.delete(item)) marked.add(item);
-      cell.classList.toggle('marked', marked.has(item));
+    const show = () => {
+      squares.querySelectorAll('.ph').forEach((c) => c.classList.toggle('marked', c.pick.has()));
       squares.classList.toggle('marking', marked.size > 0);
       restore.hidden = !marked.size;
     };
+    cell.pick = { has: () => marked.has(item), set: (on) => { if (on) marked.add(item); else marked.delete(item); }, show };
+    cell.onclick = () => { cell.pick.set(!cell.pick.has()); show(); };
     return cell;
   }));
   box(t('Recycle bin'), leaveOver, [], h('main', null, data.items.length ? squares : h('p', null, t('Nothing here yet'))));
@@ -2027,15 +2129,55 @@ function openViewer(list, at) {
     // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
     const show = (on) => { if (!!side !== on) { side = on ? 'info' : ''; draw(); } };
     let from = null;
-    pic.onpointerdown = (e) => { from = { x: e.clientX, y: e.clientY }; };
+    // Zoom as in the app: a pinch both ways, a double tap in and out again, and one finger moves the zoomed picture.
+    let zoom = 1, x = 0, y = 0, moved = 0, tapped = null;
+    const fingers = new Map();
+    const place = () => {
+      const w = img.clientWidth * (zoom - 1) / 2, h2 = img.clientHeight * (zoom - 1) / 2;
+      x = Math.max(-w, Math.min(w, x));
+      y = Math.max(-h2, Math.min(h2, y));
+      for (const b of pic.querySelectorAll('button')) b.style.visibility = zoom > 1 ? 'hidden' : '';
+      for (const e of pic.querySelectorAll('img, video:not([controls])')) e.style.transform = zoom > 1 ? 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')' : '';
+    };
+    const zoomTo = (to) => { zoom = Math.max(1, Math.min(5, to)); place(); };
+    const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    pic.onpointerdown = (e) => {
+      if (actual) { from = null; return; }
+      if (e.button || e.target.closest('button, video[controls]')) return;
+      pic.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 1) { from = { x: e.clientX, y: e.clientY }; moved = 0; } else from = null;
+    };
+    pic.onpointermove = (e) => {
+      const was = fingers.get(e.pointerId);
+      if (!was) return;
+      const before = fingers.size > 1 ? apart() : 0;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const dx = e.clientX - was.x, dy = e.clientY - was.y;
+      moved += Math.hypot(dx, dy);
+      if (before) { x += dx / 2; y += dy / 2; zoomTo(zoom * apart() / before); }
+      else if (zoom > 1) { x += dx; y += dy; place(); }
+    };
     pic.onpointerup = (e) => {
-      if (!from || actual) return;
+      if (!fingers.delete(e.pointerId) || !from) return;
       const dx = e.clientX - from.x, dy = e.clientY - from.y;
       from = null;
-      if (Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
+      if (moved < 10) {
+        if (tapped && e.timeStamp - tapped.at < 300 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30) {
+          tapped = null;
+          x = y = 0;
+          zoomTo(zoom > 1 ? 1 : 2);
+        } else tapped = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+      } else if (zoom === 1 && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
     };
+    pic.onpointercancel = (e) => { fingers.delete(e.pointerId); from = null; };
     img.draggable = false;
-    pic.onwheel = (e) => { if (!actual && e.deltaY) show(e.deltaY > 0); };
+    // A pinch on a trackpad arrives as the wheel with Ctrl.
+    pic.onwheel = (e) => {
+      if (actual || !e.deltaY) return;
+      if (e.ctrlKey) { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / 100)); }
+      else if (zoom === 1) show(e.deltaY > 0);
+    };
     if (side && p.screenshot) pic.append(h('span.shot', null, t('Screenshot')));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
     const more = round('more_horiz', t('More'), () => photoMenu([p], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } }));

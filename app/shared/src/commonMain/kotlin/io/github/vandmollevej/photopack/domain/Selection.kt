@@ -19,3 +19,13 @@ data class Selection(val ids: Set<String> = emptySet()) {
 
     fun clear(): Selection = Selection()
 }
+
+/**
+ * What is marked while a finger is dragged from the item at [from] to the item at [to] of the ordered list (requirement R34):
+ * everything between them is marked, or unmarked when [add] is false. It is counted from [marked] as it was when the drag
+ * began, so that dragging back gives up what the finger left again.
+ */
+fun <T> markedByDrag(marked: Set<T>, ordered: List<T>, from: Int, to: Int, add: Boolean): Set<T> {
+    val range = ordered.subList(minOf(from, to), maxOf(from, to) + 1)
+    return if (add) marked + range else marked - range.toSet()
+}
