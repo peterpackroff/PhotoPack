@@ -87,7 +87,8 @@ const check = (label, on) => { const box = h('input', { type: 'checkbox', checke
 const arrowRow = (label, up, run) => h('button.r.arrow', { onclick: act(run) }, h('span', null, label), h('b', null, up === undefined ? '' : svg(up ? 'north' : 'south', 18)));
 // Up for A–Z and oldest first, down for Z–A and newest first. A tap on the chosen order turns it round.
 const chose = (order, by) => ({ by, up: order.by === by ? !order.up : by === 'name' });
-const row = (icon, label, run, ticked, end) => h('button.r', { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
+// A folder with folders in it has the thin arrow right after its name: end is 'fold' when folded, 'open' when open.
+const row = (icon, label, run, ticked, end) => h('button.r' + (end === 'fold' || end === 'open' ? '.after' : ''), { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end === 'fold' || end === 'open' ? foldArrow(end === 'open') : end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
 const say = (text) => { note.textContent = text; note.hidden = !text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 6000); };
 // Every action says what went wrong in one place.
@@ -2297,9 +2298,9 @@ function notifyTree() {
       draw();
       await save();
     };
-    const el = row('folder', name, under.length ? unfold : choose, above || chosen.has(k), under.length > 0);
+    const el = row('folder', name, under.length ? unfold : choose, above || chosen.has(k), under.length > 0 && (isOpen ? 'open' : 'fold'));
     el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { el.firstChild.onclick = act(choose); el.classList.toggle('open', isOpen); }
+    if (under.length) { el.firstChild.onclick = act(choose); }
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1)) : [])];
   };
   const draw = () => rows.replaceChildren(...lib.folders.flatMap((f) => line(f.id, '', f.name, 0)));
@@ -2345,9 +2346,9 @@ function folderTree(saved, changed) {
     const unfold = () => { if (isOpen) open.delete(key); else open.add(key); draw(); };
     const choose = () => { saved.folder = id; saved.path = path; changed(); draw(); };
     // The whole line unfolds a folder with folders in it, and then the mark chooses it.
-    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0);
+    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0 && (isOpen ? 'open' : 'fold'));
     el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { if (may) el.firstChild.onclick = act(choose); el.classList.toggle('open', isOpen); }
+    if (under.length) { if (may) el.firstChild.onclick = act(choose); }
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
   };
   const draw = () => rows.replaceChildren(...folders.flatMap((f) => line(f.id, '', f.name, 0, true)));
@@ -2358,7 +2359,7 @@ function folderTree(saved, changed) {
       const parts = saved.path ? saved.path.split('/') : [];
       parts.forEach((_, i) => open.add(saved.folder + '/' + parts.slice(0, i).join('/')));
       draw();
-    }, true, true));
+    }, true, 'fold'));
   };
   closed();
   return rows;

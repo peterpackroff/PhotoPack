@@ -227,17 +227,9 @@ internal fun FolderRow(
         val mark = if (more && onChoose != null) Modifier.clickable(role = Role.Checkbox, onClick = onChoose) else Modifier
         Box(mark.height(PillHeight), contentAlignment = Alignment.Center) { TickMark(chosen) }
         Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
-        Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (more) {
-            Box(Modifier.size(PillHeight).clickable(role = Role.Button, onClick = onOpen), contentAlignment = Alignment.CenterEnd) {
-                Icon(
-                    SearchSymbols.ChevronRight,
-                    contentDescription = name,
-                    tint = PhotoPackColors.Brown,
-                    modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f),
-                )
-            }
-        }
+        Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        // The thin arrow of the places, right after the name (the owner, 2026-12-29).
+        if (more) FoldArrow(open, onOpen)
     }
 }
 
