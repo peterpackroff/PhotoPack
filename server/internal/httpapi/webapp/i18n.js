@@ -13,6 +13,11 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Convert to jpg': ['Convert to jpg', 'Convertir en jpg', 'Convertir a jpg', 'In jpg umwandeln'],
+  '{0} converted.': ['{0} konverteret.', '{0} converties.', '{0} convertidas.', '{0} umgewandelt.'],
+  '{0} converted, {1} could not be converted.': ['{0} konverteret, {1} kunne ikke konverteres.', '{0} converties, {1} n’ont pas pu être converties.', '{0} convertidas, {1} no se pudieron convertir.', '{0} umgewandelt, {1} konnten nicht umgewandelt werden.'],
+  'Apple HEIC-images may occur blurred in preview. You can click + on selected images to choose "Convert to jpg".': ['Apple HEIC-billeder kan se slørede ud i visningen. Du kan trykke + på valgte billeder og vælge "Convert to jpg".', 'Les images HEIC d’Apple peuvent paraître floues dans l’aperçu. Appuyez sur + avec les images sélectionnées et choisissez "Convertir en jpg".', 'Las imágenes HEIC de Apple pueden verse borrosas en la vista previa. Pulsa + con las imágenes seleccionadas y elige "Convertir a jpg".', 'Apple-HEIC-Bilder können in der Vorschau unscharf erscheinen. Tippe bei ausgewählten Bildern auf + und wähle "In jpg umwandeln".'],
+  'Convert to jpg: the picture is stored only on your computer.': ['Convert to jpg: billedet gemmes kun på din computer.', 'Convertir en jpg : l’image est enregistrée uniquement sur votre ordinateur.', 'Convertir a jpg: la imagen se guarda solo en tu ordenador.', 'In jpg umwandeln: Das Bild wird nur auf deinem Computer gespeichert.'],
   'PhotoPack is not allowed to read this folder. Ask the person who set up your server to give permission, then try again.': ['PhotoPack må ikke læse denne mappe. Bed den, der har sat din server op, om at give tilladelse, og prøv igen.', 'PhotoPack n’est pas autorisé à lire ce dossier. Demandez l’autorisation à la personne qui a installé votre serveur, puis réessayez.', 'PhotoPack no tiene permiso para leer esta carpeta. Pide permiso a la persona que configuró tu servidor e inténtalo de nuevo.', 'PhotoPack darf diesen Ordner nicht lesen. Bitten Sie die Person, die Ihren Server eingerichtet hat, um Erlaubnis und versuchen Sie es erneut.'],
   // Sign in
   'User name': ['Brugernavn', 'Nom d’utilisateur', 'Nombre de usuario', 'Benutzername'],
@@ -325,6 +330,14 @@ const TEXTS = {
   'No faces have been found yet.': ['Der er endnu ikke fundet nogen ansigter.', 'Aucun visage trouvé pour l’instant.', 'Todavía no se han encontrado caras.', 'Es wurden noch keine Gesichter gefunden.'],
   '{0} of {1} photos read': ['{0} af {1} billeder læst', '{0} photos lues sur {1}', '{0} de {1} fotos leídas', '{0} von {1} Fotos gelesen'],
   'Unnamed': ['Uden navn', 'Sans nom', 'Sin nombre', 'Unbenannt'],
+  'Groups': ['Grupper', 'Groupes', 'Grupos', 'Gruppen'],
+  '+ New group': ['+ Ny gruppe', '+ Nouveau groupe', '+ Nuevo grupo', '+ Neue Gruppe'],
+  'Group name': ['Gruppens navn', 'Nom du groupe', 'Nombre del grupo', 'Gruppenname'],
+  '+ Add people': ['+ Tilføj personer', '+ Ajouter des personnes', '+ Añadir personas', '+ Personen hinzufügen'],
+  'From {0}': ['Fra {0}', 'De {0}', 'De {0}', 'Von {0}'],
+  'Delete group': ['Slet gruppe', 'Supprimer le groupe', 'Eliminar grupo', 'Gruppe löschen'],
+  'Delete the group “{0}”? The people and photos stay.': ['Slet gruppen “{0}”? Personer og billeder bliver.', 'Supprimer le groupe “{0}” ? Les personnes et les photos restent.', '¿Eliminar el grupo “{0}”? Las personas y las fotos se conservan.', 'Die Gruppe “{0}” löschen? Personen und Fotos bleiben.'],
+  'Remove from group': ['Fjern fra gruppen', 'Retirer du groupe', 'Quitar del grupo', 'Aus der Gruppe entfernen'],
   'Rename': ['Omdøb', 'Renommer', 'Cambiar nombre', 'Umbenennen'],
   'Faces': ['Ansigter', 'Visages', 'Caras', 'Gesichter'],
   'Tap a face that is not this person.': ['Tryk på et ansigt, der ikke er denne person.', 'Touchez un visage qui n’est pas cette personne.', 'Toca una cara que no sea de esta persona.', 'Tippen Sie auf ein Gesicht, das nicht zu dieser Person gehört.'],

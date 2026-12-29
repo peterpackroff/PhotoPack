@@ -1,11 +1,14 @@
 package io.github.vandmollevej.photopack.ui
 
 import android.graphics.Bitmap
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.graphics.Matrix
 import android.media.ExifInterface
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.io.ByteArrayOutputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -48,4 +51,26 @@ actual fun squareJpeg(bytes: ByteArray, side: Int): ByteArray? {
     val out = ByteArrayOutputStream()
     square.compress(Bitmap.CompressFormat.JPEG, 80, out)
     return out.toByteArray()
+}
+
+actual val convertsHeic: Boolean = true
+
+actual fun uprightJpeg(bytes: ByteArray, turn: Int, maxSide: Int): ByteArray? = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })?.let { picture ->
+        val turned = if (turn == 0) {
+            picture
+        } else {
+            val matrix = Matrix().apply { postRotate(turn.toFloat()) }
+            Bitmap.createBitmap(picture, 0, 0, picture.width, picture.height, matrix, true)
+        }
+        ByteArrayOutputStream().also { turned.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+} catch (e: Exception) {
+    null
+} catch (e: OutOfMemoryError) {
+    null
 }

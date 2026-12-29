@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.settings_converted_local
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.RecycleRules
 import io.github.vandmollevej.photopack.net.recycleRules
@@ -117,13 +121,8 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 RecycleRulesChoice(services)
 
                 SectionHeading(Res.string.settings_section_cache)
-                FieldLabel(Res.string.settings_cache_size)
-                val size = settings.maxMegabytes
-                TextPill(
-                    if (size < 1024) stringResource(Res.string.settings_megabytes, size) else stringResource(Res.string.settings_gigabytes, size / 1024),
-                    onClick = { scope.launch { cache.choose(settings.copy(maxMegabytes = CacheSettings.next(CacheSettings.MAX_CHOICES, size))) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown)
+                CacheSizeChoice(cache)
                 FieldLabel(Res.string.settings_newest)
                 TextPill(
                     if (settings.newest == 0) stringResource(Res.string.settings_off) else settings.newest.toString(),
@@ -131,15 +130,16 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown)
-                QuietPill(
-                    Res.string.settings_clear,
-                    onClick = {
+                Text(
+                    stringResource(Res.string.settings_clear),
+                    color = PhotoPackColors.Brown,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
                         scope.launch {
                             cache.clear()
                             services.thumbnails.forget()
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                    }.padding(vertical = 12.dp),
                 )
 
                 FaceChoice(chosen, sync::choose, heading = true)

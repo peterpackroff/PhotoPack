@@ -19,5 +19,14 @@ expect fun squareJpeg(bytes: ByteArray, side: Int = PlacePictureSide): ByteArray
 /** The same of a file, which is removed: it was only made for this. */
 expect fun takeSquareJpeg(path: String, side: Int = PlacePictureSide): ByteArray?
 
+/** Whether "Convert to jpg" and the note about HEIC are offered: on Android, not on iPhone. */
+expect val convertsHeic: Boolean
+
+/**
+ * An upright JPEG of a picture file the platform can read, HEIC among them, turned [turn] degrees clockwise and at most
+ * [maxSide] pixels on its longest side; null when it cannot be read.
+ */
+expect fun uprightJpeg(bytes: ByteArray, turn: Int, maxSide: Int = 4096): ByteArray?
+
 /** What a decoded picture takes in memory (four bytes a pixel), for the budget of the thumbnail cache. */
 fun ImageBitmap.memoryBytes(): Int = (width.toLong() * height.toLong() * 4L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
