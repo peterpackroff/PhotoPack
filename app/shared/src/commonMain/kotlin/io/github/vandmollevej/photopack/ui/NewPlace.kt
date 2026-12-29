@@ -189,7 +189,7 @@ internal fun NewPlaceBox(
     BigBox(
         title = stringResource(Res.string.places_new),
         onClose = onClose,
-        action = { ActionPill(stringResource(Res.string.places_save), onSave, enabled = ready) },
+        action = { ActionPill(stringResource(Res.string.places_save), onSave, enabled = ready, saving = state.working) },
     ) {
         Column(Modifier.fillMaxSize()) {
             SubmitField(
@@ -323,8 +323,11 @@ private fun OwnPhotoPicker(services: AppServices, onPick: (ByteArray?) -> Unit, 
     }
     LaunchedEffect(Unit) { next() }
     BigBox(title = stringResource(Res.string.places_own_photos), onClose = onClose) {
+        Column(Modifier.fillMaxSize()) {
         problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
-        if (loading && photos.isEmpty()) ShowLoading()
+        if (loading && photos.isEmpty()) {
+            SkeletonGrid(3, Modifier.weight(1f), padding = PaddingValues(horizontal = EdgePadding))
+        } else {
         LazyVerticalGrid(
             GridCells.Fixed(3),
             Modifier.fillMaxSize().padding(horizontal = EdgePadding),
@@ -339,7 +342,7 @@ private fun OwnPhotoPicker(services: AppServices, onPick: (ByteArray?) -> Unit, 
                     value = services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Square, photo.turn)
                 }
                 Box(
-                    Modifier.aspectRatio(1f).clickable(role = Role.Button) {
+                    Modifier.aspectRatio(1f).loadingGradient(image == null).clickable(role = Role.Button) {
                         scope.launch {
                             val got = services.api.thumbnail(photo.id, ThumbSize.Medium, ThumbFit.Square)
                             onPick((got as? ThumbnailResult.Bytes)?.let { withContext(Dispatchers.Default) { squareJpeg(it.data) } })
@@ -349,6 +352,8 @@ private fun OwnPhotoPicker(services: AppServices, onPick: (ByteArray?) -> Unit, 
                     image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                 }
             }
+        }
+        }
         }
     }
 }

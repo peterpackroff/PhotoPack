@@ -68,6 +68,7 @@
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">¿Quién es?</string>
     <string name="training_name_hint">Nombre</string>
+    <string name="saving">Guardando...</string>
     <string name="training_save">Guardar</string>
     <string name="training_skip">Omitir</string>
     <string name="training_ignore_person">Ignorar persona para siempre</string>

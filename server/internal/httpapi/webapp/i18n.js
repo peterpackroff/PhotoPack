@@ -68,6 +68,7 @@ const TEXTS = {
   'More': ['Mere', 'Plus', 'Más', 'Mehr'],
   'OK': ['OK', 'OK', 'Aceptar', 'OK'],
   'Cancel': ['Annuller', 'Annuler', 'Cancelar', 'Abbrechen'],
+  'Saving...': ['Gemmer...', 'Enregistrement...', 'Guardando...', 'Wird gespeichert...'],
   'Save': ['Gem', 'Enregistrer', 'Guardar', 'Speichern'],
   'Saved': ['Gemt', 'Enregistré', 'Guardado', 'Gespeichert'],
   'Saved.': ['Gemt.', 'Enregistré.', 'Guardado.', 'Gespeichert.'],

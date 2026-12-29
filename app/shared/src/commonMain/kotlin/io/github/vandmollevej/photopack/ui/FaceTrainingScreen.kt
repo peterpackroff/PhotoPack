@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
 import io.github.vandmollevej.photopack.net.NameSuggestion
@@ -228,6 +227,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             onClick = { controller.name(typed) },
             modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             enabled = canAnswer && typed.isNotBlank(),
+            saving = state.busy && state.saving,
         )
         Row(
             Modifier.widthIn(max = 420.dp).fillMaxWidth(),

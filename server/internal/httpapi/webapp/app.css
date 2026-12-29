@@ -217,3 +217,7 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 #page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(#000 54px,transparent);-webkit-mask-image:linear-gradient(#000 54px,transparent)}
 #page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C66 54px,#62200C00)}
 #page>header:not(.sel)+.me+main{padding-top:72px;scroll-padding-top:72px}
+/* A Save button while the save is on its way: it fills with blue from the left and waits at 90 % (the owner, 2026-12-29). */
+.btn.saving{position:relative;overflow:hidden;background:#F9F2E6;color:#62200C;border-color:#0255C9;cursor:default}
+.btn.saving .fill{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0255C9;color:#F9F2E6;clip-path:inset(0 10% 0 0);animation:saving 1.7s ease-in-out}
+@keyframes saving{from{clip-path:inset(0 100% 0 0)}}
