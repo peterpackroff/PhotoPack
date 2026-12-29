@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.displayCutout
@@ -287,7 +288,9 @@ private fun BottomBar(content: @Composable RowScope.() -> Unit) {
             .fillMaxWidth()
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            // Only the keyboard lifts the buttons: the room under them is the same as over them, in every box (the owner, 2026-12-29).
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom))
             .padding(start = BottomPadding, end = BottomPadding, top = EdgePadding, bottom = EdgePadding),
         horizontalArrangement = Arrangement.spacedBy(ButtonGap, Alignment.End),
         content = content,
