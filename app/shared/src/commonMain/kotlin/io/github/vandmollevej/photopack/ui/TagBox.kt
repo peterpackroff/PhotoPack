@@ -184,7 +184,7 @@ internal fun TagBox(
                 })
             },
         ) {
-            Text(stringResource(Res.string.tag_new), color = PhotoPackColors.Brown, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(Res.string.tag_new), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = TextInset).fillMaxWidth())
             PillField(name, { name = it.take(64) }, stringResource(Res.string.tag_new))
             Row(
                 Modifier.fillMaxWidth(),

@@ -89,8 +89,8 @@ private fun ConflictScreen(services: AppServices, conflict: Conflict) {
         scope.launch { engine.choose(conflict, choice, forAll) }
     }
     PromptFrame {
-        Text(stringResource(Res.string.conflict_title), color = PhotoPackColors.Brown)
-        Text(conflict.name, color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.conflict_title), color = PhotoPackColors.Brown, modifier = TextSides)
+        Text(conflict.name, color = PhotoPackColors.Brown, modifier = TextSides)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val stamp = conflict.asset.stamp
             Side(

@@ -109,5 +109,5 @@ internal fun NotificationChoice(services: AppServices) {
     Column {
         library.folders.forEach { folder(it.id, "", it.name, 0) }
     }
-    if (denied) Text(stringResource(Res.string.notify_denied), color = PhotoPackColors.Brown)
+    if (denied) Text(stringResource(Res.string.notify_denied), color = PhotoPackColors.Brown, modifier = TextSides)
 }

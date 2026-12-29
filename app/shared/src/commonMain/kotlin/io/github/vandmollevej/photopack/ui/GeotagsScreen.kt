@@ -375,7 +375,7 @@ private fun PlacesList(
                 Text(
                     stringResource((state.problem ?: Problem.Unexpected).sentence()),
                     color = PhotoPackColors.Brown,
-                    modifier = Modifier.padding(horizontal = EdgePadding, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = TextInset).padding(horizontal = EdgePadding, vertical = 8.dp),
                 )
             }
             Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -400,7 +400,7 @@ private fun PlacesList(
                 Text(
                     stringResource(Res.string.geotags_no_match),
                     color = PhotoPackColors.Brown,
-                    modifier = Modifier.padding(EdgePadding),
+                    modifier = Modifier.padding(horizontal = TextInset).padding(EdgePadding),
                 )
             }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = EdgePadding)) {
@@ -528,7 +528,7 @@ private fun PlacesMap(
     Column(Modifier.fillMaxSize()) {
         state.pointsProblem?.let {
             Column(Modifier.padding(horizontal = EdgePadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(it.sentence()), color = PhotoPackColors.Brown)
+                Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
                 PillButton(Res.string.library_retry, onRetry, Modifier.widthIn(min = 192.dp))
             }
         }
@@ -554,7 +554,7 @@ private fun TextPill(text: String, onClick: () -> Unit, icon: ImageVector? = nul
             .clip(CircleShape)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = TextInset),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -628,7 +628,7 @@ private fun PlaceOfPhotos(
         ) {
             // What went wrong is said, also when photos are listed above it.
             state.photosProblem?.takeIf { state.photos.isNotEmpty() }?.let {
-                Text(stringResource(it.sentence()), color = PhotoPackColors.Brown)
+                Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
             }
             state.change?.let { note ->
                 if (note.changed > 0) {
@@ -639,10 +639,11 @@ private fun PlaceOfPhotos(
                             stringResource(Res.string.geotags_changed_many, note.changed.toString())
                         },
                         color = PhotoPackColors.Brown,
+                        modifier = TextSides,
                     )
                 }
                 if (note.failed > 0) {
-                    Text(stringResource(Res.string.geotags_not_changed, note.failed.toString()), color = PhotoPackColors.Brown)
+                    Text(stringResource(Res.string.geotags_not_changed, note.failed.toString()), color = PhotoPackColors.Brown, modifier = TextSides)
                 }
                 if (note.written > 0) {
                     Text(
@@ -652,10 +653,11 @@ private fun PlaceOfPhotos(
                             stringResource(Res.string.geotags_written_many, note.written.toString())
                         },
                         color = PhotoPackColors.Brown,
+                        modifier = TextSides,
                     )
                 }
                 if (note.notWritten > 0) {
-                    Text(stringResource(Res.string.geotags_not_written, note.notWritten.toString()), color = PhotoPackColors.Brown)
+                    Text(stringResource(Res.string.geotags_not_written, note.notWritten.toString()), color = PhotoPackColors.Brown, modifier = TextSides)
                 }
                 if (note.batchIds.isNotEmpty()) {
                     PillButton(Res.string.geotags_undo, onUndo, Modifier.fillMaxWidth(), enabled = !state.working)
@@ -663,7 +665,7 @@ private fun PlaceOfPhotos(
             }
             // The buttons come with the marking: a finger held on a photo starts it.
             if (selection.isSelecting) {
-                Text(stringResource(Res.string.geotags_marked, selection.ids.size.toString()), color = PhotoPackColors.Brown)
+                Text(stringResource(Res.string.geotags_marked, selection.ids.size.toString()), color = PhotoPackColors.Brown, modifier = TextSides)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(Res.string.geotags_set_place, onSetPlace, Modifier.weight(1f), enabled = !state.working)
                     PillButton(Res.string.geotags_remove_place, onClear, Modifier.weight(1f), enabled = !state.working)
@@ -766,17 +768,17 @@ private fun PlaceChooser(
         when {
             // What could not be read is said, and typing again asks again.
             state.lookupProblem != null -> Box(Modifier.weight(1f)) {
-                Text(stringResource(state.lookupProblem.sentence()), color = PhotoPackColors.Brown)
+                Text(stringResource(state.lookupProblem.sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
             }
             // The search has answered for the text that is typed, and no city has such a name.
             searching && state.cities.isEmpty() && state.citiesFor == query.trim() ->
-                Box(Modifier.weight(1f)) { Text(stringResource(Res.string.geotags_no_city), color = PhotoPackColors.Brown) }
+                Box(Modifier.weight(1f)) { Text(stringResource(Res.string.geotags_no_city), color = PhotoPackColors.Brown, modifier = TextSides) }
             searching && state.cities.isNotEmpty() -> LazyColumn(Modifier.weight(1f)) {
                 items(state.cities) { found ->
                     Text(
                         found.name + " · " + found.countryName,
                         color = if (found == city) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown,
-                        modifier = Modifier
+                        modifier = Modifier.padding(horizontal = TextInset)
                             .fillMaxWidth()
                             .clickable(role = Role.Button) {
                                 city = found
@@ -786,9 +788,9 @@ private fun PlaceChooser(
                     )
                 }
             }
-            searching -> Box(Modifier.weight(1f)) { Text(stringResource(Res.string.geotags_loading), color = PhotoPackColors.Brown) }
+            searching -> Box(Modifier.weight(1f)) { Text(stringResource(Res.string.geotags_loading), color = PhotoPackColors.Brown, modifier = TextSides) }
             state.countries.isNotEmpty() -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(Res.string.geotags_choose_country), color = PhotoPackColors.Brown)
+                Text(stringResource(Res.string.geotags_choose_country), color = PhotoPackColors.Brown, modifier = TextSides)
                 LazyColumn(Modifier.weight(1f)) {
                     items(state.countries, key = { it.code }) { entry ->
                         Text(
@@ -805,12 +807,12 @@ private fun PlaceChooser(
                     }
                 }
             }
-            else -> Box(Modifier.weight(1f)) { Text(stringResource(Res.string.geotags_loading), color = PhotoPackColors.Brown) }
+            else -> Box(Modifier.weight(1f)) { Text(stringResource(Res.string.geotags_loading), color = PhotoPackColors.Brown, modifier = TextSides) }
         }
         // What is chosen stays in view when the list above changes with the text.
         val chosen = city?.let { it.name + " · " + it.countryName } ?: state.countries.firstOrNull { it.code == country }?.name
         if (chosen != null) {
-            Text(chosen, color = PhotoPackColors.RoyalBlue)
+            Text(chosen, color = PhotoPackColors.RoyalBlue, modifier = TextSides)
         }
         if (country != null) {
             GeotagsField(place, Res.string.geotags_place_name) { place = it }
@@ -826,7 +828,7 @@ private fun PlaceChooser(
                 TickBox(writeFiles)
                 Text(stringResource(Res.string.geotags_write_files), color = PhotoPackColors.Brown)
             }
-            Text(stringResource(Res.string.geotags_write_hint), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.geotags_write_hint), color = PhotoPackColors.Brown, modifier = TextSides)
         }
         Row(
             Modifier.fillMaxWidth().padding(bottom = EdgePadding),

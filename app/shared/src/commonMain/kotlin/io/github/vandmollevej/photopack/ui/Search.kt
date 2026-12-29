@@ -479,7 +479,7 @@ internal fun PillField(
             .border(1.dp, if (focused) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
             .background(PhotoPackColors.Cream, CircleShape)
             .then(if (onOpen == null) Modifier else Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onOpen))
-            .padding(start = 16.dp, end = if (trailing == null) 16.dp else 0.dp),
+            .padding(start = TextInset, end = if (trailing == null) TextInset else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading?.invoke()
@@ -835,7 +835,7 @@ private fun <T> Cells(row: List<T>, columns: Int, cell: @Composable (T) -> Unit)
 @Composable
 private fun FoundRow(title: String, count: Int, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(LineSpace)) {
-        Text("$title · $count", color = PhotoPackColors.Brown)
+        Text("$title · $count", color = PhotoPackColors.Brown, modifier = TextSides)
         BoxDivider(0.dp)
     }
 }
@@ -874,7 +874,7 @@ internal fun FoundPhotos(
         if (loading && photos.isEmpty()) {
             SkeletonGrid(3)
         } else if (failed && photos.isEmpty()) {
-            Text(stringResource(Res.string.search_failed), color = PhotoPackColors.Brown, modifier = Modifier.padding(EdgePadding))
+            Text(stringResource(Res.string.search_failed), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = TextInset).padding(EdgePadding))
         } else {
             PhotoOverview(
                 photos = photos,

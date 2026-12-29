@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.selection.selectable
@@ -63,25 +64,35 @@ internal fun <T> Dropdown(chosen: T, options: List<T>, label: (T) -> String, onC
             )
         }
         if (open) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = TextInset).clip(ListShape).background(PhotoPackColors.Cream)
-                    .border(1.dp, PhotoPackColors.Edge, ListShape).padding(8.dp),
+            DropList(options, chosen, label, {
+                open = false
+                onChoose(it)
+            }, lead)
+        }
+    }
+}
+
+/**
+ * The open list of a dropdown: narrower than its field, with its sides where the straight line of the field begins, and
+ * a blue line round the chosen one.
+ */
+@Composable
+internal fun <T> DropList(options: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit, lead: (@Composable (T) -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = TextInset).clip(ListShape).background(PhotoPackColors.Cream)
+            .border(1.dp, PhotoPackColors.Edge, ListShape).padding(8.dp),
+    ) {
+        options.forEach { option ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = PillHeight).clip(CircleShape)
+                    .then(if (option == chosen) Modifier.border(1.dp, PhotoPackColors.RoyalBlue, CircleShape) else Modifier)
+                    .selectable(selected = option == chosen, role = Role.Button) { onChoose(option) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                options.forEach { option ->
-                    Row(
-                        Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
-                            .then(if (option == chosen) Modifier.border(1.dp, PhotoPackColors.RoyalBlue, CircleShape) else Modifier)
-                            .selectable(selected = option == chosen, role = Role.Button) {
-                                open = false
-                                onChoose(option)
-                            }.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        lead?.invoke(option)
-                        Text(label(option), color = PhotoPackColors.Brown, maxLines = 1)
-                    }
-                }
+                lead?.invoke(option)
+                Text(label(option), color = PhotoPackColors.Brown)
             }
         }
     }

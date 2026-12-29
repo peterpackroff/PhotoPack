@@ -193,7 +193,7 @@ internal fun PersonPage(
                 }
             }
             ResetPerson(services, person, onBack)
-            faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+            faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
             if (showGroups) {
                 groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
                 PersonGroups(person.id, groupState.groups, groups)
@@ -230,10 +230,10 @@ private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Un
                 stringResource(Res.string.people_reset_person),
                 color = PhotoPackColors.Brown,
                 textDecoration = TextDecoration.Underline,
-                modifier = Modifier.clickable(role = Role.Button) { asking = true },
+                modifier = Modifier.padding(horizontal = TextInset).clickable(role = Role.Button) { asking = true },
             )
         } else {
-            Text(stringResource(Res.string.settings_reset_people_note), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.settings_reset_people_note), color = PhotoPackColors.Brown, modifier = TextSides)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 QuietPill(Res.string.people_cancel, { asking = false }, Modifier.weight(1f))
                 PillButton(
@@ -250,7 +250,7 @@ private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Un
                 )
             }
         }
-        problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+        problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
     }
 }
 
@@ -261,7 +261,7 @@ internal val RenameWidth = 96.dp
 private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController) {
     if (state.problem != null) {
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown)
+            Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
             PillButton(Res.string.library_retry, photos::retry, Modifier.fillMaxWidth())
         }
     } else if (state.loading && state.photos.isEmpty()) {
@@ -271,7 +271,7 @@ private fun ColumnScope.PhotosView(services: AppServices, person: Person, state:
         Text(
             stringResource(Res.string.people_photos_count, person.photos),
             color = PhotoPackColors.Brown,
-            modifier = Modifier.padding(horizontal = EdgePadding),
+            modifier = Modifier.padding(horizontal = EdgePadding + TextInset),
         )
     }
     PhotoOverview(
@@ -295,7 +295,7 @@ private fun ColumnScope.FacesView(
 ) {
     if (state.problem != null) {
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown)
+            Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
             PillButton(Res.string.library_retry, controller::retry, Modifier.fillMaxWidth())
         }
     } else if (selected != null) {
@@ -327,7 +327,7 @@ private fun ColumnScope.FacesView(
         SkeletonGrid(4, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
         return
     } else {
-        Text(stringResource(Res.string.people_faces_hint), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
+        Text(stringResource(Res.string.people_faces_hint), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset))
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
@@ -420,7 +420,7 @@ private fun SwipeCheck(
     ScreenFrame(title = Res.string.menu_people, onBack = onBack) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CheckHeader(faces, person, name)
-            problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+            problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 val id = queue.firstOrNull()
                 if (id != null) {
@@ -542,7 +542,7 @@ private fun GridCheck(
     ScreenFrame(title = Res.string.menu_people, onBack = leave) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CheckHeader(faces, person, name)
-            problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+            problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
             if (loading) SkeletonGrid(3, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
             else LazyVerticalGrid(
                 columns = GridCells.Fixed(3),

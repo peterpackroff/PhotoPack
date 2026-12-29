@@ -218,7 +218,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             }
             Caption(edits, details?.caption.orEmpty(), save)
             DateCard(photo, details, edits, save)
-            problem?.let { Text(it, color = PhotoPackColors.Brown) }
+            problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
         }
         if (edits.newName(details) != null || edits.newCaption(details) != null) {
             PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp), saving = saving)
@@ -235,7 +235,7 @@ private fun DetailCard(onClick: (() -> Unit)?, content: @Composable RowScope.() 
             .border(1.dp, PhotoPackColors.Edge, CardShape)
             .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
             .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = TextInset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
@@ -299,10 +299,10 @@ private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone:
     val height = details?.height ?: photo.height
 
     Column(
-        Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, CardShape).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, CardShape).padding(horizontal = TextInset, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("$weekday • ${date.day} $month ${date.year} • $time", color = PhotoPackColors.Brown)
+        Text("$weekday • ${date.day} $month ${date.year} • $time", color = PhotoPackColors.Brown, modifier = TextSides)
         if (details != null) {
             PillField(
                 typed,
@@ -314,7 +314,7 @@ private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone:
         }
         if (width > 0 && height > 0) {
             val megapixels = (width.toLong() * height / 1_000_000f).roundToInt()
-            Text(stringResource(Res.string.details_size, megapixels.toString(), width, height), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.details_size, megapixels.toString(), width, height), color = PhotoPackColors.Brown, modifier = TextSides)
         }
     }
 }

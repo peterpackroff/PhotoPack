@@ -150,7 +150,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                 ?: notDeleted?.let {
                     if (it > 0) stringResource(Res.string.recycle_not_deleted, it) else stringResource(Res.string.problem_unexpected)
                 }
-            message?.let { Text(it, color = PhotoPackColors.Brown) }
+            message?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
             val list = remember(deleted, order) { deleted?.let(order::sorted) }
             when {
                 list == null -> if (failure == null) SkeletonGrid(if (asList) 1 else 3, Modifier.weight(1f))
@@ -270,10 +270,12 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                     color = PhotoPackColors.Brown,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    modifier = TextSides,
                 )
                 Text(
                     stringResource(if (onlyMarked) Res.string.recycle_warning_selected else Res.string.recycle_warning_all),
                     color = PhotoPackColors.Brown,
+                    modifier = TextSides,
                 )
             }
         }

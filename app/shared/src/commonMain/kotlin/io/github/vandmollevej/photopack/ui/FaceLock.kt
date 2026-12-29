@@ -80,5 +80,5 @@ internal fun FaceChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit, 
     if (!rememberFaceLock(onLeave = {}).available) return
     if (heading) SectionHeading(Res.string.face_heading)
     CheckRow(Res.string.face_every, settings.faceEvery) { choose(settings.copy(faceEvery = it)) }
-    if (!settings.faceEvery) Text(stringResource(Res.string.face_once), color = PhotoPackColors.Brown)
+    if (!settings.faceEvery) Text(stringResource(Res.string.face_once), color = PhotoPackColors.Brown, modifier = TextSides)
 }
