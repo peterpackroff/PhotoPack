@@ -123,7 +123,7 @@ The owner has said what these two screens are for (requirement R47: people as fa
 The owner's choices:
 
 - **Boxes** (burger menu and the plus): rounded corners, the screen behind blurred, round icon buttons twice as big as before (128 dp circle, 56 dp icon) with small text below (Material 3 `bodySmall`). The owner will draw his own icons later.
-- **Burger menu** (the owner, 2026-12-27): no circles round the icons (56 dp, names below), three in a row, in a box as wide as the screen less 16 dp on each side. Settings is plain brown text in its bottom left corner and Log out in its bottom right, without icons. It lies above the left column, which stays sharp and usable; the burger button closes the menu again.
+- **Burger menu** (the owner, 2026-12-27): no circles round the icons (56 dp, names below), three in a row, in a box as wide as the screen less 16 dp on each side. Settings is plain brown text in its bottom left corner and Log out in its bottom right, without icons. It shows in its full height over the whole screen, and everything behind it is blurred, the left column included (the owner, 2026-12-29); the cross or a touch outside closes it. 12 dp extra above Settings and Log out.
 - **Plus on marked photos:** a box with Share (`share`), Add to album (`folder`) and New album (`add`).
 - **Plus in an open album** (the owner, 2026-12-29): Upload, when the album may be written to, and Share of the whole album. The same on the web. There is no share button at the top of an album.
 - **Albums** are the folders below the attached folders. Two columns; each shows four photos of the album with its name in small text below. Moving photos into an album moves the files.

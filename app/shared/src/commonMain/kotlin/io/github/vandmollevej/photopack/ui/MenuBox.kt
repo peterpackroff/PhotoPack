@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -84,12 +83,13 @@ internal val BoxShape = RoundedCornerShape(28.dp)
 internal val BackgroundBlur = 20.dp
 
 /**
- * The burger menu (requirement R65): a wide box above the left column, with the items as icons without circles, three in a
- * row, each with its name below, and Settings and Log out as words in the bottom corners. [bottom] is where the column begins; the column stays visible below the box.
+ * The burger menu (requirement R65): a wide box in its full height over the whole screen, the left column included, with
+ * the items as icons without circles, three in a row, each with its name below, and Settings and Log out as words in the
+ * bottom corners.
  */
 @Composable
-internal fun MenuOverlay(bottom: Dp, onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
-    BoxOverlay(onDismiss, bottom = bottom) {
+internal fun MenuOverlay(onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
+    BoxOverlay(onDismiss) {
         MenuItem.entries.filter { it != MenuItem.Settings && it != MenuItem.LogOut }.chunked(ButtonsPerRow).forEach { row ->
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { item ->
@@ -99,7 +99,7 @@ internal fun MenuOverlay(bottom: Dp, onDismiss: () -> Unit, onChoose: (MenuItem)
             }
         }
         // At the bottom of the box, words alone: Settings to the left and Log out to the right (the owner, 2026-12-27).
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(top = LineSpace), horizontalArrangement = Arrangement.SpaceBetween) {
             MenuWord(MenuItem.Settings, onClick = { onChoose(MenuItem.Settings) })
             MenuWord(MenuItem.LogOut, onClick = { onChoose(MenuItem.LogOut) })
         }
@@ -139,8 +139,6 @@ private fun MenuCell(item: MenuItem, modifier: Modifier, onClick: () -> Unit) {
 internal fun BoxOverlay(
     onDismiss: () -> Unit,
     scrolls: Boolean = true,
-    /** Given for a wide box that ends above this height, so that what is below it stays visible. */
-    bottom: Dp? = null,
     /** Given for a box that hangs from the top of the screen, under this. */
     header: (@Composable () -> Unit)? = null,
     large: Boolean = false,
@@ -231,9 +229,9 @@ internal fun BoxOverlay(
             }
         } else {
             val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-            val insets = if (bar == null && bottom == null) sides + WindowInsetsSides.Bottom else sides
+            val insets = if (bar == null) sides + WindowInsetsSides.Bottom else sides
             val top = if (large) 0.dp else BoxTop - EdgePadding
-            Column(if (bottom == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(bottom)) {
+            Column(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(insets)).padding(top = top),
                     contentAlignment = if (narrow) Alignment.TopEnd else Alignment.TopCenter,

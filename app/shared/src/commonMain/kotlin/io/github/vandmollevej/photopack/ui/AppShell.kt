@@ -377,7 +377,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val reach = with(LocalDensity.current) { CircleSize.toPx() }
     // Where the left column begins, from the top of the screen: the burger menu lies above it.
-    var columnTop by remember { mutableStateOf(0f) }
     // The search and the filter of Albums, each a box.
     var albumSearchOpen by remember { mutableStateOf(false) }
     var albumFilterOpen by remember { mutableStateOf(false) }
@@ -705,19 +704,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
 
-        // Above the photos and the camera button, so that a touch anywhere outside the box only closes it, and under the
-        // column, so that its buttons still work.
-        if (menuState.isOpen) {
-            MenuOverlay(
-                bottom = with(LocalDensity.current) { columnTop.toDp() },
-                onDismiss = { menuState = menuState.dismissed() },
-                onChoose = { item -> menuState = menuState.choose(item, actions) },
-            )
-        }
-
         BoxWithConstraints(
-            // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null || albumBoxOpen || teamBox != null || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (menuState.isOpen || plusBox != null|| albumBoxOpen || teamBox != null || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -730,7 +718,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             val gap = 12.dp * shrunk
             Column(
                 Modifier
-                    .onGloballyPositioned { columnTop = it.boundsInRoot().top - shellAt.y }
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(BottomPadding),
                 verticalArrangement = Arrangement.spacedBy(gap),
@@ -793,6 +780,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
 
         DraggedButton(drag, thumbnails)
+
+        // Above everything, the column included: the whole screen is blurred, and the box shows in its full height.
+        if (menuState.isOpen) {
+            MenuOverlay(
+                onDismiss = { menuState = menuState.dismissed() },
+                onChoose = { item -> menuState = menuState.choose(item, actions) },
+            )
+        }
 
         val box = teamBox
         if (box != null && sharedAlbum != null) {
