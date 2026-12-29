@@ -470,4 +470,14 @@
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="recycle_empty">Empty recycle bin</string>
+    <string name="recycle_delete_selected">Delete selected</string>
+    <string name="recycle_warning">Warning</string>
+    <string name="recycle_warning_all">All photos and videos in the recycle bin will be permanently deleted and can never be restored.</string>
+    <string name="recycle_warning_selected">The selected photos and videos will be permanently deleted and can never be restored.</string>
+    <string name="recycle_not_deleted">%1$d could not be deleted.</string>
+    <string name="recycle_deleted_on">Deleted %1$s</string>
+    <string name="sort_deleted">Date deleted</string>
+    <string name="view_list">List</string>
+    <string name="view_grid">Grid</string>
 </resources>

@@ -1879,26 +1879,64 @@ async function showRecycle() {
   const data = await api('GET', 'recycle');
   state.tab = 'recycle';
   state.marked.clear();
-  // Only what the user deleted is here, and only that can be put back.
+  // Only what the user deleted is here, and only that can be put back or deleted for good.
   const marked = new Set();
+  let asList = store.get('recycleView', 'list') !== 'grid';
+  let order = store.get('recycleSort', { by: 'deleted_at', up: false });
+  const items = () => [...marked].map((item) => ({ folder_id: item.folder_id, path: item.path }));
   const restore = btn(t('Restore'), async () => {
-    const answer = await api('POST', 'recycle/restore', { items: [...marked].map((item) => ({ folder_id: item.folder_id, path: item.path })) });
+    const answer = await api('POST', 'recycle/restore', { items: items() });
     await showRecycle();
     if (answer.failed.length) say(t('{0} could not be restored.', answer.failed.length));
   });
   restore.hidden = true;
-  const squares = h('div.squares', null, data.items.map((item) => {
-    const cell = h('button.ph.blank', { title: item.path + ' · ' + day(item.deleted_at) }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
+  const purge = () => {
+    const chosen = marked.size ? items() : null;
+    dialog('', h('h2', null, t('Warning')), h('span', null, t(chosen ? 'The selected photos and videos will be permanently deleted and can never be restored.' : 'All photos and videos in the recycle bin will be permanently deleted and can never be restored.')),
+      atEnd(iconBtn('delete', t('Delete'), async () => {
+        const answer = await api('POST', 'recycle/purge', chosen ? { items: chosen } : { all: true });
+        await showRecycle();
+        if (answer.failed.length) say(t('{0} could not be deleted.', answer.failed.length));
+      })));
+  };
+  const empty = h('button.purge', { onclick: act(purge) }, t('Empty recycle bin'));
+  const main = h('main.recycle');
+  const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
+  const sort = round('swap_vert', t('Sort'), () => {
+    const line = (by, label) => h('button.r', { onclick: act(() => {
+      order = { by, up: order.by === by ? !order.up : by === 'name' };
+      store.set('recycleSort', order); closeLayer(); draw();
+    }) }, h('span', null, t(label)), h('b', null, order.by === by ? svg(order.up ? 'arrow_upward' : 'arrow_downward', 24) : ''));
+    menu(line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
+    layer.lastChild.classList.add('sorts');
+  });
+  const draw = () => {
+    const label = t(asList ? 'Grid' : 'List');
+    view.replaceChildren(svg(asList ? 'grid_view' : 'format_list_bulleted'));
+    view.title = label; view.ariaLabel = label;
+    const key = (item) => (order.by === 'name' ? item.name.toLowerCase() : item[order.by]);
+    const sorted = [...data.items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    if (!order.up) sorted.reverse();
+    const squares = h('div.squares' + (asList ? '.list' : ''), null);
     const show = () => {
       squares.querySelectorAll('.ph').forEach((c) => c.classList.toggle('marked', c.pick.has()));
       squares.classList.toggle('marking', marked.size > 0);
       restore.hidden = !marked.size;
+      empty.textContent = t(marked.size ? 'Delete selected' : 'Empty recycle bin');
     };
-    cell.pick = { has: () => marked.has(item), set: (on) => { if (on) marked.add(item); else marked.delete(item); }, show };
-    cell.onclick = () => { cell.pick.set(!cell.pick.has()); show(); };
-    return cell;
-  }));
-  box(t('Recycle bin'), leaveOver, [], h('main', null, data.items.length ? squares : h('p', null, t('Nothing here yet'))));
+    squares.append(...sorted.map((item) => {
+      const cell = h('button.ph.blank', { title: item.path }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
+      cell.pick = { has: () => marked.has(item), set: (on) => { if (on) marked.add(item); else marked.delete(item); }, show };
+      cell.onclick = () => { cell.pick.set(!cell.pick.has()); show(); };
+      if (!asList) return cell;
+      const words = h('div', { onclick: () => cell.click() }, h('span', null, item.name), h('small', null, item.taken_at.slice(0, 10)), h('small', null, t('Deleted {0}', item.deleted_at.slice(0, 10))));
+      return h('div.line', null, cell, words);
+    }));
+    main.replaceChildren(...(data.items.length ? [squares, empty] : [h('p', null, t('Nothing here yet'))]));
+    show();
+  };
+  box(t('Recycle bin'), leaveOver, [view, sort], main);
+  draw();
   overlay.lastChild.querySelector(':scope > .bar').append(restore);
 }
 

@@ -9,7 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** A photo or video that the user deleted through PhotoPack and that still lies in the recycle bin. */
-data class Recycled(val folderId: String, val path: String, val name: String)
+data class Recycled(val folderId: String, val path: String, val name: String, val takenAt: String = "", val deletedAt: String = "")
 
 /** What the user has deleted, newest first; nobody else's deletions are in it. */
 suspend fun PhotoPackApi.recycled(): ApiResult<List<Recycled>> = getJson("/recycle") { element ->
@@ -19,6 +19,8 @@ suspend fun PhotoPackApi.recycled(): ApiResult<List<Recycled>> = getJson("/recyc
             folderId = o["folder_id"].asText() ?: return@mapNotNull null,
             path = o["path"].asText() ?: return@mapNotNull null,
             name = o["name"].asText().orEmpty(),
+            takenAt = o["taken_at"].asText().orEmpty(),
+            deletedAt = o["deleted_at"].asText().orEmpty(),
         )
     }
 }
@@ -30,7 +32,18 @@ suspend fun PhotoPackApi.recycledThumbnail(item: Recycled): ByteArray? {
 }
 
 /** Puts files back where they lay. Returns how many could not be; null when the server could not be asked. */
-suspend fun PhotoPackApi.restore(items: List<Recycled>): Int? {
+suspend fun PhotoPackApi.restore(items: List<Recycled>): Int? = inChunks("/recycle/restore", "restored", items)
+
+/** Deletes these files of the recycle bin for good. Returns as [restore] does. */
+suspend fun PhotoPackApi.purge(items: List<Recycled>): Int? = inChunks("/recycle/purge", "purged", items)
+
+/** Deletes everything that the user has in the recycle bin for good. Returns as [restore] does. */
+suspend fun PhotoPackApi.emptyRecycleBin(): Int? {
+    val o = post("/recycle/purge", buildJsonObject { put("all", true) }) ?: return null
+    return (o["failed"] as? JsonArray)?.size
+}
+
+private suspend fun PhotoPackApi.inChunks(route: String, done: String, items: List<Recycled>): Int? {
     var failed = 0
     for (chunk in items.chunked(500)) {
         val body = buildJsonObject {
@@ -41,15 +54,19 @@ suspend fun PhotoPackApi.restore(items: List<Recycled>): Int? {
                 }
             }))
         }
-        val (status, bytes) = send(HttpMethod.Post, "/recycle/restore", body = body.toString()) ?: return null
-        if (status !in 200..299) return null
-        val o = try {
-            Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject
-        } catch (e: IllegalArgumentException) {
-            null
-        } ?: return null
-        val restored = (o["restored"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
-        failed += chunk.size - restored
+        val o = post(route, body) ?: return null
+        val count = (o[done] as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
+        failed += chunk.size - count
     }
     return failed
+}
+
+private suspend fun PhotoPackApi.post(route: String, body: JsonObject): JsonObject? {
+    val (status, bytes) = send(HttpMethod.Post, route, body = body.toString()) ?: return null
+    if (status !in 200..299) return null
+    return try {
+        Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject
+    } catch (e: IllegalArgumentException) {
+        null
+    }
 }
