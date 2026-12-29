@@ -3301,7 +3301,7 @@ async function peopleOnPhoto(p, added) {
   match();
   // The window in its full height: the large picture, the names in a list that rolls, the name field at the bottom.
   dialog(t('Add person'), h('div.tagger', null, stage, names, known,
-    h('div.tools', null, name, btn(t('+ Add'), () => add(name.value))))).classList.add('full', 'add-person');
+    h('div.tools', null, name, btn(t('+ Add'), () => add(name.value))))).classList.add('add-person');
 }
 
 const FILTERS = [['Original', 1, 1, 1], ['B&W', 1, 1, 1, true], ['Warm', 1.1, 1, 0.9], ['Cool', 0.9, 1, 1.1]];
