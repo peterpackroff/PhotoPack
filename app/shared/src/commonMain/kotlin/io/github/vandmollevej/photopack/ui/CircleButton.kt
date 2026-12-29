@@ -55,18 +55,27 @@ internal fun Modifier.glass(color: Color): Modifier {
     return hazeEffect(state, style)
 }
 
-// The owner's choice (2026-12-29, "A · 40 %"): brown over the top of the photos as they scroll under the status bar, full
-// down to three quarters of the top buttons and then fading out.
+// The owner's choice (2026-12-29, "A · 40 %"): brown over the top of the photos as they scroll under the status bar. It
+// ends as softly as the header of the iPhone's own Photos app does (the owner, 2026-12-29).
 private const val TopFadeAlpha = 0.4f
-private val TopFadeOut = 42.dp
+
+// Measured on the owner's picture of the Library of Photos (1206 px for 402 pt, status bar 62 pt): how far below the status
+// bar the fade has how much of its strength left. It is used for the colour and for the blur.
+private val TopFadeCurve = listOf(
+    -12 to 0.98f, -2 to 0.94f, 11 to 0.87f, 25 to 0.74f, 38 to 0.60f,
+    51 to 0.42f, 65 to 0.27f, 71 to 0.17f, 78 to 0.11f, 85 to 0.05f, 98 to 0f,
+)
 
 /** The brown fade at the top of the screen, which also blurs the [state] under it. It takes no touches. */
 @Composable
 internal fun TopFade(state: HazeState, statusTop: Dp, modifier: Modifier = Modifier) {
-    val full = statusTop + TopButtonSize * 0.75f
-    val end = full + TopFadeOut
-    val hold = full / end
-    val brown = PhotoPackColors.Brown.copy(alpha = TopFadeAlpha)
+    val end = statusTop + TopFadeCurve.last().first.dp
+    // From the very top down to the end; a low status bar puts the first measured points above the screen.
+    val curve = listOf(0f to 1f) + TopFadeCurve
+        .map { (below, strength) -> (statusTop + below.dp) / end to strength }
+        .filter { it.first > 0f }
+    fun fade(color: Color, alpha: Float) =
+        Brush.verticalGradient(*curve.map { (at, strength) -> at to color.copy(alpha = alpha * strength) }.toTypedArray())
     val style = HazeStyle(
         backgroundColor = PhotoPackColors.Cream,
         tint = HazeTint(Color.Transparent),
@@ -75,8 +84,8 @@ internal fun TopFade(state: HazeState, statusTop: Dp, modifier: Modifier = Modif
     )
     Box(
         modifier.fillMaxWidth().height(end)
-            .hazeEffect(state, style) { mask = Brush.verticalGradient(hold to Color.Black, 1f to Color.Transparent) }
-            .background(Brush.verticalGradient(0f to brown, hold to brown, 1f to PhotoPackColors.Brown.copy(alpha = 0f))),
+            .hazeEffect(state, style) { mask = fade(Color.Black, 1f) }
+            .background(fade(PhotoPackColors.Brown, TopFadeAlpha)),
     )
 }
 

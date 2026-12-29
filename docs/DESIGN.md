@@ -264,3 +264,8 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 ## Thumbnails under an opened photo (the owner, 2026-12-29; app and web)
 
 - Each thumbnail has the height of the strip (64 dp, the chosen one 80 dp) and the width of its own shape: nothing is cut off, also not by the blue frame of the chosen one. The chosen one stays in the middle.
+
+## The end of the header (the owner, 2026-12-29; app and web)
+
+- The brown fade and the blur at the top no longer stay full and then stop over 42 dp: they thin out softly, as the header of the iPhone's own Photos app does. Colour, strength (40 %) and blur (20 dp) are unchanged.
+- The curve is measured on the owner's picture of the Library in Photos (strength left at dp below the status bar): -12: 98 %, -2: 94 %, 11: 87 %, 25: 74 %, 38: 60 %, 51: 42 %, 65: 27 %, 71: 17 %, 78: 11 %, 85: 5 %, 98: 0. The web page has no status bar and counts from the top of the header.

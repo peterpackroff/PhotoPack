@@ -222,9 +222,9 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 /* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
 #page{position:relative}
 #page>header:not(.sel):has(+.me+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
-#page>header:not(.sel):has(+.me+main)::before,#page>header:not(.sel):has(+.me+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:96px;z-index:-1;pointer-events:none}
-#page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(#000 54px,transparent);-webkit-mask-image:linear-gradient(#000 54px,transparent)}
-#page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C66 54px,#62200C00)}
+#page>header:not(.sel):has(+.me+main)::before,#page>header:not(.sel):has(+.me+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:98px;z-index:-1;pointer-events:none}
+#page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px);-webkit-mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px)}
+#page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C5F 0px,#62200C59 11px,#62200C4B 25px,#62200C3D 38px,#62200C2B 51px,#62200C1C 65px,#62200C11 71px,#62200C0B 78px,#62200C05 85px,#62200C00 98px)}
 #page>header:not(.sel)+.me+main{padding-top:72px;scroll-padding-top:72px}
 /* A Save button while the save is on its way: it fills with blue from the left and waits at 90 % (the owner, 2026-12-29). */
 .btn.saving{position:relative;overflow:hidden;background:#F9F2E6;color:#62200C;border-color:#0255C9;cursor:default}
