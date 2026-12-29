@@ -2153,6 +2153,7 @@ async function showPerson(person) {
   // A tapped face is shown large: say that it is not this person, or leave it. Closing goes back to the faces.
   const large = (id) => {
     const d = dialog('', h('div.stage', null, h('span.ph.card', null, facePic(id))),
+      h('div.savebar', null, btn(t('Not a person'), async () => { await api('POST', 'faces/' + id + '/ignore'); await faces(); }, true)),
       h('div.foot.pair', null, btn(t('Not {0}', person.name || t('Unnamed')), async () => { await api('POST', 'faces/' + id + '/unassign'); await faces(); }), btn(t('Cancel'), faces, true)));
     d.classList.add('big');
     d.querySelector('.top button').onclick = act(faces);
