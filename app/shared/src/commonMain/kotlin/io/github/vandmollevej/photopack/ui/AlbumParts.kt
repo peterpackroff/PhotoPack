@@ -126,7 +126,7 @@ internal fun AlbumGrid(
                 AlbumTile(album, thumbnails, Modifier.clickable(role = Role.Button) { onOpen(album) }, label(album))
             }
         }
-        ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(bottom = contentPadding.calculateBottomPadding()))
+        ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()))
     }
 }
 

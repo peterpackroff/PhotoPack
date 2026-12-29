@@ -147,7 +147,8 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 @Composable
 internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding - (CircleSize - TopButtonSize) / 2),
+        // Right under the status bar, as the iPhone's own buttons stand (the owner, 2026-12-29).
+        modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {

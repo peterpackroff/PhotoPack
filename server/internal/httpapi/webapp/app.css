@@ -197,3 +197,10 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .recycle .purge{display:block;margin:24px 0 0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 .squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .drop.sorts{width:max-content}.sorts .r{gap:12px}.sorts .r b{width:24px}
+/* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
+#page{position:relative}
+#page>header:not(.sel):has(+.me+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
+#page>header:not(.sel):has(+.me+main)::before,#page>header:not(.sel):has(+.me+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:96px;z-index:-1;pointer-events:none}
+#page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(#000 54px,transparent);-webkit-mask-image:linear-gradient(#000 54px,transparent)}
+#page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C66 54px,#62200C00)}
+#page>header:not(.sel)+.me+main{padding-top:72px;scroll-padding-top:72px}

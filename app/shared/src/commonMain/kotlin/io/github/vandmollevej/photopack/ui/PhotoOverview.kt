@@ -117,6 +117,8 @@ fun PhotoOverview(
     top: List<@Composable () -> Unit> = emptyList(),
     /** Each title stands in a dividing line, as in the photos of a place. */
     ruledTitles: Boolean = false,
+    /** Room above the first photo, for a list that goes on under the status bar and the top buttons. */
+    topPadding: Dp = 0.dp,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
@@ -131,7 +133,7 @@ fun PhotoOverview(
         }
     }
     val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
-    val padding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding)
+    val padding = PaddingValues(start = 8.dp, top = topPadding, end = 8.dp, bottom = bottomPadding)
     val drag = remember { DragMarking<String>() }
     val ordered = remember(sections) { sections.flatMap { section -> section.photos.map { it.id } } }
     val cell: @Composable (Photo) -> Unit = { photo ->
@@ -219,7 +221,7 @@ fun PhotoOverview(
         }
         // A list that begins with albums has their scroll bar.
         if (top.isNotEmpty() && mode != ViewMode.ActualSize && mode != ViewMode.Adapted) {
-            ScrollBar(gridState, Modifier.matchParentSize().padding(bottom = bottomPadding))
+            ScrollBar(gridState, Modifier.matchParentSize().padding(top = topPadding, bottom = bottomPadding))
         }
     }
 }
