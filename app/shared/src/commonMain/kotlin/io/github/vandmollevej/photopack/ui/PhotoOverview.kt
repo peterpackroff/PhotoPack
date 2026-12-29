@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -88,7 +90,6 @@ import io.github.vandmollevej.photopack.domain.Zoom
 import io.github.vandmollevej.photopack.domain.aspect
 import io.github.vandmollevej.photopack.domain.byTime
 import io.github.vandmollevej.photopack.domain.groupTimeline
-import io.github.vandmollevej.photopack.domain.uprightAspect
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
@@ -164,7 +165,7 @@ fun PhotoOverview(
     LaunchedEffect(jumpTo, sections) {
         val wanted = jumpTo ?: return@LaunchedEffect
         val index = indexOf(sections, wanted, period) ?: return@LaunchedEffect
-        if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) staggeredState.scrollToItem(index) else gridState.scrollToItem(index)
+        if (mode == ViewMode.ActualSize) staggeredState.scrollToItem(index) else gridState.scrollToItem(index)
         onJumped()
     }
     val marking = Modifier.dragMarking(
@@ -172,14 +173,14 @@ fun PhotoOverview(
         ordered = ordered,
         marked = selection.ids,
         selecting = tapSelects || selection.isSelecting,
-        list = if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) staggeredState else gridState,
+        list = if (mode == ViewMode.ActualSize) staggeredState else gridState,
         bottomPadding = bottomPadding,
         onMarked = { onSelectionChange(Selection(it)) },
     )
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
-            if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) {
+            if (mode == ViewMode.ActualSize) {
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(across),
                     state = staggeredState,
@@ -226,7 +227,7 @@ fun PhotoOverview(
             }
         }
         // A list that begins with albums has their scroll bar.
-        if (top.isNotEmpty() && mode != ViewMode.ActualSize && mode != ViewMode.Adapted) {
+        if (top.isNotEmpty() && mode != ViewMode.ActualSize) {
             ScrollBar(gridState, Modifier.matchParentSize().padding(top = topPadding, bottom = bottomPadding))
         }
     }
@@ -250,6 +251,10 @@ private fun indexOf(sections: List<Section>, wanted: String, period: Zoom?): Int
     }
     return null
 }
+
+/** The shape of every photo of the all portrait view, and the side of the pictures of the detail list. */
+private const val PortraitAspect = 3f / 4f
+private val DetailPictureSize = 72.dp
 
 /** The key of the one section of a view without dates. */
 private const val OneRun = "all"
@@ -315,21 +320,21 @@ private fun PhotoCell(
     modifier: Modifier = Modifier,
 ) {
     val ratio = when (mode) {
-        ViewMode.Filled, ViewMode.Squares -> 1f
-        ViewMode.ActualSize, ViewMode.Detail -> photo.aspect()
-        ViewMode.Adapted -> photo.uprightAspect()
+        ViewMode.Filled, ViewMode.Squares, ViewMode.Detail -> 1f
+        ViewMode.ActualSize -> photo.aspect()
+        ViewMode.Adapted -> PortraitAspect
     }
     // Squares are cut square by the server; the other views keep the shape. One column is wide, so it gets the large size.
-    val fit = if (mode.square) ThumbFit.Square else ThumbFit.Original
-    val size = if (mode == ViewMode.Detail) ThumbSize.Large else ThumbSize.Medium
+    val fit = if (mode.square || mode == ViewMode.Detail) ThumbFit.Square else ThumbFit.Original
+    val size = ThumbSize.Medium
+    // In the all portrait view a landscape photo is turned a quarter, so that it stands upright (requirement R40).
+    val turn = if (mode == ViewMode.Adapted && photo.aspect() > 1f) (photo.turn + 90) % 360 else photo.turn
     // The request starts when the cell comes on the screen and is cancelled when it leaves, so scrolling fast does not queue
     // up pictures that nobody sees.
-    val picture by rememberPicture(photo.id, photo.turn, fit, size, thumbnails) { thumbnails?.load(photo.id, size, fit, photo.turn) }
+    val picture by rememberPicture(photo.id, turn, fit, size, thumbnails) { thumbnails?.load(photo.id, size, fit, turn) }
     // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
     val tap by rememberUpdatedState(onTap)
-    val frame = Modifier
-        .fillMaxWidth()
-        .aspectRatio(ratio)
+    val frame = (if (mode == ViewMode.Detail) Modifier.size(DetailPictureSize) else Modifier.fillMaxWidth().aspectRatio(ratio))
         // Nothing is drawn where a picture is missing. While marking, the frame shows, so that the mark circle can be seen.
         .then(if (selecting) Modifier.background(PhotoPackColors.Edge) else Modifier)
         .pointerInput(photo.id) {
@@ -340,7 +345,7 @@ private fun PhotoCell(
         .pointerInput(photo.id) {
             detectHorizontalDragGestures { change, _ -> change.consume() }
         }
-    Column(modifier) {
+    val image: @Composable () -> Unit = {
         Box(frame.loadingGradient(picture.loading && thumbnails != null)) {
             picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             if (photo.sharedIn.isNotEmpty()) SharedMark(Modifier.align(Alignment.BottomStart).padding(8.dp))
@@ -356,13 +361,19 @@ private fun PhotoCell(
                 }
             }
         }
-        if (mode == ViewMode.Detail) {
-            val kind = when (photo.kind) {
-                MediaKind.Photo -> stringResource(Res.string.kind_photo)
-                MediaKind.Live -> stringResource(Res.string.kind_live)
-                MediaKind.Video -> stringResource(Res.string.kind_video)
-            }
-            Text("$kind, ${photo.width} x ${photo.height}", color = PhotoPackColors.Brown, modifier = Modifier.padding(vertical = 4.dp))
+    }
+    if (mode != ViewMode.Detail) {
+        Box(modifier) { image() }
+        return
+    }
+    // A row of the list: the picture, and beside it the name, the date and the place.
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        image()
+        Column(Modifier.weight(1f).clickable(onClick = onTap)) {
+            val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
+            Text(photo.name, color = PhotoPackColors.Brown, maxLines = 1)
+            Text("${date.day}. ${MonthNames[date.month - 1]} ${date.year}", color = PhotoPackColors.Brown, maxLines = 1)
+            photo.place?.let { Text(it, color = PhotoPackColors.Brown, maxLines = 1) }
         }
     }
 }

@@ -33,4 +33,6 @@ data class Photo(
     val place: String? = null,
     /** Apple's HEIC format, which the server cannot read: a sharp picture of it is made on the phone. */
     val heic: Boolean = false,
+    /** The name of the file. */
+    val name: String = "",
 )

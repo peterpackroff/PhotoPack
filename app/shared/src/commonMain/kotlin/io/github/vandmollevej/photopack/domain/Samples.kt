@@ -25,5 +25,3 @@ fun samplePhotos(count: Int = 48): List<Photo> {
 /** Width divided by height of the picture as it was taken; 1 when the size is not known. */
 fun Photo.aspect(): Float = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else 1f
 
-/** The same picture turned upright: always at most 1 (taller than wide), used by the adapted view. */
-fun Photo.uprightAspect(): Float = aspect().let { if (it > 1f) 1f / it else it }

@@ -27,7 +27,7 @@ class DomainTest {
             seen += mode
         }
         assertEquals(
-            listOf(ViewMode.Filled, ViewMode.Squares, ViewMode.ActualSize, ViewMode.Adapted, ViewMode.Detail, ViewMode.Filled),
+            listOf(ViewMode.Filled, ViewMode.Adapted, ViewMode.ActualSize, ViewMode.Squares, ViewMode.Detail, ViewMode.Filled),
             seen,
         )
     }

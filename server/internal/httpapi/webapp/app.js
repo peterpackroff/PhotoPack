@@ -608,8 +608,22 @@ async function logOut() {
 }
 
 // ---- the library ----
-const VIEWS = ['filled', 'squares', 'actual', 'adapted', 'detail'];
+const VIEWS = ['filled', 'adapted', 'actual', 'squares', 'detail'];
 const VIEW_NAMES = { filled: 'Filled', squares: 'Squares', actual: 'Actual size', adapted: 'Adapted', detail: 'Detail' };
+// The owner's own icons of the views, as in the app (ui/ViewSymbols.kt).
+const VIEW_ICONS = {
+  filled: 'M0 0h8v8h-8zM10 0h8v8h-8zM20 0h8v8h-8zM0 10h8v8h-8zM10 10h8v8h-8zM20 10h8v8h-8zM0 20h8v8h-8zM10 20h8v8h-8zM20 20h8v8h-8z',
+  adapted: 'M0 0h8v13h-8zM10 0h8v13h-8zM20 0h8v13h-8zM0 15h8v13h-8zM10 15h8v13h-8zM20 15h8v13h-8z',
+  actual: 'M0 1.5h8v5h-8zM11.5 0h5v8h-5zM20 1.5h8v5h-8zM1.5 10h5v8h-5zM10 11.5h8v5h-8zM20 11.5h8v5h-8zM1.5 20h5v8h-5zM10 21.5h8v5h-8zM21.5 20h5v8h-5z',
+  squares: 'M20 0h8v8h-8zM0 10h8v8h-8zM10 10h8v8h-8zM20 10h8v8h-8zM10 20h8v8h-8zM20 20h8v8h-8z',
+  detail: 'M0 0h8v8h-8zM10 1h18v2h-18zM10 5h12v2h-12zM0 10h8v8h-8zM10 11h18v2h-18zM10 15h12v2h-12zM0 20h8v8h-8zM10 21h18v2h-18zM10 25h12v2h-12z',
+};
+const viewIcon = (view) => {
+  const s = svg('');
+  s.setAttribute('viewBox', '0 0 28 28');
+  s.firstChild.setAttribute('d', VIEW_ICONS[view]);
+  return s;
+};
 const lib = { photos: [], folders: [], loading: false, run: 0 };
 const state = {
   tab: 'photos', period: 'All', sort: 'captured', oldestFirst: false, filter: 'all', media: '', view: store.get('view', 'actual'),
@@ -701,7 +715,14 @@ const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, roun
 
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
-  const view = btn(t(VIEW_NAMES[state.view]), () => { state.view = VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS.length]; store.set('view', state.view); refresh(); }, true);
+  const view = round('', t(VIEW_NAMES[state.view]), () => {
+    state.view = VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS.length];
+    store.set('view', state.view);
+    view.title = view.ariaLabel = t(VIEW_NAMES[state.view]);
+    view.replaceChildren(viewIcon(state.view));
+    refresh();
+  });
+  view.replaceChildren(viewIcon(state.view));
   return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), view, round('menu', t('Menu'), menuBox), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
 }
 let currentList = [];
@@ -808,7 +829,7 @@ function showPlaceSet(title, items, back, ...tools) {
 
 // Sections are drawn as they are scrolled to, so that a library of many thousand photos stays quick.
 function grid(main, list, view) {
-  const dated = view === 'squares' || view === 'actual';
+  const dated = view === 'squares';
   const sections = [];
   if (dated) {
     for (const p of list) {
@@ -886,10 +907,14 @@ function rowsOf(items, view, list, main) {
     flush(false);
     return out;
   }
-  if (view === 'detail') return h('div.detail', null, items.map((p) => { const c = cell(p, list, main); c.style.aspectRatio = p.width && p.height ? p.width + '/' + p.height : '1'; return h('div', null, c, h('div', null, p.name + ' · ' + day(p.taken_at))); }));
-  return h('div.squares' + (view === 'filled' ? '.tight' : ''), null, items.map((p) => {
+  if (view === 'detail') return h('div.squares.list', null, items.map((p) => {
     const c = cell(p, list, main);
-    if (view === 'adapted' && p.width > p.height) c.querySelector('img').classList.add('turned');
+    return h('div.line', null, c, h('div', { onclick: () => c.click() }, h('span', null, p.name), h('span', null, day(p.taken_at)), p.place ? h('span', null, p.place) : null));
+  }));
+  return h('div.squares' + (view === 'filled' ? '.tight' : view === 'adapted' ? '.upright' : ''), null, items.map((p) => {
+    const c = cell(p, list, main);
+    const sideways = p.turn === 90 || p.turn === 270;
+    if (view === 'adapted' && (sideways ? p.height > p.width : p.width > p.height)) c.querySelector('img').classList.add('turned');
     return c;
   }));
 }
