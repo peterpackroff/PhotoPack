@@ -50,6 +50,15 @@ const h = (tag, props, ...kids) => {
   return e;
 };
 const btn = (text, run, plain) => h('button.btn' + (plain ? '.o' : ''), { onclick: act(run) }, text);
+// A Save button shows "Saving..." and fills with blue while the save is on its way, and cannot be pressed again.
+const whileSaving = async (button, run) => {
+  if (button.classList.contains('saving')) return;
+  const label = button.textContent;
+  button.classList.add('saving');
+  button.replaceChildren(h('span', null, t('Saving...')), h('span.fill', { ariaHidden: 'true' }, t('Saving...')));
+  try { await run(); } finally { button.classList.remove('saving'); button.replaceChildren(label); }
+};
+const saveBtn = (run) => { const b = h('button.btn', { onclick: act(() => whileSaving(b, run)) }, t('Save')); return b; };
 // Delete and Share are always shown as their icons, never as the words alone.
 const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
@@ -281,7 +290,7 @@ async function showStart() {
     const state = await (await fetch(base + 'api/v1/web/passkey', { headers })).json();
     // After a change of language: straight back in, if the passkey still holds.
     if (state.registered && sessionStorage.getItem('pp.settings') && (await fetch(base + 'api/v1/folders', { headers })).ok) { await openLibrary(); return; }
-    if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), btn(t('Log out'), logOut, true)); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
+    if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory'))); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
     if (state.registered && state.verified && !faceEvery()) await openLibrary();
     else if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
     else {
@@ -866,7 +875,7 @@ function deleteBox(ids, after) {
 function dateBox(ids) {
   const first = lib.photos.find((p) => p.id === ids[0]);
   const input = field(t('Date'), first ? first.taken_at.slice(0, 16) : '', 'datetime-local');
-  dialog(t('Date'), input, atEnd(btn(t('Save'), () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
+  dialog(t('Date'), input, atEnd(saveBtn(() => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
 }
 
 // ---- the menu of the three dots ----
@@ -941,7 +950,7 @@ async function tagBox(ids) {
     const name = field(t('New tag'), draft.name);
     name.oninput = () => { draft.name = name.value; };
     const add = h('button.addicon.link', { onclick: act(() => { closeLayer(); return pickIcon(draft.icon, (icon) => { draft.icon = icon; newTag(draft); }, () => newTag(draft)); }) }, t('+ Add icon'));
-    dialog(t('New tag'), name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(btn(t('Save'), () => {
+    dialog(t('New tag'), name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(saveBtn(() => {
       const tag = draft.name.trim();
       if (!tag) return;
       chosen.add(tag);
@@ -1299,7 +1308,7 @@ async function newPlace(kept) {
   const address = field(t('Search address'), draft.query);
   const found = h('div.found');
   const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: t('Radius'), ariaLabel: t('Radius') }), h('span.metres'), h('div.over-map', null, address, found));
-  const save = btn(t('Save'), async () => {
+  const save = saveBtn(async () => {
     await api('POST', 'myplaces', { name: draft.name.trim(), icon: draft.icon, latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address });
     await showPlaces();
   });
@@ -1550,7 +1559,7 @@ async function showPerson(person) {
   const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
   const rename = () => {
     const name = field(t('Name'), person.name);
-    dialog(t('Rename'), name, btn(t('Save'), async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
+    dialog(t('Rename'), name, saveBtn(async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
   };
   const faces = async () => {
     const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
@@ -1649,7 +1658,7 @@ async function showTraining() {
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
       h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
     name,
-    h('div.tools', null, btn(t('Save'), () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
+    h('div.tools', null, saveBtn(() => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
     h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
@@ -1828,7 +1837,7 @@ async function showShares(scope) {
     const password = field(t('New password'), '', 'password');
     const patch = async (body) => { await api('PATCH', 'shares/' + s.id, body); closeLayer(); await showShares(scope); };
     dialog(s.title || t('Change'), days, s.kind === 'link' ? password : null,
-      btn(t('Save'), () => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
+      saveBtn(() => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
       s.password_protected ? btn(t('Remove password'), () => patch({ password: '' }), true) : null, cancel());
   };
   const open = async (s) => {
@@ -2166,18 +2175,21 @@ async function editPicture(p, saved) {
     const color = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
     const c = s.crop, cropped = c.x > 0.001 || c.y > 0.001 || c.w < 0.999 || c.h < 0.999;
     if (!s.rotate && !s.flip && !s.angle && !cropped && !color) return;
-    const send = async (mode) => {
+    const send = (mode) => {
       closeLayer();
-      await api('POST', 'photos/' + encodeURIComponent(p.id) + '/edit', { mode, rotate: s.rotate, flip: s.flip, angle: s.angle, crop: cropped ? c : undefined, color: color || undefined });
-      close();
-      if (mode === 'overwrite') await forgetPictures(p.id);
-      say(t('Saved.'));
-      await saved();
+      return whileSaving(saveButton, async () => {
+        await api('POST', 'photos/' + encodeURIComponent(p.id) + '/edit', { mode, rotate: s.rotate, flip: s.flip, angle: s.angle, crop: cropped ? c : undefined, color: color || undefined });
+        close();
+        if (mode === 'overwrite') await forgetPictures(p.id);
+        say(t('Saved.'));
+        await saved();
+      });
     };
     dialog(t('Overwriting cannot be undone.'), btn(t('Save as a copy'), () => send('copy')), btn(t('Overwrite the original'), () => send('overwrite'), true));
   };
+  const saveButton = h('button.btn', { onclick: act(() => save()) }, t('Save'));
   controls(); paint();
-  close = panel(t('Edit'), btn(t('Save'), save), h('main.tagger', null, stage, tools));
+  close = panel(t('Edit'), saveButton, h('main.tagger', null, stage, tools));
 }
 // The file has changed: its pictures are fetched anew, past what the browser has kept.
 async function forgetPictures(id) {
@@ -2239,11 +2251,12 @@ function detailsList(p, symbolsRead, redrawn, edits) {
     redrawn();
     loadPhotos();
   });
-  const saveBar = h('div.savebar', null, h('button.btn', { onclick: save }, t('Save')));
+  const saveButton = saveBtn(save);
+  const saveBar = h('div.savebar', null, saveButton);
   const changed = () => { saveBar.hidden = newName(edits) === null && newCaption(edits) === null; };
   caption.oninput = () => { edits.caption = caption.value; changed(); };
   name.oninput = () => { edits.name = name.value; changed(); };
-  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') save(); };
+  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
   changed();
   const taken = new Date(p.taken_at);
   const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);

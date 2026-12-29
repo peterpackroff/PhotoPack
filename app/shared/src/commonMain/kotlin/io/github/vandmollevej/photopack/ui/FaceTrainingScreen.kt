@@ -223,6 +223,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             onClick = { controller.name(typed) },
             modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             enabled = canAnswer && typed.isNotBlank(),
+            saving = state.busy && state.saving,
         )
         Row(
             Modifier.widthIn(max = 420.dp).fillMaxWidth(),
