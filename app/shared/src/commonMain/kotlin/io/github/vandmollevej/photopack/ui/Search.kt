@@ -556,22 +556,12 @@ internal fun SortRow(order: SortOrder, onClick: () -> Unit) {
 
 private val SortArrowSize = 18.dp
 
-/** The box of the sort icon: no cross (the owner, 2026-12-28), only as wide as its lines (2026-12-29). */
-@Composable
-internal fun SortBox(orders: List<SortOrder>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
-    BoxOverlay(onDismiss, cross = false, narrow = true) {
-        Column {
-            orders.forEachIndexed { index, order -> SortRow(order) { onChoose(index) } }
-        }
-    }
-}
-
 /**
  * The box of the sort icon, only as wide as its words and under the button, with no cross and no ticks: an arrow stands
- * at the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
+ * right after the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
  */
 @Composable
-internal fun ArrowSortBox(orders: List<String>, chosen: Int, ascending: Boolean, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+internal fun SortBox(orders: List<SortOrder>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
         Column(
@@ -585,18 +575,7 @@ internal fun ArrowSortBox(orders: List<String>, chosen: Int, ascending: Boolean,
                 .border(1.dp, PhotoPackColors.Edge, BoxShape)
                 .padding(EdgePadding),
         ) {
-            orders.forEachIndexed { index, name ->
-                Row(
-                    Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button) { onChoose(index) }.semantics { selected = index == chosen },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(name, color = PhotoPackColors.Brown, maxLines = 1, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(TopIconSize)) {
-                        if (index == chosen) Icon(if (ascending) SearchSymbols.ArrowUp else SearchSymbols.ArrowDown, contentDescription = null, tint = PhotoPackColors.Brown)
-                    }
-                }
-            }
+            orders.forEachIndexed { index, order -> SortRow(order) { onChoose(index) } }
         }
     }
 }

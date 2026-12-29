@@ -1902,12 +1902,12 @@ async function showRecycle() {
   const main = h('main.recycle');
   const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
   const sort = round('swap_vert', t('Sort'), () => {
-    const line = (by, label) => h('button.r', { onclick: act(() => {
+    const line = (by, label) => sortRow(t(label), order.by === by, order.up, () => {
       order = { by, up: order.by === by ? !order.up : by === 'name' };
       store.set('recycleSort', order); closeLayer(); draw();
-    }) }, h('span', null, t(label)), h('b', null, order.by === by ? svg(order.up ? 'arrow_upward' : 'arrow_downward', 24) : ''));
+    });
     menu(line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
-    layer.lastChild.classList.add('sorts');
+    layer.lastChild.classList.add('sort');
   });
   const draw = () => {
     const label = t(asList ? 'Grid' : 'List');

@@ -1,6 +1,5 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -146,8 +145,6 @@ internal fun BoxOverlay(
     large: Boolean = false,
     /** False for a box without the cross: it is closed by the button that opened it, or a touch outside it. */
     cross: Boolean = true,
-    /** Only as wide as what is in it, at the right. */
-    narrow: Boolean = false,
     /** The box reaches down to the bottom (or the bar), for a grid or a list that fills it. */
     tall: Boolean = large,
     /** The content fills the box to its edges, as a map does, and the cross lies on top of it. */
@@ -200,7 +197,7 @@ internal fun BoxOverlay(
                     .pointerInput(Unit) { detectTapGestures { } }
                     // Not so wide that nothing is left to close it on.
                     .widthIn(max = 420.dp)
-                    .then(if (narrow) Modifier.width(IntrinsicSize.Max) else Modifier.fillMaxWidth())
+                    .fillMaxWidth()
                     .then(if (tall) Modifier.fillMaxHeight() else Modifier)
                     .padding(BoxPadding),
                 verticalArrangement = Arrangement.spacedBy(ButtonGap),
@@ -236,7 +233,7 @@ internal fun BoxOverlay(
             Column(if (bottom == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(bottom)) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(insets)).padding(top = top),
-                    contentAlignment = if (narrow) Alignment.TopEnd else Alignment.TopCenter,
+                    contentAlignment = Alignment.TopCenter,
                 ) { box() }
                 if (bar != null) BottomBar(bar)
             }
