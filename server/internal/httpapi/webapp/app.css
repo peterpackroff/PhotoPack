@@ -240,6 +240,8 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .btn.o.brown{border-color:#62200C}.foot.pair{gap:12px}.foot[hidden],.btn[hidden]{display:none}
 i.tick.filter{color:#62200C;overflow:visible}i.tick.filter svg{flex:none}
 .drop.sorts .seg{align-self:stretch}
+.drop.sorts.wide{width:420px;max-width:calc(100% - 16px)}
+@media (max-width:700px){.drop.sorts.wide{left:8px;right:8px!important;width:auto;max-width:none}}
 /* The setup of the first login, and a file held over the page. */
 main.guide{width:100%;max-width:640px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
 .guidebar{justify-content:space-between}.guidebar>:first-child{margin-left:0}

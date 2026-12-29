@@ -1164,11 +1164,26 @@ function filterBox(part) {
   else if (part === 'filter') menu(...kinds, ...filters);
   else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
   layer.lastChild.classList.add('sorts');
+  if (part !== 'order' && part !== 'filter') underFilter();
+}
+// The filter's box, and the lists opened from it, are wide and hang right under the icon at the top, which is blue meanwhile.
+function underFilter() {
+  const button = document.querySelector('.sub button[aria-label="' + t('Sort and filter') + '"]'), box = layer.lastChild;
+  if (!button || !button.offsetParent) return;
+  const at = button.getBoundingClientRect(), wasOn = button.classList.contains('on');
+  box.classList.add('wide');
+  box.style.top = at.bottom + 8 + 'px';
+  box.style.right = document.documentElement.clientWidth - at.right + 'px';
+  box.style.maxHeight = 'calc(100% - ' + (at.bottom + 16) + 'px)';
+  if (wasOn) return;
+  button.classList.add('on');
+  new MutationObserver((changes, seen) => { if (!box.isConnected) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
 }
 function mediaBox() {
   const media = (icon, label, value) => filterRow(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
   menu(media('photo_library', t('Photos'), 'photo'), media('motion_photos_on', t('Live Photos'), 'live'), media('play_arrow', t('Videos'), 'video'), media('screenshot', t('Screenshots'), 'screenshot'));
   layer.lastChild.classList.add('sorts');
+  underFilter();
 }
 function viewBox() {
   const zoom = (by) => () => { state.cell = Math.min(400, Math.max(90, state.cell + by)); store.set('cell', state.cell); refresh(); };
@@ -1177,6 +1192,7 @@ function viewBox() {
     h('hr'), h('small', null, t('Show:')),
     filterRow('screenshot', t('Screenshots'), () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
   layer.lastChild.classList.add('sorts');
+  underFilter();
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
@@ -2448,6 +2464,7 @@ function teamFilterBox() {
   };
   menu(pick('', t('Shared to shared album'), 0), ...team.albums.flatMap((a) => [pick(a.group, a.name, 1),
     ...a.folders.map((f) => pick(a.group + '/' + f.path, f.path.split('/').pop(), 1 + f.path.split('/').length))]));
+  underFilter();
 }
 // New photos are shared by themselves: one folder for each group, off to begin with.
 function sharingCard() {

@@ -146,6 +146,8 @@ internal fun BoxOverlay(
     cross: Boolean = true,
     /** Only as wide as what is in it, at the right. */
     narrow: Boolean = false,
+    /** A wide box that hangs under the button of the [header] that opened it, so that the two are seen to belong together. */
+    attached: Boolean = false,
     /** The box reaches down to the bottom (or the bar), for a grid or a list that fills it. */
     tall: Boolean = large,
     /** The content fills the box to its edges, as a map does, and the cross lies on top of it. */
@@ -190,7 +192,12 @@ internal fun BoxOverlay(
             {
             Column(
                 Modifier
-                    .padding(horizontal = BoxSides, vertical = EdgePadding)
+                    .padding(
+                        start = if (attached) EdgePadding else BoxSides,
+                        end = if (attached) EdgePadding else BoxSides,
+                        top = if (attached) 0.dp else EdgePadding,
+                        bottom = EdgePadding,
+                    )
                     .clip(BoxShape)
                     .background(PhotoPackColors.Cream)
                     .border(1.dp, PhotoPackColors.Edge, BoxShape)
@@ -225,7 +232,7 @@ internal fun BoxOverlay(
         if (header != null) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 header()
-                Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = if (narrow) Alignment.TopEnd else Alignment.TopCenter) { box() }
+                Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = if (narrow || attached) Alignment.TopEnd else Alignment.TopCenter) { box() }
             }
         } else {
             val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal

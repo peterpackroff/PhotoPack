@@ -164,10 +164,18 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
  * [SearchPage], and furthest right the sorting icon that opens [SortMenu]; blue while that is open.
  */
 @Composable
-internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false, filtered: Boolean = false) {
+internal fun LibraryBar(
+    onSort: () -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+    sorting: Boolean = false,
+    filtered: Boolean = false,
+    /** The room under the icons; less when a box hangs from them. */
+    bottom: Dp = EdgePadding,
+) {
     Row(
         // Right under the status bar, as the iPhone's own buttons stand (the owner, 2026-12-29).
-        modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding),
+        modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = bottom),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
@@ -273,7 +281,9 @@ internal fun SortMenu(
         onView(view.copy(filter = filter))
         onDismiss()
     }
-    BoxOverlay(onDismiss, header = header, cross = false, narrow = true) {
+    // Opened from the sorting icon at the top, the box is as wide as the large ones and hangs right under the icon (the
+    // owner, 2026-12-29).
+    BoxOverlay(onDismiss, header = header, cross = false, narrow = header == null, attached = header != null) {
         Column(Modifier.fillMaxWidth()) {
             if (periods != null) {
                 periods()

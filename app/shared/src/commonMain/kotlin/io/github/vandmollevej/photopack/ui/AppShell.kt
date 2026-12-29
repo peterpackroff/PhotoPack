@@ -1022,6 +1022,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                 searchOpen = true
                             },
                             sorting = true,
+                            bottom = 8.dp,
                         )
                     }
                 } else {
