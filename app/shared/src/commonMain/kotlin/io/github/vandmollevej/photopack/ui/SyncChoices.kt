@@ -332,22 +332,10 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         DropdownField(chosen.apply(EXAMPLE_STAMP, EXAMPLE_NAME), open) { open = !open }
         if (open) {
-            Column(Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, shape).clip(shape).padding(horizontal = TextInset, vertical = 8.dp)) {
-                NameFormat.entries.forEach { form ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = PillHeight)
-                            .selectable(selected = form == chosen, role = Role.RadioButton) {
-                                onChoose(form)
-                                open = false
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TickBox(form == chosen)
-                        Text(form.apply(EXAMPLE_STAMP, EXAMPLE_NAME), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-                    }
-                }
-            }
+            DropList(NameFormat.entries, chosen, { it.apply(EXAMPLE_STAMP, EXAMPLE_NAME) }, {
+                onChoose(it)
+                open = false
+            })
         }
     }
 }
@@ -437,10 +425,10 @@ private val GIGABYTES = (0..500).toList()
 
 /** A closed dropdown: a pill with what is chosen and an arrow down. */
 @Composable
-private fun DropdownField(text: String, open: Boolean = false, onClick: () -> Unit) {
+private fun DropdownField(text: String, open: Boolean = false, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = PillHeight).border(1.dp, PhotoPackColors.Edge, shape).clip(shape)
+        modifier.heightIn(min = PillHeight).border(1.dp, PhotoPackColors.Edge, shape).clip(shape)
             .clickable(role = Role.DropdownList, onClick = onClick).padding(horizontal = TextInset, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -464,7 +452,7 @@ internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, l
     // More air above than between the words and their field.
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldLabel(title)
-        DropdownField(label(values[at])) { open = true }
+        DropdownField(label(values[at]), modifier = Modifier.fillMaxWidth(0.5f)) { open = true }
     }
     if (!open) return
     var chosen by remember { mutableStateOf(at) }
@@ -511,22 +499,13 @@ internal fun CacheSizeChoice(cache: CacheController) {
     }
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FieldLabel(Res.string.settings_cache_size)
-        DropdownField(size(settings.maxMegabytes), open) { open = !open }
+        DropdownField(size(settings.maxMegabytes), open, Modifier.fillMaxWidth(0.5f)) { open = !open }
         if (open) {
-            CacheSettings.MAX_CHOICES.forEach { choice ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = PillHeight)
-                        .selectable(selected = choice == settings.maxMegabytes, role = Role.RadioButton) {
-                            scope.launch { cache.choose(settings.copy(maxMegabytes = choice)) }
-                            open = false
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TickBox(choice == settings.maxMegabytes)
-                    Text(size(choice), color = PhotoPackColors.Brown)
-                }
-            }
+            val sizes = CacheSettings.MAX_CHOICES.associateWith { size(it) }
+            DropList(CacheSettings.MAX_CHOICES, settings.maxMegabytes, { sizes[it].orEmpty() }, {
+                scope.launch { cache.choose(settings.copy(maxMegabytes = it)) }
+                open = false
+            })
         }
     }
 }

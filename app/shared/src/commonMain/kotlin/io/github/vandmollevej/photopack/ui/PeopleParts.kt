@@ -137,7 +137,7 @@ internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = TextInset),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = PhotoPackColors.Brown, maxLines = 1)
@@ -222,6 +222,7 @@ internal fun PeopleFaces(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
+                    modifier = TextSides,
                 )
             }
         }
@@ -301,7 +302,7 @@ internal fun GroupPage(
                         }
                         PillButton(Res.string.people_group_add, { adding = true }, Modifier.fillMaxWidth())
                     } else {
-                        Text(stringResource(Res.string.people_group_from, group.ownerName), color = PhotoPackColors.Brown)
+                        Text(stringResource(Res.string.people_group_from, group.ownerName), color = PhotoPackColors.Brown, modifier = TextSides)
                     }
                 }
             }
@@ -312,7 +313,7 @@ internal fun GroupPage(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (deleting) {
-                        Text(stringResource(Res.string.people_group_delete_ask, group.name), color = PhotoPackColors.Brown)
+                        Text(stringResource(Res.string.people_group_delete_ask, group.name), color = PhotoPackColors.Brown, modifier = TextSides)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             IconPill(SearchSymbols.Delete, Res.string.people_group_delete, {
                                 groups.delete(group.id)

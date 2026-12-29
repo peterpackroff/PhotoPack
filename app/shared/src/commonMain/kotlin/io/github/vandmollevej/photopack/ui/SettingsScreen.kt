@@ -181,7 +181,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     stringResource(Res.string.settings_clear),
                     color = PhotoPackColors.Brown,
                     textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
+                    modifier = Modifier.padding(horizontal = TextInset).align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
                         scope.launch {
                             cache.clear()
                             services.thumbnails.forget()
@@ -309,16 +309,16 @@ private fun ManageTagsScreen(services: AppServices, onBack: () -> Unit) {
                 Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
-                problem?.let { Text(it, color = PhotoPackColors.Brown) }
+                failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
+                problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
                 val now = state ?: return@Column
                 val busy = now.runs.any { it.working }
                 val may = now.writable && !busy
-                if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown)
+                if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown, modifier = TextSides)
                 if (now.tags.isEmpty()) {
-                    Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown)
+                    Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown, modifier = TextSides)
                 } else {
-                    Text(stringResource(Res.string.tag_admin_help), color = PhotoPackColors.Brown)
+                    Text(stringResource(Res.string.tag_admin_help), color = PhotoPackColors.Brown, modifier = TextSides)
                     now.tags.forEach { tag ->
                         val on = tag.name in marked
                         Row(
@@ -378,10 +378,10 @@ private fun ManageTagsScreen(services: AppServices, onBack: () -> Unit) {
                             },
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(run.date + "  " + run.user, color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
-                            Text(what, color = PhotoPackColors.Brown)
-                            Text(stringResource(Res.string.tag_admin_changed, word, run.changed, run.total), color = PhotoPackColors.Brown)
-                            if (run.failed > 0) Text(stringResource(Res.string.tag_admin_failed, run.failed), color = PhotoPackColors.Brown)
+                            Text(run.date + "  " + run.user, color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+                            Text(what, color = PhotoPackColors.Brown, modifier = TextSides)
+                            Text(stringResource(Res.string.tag_admin_changed, word, run.changed, run.total), color = PhotoPackColors.Brown, modifier = TextSides)
+                            if (run.failed > 0) Text(stringResource(Res.string.tag_admin_failed, run.failed), color = PhotoPackColors.Brown, modifier = TextSides)
                             if (run.canUndo && may) {
                                 val undo = stringResource(Res.string.tag_admin_undo_question)
                                 QuietPill(Res.string.geotags_undo, onClick = { question = undo to { services.api.undoTagRun(run.id) } }, modifier = Modifier.fillMaxWidth())
@@ -408,7 +408,7 @@ private fun ManageTagsScreen(services: AppServices, onBack: () -> Unit) {
                     })
                 },
             ) {
-                Text(text, color = PhotoPackColors.Brown)
+                Text(text, color = PhotoPackColors.Brown, modifier = TextSides)
             }
         }
     }
@@ -428,7 +428,7 @@ internal fun MinPhotos(services: AppServices) {
         }
     }
     chosen?.let { number ->
-        Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
         Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
             scope.launch {
                 when (val result = services.api.setMinPhotos(next)) {

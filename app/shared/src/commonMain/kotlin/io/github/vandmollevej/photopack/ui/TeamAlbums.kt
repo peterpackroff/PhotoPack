@@ -212,7 +212,7 @@ internal fun TeamShareBox(services: AppServices, source: TeamSource, name: Strin
         },
     ) {
         if (album == null) {
-            Text(stringResource(Res.string.team_none), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.team_none), color = PhotoPackColors.Brown, modifier = TextSides)
             return@BoxOverlay
         }
         Text(
@@ -224,6 +224,7 @@ internal fun TeamShareBox(services: AppServices, source: TeamSource, name: Strin
                 },
             ),
             color = PhotoPackColors.Brown,
+            modifier = TextSides,
         )
         when (step) {
             ShareStep.Choose -> {
@@ -237,7 +238,7 @@ internal fun TeamShareBox(services: AppServices, source: TeamSource, name: Strin
             ShareStep.Merge -> Dropdown(folder, listOf("") + album.folders.map { it.path }, { it.ifEmpty { album.name } }, { folder = it })
             ShareStep.Create -> ShareField(fresh, { fresh = it }, Res.string.team_folder_name)
         }
-        failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
+        failure?.let { Text(it.said(), color = PhotoPackColors.Brown, modifier = TextSides) }
     }
 }
 
@@ -260,7 +261,7 @@ internal fun TeamAutoChoice(services: AppServices) {
         if (team.auto.enabled) {
             team.albums.forEach { album ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(album.name, color = PhotoPackColors.Brown)
+                    Text(album.name, color = PhotoPackColors.Brown, modifier = TextSides)
                     Dropdown(
                         chosen[album.group].orEmpty(),
                         listOf("", ".") + album.folders.map { it.path },
@@ -271,7 +272,7 @@ internal fun TeamAutoChoice(services: AppServices) {
             }
             Text(stringResource(Res.string.team_can_take_back), color = PhotoPackColors.Brown)
         }
-        failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
+        failure?.let { Text(it.said(), color = PhotoPackColors.Brown, modifier = TextSides) }
     }
 }
 

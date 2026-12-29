@@ -118,7 +118,7 @@ fun LoginScreen(state: LoginUiState, onChange: (LoginForm) -> Unit, onSubmit: ()
             if (state.phase == LoginPhase.Working) {
                 Text(stringResource(Res.string.login_working), color = PhotoPackColors.Brown)
             }
-            state.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+            state.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
             LoginButton(enabled = editable, onClick = onSubmit)
         }
     }

@@ -491,7 +491,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         )
                                     }
                                     if (shown.isEmpty()) {
-                                        Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(top = if (state.phase == LibraryPhase.Failed) 0.dp else barHeight).padding(EdgePadding))
+                                        Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = TextInset).padding(top = if (state.phase == LibraryPhase.Failed) 0.dp else barHeight).padding(EdgePadding))
                                     }
                                     PhotoOverview(
                                         photos = shown,
@@ -1444,7 +1444,7 @@ private fun NoAlbums(state: AlbumsState, onRetry: () -> Unit, modifier: Modifier
     } else if (problem != null) {
         FailureMessage(problem.sentence(), onRetry = onRetry, modifier = modifier)
     } else {
-        Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown, modifier = modifier)
+        Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown, modifier = modifier.padding(horizontal = TextInset))
     }
 }
 
@@ -1465,7 +1465,7 @@ private fun ShareButton(modifier: Modifier, onClick: () -> Unit) {
         Box(Modifier.size(CircleSize).clip(CircleShape).background(PhotoPackColors.RoyalBlue.copy(alpha = ButtonAlpha)), contentAlignment = Alignment.Center) {
             Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(IconSize))
         }
-        Text(stringResource(Res.string.share_big), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.share_big), color = PhotoPackColors.Brown, modifier = TextSides)
     }
 }
 

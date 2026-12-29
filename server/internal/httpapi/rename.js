@@ -230,3 +230,61 @@
     say(t('Permissions saved.'));
   }));
 })();
+
+// Every dropdown opens our own list: narrower than the field, its sides where the straight line of the field begins, and a
+// blue line round the chosen one. The select stays as the field, so its value and events work as before.
+(() => {
+  let list = null, owner = null;
+  const close = () => { if (list) list.remove(); list = owner = null; };
+  const open = (select) => {
+    const same = owner === select;
+    close();
+    if (same || select.disabled) return;
+    const box = select.getBoundingClientRect();
+    owner = select;
+    list = document.createElement('div');
+    list.className = 'ddl';
+    list.setAttribute('role', 'listbox');
+    for (const option of select.options) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.setAttribute('role', 'option');
+      line.setAttribute('aria-selected', String(option.selected));
+      line.textContent = option.textContent;
+      line.disabled = option.disabled;
+      line.onclick = () => {
+        close();
+        if (select.value !== option.value) {
+          select.value = option.value;
+          select.dispatchEvent(new Event('input', { bubbles: true }));
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        select.focus();
+      };
+      list.append(line);
+    }
+    list.style.left = box.left + 22 + 'px';
+    list.style.minWidth = Math.max(box.width - 44, 0) + 'px';
+    (select.closest('dialog') || document.body).append(list);
+    const room = window.innerHeight - box.bottom - 12;
+    list.style.maxHeight = Math.max(room, 180) + 'px';
+    list.style.top = (room < 180 ? Math.max(box.top - list.offsetHeight - 4, 8) : box.bottom + 4) + 'px';
+    const chosen = list.querySelector('[aria-selected=true]');
+    if (chosen) chosen.focus();
+  };
+  const hit = (e) => e.target.closest && e.target.closest('select');
+  const press = (e) => { const select = hit(e); if (select) { e.preventDefault(); open(select); } else if (list && !list.contains(e.target)) close(); };
+  document.addEventListener('mousedown', press);
+  // A touch screen opens its own wheel unless the touch itself is taken.
+  let moved = false;
+  document.addEventListener('touchstart', () => { moved = false; }, { passive: true });
+  document.addEventListener('touchmove', () => { moved = true; }, { passive: true });
+  document.addEventListener('touchend', (e) => { if (!moved) press(e); }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && list) { e.stopPropagation(); close(); return; }
+    const select = hit(e);
+    if (select && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); open(select); }
+  }, true);
+  window.addEventListener('resize', close);
+  document.addEventListener('scroll', (e) => { if (list && e.target !== list) close(); }, true);
+})();

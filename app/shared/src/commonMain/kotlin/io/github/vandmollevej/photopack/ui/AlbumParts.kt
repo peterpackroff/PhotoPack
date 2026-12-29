@@ -140,7 +140,7 @@ internal fun AlbumGrid(
                 }
                 item(key = "albums-heading", span = { GridItemSpan(maxLineSpan) }) { SectionHeading(Res.string.team_albums_other) }
                 if (albums.isEmpty()) {
-                    item(key = "no-albums", span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown) }
+                    item(key = "no-albums", span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown, modifier = TextSides) }
                 }
             }
             items(albums, key = { it.key }) { album ->

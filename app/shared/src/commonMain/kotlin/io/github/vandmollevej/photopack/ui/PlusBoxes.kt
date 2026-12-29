@@ -176,7 +176,7 @@ internal fun LiveDownloadBox(count: Int, onDismiss: () -> Unit, onChoose: (video
         },
     ) {
         val question = if (count == 1) stringResource(Res.string.download_live_one) else stringResource(Res.string.download_live_many, count)
-        Text(question, color = PhotoPackColors.Brown, modifier = Modifier.fillMaxWidth())
+        Text(question, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = TextInset).fillMaxWidth())
     }
 }
 
@@ -192,7 +192,7 @@ internal fun JpgDownloadBox(count: Int, onDismiss: () -> Unit, onConvert: (doNot
         },
     ) {
         val question = if (count == 1) stringResource(Res.string.download_convert_one) else stringResource(Res.string.download_convert_many, count)
-        Text(question, color = PhotoPackColors.Brown, modifier = Modifier.fillMaxWidth())
+        Text(question, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = TextInset).fillMaxWidth())
         Row(
             Modifier.fillMaxWidth().heightIn(min = PillHeight)
                 .toggleable(value = doNotAsk, role = Role.Checkbox) { doNotAsk = it },
@@ -225,7 +225,7 @@ internal fun DeleteBox(count: Int, onDismiss: () -> Unit, warn: Boolean = false,
         }
         // The warning says what the delete does; the square at the bottom silences it.
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            Text(stringResource(Res.string.sync_delete_from_server), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.sync_delete_from_server), color = PhotoPackColors.Brown, modifier = TextSides)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = PillHeight)
                     .toggleable(value = doNotWarn, role = Role.Checkbox) { doNotWarn = it },
@@ -359,7 +359,7 @@ internal fun LocationBox(api: PhotoPackApi, onDismiss: () -> Unit, onChoose: (Ad
                 SubmitField(typed, stringResource(Res.string.places_address), { typed = it }, Modifier.fillMaxWidth(), trailing = tick) {
                     sent = typed.trim()
                 }
-                problem?.let { Text(stringResource(it), color = PhotoPackColors.Brown) }
+                problem?.let { Text(stringResource(it), color = PhotoPackColors.Brown, modifier = TextSides) }
                 if (found.isNotEmpty()) {
                     AddressList(found) { picked ->
                         chosen = picked
@@ -386,10 +386,10 @@ internal fun PickAlbum(
     onNew: () -> Unit,
 ) {
     BoxOverlay(onDismiss, scrolls = false, bar = { PillButton(Res.string.album_new_plus, onNew) }) {
-        Text(stringResource(Res.string.action_move_album), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.action_move_album), color = PhotoPackColors.Brown, modifier = TextSides)
         val writable = albums.filter { it.writable }
         if (writable.isEmpty()) {
-            Text(stringResource(if (loading) Res.string.album_loading else Res.string.album_none), color = PhotoPackColors.Brown)
+            Text(stringResource(if (loading) Res.string.album_loading else Res.string.album_none), color = PhotoPackColors.Brown, modifier = TextSides)
         } else {
             // Every folder can be chosen here, so each is named with the folders it lies in.
             AlbumGrid(writable.sortedBy { it.path.lowercase() }, thumbnails, onPick, Modifier.weight(1f, fill = false), label = { it.titlePath })
@@ -412,9 +412,9 @@ internal fun NewAlbum(
         { PillButton(Res.string.album_create, { if (name.isNotBlank()) onCreate(into.id, name.trim()) }) }
     }
     BoxOverlay(onDismiss, bar = create) {
-        Text(stringResource(Res.string.album_new), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.album_new), color = PhotoPackColors.Brown, modifier = TextSides)
         if (folder == null) {
-            Text(stringResource(Res.string.album_no_folder), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.album_no_folder), color = PhotoPackColors.Brown, modifier = TextSides)
         } else {
             ShareField(name, { name = it }, Res.string.album_name)
             if (folders.size > 1) {
@@ -463,7 +463,7 @@ internal fun TextWithPlus(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun HeicNote(onClose: () -> Unit, modifier: Modifier = Modifier) {
     Row(
-        modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, RoundedCornerShape(22.dp)).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+        modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, RoundedCornerShape(22.dp)).padding(start = TextInset, top = 4.dp, bottom = 4.dp),
     ) {
         TextWithPlus(stringResource(Res.string.heic_note), Modifier.weight(1f).padding(vertical = 10.dp))
         IconButton(onClose) {
