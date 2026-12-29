@@ -37,6 +37,7 @@ type Library interface {
 type Engine interface {
 	Analyze(img image.Image, orientation int) (*facecv.Analysis, error)
 	Turn(img image.Image, orientation int) (int, error)
+	Poses(img image.Image, orientation int) (*facecv.Analysis, error)
 }
 
 // State is what the background job is doing.
@@ -204,6 +205,7 @@ type job struct {
 	photo  store.Photo
 	// turnOnly: the faces are stored already, only which way the picture stands has not been looked at.
 	turnOnly bool
+	poseOnly bool // only the faces stored before are to be judged
 }
 
 // cycle looks at every folder with a mode once.
@@ -270,6 +272,8 @@ func (a *Analyzer) folder(ctx context.Context, folder store.Folder, scope string
 		if row, ok := done[p.ID]; ok && row.size == p.Size && row.mtime == p.ModTime.Unix() && row.model == facecv.ModelVersion {
 			if row.turn < 0 {
 				todo = append(todo, job{folder: folder, scope: scope, photo: p, turnOnly: true})
+			} else if row.poses {
+				todo = append(todo, job{folder: folder, scope: scope, photo: p, poseOnly: true})
 			}
 			continue
 		}
@@ -347,6 +351,30 @@ feed:
 	a.opt.Logf("faces: read %d photos of a folder", count.Load())
 }
 
+// poses judges the faces of a photo that were stored before that was done; the faces themselves stay as they are.
+func (a *Analyzer) poses(ctx context.Context, eng Engine, j job, img image.Image, orientation int, why string) {
+	var found *facecv.Analysis
+	if why == "" {
+		turns, err := a.svc.Turns(ctx, []string{j.photo.ID})
+		if err != nil {
+			return
+		}
+		found, err = eng.Poses(img, facecv.Turned(orientation, turns[j.photo.ID]))
+		if err != nil {
+			found = nil
+		}
+	}
+	var err error
+	if found == nil {
+		err = a.svc.keepPoses(ctx, j.photo.ID)
+	} else {
+		err = a.svc.SetPoses(ctx, j.photo.ID, found.Width, found.Height, found.Faces)
+	}
+	if err != nil && ctx.Err() == nil {
+		a.opt.Logf("faces: could not save what the faces of a photo show: %v", err)
+	}
+}
+
 // waitWhilePaused returns true when the work may go on, and false when the program is stopping. While face recognition is
 // paused or switched off it waits.
 func (a *Analyzer) waitWhilePaused(ctx context.Context) bool {
@@ -379,6 +407,10 @@ func (a *Analyzer) process(ctx context.Context, j job) {
 		TakenAt: j.photo.TakenAt, Size: j.photo.Size, ModTime: j.photo.ModTime,
 	}
 	img, orientation, why := a.load(j)
+	if j.poseOnly {
+		a.poses(ctx, eng, j, img, orientation, why)
+		return
+	}
 	var analysis *facecv.Analysis
 	if why == "" {
 		turn, err := eng.Turn(img, orientation)

@@ -1,5 +1,11 @@
 package io.github.vandmollevej.photopack.ui
 
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.DisposableEffect
 import io.github.vandmollevej.photopack.net.addTags
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
@@ -71,7 +77,46 @@ private val TagWindow = 148.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: ViewerActions, modifier: Modifier = Modifier) {
-    var saved by remember(photo.id) { mutableStateOf(0) }
+    // Each photo has its own: nothing typed or read for one is shown for the next.
+    key(photo.id) { Details(photo, services, actions, modifier) }
+}
+
+/** What has been typed and is not saved, and what was saved last. Null is untouched. */
+private class Edits {
+    var name by mutableStateOf<String?>(null)
+    var caption by mutableStateOf<String?>(null)
+    var savedName by mutableStateOf<String?>(null)
+    var savedCaption by mutableStateOf<String?>(null)
+
+    fun newName(details: PhotoDetails?): String? {
+        val was = savedName ?: details?.name?.substringBeforeLast('.') ?: return null
+        return name?.trim()?.takeIf { it.isNotEmpty() && it != was }
+    }
+
+    fun newCaption(details: PhotoDetails?): String? = caption?.takeIf { it != (savedCaption ?: details?.caption.orEmpty()) }
+
+    /** Saves what was changed; the server's words for the first that could not be saved, else null. */
+    suspend fun save(photo: Photo, services: AppServices, details: PhotoDetails?): String? {
+        var problem: String? = null
+        newName(details)?.let { typed ->
+            val error = services.api.renamePhoto(photo.id, typed)
+            if (error == null) savedName = typed else problem = error
+        }
+        newCaption(details)?.let { typed ->
+            val error = services.api.setCaption(photo.id, typed)
+            if (error == null) savedCaption = typed else if (problem == null) problem = error
+        }
+        return problem
+    }
+}
+
+/** For what is saved while the details are put away: it must not stop with them. */
+private val Leaving = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Details(photo: Photo, services: AppServices, actions: ViewerActions, modifier: Modifier) {
+    var saved by remember { mutableStateOf(0) }
     val details by produceState<PhotoDetails?>(null, photo.id, actions.revision, saved) {
         val found = services.api.photoDetails(photo.id)
         if (found is ApiResult.Ok) value = found.value
@@ -86,67 +131,93 @@ internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: View
     }
     val symbols = rememberIconSet()
     val scope = rememberCoroutineScope()
-    Column(
-        modifier.verticalScroll(rememberScrollState()).padding(EdgePadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        DetailCard({ actions.onAlbum(photo) }) {
-            CardIcon(Symbols.PhotoAlbum)
-            Link(stringResource(Res.string.action_move_album))
+    val focus = LocalFocusManager.current
+    val notSaved = stringResource(Res.string.details_not_saved)
+    val edits = remember { Edits() }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val read = rememberUpdatedState(details)
+    // Put away, or on to the next photo: what was typed is saved by itself.
+    DisposableEffect(Unit) {
+        onDispose {
+            val last = read.value
+            if (edits.newName(last) != null || edits.newCaption(last) != null) Leaving.launch { edits.save(photo, services, last) }
         }
-        DetailCard({ actions.onAddPerson(photo) }) {
-            CardIcon(Symbols.Person)
-            FlowRow(
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                people.forEach { name ->
-                    Text(
-                        name,
-                        color = PhotoPackColors.Cream,
-                        modifier = Modifier.background(PhotoPackColors.RoyalBlue, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
-                }
+    }
+    val save: () -> Unit = {
+        focus.clearFocus()
+        scope.launch {
+            val error = edits.save(photo, services, details)
+            problem = error?.ifBlank { notSaved }
+            if (error == null) saved++
+        }
+    }
+    Column(modifier) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(EdgePadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DetailCard({ actions.onAlbum(photo) }) {
+                CardIcon(Symbols.PhotoAlbum)
+                Link(stringResource(Res.string.action_move_album))
             }
-            Text(stringResource(Res.string.details_add_person), color = PhotoPackColors.RoyalBlue)
-        }
-        DetailCard({ actions.onLocation(photo) }) {
-            CardIcon(Symbols.LocationOn)
-            val place = details?.place ?: photo.place
-            if (place == null) {
-                Link(stringResource(Res.string.details_add_location))
-            } else {
-                Text(place, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-            }
-        }
-        DetailCard({ actions.onTags(photo) }) {
-            CardIcon(SearchSymbols.Tag)
-            Row(Modifier.width(TagWindow).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
-                tags.sortedByDescending { it.count }.forEach { tag ->
-                    val on = details?.tags.orEmpty().any { it.equals(tag.name, ignoreCase = true) }
-                    val add: () -> Unit = {
-                        scope.launch {
-                            if (!on && services.api.addTags(listOf(photo.id), listOf(tag.name)) is ApiResult.Ok) saved++
-                        }
-                    }
-                    val icon = tag.icon?.let { symbols?.icon(it) }
-                    val ink = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown
-                    val shape = if (icon != null) Modifier.size(TopButtonSize) else Modifier.height(TopButtonSize)
-                    IconRing(shape.clip(CircleShape).clickable(role = Role.Button, onClick = add), on) {
-                        if (icon != null) {
-                            Icon(icon, contentDescription = tag.name, tint = ink)
-                        } else {
-                            Text(tag.name, color = ink, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
-                        }
+            DetailCard({ actions.onAddPerson(photo) }) {
+                CardIcon(Symbols.Person)
+                FlowRow(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    people.forEach { name ->
+                        Text(
+                            name,
+                            color = PhotoPackColors.Cream,
+                            modifier = Modifier.background(PhotoPackColors.RoyalBlue, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
                     }
                 }
+                Text(stringResource(Res.string.details_add_person), color = PhotoPackColors.RoyalBlue)
             }
-            Link(stringResource(Res.string.details_add_tags))
+            DetailCard({ actions.onLocation(photo) }) {
+                CardIcon(Symbols.LocationOn)
+                val place = details?.place ?: photo.place
+                if (place == null) {
+                    Link(stringResource(Res.string.details_add_location))
+                } else {
+                    Text(place, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+                }
+            }
+            DetailCard({ actions.onTags(photo) }) {
+                CardIcon(SearchSymbols.Tag)
+                Row(Modifier.width(TagWindow).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
+                    tags.sortedByDescending { it.count }.forEach { tag ->
+                        val on = details?.tags.orEmpty().any { it.equals(tag.name, ignoreCase = true) }
+                        val add: () -> Unit = {
+                            scope.launch {
+                                if (!on && services.api.addTags(listOf(photo.id), listOf(tag.name)) is ApiResult.Ok) saved++
+                            }
+                        }
+                        val icon = tag.icon?.let { symbols?.icon(it) }
+                        val ink = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown
+                        val shape = if (icon != null) Modifier.size(TopButtonSize) else Modifier.height(TopButtonSize)
+                        IconRing(shape.clip(CircleShape).clickable(role = Role.Button, onClick = add), on) {
+                            if (icon != null) {
+                                Icon(icon, contentDescription = tag.name, tint = ink)
+                            } else {
+                                Text(tag.name, color = ink, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+                            }
+                        }
+                    }
+                }
+                Link(stringResource(Res.string.details_add_tags))
+            }
+            Caption(edits, details?.caption.orEmpty(), save)
+            DateCard(photo, details, edits, save)
+            problem?.let { Text(it, color = PhotoPackColors.Brown) }
         }
-        Caption(photo, services, details?.caption.orEmpty()) { saved++ }
-        DateCard(photo, services, details) { saved++ }
+        if (edits.newName(details) != null || edits.newCaption(details) != null) {
+            PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp))
+        }
     }
 }
 
@@ -178,47 +249,35 @@ private fun RowScope.Link(text: String) {
 }
 
 @Composable
-private fun Caption(photo: Photo, services: AppServices, caption: String, onSaved: () -> Unit) {
-    var editing by remember(photo.id) { mutableStateOf(false) }
-    var typed by remember(photo.id, caption) { mutableStateOf(caption) }
-    var problem by remember(photo.id) { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    val notSaved = stringResource(Res.string.details_not_saved)
+private fun Caption(edits: Edits, caption: String, onDone: () -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    val typed = edits.caption ?: caption
     val open: (() -> Unit)? = if (editing) null else { { editing = true } }
     DetailCard(open) {
         CardIcon(PenSymbol)
         if (editing) {
             PillField(
                 typed,
-                { typed = it.take(1000) },
+                { edits.caption = it.take(1000) },
                 stringResource(Res.string.details_caption),
                 Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
-                    focus.clearFocus()
-                    scope.launch {
-                        val error = services.api.setCaption(photo.id, typed)
-                        problem = error?.ifBlank { notSaved }
-                        if (error == null) {
-                            editing = false
-                            onSaved()
-                        }
-                    }
+                    editing = false
+                    onDone()
                 }),
             )
-        } else if (caption.isBlank()) {
+        } else if (typed.isBlank()) {
             Link(stringResource(Res.string.details_add_caption))
         } else {
-            Text(caption, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            Text(typed, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
         }
     }
-    problem?.let { Text(it, color = PhotoPackColors.Brown) }
 }
 
 /** "Monday • 28 Dec 2026 • 09.11", the name of the file, and the size. */
 @Composable
-private fun DateCard(photo: Photo, services: AppServices, details: PhotoDetails?, onSaved: () -> Unit) {
+private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone: () -> Unit) {
     val months = stringArrayResource(Res.array.viewer_months)
     val weekdays = stringArrayResource(Res.array.viewer_weekdays)
     val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
@@ -230,11 +289,7 @@ private fun DateCard(photo: Photo, services: AppServices, details: PhotoDetails?
 
     val file = details?.name.orEmpty()
     val stem = file.substringBeforeLast('.')
-    var typed by remember(photo.id, file) { mutableStateOf(stem) }
-    var problem by remember(photo.id) { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    val notSaved = stringResource(Res.string.details_not_saved)
+    val typed = edits.name ?: stem
     val width = details?.width ?: photo.width
     val height = details?.height ?: photo.height
 
@@ -246,23 +301,12 @@ private fun DateCard(photo: Photo, services: AppServices, details: PhotoDetails?
         if (details != null) {
             PillField(
                 typed,
-                { typed = it.take(100) },
+                { edits.name = it.take(100) },
                 stringResource(Res.string.details_name),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    focus.clearFocus()
-                    val name = typed.trim()
-                    if (name.isNotEmpty() && name != stem) {
-                        scope.launch {
-                            val error = services.api.renamePhoto(photo.id, name)
-                            problem = error?.ifBlank { notSaved }
-                            if (error == null) onSaved()
-                        }
-                    }
-                }),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
             )
         }
-        problem?.let { Text(it, color = PhotoPackColors.Brown) }
         if (width > 0 && height > 0) {
             val megapixels = (width.toLong() * height / 1_000_000f).roundToInt()
             Text(stringResource(Res.string.details_size, megapixels.toString(), width, height), color = PhotoPackColors.Brown)

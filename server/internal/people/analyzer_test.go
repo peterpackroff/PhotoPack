@@ -35,7 +35,7 @@ func (f *fakeEngine) Analyze(img image.Image, orientation int) (*facecv.Analysis
 	who, noise := int(r>>8), int(g>>8)
 	return &facecv.Analysis{
 		Width: b.Dx(), Height: b.Dy(),
-		Faces: []facecv.Face{{X: 4, Y: 4, W: float32(b.Dx() - 8), H: float32(b.Dy() - 8), Score: 0.97, Embedding: at(who, 100+noise%20, 0.95)}},
+		Faces: []facecv.Face{{X: 4, Y: 4, W: float32(b.Dx() - 8), H: float32(b.Dy() - 8), Score: 0.97, Pose: facecv.PoseFront, Embedding: at(who, 100+noise%20, 0.95)}},
 	}, nil
 }
 
@@ -285,4 +285,9 @@ func TestAPhotoWhereFacesCannotBeLookedForIsNotTriedAgain(t *testing.T) {
 	if faces, _, _, _ := e.svc.Counts(ctx, []string{lib.folder.ID}); faces != 0 {
 		t.Errorf("faces: %d", faces)
 	}
+}
+
+// Poses finds nothing: faces stored without a pose are then no faces.
+func (f *fakeEngine) Poses(img image.Image, orientation int) (*facecv.Analysis, error) {
+	return &facecv.Analysis{}, nil
 }

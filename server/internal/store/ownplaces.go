@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS user_permission(
   user_id TEXT PRIMARY KEY,
   places INTEGER NOT NULL,
   shared_edit INTEGER NOT NULL,
-  tags INTEGER NOT NULL
+  tags INTEGER NOT NULL,
+  manage_tags INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS seen_user(user_id TEXT PRIMARY KEY, name TEXT NOT NULL);
 `
@@ -159,11 +160,25 @@ func (s *Store) RecentAddresses(ctx context.Context) ([]Address, error) {
 	return out, rows.Err()
 }
 
+// migratePermission adds the right to manage tags to a table that an earlier version made.
+func migratePermission(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('user_permission') WHERE name = 'manage_tags'`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := db.Exec(`ALTER TABLE user_permission ADD COLUMN manage_tags INTEGER NOT NULL DEFAULT 0`)
+	return err
+}
+
 // Permission is what a user may do besides what DSM says about the folders.
 type Permission struct {
 	CreatePlaces bool `json:"create_places"`
 	EditShared   bool `json:"edit_shared"`
 	CreateTags   bool `json:"create_tags"`
+	ManageTags   bool `json:"manage_tags"` // merge, rename and delete tags
 }
 
 // DefaultPermission is what a user may do before an administrator has said anything: what could be done before stays, and
@@ -173,8 +188,8 @@ var DefaultPermission = Permission{EditShared: true, CreateTags: true}
 // PermissionOf returns what the user may do.
 func (s *Store) PermissionOf(ctx context.Context, userID string) (Permission, error) {
 	var p Permission
-	err := s.db.QueryRowContext(ctx, `SELECT places, shared_edit, tags FROM user_permission WHERE user_id = ?`, userID).
-		Scan(&p.CreatePlaces, &p.EditShared, &p.CreateTags)
+	err := s.db.QueryRowContext(ctx, `SELECT places, shared_edit, tags, manage_tags FROM user_permission WHERE user_id = ?`, userID).
+		Scan(&p.CreatePlaces, &p.EditShared, &p.CreateTags, &p.ManageTags)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultPermission, nil
 	}
@@ -183,9 +198,9 @@ func (s *Store) PermissionOf(ctx context.Context, userID string) (Permission, er
 
 // SetPermission saves what a user may do.
 func (s *Store) SetPermission(ctx context.Context, userID string, p Permission) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO user_permission(user_id, places, shared_edit, tags) VALUES(?,?,?,?)
-ON CONFLICT(user_id) DO UPDATE SET places = excluded.places, shared_edit = excluded.shared_edit, tags = excluded.tags`,
-		userID, p.CreatePlaces, p.EditShared, p.CreateTags)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO user_permission(user_id, places, shared_edit, tags, manage_tags) VALUES(?,?,?,?,?)
+ON CONFLICT(user_id) DO UPDATE SET places = excluded.places, shared_edit = excluded.shared_edit, tags = excluded.tags, manage_tags = excluded.manage_tags`,
+		userID, p.CreatePlaces, p.EditShared, p.CreateTags, p.ManageTags)
 	return err
 }
 

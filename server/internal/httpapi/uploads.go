@@ -440,11 +440,15 @@ func (s *Server) trashFile(ctx context.Context, u access.User, f store.Folder, n
 	paths := []string{path.Join(f.RootPath, name)}
 	id := indexer.ID(f.ID, name)
 	video := ""
-	if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && p.RelPath == name && p.VideoPath != "" {
-		video = p.VideoPath
-		paths = append(paths, path.Join(f.RootPath, video))
+	var taken time.Time
+	if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && p.RelPath == name {
+		taken = p.TakenAt
+		if p.VideoPath != "" {
+			video = p.VideoPath
+			paths = append(paths, path.Join(f.RootPath, video))
+		}
 	}
-	deleted := deletionOf(u, f, name, video)
+	deleted := deletionOf(u, f, name, video, taken)
 	if err := s.deps.Trash.Trash(ctx, u, paths); err != nil {
 		return err
 	}
@@ -535,7 +539,7 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 	if p.VideoPath != "" {
 		paths = append(paths, path.Join(f.RootPath, p.VideoPath))
 	}
-	deleted := deletionOf(u, f, p.RelPath, p.VideoPath)
+	deleted := deletionOf(u, f, p.RelPath, p.VideoPath, p.TakenAt)
 	switch err := s.deps.Trash.Trash(ctx, u, paths); {
 	case errors.Is(err, access.ErrNoRecycleBin):
 		return "no recycle bin"

@@ -179,6 +179,12 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         (element as? JsonArray)?.mapNotNull(::parseAddress)
     }
 
+    /** The address at a position: none (at sea) or one. */
+    suspend fun addressAt(position: PlacePosition): ApiResult<List<Address>> =
+        getJson("/addresses", query = listOf("lat" to position.latitude.toString(), "lon" to position.longitude.toString())) { element ->
+            (element as? JsonArray)?.mapNotNull(::parseAddress)
+        }
+
     /** One vector tile of the street map, or null when it cannot be had. */
     suspend fun tile(z: Int, x: Int, y: Int): ByteArray? =
         (fetch("/tiles/$z/$x/$y", emptyList(), accept = "*/*") as? Fetched.Reply)?.takeIf { it.status == 200 }?.body

@@ -90,7 +90,14 @@ internal fun AddressList(addresses: List<Address>, onPick: (Address) -> Unit) {
 
 /** A field that is sent with the search key of the keyboard. */
 @Composable
-internal fun SubmitField(text: String, hint: String, onText: (String) -> Unit, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
+internal fun SubmitField(
+    text: String,
+    hint: String,
+    onText: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    onSearch: (() -> Unit)? = null,
+) {
     val focus = LocalFocusManager.current
     PillField(
         text,
@@ -105,6 +112,7 @@ internal fun SubmitField(text: String, hint: String, onText: (String) -> Unit, m
             },
             onDone = { focus.clearFocus() },
         ),
+        trailing = trailing,
     )
 }
 

@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS recycled(
   size INTEGER NOT NULL,
   mtime INTEGER NOT NULL,
   deleted_at INTEGER NOT NULL,
+  taken_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(folder_id, rel_path)
 );
 `
@@ -151,10 +152,12 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateTags(db) },
 		func() error { return migrateTagRuns(db) },
 		func() error { return migrateState(db) },
+		func() error { return migrateRecycledTaken(db) },
 		func() error { _, err := db.Exec(duplicateSchema); return err },
 		func() error { _, err := db.Exec(passkeySchema); return err },
 		func() error { _, err := db.Exec(geoView); return err },
 		func() error { _, err := db.Exec(ownPlaceSchema); return err },
+		func() error { return migratePermission(db) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -576,6 +579,19 @@ func migrateDated(db *sql.DB) error {
 	return err
 }
 
+// migrateRecycledTaken adds the column "taken_at" to a recycle bin table from before it.
+func migrateRecycledTaken(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('recycled') WHERE name = 'taken_at'`).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := db.Exec(`ALTER TABLE recycled ADD COLUMN taken_at INTEGER NOT NULL DEFAULT 0`)
+	return err
+}
+
 // RenamePhoto notes that the files of a photo have new names. The photo keeps its id.
 func (s *Store) RenamePhoto(ctx context.Context, id, relPath, videoPath string) error {
 	var video any
@@ -831,18 +847,19 @@ type Recycled struct {
 	FolderID, RelPath, VideoPath, UserID string
 	Size, MTime                          int64
 	DeletedAt                            time.Time
+	TakenAt                              int64 // when the picture was taken; 0 when not known
 }
 
 // SaveRecycled remembers who deleted a file. A later deletion from the same place takes over.
 func (s *Store) SaveRecycled(ctx context.Context, r Recycled) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO recycled(folder_id, rel_path, video_path, user_id, size, mtime, deleted_at)
-VALUES(?, ?, ?, ?, ?, ?, ?)`, r.FolderID, r.RelPath, r.VideoPath, r.UserID, r.Size, r.MTime, r.DeletedAt.Unix())
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO recycled(folder_id, rel_path, video_path, user_id, size, mtime, deleted_at, taken_at)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, r.FolderID, r.RelPath, r.VideoPath, r.UserID, r.Size, r.MTime, r.DeletedAt.Unix(), r.TakenAt)
 	return err
 }
 
 // RecycledBy returns what the user has deleted, newest first.
 func (s *Store) RecycledBy(ctx context.Context, userID string) ([]Recycled, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT folder_id, rel_path, video_path, size, mtime, deleted_at FROM recycled
+	rows, err := s.db.QueryContext(ctx, `SELECT folder_id, rel_path, video_path, size, mtime, deleted_at, taken_at FROM recycled
 WHERE user_id = ? ORDER BY deleted_at DESC, rel_path`, userID)
 	if err != nil {
 		return nil, err
@@ -852,7 +869,7 @@ WHERE user_id = ? ORDER BY deleted_at DESC, rel_path`, userID)
 	for rows.Next() {
 		r := Recycled{UserID: userID}
 		var at int64
-		if err := rows.Scan(&r.FolderID, &r.RelPath, &r.VideoPath, &r.Size, &r.MTime, &at); err != nil {
+		if err := rows.Scan(&r.FolderID, &r.RelPath, &r.VideoPath, &r.Size, &r.MTime, &at, &r.TakenAt); err != nil {
 			return nil, err
 		}
 		r.DeletedAt = time.Unix(at, 0)

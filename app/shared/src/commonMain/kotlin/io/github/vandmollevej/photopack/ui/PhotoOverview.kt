@@ -18,6 +18,11 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import io.github.vandmollevej.photopack.domain.markedByDrag
 import kotlin.math.abs
+import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.kind_live
+import io.github.vandmollevej.photopack.resources.kind_photo
+import io.github.vandmollevej.photopack.resources.kind_video
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -318,9 +323,9 @@ private fun PhotoCell(
         }
         if (mode == ViewMode.Detail) {
             val kind = when (photo.kind) {
-                MediaKind.Photo -> "Photo"
-                MediaKind.Live -> "Live"
-                MediaKind.Video -> "Video"
+                MediaKind.Photo -> stringResource(Res.string.kind_photo)
+                MediaKind.Live -> stringResource(Res.string.kind_live)
+                MediaKind.Video -> stringResource(Res.string.kind_video)
             }
             Text("$kind, ${photo.width} x ${photo.height}", color = PhotoPackColors.Brown, modifier = Modifier.padding(vertical = 4.dp))
         }

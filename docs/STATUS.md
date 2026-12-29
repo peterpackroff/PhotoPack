@@ -30,7 +30,7 @@ What exists, what is checked, and what is next. Updated 2026-12-26. The server p
 | Recycle bin, Public folder | Not started |
 
 | Batch rename (R54): a window on the NAS at `/photopack/rename` with name fields, find and replace (also regular expressions), preview, new files only or all files, log, undo and its own permission. Only names change: content, metadata and file times stay. Videos and PNG files now get the date they were taken | Built and tested against made-up files. Not tried on a real NAS. Needs write access for the user PhotoPack to the shared folder. The first reading after the update reads every file again |
-| Tags for administrators: a window on the NAS at `/photopack/tags` to see the photos of a tag and to merge, rename and delete tags. Written into the files (JPEG, HEIC, PNG), with log and undo | Built and tested against made-up files. Not tried on a real NAS. A written file may get another owner and other access rights |
+| Tags for administrators and users with "Manage tags": a window on the NAS at `/photopack/tags` to see the photos of a tag and to merge, rename and delete tags. Written into the files (JPEG, HEIC, PNG), with log and undo | Built and tested against made-up files. Not tried on a real NAS. A written file may get another owner and other access rights |
 
 ## Mobile app (`app/`)
 
