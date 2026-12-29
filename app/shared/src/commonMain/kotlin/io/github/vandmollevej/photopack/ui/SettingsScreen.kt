@@ -146,6 +146,7 @@ private fun MinPhotos(services: AppServices) {
         when (val result = services.api.minPhotos()) {
             is PeopleResult.Ok -> chosen = result.value
             is PeopleResult.Failed -> problem = result.problem
+            else -> Unit
         }
     }
     chosen?.let { number ->
@@ -158,6 +159,7 @@ private fun MinPhotos(services: AppServices) {
                         problem = null
                     }
                     is PeopleResult.Failed -> problem = result.problem
+                    else -> Unit
                 }
             }
         })
