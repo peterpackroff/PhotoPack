@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -184,8 +183,11 @@ internal fun BoxOverlay(
     narrow: Boolean = false,
     /** A wide box that hangs under the button of the [header] that opened it, so that the two are seen to belong together. */
     attached: Boolean = false,
-    /** The box reaches down to the bottom (or the bar), for a grid or a list that fills it. */
-    tall: Boolean = large,
+    /**
+     * The box reaches down to the bottom (or the bar). Every box does, as the large ones; not one that only hangs under or
+     * beside the button that opened it.
+     */
+    tall: Boolean = !narrow && !attached,
     /** The content fills the box to its edges, as a map does, and the cross lies on top of it. */
     bleed: Boolean = false,
     title: String? = null,
@@ -223,12 +225,11 @@ internal fun BoxOverlay(
             {
                 Box(
                     Modifier
-                        .padding(horizontal = BoxSides, vertical = EdgePadding)
+                        .padding(horizontal = EdgePadding, vertical = EdgePadding)
                         .clip(BoxShape)
                         .background(PhotoPackColors.Cream)
                         .border(1.dp, PhotoPackColors.Edge, BoxShape)
                         .pointerInput(Unit) { detectTapGestures { } }
-                        .widthIn(max = 420.dp)
                         .fillMaxSize(),
                 ) {
                     Column(Modifier.fillMaxSize(), content = content)
@@ -240,8 +241,9 @@ internal fun BoxOverlay(
             Column(
                 Modifier
                     .padding(
-                        start = if (attached) EdgePadding else BoxSides,
-                        end = if (attached) EdgePadding else BoxSides,
+                        // As wide as the Geotags box, the same for every box (the owner, 2026-12-29).
+                        start = EdgePadding,
+                        end = EdgePadding,
                         top = if (attached) 0.dp else EdgePadding,
                         bottom = EdgePadding,
                     )
@@ -250,8 +252,6 @@ internal fun BoxOverlay(
                     .border(1.dp, PhotoPackColors.Edge, BoxShape)
                     // A touch in the box, between the buttons, must not reach the layer behind it that closes the box.
                     .pointerInput(Unit) { detectTapGestures { } }
-                    // Not so wide that nothing is left to close it on.
-                    .widthIn(max = 420.dp)
                     .then(if (narrow) Modifier.width(IntrinsicSize.Max) else Modifier.fillMaxWidth())
                     .then(if (tall) Modifier.fillMaxHeight() else Modifier)
                     .padding(BoxPadding),
@@ -268,7 +268,7 @@ internal fun BoxOverlay(
                         .fillMaxWidth()
                         .weight(1f, fill = tall)
                         // A box with a list of its own scrolls that list instead.
-                        .then(if (scrolls && !tall) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                        .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(ButtonGap),
                     content = content,
@@ -285,7 +285,8 @@ internal fun BoxOverlay(
         } else {
             val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
             val insets = if (bar == null) sides + WindowInsetsSides.Bottom else sides
-            val top = if (large) 0.dp else BoxTop - EdgePadding
+            // Under the buttons at the top only where one of them must stay in sight: the one that opened the box.
+            val top = if (large || (trigger == null && corner == null)) 0.dp else BoxTop - EdgePadding
             Column(Modifier.fillMaxSize()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(insets)).padding(top = top),

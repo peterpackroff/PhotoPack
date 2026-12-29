@@ -4,7 +4,6 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import io.github.vandmollevej.photopack.resources.recycle_rules_photos
 import io.github.vandmollevej.photopack.resources.settings_off
-import androidx.compose.foundation.layout.widthIn
 import io.github.vandmollevej.photopack.resources.sync_delete_from_server
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
@@ -458,7 +457,7 @@ internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, l
         WindowVeil.Register()
         val shape = RoundedCornerShape(28.dp)
         Column(
-            Modifier.padding(horizontal = BoxSides).widthIn(max = 420.dp).fillMaxWidth().background(PhotoPackColors.Cream, shape).border(1.dp, PhotoPackColors.Edge, shape).padding(24.dp),
+            Modifier.padding(horizontal = EdgePadding).fillMaxWidth().background(PhotoPackColors.Cream, shape).border(1.dp, PhotoPackColors.Edge, shape).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

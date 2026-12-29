@@ -66,7 +66,7 @@ img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 5
 .card2 span{position:absolute;left:12px;bottom:12px;background:#F9F2E6;border-radius:12px;padding:2px 10px}
 .drop,.dlg{position:fixed;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 150px);overflow:auto;z-index:20}
 .drop{top:80px;right:24px;width:320px;max-height:calc(100% - 188px)}
-.dlg.tall{top:0;bottom:96px;max-height:none;width:640px}.dlg.tall .map{min-height:120px}
+.dlg.tall .map{min-height:120px}
 .bar{height:96px;flex:none;background:#F9F2E6;border-top:1px solid #E0D0C0;display:flex;align-items:center;gap:12px;padding:0 24px;overflow-x:auto}
 .bar .vbar{padding:0}.bar .acts{margin:0;flex:none;overflow:visible}.bar>:first-child{margin-left:auto}
 .veil{position:fixed;inset:0;z-index:15;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}.veil.cover{z-index:8}
@@ -74,9 +74,10 @@ img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 5
 .box{position:fixed;inset:24px;margin:0 auto;max-width:1200px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;display:flex;flex-direction:column;overflow:hidden;z-index:9}
 .box .sub{padding:16px}.box>.bar{height:76px}
 .top{display:flex;align-items:center;gap:12px;flex:none}.top p{margin:0;font-weight:600}.box .sel{border-bottom:1px solid #E0D0C0}.box main{padding:0 24px 24px}
-.dlg{left:50%;top:80px;transform:translateX(-50%);width:420px;max-width:calc(100% - 24px);gap:10px;max-height:calc(100% - 188px)}
+/* Every box is as large as the Geotags box (.box); only a small one beside its button is not. */
+.dlg{inset:24px;margin:0 auto;max-width:1200px;max-height:none;gap:10px}@media (max-width:700px){.dlg{inset:8px}}
 .dlg>p{margin:0;font-weight:600}
-.dlg.big{inset:24px;transform:none;margin:0 auto;width:auto;max-width:1200px;max-height:none}.dlg.big .foot{margin-top:auto}@media (max-width:700px){.dlg.big{inset:8px}}
+.dlg .foot{margin-top:auto}
 .r{display:flex;align-items:center;gap:12px;min-height:36px;background:none;border:0;text-align:left;width:100%;padding:0;flex:none}
 .r b{width:22px;display:flex;flex:none}.r span{flex:1}
 .dlg.big .r b:nth-child(2):empty{display:none}
@@ -179,7 +180,6 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .tagrow{display:flex;gap:8px;width:190px;flex:none;overflow-x:auto;scrollbar-width:none;cursor:default}
 .shot{position:absolute;top:8px;left:8px;z-index:1;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;padding:4px 12px}
 .pic{touch-action:none;user-select:none}.pic{overflow:hidden}
-.dlg.full{top:80px;bottom:96px;max-height:none}
 .top .mine{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.has{display:flex;align-items:center;background:none;border:0;padding:0}
 .taggrid{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:40px;gap:12px;justify-items:center;padding-top:36px}
 .tag{position:relative;width:40px;height:40px;border-radius:50%;border:1px solid #E0D0C0;background:#F9F2E6;display:flex;align-items:center;justify-content:center;padding:0}
@@ -187,7 +187,7 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .tag small{display:none;position:absolute;bottom:46px;white-space:nowrap;background:#F9F2E6;color:#62200C;border:1px solid #E0D0C0;border-radius:12px;padding:4px 12px;z-index:1}
 .tag.named small{display:block}
 .addicon{background:none;border:0;padding:12px 0}
-.box.locate{max-width:640px}.box.locate .map{min-height:0}
+.box.locate .map{min-height:0}
 .box.locate>.c{position:absolute;top:12px;left:12px}.box.locate .over-map{top:82px;left:16px;right:16px}
 .pinpoint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#0255C9;pointer-events:none}
 button.pinpoint{pointer-events:auto;width:44px;height:44px;padding:0;border:0;background:none;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer}button.pinpoint[hidden]{display:none}
@@ -246,9 +246,9 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .btn.o.brown{border-color:#62200C}.foot.pair{gap:12px}.foot[hidden],.btn[hidden]{display:none}
 i.tick.filter{color:#62200C;overflow:visible}i.tick.filter svg{flex:none}
 .drop.sorts .seg{align-self:stretch}
-.drop.wide{width:420px;max-width:calc(100% - 16px)}
+.drop.wide{left:24px;right:24px!important;margin:0 auto;width:auto;max-width:1200px}
 .c.over{position:relative;z-index:16;pointer-events:none;outline:0}
-@media (max-width:700px){.drop.wide{left:8px;right:8px!important;width:auto;max-width:none}}
+@media (max-width:700px){.drop.wide{left:8px;right:8px!important}}
 /* The setup of the first login, and a file held over the page. */
 main.guide{width:100%;max-width:640px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
 .guidebar{justify-content:space-between}.guidebar>:first-child{margin-left:0}
