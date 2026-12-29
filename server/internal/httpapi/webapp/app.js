@@ -1020,12 +1020,14 @@ function closeLayer() { layer.replaceChildren(); }
 // The X of a box is always at the same place: its top left corner.
 const cross = () => round('close', t('Close'), closeLayer);
 function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
-// The sort box hangs right under the icon that opened it, which is blue meanwhile.
+// The sort box hangs right under the icon that opened it, or right above one in the bottom bar, so that it is on the
+// screen; the icon is blue meanwhile.
 function sortMenu(button, ...rows) {
   menu(...rows);
   const box = layer.lastChild, at = button.getBoundingClientRect();
   box.classList.add('sorts');
-  box.style.top = at.bottom + 8 + 'px';
+  if (button.closest('.bar')) { box.style.top = 'auto'; box.style.bottom = document.documentElement.clientHeight - at.top + 8 + 'px'; }
+  else box.style.top = at.bottom + 8 + 'px';
   box.style.right = document.documentElement.clientWidth - at.right + 'px';
   button.classList.add('on');
   new MutationObserver((changes, seen) => { if (!box.isConnected) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
@@ -1447,7 +1449,6 @@ async function showPlaces() {
     const hit = (t) => String(t).toLowerCase().includes(wanted);
     const countries = [...data.countries].sort((a, b) => (geoOrder.up ? 1 : -1) * (geoOrder.by === 'date' ? String(a.last).localeCompare(String(b.last)) : a.name.localeCompare(b.name)))
       .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
-    if (reversed) countries.reverse();
     rows.replaceChildren(
       ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), placeMark(p, icons, 24))),
       ...countries.flatMap((c, i) => {
@@ -2891,7 +2892,42 @@ function showWelcome() {
     h('p', null, t('PhotoPack is a gallery and media organiser, which helps you free up space on your device.')),
     h('p', null, t('All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.')),
     languageControl(),
-    h('button.square', { onclick: act(async () => { await loadTeam(); showGuide(0); }) }, t('Get started →')));
+    h('button.square', { onclick: act(async () => { await loadTeam(); await chooseFolder(() => showGuide(0)); }) }, t('Get started →')));
+}
+// Where the user's own PhotoPack folder shall be: asked once, before the setup, as in the app.
+async function chooseFolder(next) {
+  const mine = await api('GET', 'myfolder').catch(() => ({ ask: false }));
+  if (!mine.ask) return next();
+  let chosen = '/home';
+  const open = new Set(), under = new Map();
+  const rows = h('div'), where = h('p'), problem = h('p');
+  const named = (p) => p.split('/').slice(1).map((part, i) => (!i && part === 'home' ? t('Home') : part)).concat('PhotoPack').join(' / ');
+  const load = async (path) => under.set(path, await api('GET', 'myfolder/places?path=' + encodeURIComponent(path)));
+  const line = (place, depth) => {
+    const isOpen = open.has(place.path);
+    const unfold = async () => { if (isOpen) open.delete(place.path); else { if (!under.has(place.path)) await load(place.path); open.add(place.path); } draw(); };
+    const choose = () => { chosen = place.path; problem.textContent = ''; draw(); };
+    // As in the list of upload folders: the line unfolds, and the mark chooses.
+    const el = row('folder', !depth && place.name === 'home' ? t('Home') : place.name, unfold, chosen === place.path, isOpen ? 'open' : 'fold');
+    el.children[0].style.marginLeft = depth * 34 + 'px';
+    el.firstChild.onclick = act(choose);
+    return [el, ...(isOpen ? under.get(place.path).flatMap((p) => line(p, depth + 1)) : [])];
+  };
+  const draw = () => {
+    where.textContent = t('Your photos go to {0}.', named(chosen));
+    if (mine.can_choose) rows.replaceChildren(...under.get('').slice().sort((a, b) => (b.name === 'home') - (a.name === 'home')).flatMap((p) => line(p, 0)));
+  };
+  if (mine.can_choose) await load('');
+  draw();
+  const make = (parent) => api('POST', 'myfolder', { parent });
+  const done = async () => { lib.folders = await api('GET', 'folders'); await next(); };
+  closeOver(); closeLayer();
+  page.replaceChildren(
+    h('main.guide', null, h('b', null, t('Your PhotoPack folder')), h('span', null, t('PhotoPack makes a folder of its own for your photos.')),
+      mine.can_choose ? h('span.cmd', null, t('Make the folder in')) : null, rows, where, problem),
+    h('div.bar.guidebar', null,
+      h('button.later', { onclick: act(async () => { await make('/home').catch(() => {}); await done(); }) }, t('Set up later')),
+      btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); })));
 }
 function showGuide(at) {
   const pages = [

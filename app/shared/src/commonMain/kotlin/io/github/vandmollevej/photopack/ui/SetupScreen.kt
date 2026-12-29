@@ -87,6 +87,17 @@ import io.github.vandmollevej.photopack.resources.setup_after_admin
 import io.github.vandmollevej.photopack.resources.setup_after_allowed
 import io.github.vandmollevej.photopack.resources.setup_after_change
 import io.github.vandmollevej.photopack.resources.setup_after_more
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import io.github.vandmollevej.photopack.net.ApiResult
+import io.github.vandmollevej.photopack.net.MyFolderQuestion
+import io.github.vandmollevej.photopack.net.Place
+import io.github.vandmollevej.photopack.resources.my_folder_title
+import io.github.vandmollevej.photopack.resources.my_folder_intro
+import io.github.vandmollevej.photopack.resources.my_folder_in
+import io.github.vandmollevej.photopack.resources.my_folder_goes
+import io.github.vandmollevej.photopack.resources.my_folder_refused
+import io.github.vandmollevej.photopack.resources.my_folder_home
 import io.github.vandmollevej.photopack.net.Me
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
@@ -148,6 +159,16 @@ internal fun SetupScreen(services: AppServices) {
     var welcomed by rememberSaveable { mutableStateOf(at > 0) }
     if (!welcomed) {
         Welcome { welcomed = true }
+        return
+    }
+
+    // Where the user's own PhotoPack folder shall be: asked once, before the questions.
+    var placed by rememberSaveable { mutableStateOf(at > 0) }
+    if (!placed) {
+        MyFolder(services) { id ->
+            if (id != null) sync.choose(settings.copy(folderId = id, folderPath = ""))
+            placed = true
+        }
         return
     }
 
@@ -241,6 +262,105 @@ internal fun SetupScreen(services: AppServices) {
     }
 
     if (help) SetupHelp(space = Step.Remove in pages[at]) { help = false }
+}
+
+/** The place of the PhotoPack folder. [onDone] gets the id of the folder, null when none was made or none was to be. */
+@Composable
+private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var question by remember { mutableStateOf<MyFolderQuestion?>(null) }
+    var places by remember { mutableStateOf(emptyMap<String, List<Place>>()) }
+    var open by remember { mutableStateOf(emptySet<String>()) }
+    var chosen by remember { mutableStateOf("/home") }
+    var refused by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun read(path: String) {
+        val result = services.api.myFolderPlaces(path)
+        if (result is ApiResult.Ok) places = places + (path to result.value)
+    }
+    LaunchedEffect(Unit) {
+        val asked = (services.api.myFolder() as? ApiResult.Ok)?.value
+        if (asked == null || !asked.ask) return@LaunchedEffect onDone(null)
+        if (asked.canChoose) read("")
+        question = asked
+    }
+    val asked = question
+    if (asked == null) {
+        Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream))
+        return
+    }
+
+    fun make(parent: String, leave: Boolean) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val result = services.api.makeMyFolder(parent)
+            busy = false
+            if (result is ApiResult.Ok) {
+                services.library.reload()
+                onDone(result.value)
+            } else if (leave) {
+                onDone(null)
+            } else {
+                refused = true
+            }
+        }
+    }
+
+    val home = stringResource(Res.string.my_folder_home)
+    val where = (chosen.trim('/').split('/').mapIndexed { i, part -> if (i == 0 && part == "home") home else part } + "PhotoPack").joinToString(" / ")
+
+    @Composable
+    fun place(at: Place, depth: Int) {
+        val isOpen = at.path in open
+        FolderRow(
+            if (depth == 0 && at.name == "home") home else at.name,
+            depth,
+            chosen = chosen == at.path,
+            more = true,
+            open = isOpen,
+            onChoose = { chosen = at.path; refused = false },
+        ) {
+            open = if (isOpen) open - at.path else open + at.path
+            if (!isOpen && at.path !in places) scope.launch { read(at.path) }
+        }
+        if (isOpen) places[at.path].orEmpty().forEach { child -> place(child, depth + 1) }
+    }
+
+    Column(Modifier.fillMaxSize().background(PhotoPackColors.Cream).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding()) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = BoxSides, end = BoxSides, top = 70.dp)) {
+            val shape = RoundedCornerShape(28.dp)
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .border(1.dp, PhotoPackColors.Edge, shape)
+                    .clip(shape)
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(stringResource(Res.string.my_folder_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.my_folder_intro), color = PhotoPackColors.Brown)
+                if (asked.canChoose) {
+                    Text(stringResource(Res.string.my_folder_in), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+                    Column { places[""].orEmpty().sortedByDescending { it.name == "home" }.forEach { place(it, 0) } }
+                }
+                Text(stringResource(Res.string.my_folder_goes, where), color = PhotoPackColors.Brown)
+                if (refused) Text(stringResource(Res.string.my_folder_refused), color = PhotoPackColors.Brown)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(EdgePadding), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(Res.string.setup_later),
+                color = PhotoPackColors.Brown,
+                modifier = Modifier.clickable { make("/home", leave = true) }.padding(vertical = 12.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            PillButton(Res.string.setup_next, onClick = { make(chosen, leave = false) }, modifier = Modifier.width(96.dp))
+        }
+    }
 }
 
 /** The last page: what this user may do besides, and what is only found under Settings. */

@@ -598,4 +598,10 @@
     <string name="mail_test">Send testmail</string>
     <string name="mail_test_sent">Testmail sendt til %1$s</string>
     <string name="mail_test_failed">Testmailen kunne ikke sendes: %1$s</string>
+    <string name="my_folder_title">Din PhotoPack-mappe</string>
+    <string name="my_folder_intro">PhotoPack laver sin egen mappe til dine billeder.</string>
+    <string name="my_folder_in">Lav mappen i</string>
+    <string name="my_folder_goes">Dine billeder lægges i %1$s.</string>
+    <string name="my_folder_refused">PhotoPack må ikke bruge dette sted. Vælg et andet.</string>
+    <string name="my_folder_home">Hjem</string>
 </resources>

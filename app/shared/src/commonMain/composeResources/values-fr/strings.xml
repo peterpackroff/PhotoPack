@@ -598,4 +598,10 @@
     <string name="mail_test">Envoyer un e-mail de test</string>
     <string name="mail_test_sent">E-mail de test envoyé à %1$s</string>
     <string name="mail_test_failed">L’e-mail de test n’a pas pu être envoyé : %1$s</string>
+    <string name="my_folder_title">Votre dossier PhotoPack</string>
+    <string name="my_folder_intro">PhotoPack crée son propre dossier pour vos photos.</string>
+    <string name="my_folder_in">Créer le dossier dans</string>
+    <string name="my_folder_goes">Vos photos vont dans %1$s.</string>
+    <string name="my_folder_refused">PhotoPack ne peut pas utiliser cet emplacement. Choisissez-en un autre.</string>
+    <string name="my_folder_home">Maison</string>
 </resources>
