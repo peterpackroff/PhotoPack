@@ -406,6 +406,8 @@ type userJSON struct {
 	Groups  []string `json:"groups"`
 	// SetupDone says that the setup of the first login is done, in the app or on the web.
 	SetupDone bool `json:"setup_done"`
+	// ManageTags says whether the app offers to rename, merge and delete tags under Settings.
+	ManageTags bool `json:"manage_tags"`
 }
 
 // me tells the app who is logged in, and so whether to show the setup of PhotoPack. It never hands back the session.
@@ -423,7 +425,12 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u access.User) {
 		v, err := s.deps.Store.Meta(r.Context(), setupDoneKey(u))
 		done = err == nil && v != ""
 	}
-	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, SetupDone: done})
+	manage := u.Admin
+	if !manage && s.deps.Store != nil {
+		p, err := s.permission(r.Context(), u)
+		manage = err == nil && p.ManageTags // a failure to read it only hides the choice
+	}
+	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, SetupDone: done, ManageTags: manage})
 }
 
 func setupDoneKey(u access.User) string { return "setup_done:" + u.ID }
