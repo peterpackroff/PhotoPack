@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Rect
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.vandmollevej.photopack.domain.byTime
 import io.github.vandmollevej.photopack.domain.AlbumOrder
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.FoundKind
@@ -450,6 +451,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     }
                                     PhotoOverview(
                                         photos = shown,
+                                        oldestFirst = view.oldestFirst,
                                         mode = view.mode,
                                         selection = selection,
                                         onSelectionChange = { selection = it },
@@ -843,14 +845,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         choosePerson(person)
                     }
                     SearchKind.entries.filter { it != SearchKind.People }.forEach {
-                        MenuRow(stringResource(it.title), filled = it == searchKind) {
+                        MenuRow(stringResource(it.title), filter = it == searchKind) {
                             searchKind = it.takeIf { k -> k != searchKind }
                             close()
                         }
                     }
                     BoxDivider()
                     ItemFilter.entries.forEach {
-                        MenuRow(stringResource(it.title), filled = view.filter == it) {
+                        MenuRow(stringResource(it.title), filter = view.filter == it) {
                             view = view.copy(filter = it)
                             selection = Selection()
                             close()
@@ -997,7 +999,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 else if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos
                 // Only the filter of the view: the order is by the time taken, and these are the photos themselves.
                 else view.copy(byAdded = false).apply(state.photos)
-                list.sortedByDescending { it.takenAtEpochMillis }
+                list.byTime(oldestFirst = view.oldestFirst && tab == FooterTool.Photos)
             }
             val countries = searchable.places?.countries.orEmpty()
             fun open(photo: Photo, box: PlusBox) {

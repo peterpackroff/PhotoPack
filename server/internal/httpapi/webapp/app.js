@@ -87,6 +87,9 @@ const check = (label, on) => { const box = h('input', { type: 'checkbox', checke
 const arrowRow = (label, up, run) => h('button.r.arrow', { onclick: act(run) }, h('span', null, label), h('b', null, up === undefined ? '' : svg(up ? 'north' : 'south', 18)));
 // Up for A–Z and oldest first, down for Z–A and newest first. A tap on the chosen order turns it round.
 const chose = (order, by) => ({ by, up: order.by === by ? !order.up : by === 'name' });
+// The mark of a filter: an empty square, with a brown tick as heavy as the icons in the chosen one.
+const filterTick = (on) => h('i.tick.filter', null, on ? svg('check', 22) : null);
+const filterRow = (icon, label, run, on, end) => h('button.r', { onclick: act(run), ariaPressed: String(!!on) }, h('b', null, filterTick(on)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
 // A folder with folders in it has the thin arrow right after its name: end is 'fold' when folded, 'open' when open.
 const row = (icon, label, run, ticked, end) => h('button.r' + (end === 'fold' || end === 'open' ? '.after' : ''), { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end === 'fold' || end === 'open' ? foldArrow(end === 'open') : end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
@@ -453,7 +456,7 @@ const VIEWS = ['filled', 'squares', 'actual', 'adapted', 'detail'];
 const VIEW_NAMES = { filled: 'Filled', squares: 'Squares', actual: 'Actual size', adapted: 'Adapted', detail: 'Detail' };
 const lib = { photos: [], folders: [], loading: false, run: 0 };
 const state = {
-  tab: 'photos', period: 'All', sort: 'captured', filter: 'all', media: '', view: store.get('view', 'actual'),
+  tab: 'photos', period: 'All', sort: 'captured', oldestFirst: false, filter: 'all', media: '', view: store.get('view', 'actual'),
   cell: store.get('cell', 170), showScreenshots: true, person: null, personIds: null, marked: new Set(), last: null,
 };
 
@@ -504,7 +507,8 @@ function shown() {
     }
   });
   const key = state.sort === 'added' ? 'added_at' : 'taken_at';
-  return list.sort((a, b) => (a[key] < b[key] ? 1 : a[key] > b[key] ? -1 : 0));
+  const newest = list.sort((a, b) => (a[key] < b[key] ? 1 : a[key] > b[key] ? -1 : 0));
+  return state.oldestFirst ? newest.reverse() : newest;
 }
 
 const initials = () => {
@@ -893,8 +897,8 @@ function searchField(placeholder, menu, filtered, value) {
   }
   return { el, input };
 }
-// A line of a filter: blue while chosen, no tick.
-const pickRow = (icon, label, on, run) => h('button.r.kind' + (on ? '.on' : ''), { onclick: act(run) }, h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label));
+// A line of a filter.
+const pickRow = (icon, label, on, run) => filterRow(icon, label, run, on);
 // "Persons", which opens to everybody with a name, A to Z. A tap on a name narrows to that person; on the chosen one, back.
 function personChoices(chosen, choose) {
   const names = h('div', { hidden: true });
@@ -902,8 +906,8 @@ function personChoices(chosen, choose) {
     names.hidden = !names.hidden; head.classList.toggle('open', !names.hidden);
     if (names.hidden || names.childElementCount) return;
     const people = ((await api('GET', 'people?limit=500')).items || []).filter((p) => p.name).sort((a, b) => a.name.localeCompare(b.name));
-    names.replaceChildren(...people.map((p) => h('button.r.pick' + (p.id === chosen ? '.on' : ''), { onclick: act(() => choose(p.id === chosen ? null : p)) },
-      h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name))));
+    names.replaceChildren(...people.map((p) => h('button.r.pick', { onclick: act(() => choose(p.id === chosen ? null : p)) },
+      h('b', null, filterTick(p.id === chosen)), h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name))));
   }, undefined, true);
   return h('div.persons', null, head, names);
 }
@@ -927,31 +931,38 @@ async function choosePerson(person) {
 // The whole box, or only its order or only its filter, as the two buttons of the search have it.
 function filterBox(part) {
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((p) => h('button' + (state.period === p ? '.on' : ''), { onclick: () => { state.period = p; closeLayer(); render(); } }, t(p))));
-  const set = (key, value) => () => { state[key] = value; closeLayer(); render(); };
-  const filter = (icon, label, value) => row(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
-  const order = [h('small', null, t('Sort')), row('schedule', t('Added'), set('sort', 'added'), state.sort === 'added'), row('photo_camera', t('Captured'), set('sort', 'captured'), state.sort === 'captured')];
+  const filter = (icon, label, value) => filterRow(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
+  // A tap on the chosen order turns it round; the other one starts with the newest first.
+  const by = (label, value) => arrowRow(label, state.sort === value ? state.oldestFirst : undefined, () => {
+    state.oldestFirst = state.sort === value && !state.oldestFirst;
+    state.sort = value; closeLayer(); render();
+  });
+  const order = [by(t('Added'), 'added'), by(t('Captured'), 'captured')];
   const filters = [h('small', null, t('Filter:')),
     filter('', t('All Items'), 'all'), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
     filter('share', t('Shared by Me'), 'byme'), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
-    row('photo_library', t('Media Types'), mediaBox, !!state.media, true), personChoices(state.person, choosePerson)];
+    filterRow('photo_library', t('Media Types'), mediaBox, !!state.media, true), personChoices(state.person, choosePerson)];
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
-  const kind = (icon, label, value) => row(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
+  const kind = (icon, label, value) => filterRow(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
   const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
   if (part === 'order') menu(...order, h('hr'), view);
   else if (part === 'filter') menu(...kinds, ...filters);
   else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
+  layer.lastChild.classList.add('sorts');
 }
 function mediaBox() {
-  const media = (icon, label, value) => row(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
+  const media = (icon, label, value) => filterRow(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
   menu(media('photo_library', t('Photos'), 'photo'), media('motion_photos_on', t('Live Photos'), 'live'), media('play_arrow', t('Videos'), 'video'), media('screenshot', t('Screenshots'), 'screenshot'));
+  layer.lastChild.classList.add('sorts');
 }
 function viewBox() {
   const zoom = (by) => () => { state.cell = Math.min(400, Math.max(90, state.cell + by)); store.set('cell', state.cell); refresh(); };
   menu(row('zoom_in', t('Zoom In'), zoom(40)), row('zoom_out', t('Zoom Out'), zoom(-40)),
-    row('aspect_ratio', t('Aspect Ratio Grid'), () => { state.view = state.view === 'actual' ? 'squares' : 'actual'; store.set('view', state.view); closeLayer(); render(); }, state.view === 'actual'),
+    filterRow('aspect_ratio', t('Aspect Ratio Grid'), () => { state.view = state.view === 'actual' ? 'squares' : 'actual'; store.set('view', state.view); closeLayer(); render(); }, state.view === 'actual'),
     h('hr'), h('small', null, t('Show:')),
-    row('screenshot', t('Screenshots'), () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
+    filterRow('screenshot', t('Screenshots'), () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
+  layer.lastChild.classList.add('sorts');
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
@@ -2007,14 +2018,15 @@ async function albumSearchBox(list) {
 }
 // What is searched among, and at the bottom, on its own, how the albums are ordered. A tap on the chosen kind takes it away.
 function albumFilterBox(list) {
-  const kind = (icon, label, value) => h('button.r.kind' + (albumKind === value ? '.on' : ''), { onclick: act(() => {
+  const kind = (icon, label, value) => filterRow(icon, label, () => {
     albumKind = albumKind === value ? '' : value;
     closeLayer();
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
-  }) }, h('b', null, svg(icon, 22)), h('span', null, label));
+  }, albumKind === value);
   const sort = (label, by) => arrowRow(label, albumSort.by === by ? albumSort.up : undefined, () => { albumSort = chose(albumSort, by); closeLayer(); return showAlbums(); });
   menu(personChoices(null, async (p) => { closeLayer(); if (p) showSet(p.name, await photosOf(p), showAlbums); }), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
+  layer.lastChild.classList.add('sorts');
 }
 // The filter inside the albums' search field.
 function albumFilterRows(list, close) {

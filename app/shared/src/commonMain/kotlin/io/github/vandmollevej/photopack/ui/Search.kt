@@ -11,8 +11,9 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -209,6 +210,8 @@ internal enum class ItemFilter(val title: StringResource) {
 /** What the sorting box sets: the order, what is shown, and how (the View Options). */
 internal data class LibraryView(
     val byAdded: Boolean = false,
+    /** The oldest first, instead of the newest. */
+    val oldestFirst: Boolean = false,
     val filter: ItemFilter = ItemFilter.All,
     val columns: Int = 3,
     val aspectGrid: Boolean = false,
@@ -230,6 +233,9 @@ internal data class LibraryView(
         return if (byAdded) kept.map { it.copy(takenAtEpochMillis = it.addedAtEpochMillis) } else kept
     }
 }
+
+/** A tap on the chosen order turns it round; the other one starts with the newest first. */
+private fun LibraryView.ordered(added: Boolean) = copy(byAdded = added, oldestFirst = added == byAdded && !oldestFirst)
 
 /** What the box of [SortMenu] has in it. On the search page the order and the filter each have their own button. */
 internal enum class SortPart { All, Order, Filter }
@@ -259,26 +265,20 @@ internal fun SortMenu(
         onView(view.copy(filter = filter))
         onDismiss()
     }
-    BoxOverlay(onDismiss, header = header, cross = false) {
+    BoxOverlay(onDismiss, header = header, cross = false, narrow = true) {
         Column(Modifier.fillMaxWidth()) {
             if (periods != null) {
                 periods()
                 Spacer(Modifier.height(LineSpace))
             }
             if (part != SortPart.Filter) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OrderCell(SearchSymbols.Added, stringResource(Res.string.sort_added), view.byAdded, Modifier.weight(1f)) {
-                        onView(view.copy(byAdded = true))
-                    }
-                    OrderCell(Symbols.PhotoCamera, stringResource(Res.string.sort_captured), !view.byAdded, Modifier.weight(1f)) {
-                        onView(view.copy(byAdded = false))
-                    }
-                }
+                ArrowRow(stringResource(Res.string.sort_added), view.oldestFirst.takeIf { view.byAdded }) { onView(view.ordered(added = true)) }
+                ArrowRow(stringResource(Res.string.sort_captured), view.oldestFirst.takeIf { !view.byAdded }) { onView(view.ordered(added = false)) }
             }
             if (part == SortPart.All) BoxDivider()
             if (part != SortPart.Order) {
                 if (onKind != null) {
-                    SearchKind.entries.forEach { MenuRow(stringResource(it.title), chosen = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
+                    SearchKind.entries.forEach { MenuRow(stringResource(it.title), filter = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
                     BoxDivider()
                 }
                 MenuHeading(stringResource(Res.string.items_filter))
@@ -291,11 +291,11 @@ internal fun SortMenu(
                     ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
                     ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
                 ).forEach { (filter, icon) ->
-                    MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
+                    MenuRow(stringResource(filter.title), filter = view.filter == filter, icon = icon) { show(filter) }
                 }
-                MenuRow(stringResource(Res.string.items_media), chosen = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
+                MenuRow(stringResource(Res.string.items_media), filter = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
                 if (media) {
-                    ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
+                    ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), filter = view.filter == it) { show(it) } }
                 }
                 persons?.invoke()
             }
@@ -309,35 +309,17 @@ internal fun SortMenu(
                     MenuRow(stringResource(Res.string.view_zoom_out), icon = SearchSymbols.ZoomOut) {
                         onView(view.copy(columns = (view.columns + 2).coerceAtMost(7)))
                     }
-                    MenuRow(stringResource(Res.string.view_aspect_grid), chosen = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
+                    MenuRow(stringResource(Res.string.view_aspect_grid), filter = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
                         onView(view.copy(aspectGrid = !view.aspectGrid))
                     }
                     BoxDivider()
                     MenuHeading(stringResource(Res.string.view_show))
-                    MenuRow(stringResource(Res.string.items_screenshots), chosen = view.screenshots, icon = SearchSymbols.Screenshot) {
+                    MenuRow(stringResource(Res.string.items_screenshots), filter = view.screenshots, icon = SearchSymbols.Screenshot) {
                         onView(view.copy(screenshots = !view.screenshots))
                     }
                 }
             }
         }
-    }
-}
-
-/** Added or Captured: an icon over its name, the chosen one blue. */
-@Composable
-private fun OrderCell(icon: ImageVector, title: String, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val tint = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown
-    Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .semantics { selected = chosen }
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint)
-        Text(title, color = tint)
     }
 }
 
@@ -367,6 +349,16 @@ internal fun TickBox(chosen: Boolean) {
     }
 }
 
+/** The mark of a filter: an empty square with a thin line, and in the chosen one a brown tick as heavy as the icons. */
+@Composable
+internal fun FilterTick(chosen: Boolean) {
+    Box(Modifier.size(TopIconSize), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.size(18.dp).border(1.dp, PhotoPackColors.Edge, RoundedCornerShape(2.dp)), contentAlignment = Alignment.Center) {
+            if (chosen) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.requiredSize(IconSize))
+        }
+    }
+}
+
 /** The room of the mark in a line of a box, with [TickBox] at its left; empty for a line that is not a choice (null). */
 @Composable
 internal fun TickMark(chosen: Boolean?) {
@@ -382,18 +374,18 @@ internal fun MenuRow(
     icon: ImageVector? = null,
     more: Boolean = false,
     open: Boolean = false,
-    /** A chosen filter: the line is written in blue, without a tick. */
-    filled: Boolean = false,
+    /** Whether this filter is chosen: an empty square at the left, with a brown tick in it when so. Null: not a filter. */
+    filter: Boolean? = null,
     onClick: () -> Unit,
 ) {
-    val ink = if (filled) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown
+    val ink = PhotoPackColors.Brown
     Row(
         Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true || filled },
+            .clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true || filter == true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TickMark(chosen)
+        if (filter != null) FilterTick(filter) else TickMark(chosen)
         Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = ink) }
         Text(title, color = ink, modifier = Modifier.weight(1f))
         if (more) {
@@ -593,8 +585,9 @@ internal fun PersonChoices(services: AppServices, chosen: String?, onChoose: (Pe
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            FilterTick(filled)
             FaceCircle(person.coverFaceId, faces, Modifier.size(32.dp))
-            Text(person.name.orEmpty(), color = if (filled) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown, maxLines = 1)
+            Text(person.name.orEmpty(), color = PhotoPackColors.Brown, maxLines = 1)
         }
     }
 }
@@ -635,7 +628,7 @@ internal fun FilterBox(
     onPerson: (Person) -> Unit,
     onChoose: (SearchKind?) -> Unit,
 ) {
-    BoxOverlay(onDismiss, cross = false) {
+    BoxOverlay(onDismiss, cross = false, narrow = true) {
         Column(Modifier.fillMaxWidth()) {
             PersonChoices(services, null) { if (it != null) onPerson(it) }
             SearchKind.entries.filter { it != SearchKind.People }.forEach { kind ->
@@ -645,7 +638,7 @@ internal fun FilterBox(
                     SearchKind.Albums -> Symbols.Folder
                     SearchKind.Tags -> SearchSymbols.Tag
                 }
-                val tint = if (kind == chosen) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown
+                val tint = PhotoPackColors.Brown
                 Row(
                     Modifier.fillMaxWidth().height(PillHeight)
                         .clickable(role = Role.Button) { onChoose(kind.takeIf { it != chosen }) }
@@ -653,6 +646,7 @@ internal fun FilterBox(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    FilterTick(kind == chosen)
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(TopIconSize))
                     Text(stringResource(kind.title), color = tint)
                 }
