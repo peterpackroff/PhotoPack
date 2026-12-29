@@ -68,7 +68,7 @@ private const val SmallestMark = 0.03f
  * the person is put on the photo as a whole.
  */
 @Composable
-internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceImageLoader<ImageBitmap>, onBack: () -> Unit) {
+internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceImageLoader<ImageBitmap>, onBack: () -> Unit, onAdded: ((PhotoTag) -> Unit)? = null) {
     SystemBack(onBack)
     val scope = rememberCoroutineScope()
     var tags by remember { mutableStateOf<List<PhotoTag>>(emptyList()) }
@@ -107,6 +107,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                 face = null
                 mark = null
                 version++
+                onAdded?.invoke(result.value)
             }
             busy = false
         }

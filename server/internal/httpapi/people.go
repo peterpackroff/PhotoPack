@@ -342,6 +342,8 @@ type trainingJSON struct {
 	Faces       int              `json:"faces"`
 	Photos      int              `json:"photos"`
 	Suggestions []suggestionJSON `json:"suggestions"`
+	// PhotoID is the photo of the first face, so that the user can point at the right face on the whole picture.
+	PhotoID string `json:"photo_id"`
 }
 
 func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
@@ -359,6 +361,11 @@ func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, _ access.U
 		t := trainingJSON{PersonID: it.PersonID, FaceIDs: it.Faces, Faces: it.FaceCnt, Photos: it.Photos, Suggestions: []suggestionJSON{}}
 		if t.FaceIDs == nil {
 			t.FaceIDs = []string{}
+		}
+		if len(t.FaceIDs) > 0 {
+			if face, err := s.deps.People.VisibleFace(r.Context(), readable, t.FaceIDs[0]); err == nil {
+				t.PhotoID = face.PhotoID
+			}
 		}
 		for _, sg := range it.Suggest {
 			t.Suggestions = append(t.Suggestions, suggestionJSON{PersonID: sg.PersonID, Name: sg.Name, Similarity: float64(sg.Similarity)})

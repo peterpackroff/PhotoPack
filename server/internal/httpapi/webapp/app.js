@@ -1346,7 +1346,10 @@ async function showTraining() {
   const name = field('Name');
   const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value }); await showTraining(); };
   show(h('div.center', null,
-    h('div.faces', null, item.face_ids.map((id) => h('button.face', { title: 'Not the same person: take this face out', onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
+    h('div.faces', null, item.face_ids.map((id, i) => h('button.face', i === 0 && item.photo_id
+      // The first face opens the whole photo, to point at or draw around the right face; the others are taken out.
+      ? { title: 'Add person', onclick: act(() => peopleOnPhoto({ id: item.photo_id, name: '' }, async (tag) => { if (tag.face_id !== id) await api('POST', 'faces/' + id + '/unassign'); await showTraining(); })) }
+      : { title: 'Not the same person: take this face out', onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
     svg('question_mark', 48), name,
     h('div.tools', null, btn('Save', () => save(name.value.trim())), btn('Skip', async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn('Not a face', async () => { for (const id of item.face_ids) await api('POST', 'faces/' + id + '/ignore'); await showTraining(); }, true),
@@ -1659,7 +1662,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const spot = (e, el) => { const r = el.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; };
 const place = (el, b) => { el.style.left = b.x * 100 + '%'; el.style.top = b.y * 100 + '%'; el.style.width = b.w * 100 + '%'; el.style.height = b.h * 100 + '%'; };
 
-async function peopleOnPhoto(p) {
+async function peopleOnPhoto(p, added) {
   const path = 'photos/' + encodeURIComponent(p.id) + '/people';
   let tags = [], face = '', mark = null;
   const img = h('img', { alt: p.name, draggable: false });
@@ -1676,7 +1679,8 @@ async function peopleOnPhoto(p) {
   const load = async () => { tags = (await api('GET', path)).items; show(); };
   const add = async (who) => {
     if (!who.trim()) return;
-    await api('POST', path, { name: who.trim(), face_id: face || undefined, box: !face && mark ? mark : undefined });
+    const tag = await api('POST', path, { name: who.trim(), face_id: face || undefined, box: !face && mark ? mark : undefined });
+    if (added) { closeLayer(); await added(tag); return; }
     name.value = ''; face = ''; mark = null; match();
     await load();
   };

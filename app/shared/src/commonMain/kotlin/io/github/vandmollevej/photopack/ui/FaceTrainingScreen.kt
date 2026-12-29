@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.viewer_add_person
+import io.github.vandmollevej.photopack.domain.Photo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,10 +75,13 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
     }
     val state by controller.state.collectAsState()
 
+    // The photo of the shown face, while the user points at the right face on it.
+    var framing by remember { mutableStateOf<String?>(null) }
+
     ScreenFrame(title = Res.string.menu_face_training, onBack = onBack) {
         val item = state.item
         when {
-            state.phase == TrainingPhase.Asking && item != null -> Question(state, item, faces, controller)
+            state.phase == TrainingPhase.Asking && item != null -> Question(state, item, faces, controller, onFrame = { framing = item.photoId })
             else -> Column(
                 Modifier.fillMaxSize().padding(EdgePadding),
                 Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -102,11 +107,23 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
             }
         }
     }
+    framing?.let { photoId ->
+        PhotoPeopleScreen(
+            Photo(photoId, takenAtEpochMillis = 0),
+            services,
+            faces,
+            onBack = { framing = null },
+            onAdded = { tag ->
+                framing = null
+                controller.framed(tag.faceId)
+            },
+        )
+    }
 }
 
 /** One group of faces and the ways to answer. */
 @Composable
-private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController) {
+private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController, onFrame: () -> Unit) {
     var typed by remember(item.personId) { mutableStateOf("") }
     val canAnswer = !state.busy
     Column(
@@ -115,7 +132,15 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // The clearest face, with the question mark in front of it.
-        Box(Modifier.widthIn(max = 420.dp).fillMaxWidth(0.7f)) {
+        // A tap shows the whole photo, to point at or draw around the right face when there are two on the picture.
+        val frameLabel = stringResource(Res.string.viewer_add_person)
+        Box(
+            Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(0.7f)
+                .semantics { contentDescription = frameLabel }
+                .clickable(enabled = canAnswer && item.photoId != null, role = Role.Button, onClick = onFrame),
+        ) {
             FaceCircle(item.faceIds.firstOrNull(), faces, Modifier.fillMaxWidth())
             QuestionBadge(Modifier.align(Alignment.BottomEnd))
         }

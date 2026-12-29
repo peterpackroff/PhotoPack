@@ -339,7 +339,7 @@ func TestFaceTrainingOverHttp(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &next); err != nil || rec.Code != 200 || len(next.Items) != 2 {
 		t.Fatalf("training: %d %s", rec.Code, rec.Body.String())
 	}
-	if next.Items[0].PersonID != b.ID || next.Items[0].Faces != 3 || len(next.Items[0].FaceIDs) == 0 || next.Items[0].Suggestions == nil {
+	if next.Items[0].PersonID != b.ID || next.Items[0].Faces != 3 || len(next.Items[0].FaceIDs) == 0 || next.Items[0].Suggestions == nil || next.Items[0].PhotoID == "" {
 		t.Errorf("the first question: %+v", next.Items[0])
 	}
 	if rec := peopleCall(env.h, http.MethodGet, "/api/v1/people/training/next?limit=99", "parent", ""); rec.Code != http.StatusBadRequest {

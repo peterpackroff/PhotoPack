@@ -184,6 +184,15 @@ class TrainingController(
     /** "This face is not the same person as the rest": it leaves the group, and the group is asked about again without it. */
     fun takeOut(faceId: String) = answer { source.unassign(faceId) }
 
+    /**
+     * The user has pointed at a face on the whole photo and named it. When that was another face than the one that was
+     * shown, the shown one leaves the group.
+     */
+    fun framed(faceId: String) = answer { item ->
+        val shown = item.faceIds.firstOrNull()
+        if (shown == null || shown == faceId) PeopleResult.Ok(Unit) else source.unassign(shown)
+    }
+
     /** "I do not know": the group is left alone for a day. */
     fun skip() = answer { item -> source.skip(item.personId) }
 

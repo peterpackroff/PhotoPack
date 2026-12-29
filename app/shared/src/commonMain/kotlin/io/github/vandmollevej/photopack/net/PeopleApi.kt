@@ -56,6 +56,8 @@ data class TrainingItem(
     val faces: Int,
     val photos: Int,
     val suggestions: List<NameSuggestion>,
+    /** The photo of the first face; null when the server does not say. */
+    val photoId: String? = null,
 )
 
 /** One face of a person, as the user sees it. [confirmed] means that a user has said that the face is this person. */
@@ -141,6 +143,7 @@ private fun parseTraining(e: JsonElement): TrainingItem? {
         faces = o["faces"].asInt() ?: 0,
         photos = o["photos"].asInt() ?: 0,
         suggestions = suggestions,
+        photoId = o["photo_id"].asText()?.ifEmpty { null },
     )
 }
 
