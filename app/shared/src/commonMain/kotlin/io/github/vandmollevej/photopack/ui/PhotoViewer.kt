@@ -128,6 +128,9 @@ private val ThumbWidth = 48.dp
 private val ThumbHeight = ThumbWidth + EdgePadding
 private val ThumbGap = 2.dp
 private val CurrentThumbGap = EdgePadding / 2
+private val CurrentThumbWidth = 60.dp
+private val CurrentThumbHeight = 80.dp
+private val CurrentThumbFrame = 3.dp
 private val SmallIconSize = 18.dp
 private const val MaxZoom = 5f
 
@@ -213,14 +216,15 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
         }
         if (details) {
             PhotoDetailsList(photo, services, actions, Modifier.weight(1f - PictureShare).fillMaxWidth())
-        } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding / 2)) {
+        } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding)) {
             // Room at both ends, so that also the first and the last thumbnail can stand in the middle.
-            val side = ((maxWidth - ThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
+            val side = ((maxWidth - CurrentThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
             LazyRow(
                 state = strip,
                 reverseLayout = true,
                 contentPadding = PaddingValues(horizontal = side),
-                modifier = Modifier.fillMaxWidth().height(ThumbHeight),
+                modifier = Modifier.fillMaxWidth().height(CurrentThumbHeight),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 itemsIndexed(list, key = { _, item -> item.id }) { index, item ->
                     StripThumb(item, selected = item.id == photo.id, services = services) {
@@ -335,9 +339,10 @@ private fun StripThumb(photo: Photo, selected: Boolean, services: AppServices, o
     Box(
         Modifier
             .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
-            .width(ThumbWidth)
-            .height(ThumbHeight)
+            .width(if (selected) CurrentThumbWidth else ThumbWidth)
+            .height(if (selected) CurrentThumbHeight else ThumbHeight)
             .background(PhotoPackColors.Edge)
+            .then(if (selected) Modifier.border(CurrentThumbFrame, PhotoPackColors.RoyalBlue) else Modifier)
             .semantics { this.selected = selected }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,

@@ -89,8 +89,8 @@ hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
 .card{border:1px solid #E0D0C0;border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:none;text-align:left;font-size:16px;flex:none}
 .link{color:#0255C9}
-.strip{display:flex;gap:2px;justify-content:center;padding:8px 0 12px;flex:none;overflow:hidden}
-.strip .ph{width:36px;height:56px;flex:none}.strip .ph.cur{width:48px;margin:0 8px}.strip .mark{display:none}
+.strip{display:flex;gap:2px;justify-content:center;align-items:center;padding:0 0 16px;flex:none;overflow:hidden}
+.strip .ph{width:48px;height:64px;flex:none}.strip .ph.cur{width:60px;height:80px;border:3px solid #0255C9;margin:0 8px}.strip .mark{display:none}
 .vbar{display:flex;justify-content:center;gap:16px;padding:0 0 16px;flex:none}
 .vbar svg{width:28px;height:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
