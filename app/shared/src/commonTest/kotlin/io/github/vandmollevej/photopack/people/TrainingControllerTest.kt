@@ -124,14 +124,14 @@ class TrainingControllerTest {
     }
 
     @Test
-    fun sayingThatItIsNotAFaceIgnoresTheClearestFaceOfTheGroup() = runTest {
+    fun sayingThatItIsNotAPersonIgnoresTheWholeGroup() = runTest {
         val source = fakeWith(group("g1", faces = listOf("f-a", "f-b")), group("g2"))
         val controller = TrainingController(source, this)
         controller.start()
         runCurrent()
-        controller.notAFace()
+        controller.notAPerson()
         runCurrent()
-        assertTrue("ignore:f-a" in source.calls)
+        assertTrue("notAPerson:g1" in source.calls)
         assertEquals("g2", controller.state.value.item?.personId)
     }
 

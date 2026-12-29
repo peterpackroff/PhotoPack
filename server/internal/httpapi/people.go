@@ -58,6 +58,7 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/people/{id}/reject", s.withPeople(s.personReject))
 	mux.HandleFunc("POST /api/v1/people/{id}/skip", s.withPeople(s.personSkip))
 	mux.HandleFunc("POST /api/v1/people/{id}/ignore", s.withPeople(s.personIgnore))
+	mux.HandleFunc("POST /api/v1/people/{id}/not-a-person", s.withPeople(s.personNotAPerson))
 	mux.HandleFunc("GET /api/v1/people/{id}/check", s.withPeople(s.personCheck))
 	mux.HandleFunc("POST /api/v1/faces/{id}/answer", s.withPeople(s.faceAnswer))
 	mux.HandleFunc("DELETE /api/v1/people/choices", s.withPeople(s.peopleReset))
@@ -439,6 +440,15 @@ func (s *Server) personSkip(w http.ResponseWriter, r *http.Request, _ access.Use
 
 func (s *Server) personIgnore(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
 	if err := s.deps.People.IgnorePerson(r.Context(), readable, u.ID, r.PathValue("id")); err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// personNotAPerson ignores every face of a group that is not a person at all.
+func (s *Server) personNotAPerson(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	if err := s.deps.People.NotAPerson(r.Context(), readable, u.ID, r.PathValue("id")); err != nil {
 		peopleError(w, err)
 		return
 	}

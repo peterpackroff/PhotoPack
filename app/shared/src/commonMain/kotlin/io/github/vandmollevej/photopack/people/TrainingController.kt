@@ -199,11 +199,8 @@ class TrainingController(
     /** "Ignore person": the group is never asked about or shown again. */
     fun ignorePerson() = answer { item -> source.ignorePerson(item.personId) }
 
-    /** "This is not a face": the clearest face of the group is no longer asked about or shown. */
-    fun notAFace() = answer { item ->
-        val face = item.faceIds.firstOrNull()
-        if (face == null) source.skip(item.personId) else source.ignore(face)
-    }
+    /** "Not a person": every face of the group is ignored, and it is never asked about again. */
+    fun notAPerson() = answer { item -> source.notAPerson(item.personId) }
 
     private companion object {
         /** How many groups are asked for at a time. */

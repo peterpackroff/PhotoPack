@@ -1300,6 +1300,15 @@ paths:
       responses:
         "200":
           description: Done
+  /people/{personId}/not-a-person:
+    post:
+      tags: [people]
+      summary: The whole group is not a person; all its faces are ignored
+      parameters:
+        - { name: personId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Done
   /people/{personId}/check:
     get:
       tags: [people]
