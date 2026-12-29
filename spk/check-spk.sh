@@ -13,7 +13,7 @@ for f in INFO package.tgz conf/privilege conf/resource scripts/start-stop-status
   [ -f "$W/$f" ] || fail "$f is missing in the .spk"
 done
 mkdir "$W/target"
-tar -xzf "$W/package.tgz" -C "$W/target"
+tar -xf "$W/package.tgz" -C "$W/target"
 for f in bin/photopack nginx/photopack-dsm.conf ui/config; do
   [ -f "$W/target/$f" ] || fail "$f is missing in the package"
 done
