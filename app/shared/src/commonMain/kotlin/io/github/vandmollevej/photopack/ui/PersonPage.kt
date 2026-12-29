@@ -25,6 +25,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -157,10 +163,16 @@ internal fun PersonPage(
         }
     }
 
+    // The left column and the camera of the start page, over the page.
+    val buttonsBelow = LocalPageButtons.current
+    val under = rememberHazeState()
+    val room = buttonsBelow?.height ?: 0.dp
+
     // A tapped face is shown large, over the blurred page.
     val large = selected.takeIf { showFaces && !showGroups }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().veiled(large != null)) {
+            Box(Modifier.fillMaxSize().hazeSource(under)) {
             ScreenFrame(title = Res.string.menu_people, name = name, onBack = onBack, action = buttons) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -221,16 +233,24 @@ internal fun PersonPage(
                         }
                     }
                     if (showFaces) {
-                        FacesView(faceState, faces, { selected = it }, faceList) { ResetPerson(services, person, onBack) }
+                        FacesView(faceState, faces, { selected = it }, faceList, room) { ResetPerson(services, person, onBack) }
                     } else {
-                        PhotosView(services, person, photoState, photos)
+                        PhotosView(services, person, photoState, photos, room)
                     }
                 }
             }
+            }
+            // Not over the groups, which fill the page from the left.
+            if (!showGroups) buttonsBelow?.let { it.draw(this, under) }
         }
         large?.let { LargeFace(it, name, faces, faceState.busy, faceList) { selected = null } }
     }
 }
+
+/** The left column and the camera as the page of a person shows them; [height] is the room they take at the bottom. */
+internal class PageButtons(val height: Dp, val draw: @Composable BoxScope.(HazeState) -> Unit)
+
+internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }
 
 /** One face of the person, large: say that it is not this person, or leave it. */
 @Composable
@@ -317,7 +337,7 @@ private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Un
 internal val RenameWidth = 96.dp
 
 @Composable
-private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController) {
+private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController, room: Dp) {
     if (state.problem != null) {
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
@@ -339,6 +359,7 @@ private fun ColumnScope.PhotosView(services: AppServices, person: Person, state:
         selection = Selection(),
         onSelectionChange = {},
         thumbnails = services.thumbnails,
+        bottomPadding = room,
         modifier = Modifier.weight(1f),
     )
 }
@@ -349,6 +370,8 @@ private fun ColumnScope.FacesView(
     loader: FaceImageLoader<ImageBitmap>,
     onSelect: (String) -> Unit,
     controller: PersonFacesController,
+    // The room that the buttons at the bottom take.
+    room: Dp,
     // Stands alone under the last face.
     last: @Composable () -> Unit,
 ) {
@@ -366,7 +389,7 @@ private fun ColumnScope.FacesView(
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
         modifier = Modifier.weight(1f),
-        contentPadding = PaddingValues(EdgePadding),
+        contentPadding = PaddingValues(start = EdgePadding, top = EdgePadding, end = EdgePadding, bottom = EdgePadding + room),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

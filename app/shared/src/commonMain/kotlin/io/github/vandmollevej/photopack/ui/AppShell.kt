@@ -91,7 +91,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.tappableElement
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import androidx.compose.runtime.key
 import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.pointerInput
@@ -209,6 +211,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var tagMessage by remember { mutableStateOf<String?>(null) }
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
+    var routeRun by remember { mutableStateOf(0) }
     var period by remember { mutableStateOf<Zoom?>(null) }
     var jumpTo by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf(LibraryView()) }
@@ -707,90 +710,89 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
 
-        BoxWithConstraints(
-            Modifier.fillMaxSize().veiled(overShell)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                .windowInsetsPadding(underButtons),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
-            val places = 1 + (if (plus != null) 1 else 0) +
-                if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
-            val shrunk = ((maxHeight - BottomPadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
-            val size = CircleSize * shrunk
-            val gap = 12.dp * shrunk
-            Column(
-                Modifier
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .padding(BottomPadding),
-                verticalArrangement = Arrangement.spacedBy(gap),
+        // The left column; on the page of a person [leave] closes that page before a button does its work.
+        val column: @Composable (Modifier, HazeState, (() -> Unit)?) -> Unit = { place, under, leave ->
+            BoxWithConstraints(
+                place
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(underButtons),
+                contentAlignment = Alignment.BottomStart,
             ) {
-                CompositionLocalProvider(LocalGlass provides glass) {
-                plus?.let { (label, box) ->
+                // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
+                val places = 1 + (if (plus != null && leave == null) 1 else 0) +
+                    if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
+                val shrunk = ((maxHeight - BottomPadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
+                val size = CircleSize * shrunk
+                val gap = 12.dp * shrunk
+                Column(
+                    Modifier
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .padding(BottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    CompositionLocalProvider(LocalGlass provides under) {
+                    plus.takeIf { leave == null }?.let { (label, box) ->
+                        CircleButton(
+                            Symbols.Add,
+                            stringResource(label),
+                            onClick = {
+                                menuState = menuState.dismissed()
+                                if (box == null) {
+                                    uploadOpen = true
+                                } else {
+                                    actionIds = selection.ids
+                                    plusBox = box
+                                }
+                            },
+                            modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
+                            size = size,
+                            iconSize = IconSize * shrunk,
+                        )
+                    }
                     CircleButton(
-                        Symbols.Add,
-                        stringResource(label),
-                        onClick = {
-                            menuState = menuState.dismissed()
-                            if (box == null) {
-                                uploadOpen = true
-                            } else {
-                                actionIds = selection.ids
-                                plusBox = box
-                            }
-                        },
-                        modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
+                        Symbols.Menu,
+                        stringResource(Res.string.menu),
+                        onClick = { if (editing) editing = false else menuState = menuState.toggled() },
                         size = size,
                         iconSize = IconSize * shrunk,
                     )
-                }
-                CircleButton(
-                    Symbols.Menu,
-                    stringResource(Res.string.menu),
-                    onClick = { if (editing) editing = false else menuState = menuState.toggled() },
-                    size = size,
-                    iconSize = IconSize * shrunk,
-                )
-                FooterStack(
-                    footer = shownFooter,
-                    size = size,
-                    gap = gap,
-                    editing = editing,
-                    drag = drag,
-                    reach = reach,
-                    thumbnails = thumbnails,
-                    selected = { item ->
-                        when (item) {
-                            is FooterItem.Tool -> item.tool == tab && openAlbum == null
-                            is FooterItem.Pinned -> item.key == openAlbum?.key
-                            is FooterItem.Found -> false
-                        }
-                    },
-                    onClick = { item ->
-                        menuState = menuState.dismissed()
-                        openShortcut(item)
-                    },
-                    onHold = {
-                        menuState = menuState.dismissed()
-                        selection = Selection()
-                        editing = true
-                    },
-                    onRemove = { keep(footer.remove(it)) },
-                    onDrop = { drop(reach) },
-                )
+                    FooterStack(
+                        footer = shownFooter,
+                        size = size,
+                        gap = gap,
+                        editing = editing,
+                        drag = drag,
+                        reach = reach,
+                        thumbnails = thumbnails,
+                        selected = { item ->
+                            leave == null && when (item) {
+                                is FooterItem.Tool -> item.tool == tab && openAlbum == null
+                                is FooterItem.Pinned -> item.key == openAlbum?.key
+                                is FooterItem.Found -> false
+                            }
+                        },
+                        onClick = { item ->
+                            menuState = menuState.dismissed()
+                            leave?.invoke()
+                            openShortcut(item)
+                        },
+                        onHold = {
+                            menuState = menuState.dismissed()
+                            // The buttons are changed on the start page.
+                            leave?.invoke()
+                            selection = Selection()
+                            editing = true
+                        },
+                        onRemove = { keep(footer.remove(it)) },
+                        onDrop = { drop(reach) },
+                    )
+                    }
                 }
             }
         }
+        column(Modifier.fillMaxSize().veiled(overShell), glass, null)
 
         DraggedButton(drag, thumbnails)
-
-        // Above everything, the column included: the whole screen is blurred, and the box shows in its full height.
-        if (menuState.isOpen) {
-            MenuOverlay(
-                onDismiss = { menuState = menuState.dismissed() },
-                onChoose = { item -> menuState = menuState.choose(item, actions) },
-            )
-        }
 
         val box = teamBox
         if (box != null && sharedAlbum != null) {
@@ -1061,9 +1063,25 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
         }
 
+        // The page of a person has the left column and the camera of the start page (the owner, 2026-12-29).
+        val leavePage = {
+            routeRun++
+            route = null
+            foundPerson = null
+            foundPhotos = null
+            foundList = null
+            searchOpen = false
+        }
+        val pageButtons = PageButtons(footerHeight) { under ->
+            column(Modifier.fillMaxSize(), under, leavePage)
+            CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
+        }
+
         // What was opened from the search covers the app.
         Box(Modifier.fillMaxSize().veiled(overAll)) {
-            foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
+            CompositionLocalProvider(LocalPageButtons provides pageButtons) {
+                foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
+            }
             foundPhotos?.let { (title, filters) ->
                 FoundPhotos(services, title, filters, mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
             }
@@ -1365,19 +1383,38 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
 
         // Last, so that it covers everything, the footer included.
-        route?.let {
-            RouteScreen(it, services, sharing, newShare, sharingAlbum, onShared = { result ->
-                scope.launch {
-                    actionMessage = if (result.failed == 0) getString(Res.string.share_done) else getString(Res.string.action_failed, result.changed, result.failed)
+        Box(Modifier.fillMaxSize().veiled(menuState.isOpen)) {
+            CompositionLocalProvider(LocalPageButtons provides pageButtons) {
+                // A new run starts the screen afresh, also when the menu opens the one that is shown.
+                key(routeRun) {
+                    route?.let {
+                        RouteScreen(it, services, sharing, newShare, sharingAlbum, onShared = { result ->
+                            scope.launch {
+                                actionMessage = if (result.failed == 0) getString(Res.string.share_done) else getString(Res.string.action_failed, result.changed, result.failed)
+                            }
+                            library.reload()
+                            albums.reread()
+                        }, onBack = {
+                            route = null
+                            sharingAlbum = null
+                            newShare = false
+                            sharing = emptySet()
+                        })
+                    }
                 }
-                library.reload()
-                albums.reread()
-            }, onBack = {
-                route = null
-                sharingAlbum = null
-                newShare = false
-                sharing = emptySet()
-            })
+            }
+        }
+
+        // Above everything, the column included: the whole screen is blurred, and the box shows in its full height.
+        if (menuState.isOpen) {
+            MenuOverlay(
+                onDismiss = { menuState = menuState.dismissed() },
+                onChoose = { item ->
+                    routeRun++
+                    foundPerson = null
+                    menuState = menuState.choose(item, actions)
+                },
+            )
         }
 
         // At the first login, over everything (requirement R69).

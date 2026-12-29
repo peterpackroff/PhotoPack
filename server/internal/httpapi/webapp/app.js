@@ -2182,7 +2182,7 @@ async function showPerson(person) {
     return person.cover_face_id;
   };
   newestFace().catch(() => person.cover_face_id).then((id) => { picture.classList.remove('skel'); picture.replaceChildren(facePic(id)); });
-  showSet(person.name || t('Unnamed'), data.items, showPeople, lead, person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null, btn(t('Rename'), rename, true), btn(t('Recognised'), faces, true), checks);
+  showSet(person.name || t('Unnamed'), data.items, showPeople, lead, person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null, btn(t('Rename'), rename, true), btn(t('Recognised'), faces, true), checks, round('menu', t('Menu'), menuBox));
 }
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));
