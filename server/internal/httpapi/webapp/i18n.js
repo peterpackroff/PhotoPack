@@ -566,6 +566,14 @@ const TEXTS = {
   'the folder could not be opened': ['mappen kunne ikke åbnes', 'le dossier n’a pas pu être ouvert', 'no se ha podido abrir la carpeta', 'der Ordner konnte nicht geöffnet werden'],
   'the log could not be written': ['loggen kunne ikke skrives', 'le journal n’a pas pu être écrit', 'no se ha podido escribir el registro', 'das Protokoll konnte nicht geschrieben werden'],
   'PhotoPack was restarted': ['PhotoPack blev genstartet', 'PhotoPack a été redémarré', 'PhotoPack se ha reiniciado', 'PhotoPack wurde neu gestartet'],
+  "Welcome to PhotoPack": ["Velkommen til PhotoPack","Bienvenue dans PhotoPack","Te damos la bienvenida a PhotoPack","Willkommen bei PhotoPack"],
+  "PhotoPack is a gallery and media organiser, which helps you free up space on your device.": ["PhotoPack er et galleri og en mediesamler, der hjælper dig med at frigøre plads på din enhed.","PhotoPack est une galerie et un organisateur de médias qui vous aide à libérer de l’espace sur votre appareil.","PhotoPack es una galería y organizador multimedia que te ayuda a liberar espacio en tu dispositivo.","PhotoPack ist eine Galerie und Medienverwaltung, mit der du Speicher auf deinem Gerät freigibst."],
+  "All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.": ["Alle billeder, der uploades til PhotoPack, gemmes sikkert med sikkerhedskopi og kan trygt fjernes fra din enhed.","Toutes les images envoyées vers PhotoPack sont stockées en sécurité et sauvegardées, et peuvent être supprimées sans risque de votre appareil.","Todas las imágenes subidas a PhotoPack se guardan de forma segura con copia de seguridad, y puedes eliminarlas sin riesgo de tu dispositivo.","Alle in PhotoPack hochgeladenen Bilder werden sicher gespeichert und gesichert und können bedenkenlos von deinem Gerät entfernt werden."],
+  "Get started →": ["Kom i gang →","Commencer →","Empezar →","Los geht’s →"],
+  "Set up later": ["Opsæt senere","Configurer plus tard","Configurar más tarde","Später einrichten"],
+  "Done": ["Færdig","Terminé","Listo","Fertig"],
+  "Set up PhotoPack": ["Opsæt PhotoPack","Configurer PhotoPack","Configurar PhotoPack","PhotoPack einrichten"],
+  "Cache and people": ["Cache og personer","Cache et personnes","Caché y personas","Cache und Personen"],
 };
 const COLUMN = { da: 0, fr: 1, es: 2, de: 3 };
 function t(text, ...args) {

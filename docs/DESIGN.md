@@ -224,3 +224,8 @@ The web page has own places as described above for the app: the same list, New p
 - Everywhere, in the app and on the web, tags and names are 40 high. Buttons and fields are never that height, so the two are not taken for each other.
 - Face training: the names a group looks like stand to the right, two side by side, with the first name only. The person's face (50, white frame) stands out of the blue pill, more above than below; the cross in a cream ring is inside the pill.
 - "Ignore person forever" is an underlined text at the bottom and does not ask first.
+
+## Web: the setup of the first login, and dropping folders (2026-12-29)
+
+On the web the welcome (language, then the square "Get started" button) and three pages (upload; cache and people; recycle bin) are shown until the setup is done on the web or in the app (`setup_done` of `/api/v1/me`). The pages are full width, with "Set up later" and Next/Done in the bar.
+Files and whole folders can be dropped anywhere on the web page; folders become albums.
