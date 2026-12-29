@@ -140,10 +140,13 @@ const flag = (code) => {
 const dropdown = (choices, value, chosen) => {
   const button = h('button.btn.o', { ariaExpanded: 'false' });
   const list = h('div.dd-list', { hidden: true });
-  const open = (on) => { list.hidden = !on; button.ariaExpanded = String(on); };
+  const open = (on) => {
+    list.hidden = !on; button.ariaExpanded = String(on);
+    if (button.lastChild && button.lastChild.tagName === 'svg') button.replaceChild(foldArrow(on, 1), button.lastChild);
+  };
   const set = (v) => {
     const choice = choices.find((c) => c.value === v);
-    button.replaceChildren(...(choice ? choice.make() : [String(v ?? '')]), h('span', null, '▾'));
+    button.replaceChildren(...(choice ? choice.make() : [String(v ?? '')]), foldArrow(button.ariaExpanded === 'true', 1));
   };
   button.onclick = () => open(list.hidden);
   list.append(...choices.map((c) => h('button', { onclick: act(() => { open(false); set(c.value); return chosen(c.value); }) }, c.make())));
@@ -1662,11 +1665,11 @@ async function pickOwnPhoto(chosen, back) {
   box(t('Photos in PhotoPack'), back, [], h('main', null, grid, more));
 }
 // A thin arrow: down when folded, up when open.
-function foldArrow(open) {
+function foldArrow(open, width) {
   const ns = 'http://www.w3.org/2000/svg';
   const e = document.createElementNS(ns, 'svg');
   e.setAttribute('viewBox', '0 0 14 8'); e.setAttribute('width', 14); e.setAttribute('height', 8); e.setAttribute('fill', 'none');
-  e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', 1.5); e.setAttribute('stroke-linecap', 'round');
+  e.setAttribute('stroke', 'currentColor'); e.setAttribute('stroke-width', width || 1.5); e.setAttribute('stroke-linecap', 'round');
   const p = document.createElementNS(ns, 'path'); p.setAttribute('d', open ? 'M0 8 7 0l7 8' : 'M0 0l7 8 7-8'); e.append(p); return e;
 }
 // Every outlined Material Symbol, read once: a line each with the name, Google's subject of it and the path.
@@ -2531,7 +2534,7 @@ async function tellThisBrowser(ask) {
   if (ask && Notification.permission === 'default') await Notification.requestPermission();
   if (Notification.permission !== 'granted') return;
   const info = await api('GET', 'notifications');
-  if (!info.web_key || !info.folders.length) return;
+  if (!info.web_key || !(info.folders.length || info.unshared)) return;
   const worker = await navigator.serviceWorker.register(base + 'web/sw.js');
   // The page lies outside the scope of the worker, so it waits for the worker itself and not for "ready".
   const starting = worker.installing || worker.waiting;
@@ -2545,7 +2548,7 @@ async function forgetBrowser() {
   if (sub) await api('DELETE', 'notifications/device', { token: sub.endpoint });
 }
 // The folders to be told about: any number, and a ticked folder takes what is below it with it.
-function notifyTree() {
+function notifyTree(changed) {
   const rows = h('div');
   const note = h('span');
   note.hidden = true;
@@ -2570,6 +2573,7 @@ function notifyTree() {
     await api('PUT', 'notifications', { folders });
     await tellThisBrowser(false);
     explain();
+    if (changed) changed(folders.length);
   };
   const line = (id, path, name, depth) => {
     const k = key(id, path), under = inside(id, path), isOpen = open.has(k), above = covered(id, path);
@@ -2600,6 +2604,90 @@ function notifyTree() {
     draw(); explain();
   }).catch((e) => say(e.message));
   return h('div', null, rows, note);
+}
+
+// The messages that the user wants, as in the app, under Settings and in the setup. Every change is kept at once.
+const NOTIFY_DAYS = [0, 1, 2, 3, 5, 7, 14, 30];
+const often = (days) => (days === 0 ? t('At once') : days === 1 ? t('Every day') : days === 30 ? t('Every month') : t('Every {0} days', days));
+function pushControls() {
+  const rows = h('div.stack');
+  const set = async (change) => { await api('PUT', 'notifications/settings', { ...change, lang: LANG }); };
+  const choice = (values, value, say, key) => {
+    const select = h('select.field', null, values.map((v) => h('option', { value: v, selected: v === value }, say(v))));
+    select.onchange = act(() => set({ [key]: Number(select.value) }));
+    return select;
+  };
+  const allow = async () => {
+    if (canPush() && Notification.permission === 'default') await Notification.requestPermission();
+    await tellThisBrowser(false);
+  };
+  api('GET', 'notifications').then((info) => {
+    const shared = check(t('New photos in a shared album'), info.folders.length > 0 || store.get('pushShared', false));
+    const below = h('div.stack', { hidden: !shared.box.checked }, choice(NOTIFY_DAYS, info.folder_days, often, 'folder_days'), notifyTree());
+    shared.box.onchange = act(async () => {
+      store.set('pushShared', shared.box.checked);
+      below.hidden = !shared.box.checked;
+      if (!shared.box.checked) {
+        await api('PUT', 'notifications', { folders: [] });
+        below.replaceChild(notifyTree(), below.lastChild);
+      }
+    });
+    const unshared = check(t('New photos that are not shared'), info.unshared);
+    const limits = h('div.stack', { hidden: !info.unshared },
+      choice([10, 25, 50, 75, 100, 500], info.unshared_over, (n) => t('More than {0} photos', n), 'unshared_over'),
+      choice(NOTIFY_DAYS, info.unshared_days, often, 'unshared_days'));
+    unshared.box.onchange = act(async () => {
+      limits.hidden = !unshared.box.checked;
+      await set({ unshared: unshared.box.checked });
+      if (unshared.box.checked) await allow();
+    });
+    const parts = [shared, below, unshared, limits];
+    // Only when the administrator has set up a mail server that works.
+    if (info.mail) {
+      const byMail = check(t('Also send by e-mail'), info.email_on);
+      const address = field(t('E-mail'), info.email, 'email');
+      address.hidden = !info.email_on;
+      address.onchange = act(() => set({ email: address.value }));
+      byMail.box.onchange = act(async () => {
+        address.hidden = !byMail.box.checked;
+        await set({ email_on: byMail.box.checked, email: address.value });
+      });
+      parts.push(byMail, address);
+    }
+    rows.replaceChildren(...parts);
+  }).catch((e) => say(e.message));
+  return rows;
+}
+// The mail server, for the administrator. The password is sent to the server and never comes back; an empty field keeps it.
+async function showMail() {
+  const kept = await api('GET', 'admin/mail');
+  closeLayer();
+  const problem = h('span');
+  const text = (label, value, type) => field(label, value, type);
+  const inputs = {
+    host: text(t('Server'), kept.host),
+    port: text(t('Port'), kept.port, 'number'),
+    security: h('select.field', null, [['starttls', 'STARTTLS'], ['tls', 'SSL/TLS'], ['none', t('None')]].map(([v, label]) => h('option', { value: v, selected: v === kept.security }, label))),
+    user: text(t('User name'), kept.user),
+    password: text(kept.has_password ? '••••••••' : t('Password'), '', 'password'),
+    sender: text(t('Sender'), kept.sender, 'email'),
+  };
+  inputs.password.autocomplete = 'new-password';
+  let saving = Promise.resolve();
+  for (const [key, input] of Object.entries(inputs)) {
+    input.onchange = act(async () => {
+      const value = key === 'port' ? Number(input.value) : input.value;
+      saving = saving.catch(() => {}).then(() => api('PUT', 'admin/mail', { [key]: value }));
+      await saving;
+    });
+  }
+  const test = btn(t('Send test mail'), async () => {
+    await saving;
+    problem.textContent = '';
+    const answer = await api('POST', 'admin/mail/test', {});
+    problem.textContent = answer.ok ? t('Test mail sent to {0}', answer.to) : t('The test mail could not be sent: {0}', answer.error);
+  });
+  box(t('Mail server'), leaveOver, [], h('main', null, h('div.stack', null, Object.values(inputs), test, problem)));
 }
 
 // ---- settings and recycle bin ----
@@ -2676,7 +2764,7 @@ function cacheControls() {
   room.onchange = () => store.set('jpgroom', Number(room.value));
   const cache = h('select.field.short', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
   cache.onchange = () => store.set('cache', Number(cache.value));
-  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, h('span.cmd', null, t('Maximum cache size')), convertsHeic ? room : null, cache];
+  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, convertsHeic ? room : null, cache];
 }
 function peopleControls() {
   const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }).then((p) => identify(p.min_photos)));
@@ -2704,7 +2792,7 @@ function showSettings() {
     h('div.card', null, h('h3', null, t('Language')), languageControl()),
     h('br'), sharingCard(),
     h('br'), h('div.card', null, h('h3', null, t('Upload')), uploadControls()),
-    h('br'), h('div.card', null, h('h3', null, t('Notifications')), h('span.cmd', null, t('Notify me when there are new photos in')), notifyTree()),
+    h('br'), h('div.card', null, h('h3', null, t('Push messages')), pushControls()),
     h('br'), h('div.card', null, h('h3', null, t('Cache')), cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))),
     h('br'), recycle,
     h('br'), h('div.card', null, h('h3', null, t('People')), peopleControls()),
@@ -2712,7 +2800,8 @@ function showSettings() {
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
       btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)),
     // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-    me.manage_tags ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Tags')), btn(t('Manage tags'), () => showTags(), true))) : null));
+    me.manage_tags ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Tags')), btn(t('Manage tags'), () => showTags(), true))) : null,
+    me.is_admin ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Mail server')), btn(t('Mail server'), () => showMail(), true))) : null));
 }
 // Every tag with its number of photos: mark one to rename it, several to merge them, or delete; with the log and undo.
 async function showTags() {
@@ -2843,7 +2932,7 @@ async function chooseFolder(next) {
 function showGuide(at) {
   const pages = [
     ['Set up PhotoPack', () => uploadControls()],
-    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Notifications')), h('span.cmd', null, t('Notify me when there are new photos in')), notifyTree()]],
+    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Push messages')), pushControls()]],
     ['Recycle bin', () => recycleRulesCard()],
     // Only for someone who has a shared album.
     ...(team.albums.length ? [['Sharing', () => sharingCard()]] : []),
@@ -3318,13 +3407,14 @@ showStart().catch((e) => say(e.message));
 // blue line round the chosen one. The select stays as the field, so its value and events work as before.
 (() => {
   let list = null, owner = null;
-  const close = () => { if (list) list.remove(); list = owner = null; };
+  const close = () => { if (list) list.remove(); if (owner) owner.classList.remove('open'); list = owner = null; };
   const open = (select) => {
     const same = owner === select;
     close();
     if (same || select.disabled) return;
     const box = select.getBoundingClientRect();
     owner = select;
+    select.classList.add('open');
     list = document.createElement('div');
     list.className = 'ddl';
     list.setAttribute('role', 'listbox');

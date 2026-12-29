@@ -52,6 +52,7 @@ type Deps struct {
 	Trash         Trash            // may be nil: nothing can then be deleted
 	Private       PrivateFolders   // may be nil: users then get no folder of their own
 	Notifications *Notifications   // may be nil: nobody is then told of new photos
+	Mailbox       Mailbox          // may be nil: the mail address of a user is then not filled in
 }
 
 // Server holds the dependencies of the HTTP handlers.

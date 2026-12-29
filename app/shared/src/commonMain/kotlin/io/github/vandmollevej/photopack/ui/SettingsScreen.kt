@@ -82,9 +82,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.menu_people
+import io.github.vandmollevej.photopack.resources.mail_server
 import io.github.vandmollevej.photopack.resources.menu_sharing
 import io.github.vandmollevej.photopack.resources.menu_settings
-import io.github.vandmollevej.photopack.resources.settings_cache_size
 import io.github.vandmollevej.photopack.resources.settings_clear
 import io.github.vandmollevej.photopack.resources.settings_gigabytes
 import io.github.vandmollevej.photopack.resources.settings_megabytes
@@ -133,6 +133,11 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     var tagsOpen by remember { mutableStateOf(false) }
     if (tagsOpen) {
         ManageTagsScreen(services) { tagsOpen = false }
+        return
+    }
+    var mailOpen by remember { mutableStateOf(false) }
+    if (mailOpen) {
+        MailServerScreen(services) { mailOpen = false }
         return
     }
     ScreenFrame(Res.string.menu_settings, onBack) {
@@ -202,6 +207,10 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 if (library.me?.manageTags == true) {
                     SectionHeading(Res.string.settings_section_tags)
                     QuietPill(Res.string.settings_manage_tags, onClick = { tagsOpen = true }, modifier = Modifier.fillMaxWidth())
+                }
+                if (library.me?.isAdmin == true) {
+                    SectionHeading(Res.string.mail_server)
+                    QuietPill(Res.string.mail_server, onClick = { mailOpen = true }, modifier = Modifier.fillMaxWidth())
                 }
             }
     }

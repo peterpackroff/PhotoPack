@@ -346,7 +346,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     val tellPhone = rememberTellPhone(services)
     LaunchedEffect(services) {
         val saved = services.api.notifications()
-        if (saved != null && saved.folders.isNotEmpty()) tellPhone(saved.android) {}
+        if (saved != null && (saved.folders.isNotEmpty() || saved.unshared)) tellPhone(saved.android) {}
     }
     // A tap on a notification opens its folder.
     val wanted by PushOpen.wanted.collectAsState()

@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.Icon
@@ -56,12 +57,7 @@ internal fun <T> Dropdown(chosen: T, options: List<T>, label: (T) -> String, onC
         ) {
             lead?.invoke(chosen)
             Text(label(chosen), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-            Icon(
-                SearchSymbols.ChevronRight,
-                contentDescription = null,
-                tint = PhotoPackColors.Brown,
-                modifier = Modifier.size(IconSize).rotate(if (open) 270f else 90f),
-            )
+            DropArrow(open)
         }
         if (open) {
             DropList(options, chosen, label, {
@@ -95,6 +91,19 @@ internal fun <T> DropList(options: List<T>, chosen: T, label: (T) -> String, onC
                 Text(label(option), color = PhotoPackColors.Brown)
             }
         }
+    }
+}
+
+/** The arrow of every dropdown: thin, down when closed and up when open (the owner, 2026-12-29). */
+@Composable
+internal fun DropArrow(open: Boolean) {
+    val brown = PhotoPackColors.Brown
+    Canvas(Modifier.size(width = 14.dp, height = 8.dp)) {
+        val from = if (open) size.height else 0f
+        val to = if (open) 0f else size.height
+        val line = 1.dp.toPx()
+        drawLine(brown, Offset(0f, from), Offset(size.width / 2, to), line, StrokeCap.Round)
+        drawLine(brown, Offset(size.width / 2, to), Offset(size.width, from), line, StrokeCap.Round)
     }
 }
 

@@ -231,6 +231,15 @@ The web page has own places as described above for the app: the same list, New p
 - A marked folder takes the folders below it with it; they show as marked and cannot be unmarked one by one.
 - One message per marked folder: its name, and the number of new photos and videos. It waits until nothing more has come for a minute (at most five). Nobody is told of their own uploads. Files copied in from outside are found at the next reading of the folder (every 15 minutes).
 - Browsers need nothing. iPhones need `push/apns.p8` and `push/apns.json` in the data folder, Android phones `push/firebase.json` and `push/firebase-app.json`.
+### How often, photos that are not shared, and mail (approved as a sketch, 2026-12-29; app and web)
+
+- Under "Push messages": "New photos in a shared album" has a dropdown for how often (At once, Every day, Every 2, 3, 5, 7 or 14 days, Every month; one choice for all folders), then the folders, with no sentence above them.
+- "New photos that are not shared": a dropdown for more than 10, 25, 50, 75, 100 or 500 photos and one for how often. The count starts again after each message. It counts what the user has uploaded and not shared to a shared album.
+- "Also send by e-mail" and the address (the account's, which may be changed) are shown only when the administrator's mail server works.
+- "Mail server" (administrators): server, port, encryption, user name, password, sender and "Send test mail". A field shows its name while it is empty and is kept when it is left; the password is never shown again.
+- The arrow of every dropdown is 14 x 8 with lines of 1, down when closed and up when open. The lines of a folder tree are 36 high.
+- The size of the cache has no heading: the dropdown shows what is chosen.
+
 ## Web: the setup of the first login, and dropping folders (2026-12-29)
 
 On the web the welcome (language, then the square "Get started" button) and three pages (upload; cache and people; recycle bin) are shown until the setup is done on the web or in the app (`setup_done` of `/api/v1/me`). The pages are full width, with "Set up later" and Next/Done in the bar.
@@ -240,6 +249,6 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 
 - A tick box is never filled. Chosen is a thick brown tick inside the same thin frame.
 - Text, headings and tick boxes outside a pill start where the straight line of a pill begins (22 from its edge, both sides). Text inside a pill starts there too.
-- A dropdown has an arrow. Its open list is narrower than the field: its sides stand 22 inside it. The chosen line has a blue line round it. A field for a short value (GB, %) is half the width.
+- A dropdown has a thin arrow (14 x 8, lines of 1). Its open list is narrower than the field: its sides stand 22 inside it. The chosen line has a blue line round it. A field for a short value (GB, %) is half the width.
 - A narrow box as wide as its text is used only for what a button opens.
 - Settings has the group "Push messages": the reminder to transfer (every 3 days, only when photos are not backed up), a failed transfer, no connection, new photos in chosen folders, and a recycle bin that is almost full (on, 80 % of 5 GB).

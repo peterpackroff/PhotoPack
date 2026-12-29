@@ -34,6 +34,10 @@ func (s *Server) notificationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/notifications", s.withUser(s.putNotifications))
 	mux.HandleFunc("PUT /api/v1/notifications/device", s.withUser(s.putNotificationDevice))
 	mux.HandleFunc("DELETE /api/v1/notifications/device", s.withUser(s.deleteNotificationDevice))
+	mux.HandleFunc("PUT /api/v1/notifications/settings", s.withUser(s.putNotificationSettings))
+	mux.HandleFunc("GET /api/v1/admin/mail", s.withUser(s.getMailSetup))
+	mux.HandleFunc("PUT /api/v1/admin/mail", s.withUser(s.putMailSetup))
+	mux.HandleFunc("POST /api/v1/admin/mail/test", s.withUser(s.testMail))
 }
 
 type notificationsJSON struct {
@@ -41,6 +45,14 @@ type notificationsJSON struct {
 	WebKey  string               `json:"web_key,omitempty"`
 	Android *notify.FCMApp       `json:"android,omitempty"`
 	IPhone  bool                 `json:"iphone"`
+
+	FolderDays   int    `json:"folder_days"`
+	Unshared     bool   `json:"unshared"`
+	UnsharedOver int    `json:"unshared_over"`
+	UnsharedDays int    `json:"unshared_days"`
+	Mail         bool   `json:"mail"` // whether messages can be sent by mail
+	EmailOn      bool   `json:"email_on"`
+	Email        string `json:"email"`
 }
 
 // allowedNotify keeps the choices that the user may still read, and finds the sub-folders below them that DSM denies.
@@ -93,7 +105,21 @@ func (s *Server) getNotifications(w http.ResponseWriter, r *http.Request, u acce
 		writeError(w, http.StatusInternalServerError, "could not read the notifications")
 		return
 	}
-	out := notificationsJSON{Folders: choices}
+	settings, err := s.deps.Store.NotifySettingsOf(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the notifications")
+		return
+	}
+	setup, err := s.deps.Store.MailSetupOf(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the notifications")
+		return
+	}
+	out := notificationsJSON{Folders: choices, FolderDays: settings.FolderDays, Unshared: settings.Unshared, UnsharedOver: settings.UnsharedOver,
+		UnsharedDays: settings.UnsharedDays, Mail: setup.OK, EmailOn: settings.Email, Email: settings.Address}
+	if out.Mail && out.Email == "" {
+		out.Email = s.accountEmail(r.Context(), u)
+	}
 	if n := s.deps.Notifications; n != nil {
 		out.WebKey, out.Android, out.IPhone = n.WebKey, n.Android, n.IPhone
 	}

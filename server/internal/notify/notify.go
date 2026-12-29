@@ -134,6 +134,24 @@ func (n *Notifier) flush(t target) {
 	if w == nil || n.ctx.Err() != nil {
 		return
 	}
+	settings, err := n.store.NotifySettingsOf(n.ctx, t.user)
+	if err != nil {
+		log.Printf("notify: the settings could not be read: %v", err)
+		return
+	}
+	if settings.FolderDays > 0 {
+		for id := range w.ids {
+			if err := n.store.QueueNotice(n.ctx, t.user, store.NoticeWaiting{FolderID: t.folder, Path: t.path, PhotoID: id}); err != nil {
+				log.Printf("notify: a new item could not be kept: %v", err)
+				return
+			}
+		}
+		return
+	}
+	n.folderMessage(settings, t, len(w.ids))
+}
+
+func (n *Notifier) folderMessage(settings store.NotifySettings, t target, count int) {
 	title := path.Base(t.path)
 	if t.path == "" {
 		f, err := n.store.Folder(n.ctx, t.folder)
@@ -142,10 +160,16 @@ func (n *Notifier) flush(t target) {
 		}
 		title = f.Name
 	}
-	devices, err := n.store.NotifyDevices(n.ctx, t.user)
+	n.deliver(settings, func(lang string) Message {
+		return Message{Title: title, Body: body(lang, count), FolderID: t.folder, Path: t.path}
+	})
+}
+
+// deliver sends a message to the devices of a user, and by mail to a user who has asked for that.
+func (n *Notifier) deliver(settings store.NotifySettings, message func(lang string) Message) {
+	devices, err := n.store.NotifyDevices(n.ctx, settings.UserID)
 	if err != nil {
 		log.Printf("notify: the devices could not be read: %v", err)
-		return
 	}
 	for _, d := range devices {
 		sender := n.senders[d.Kind]
@@ -153,7 +177,7 @@ func (n *Notifier) flush(t target) {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(n.ctx, 30*time.Second)
-		err := sender.Send(ctx, d, Message{Title: title, Body: body(d.Lang, len(w.ids)), FolderID: t.folder, Path: t.path})
+		err := sender.Send(ctx, d, message(d.Lang))
 		cancel()
 		switch {
 		case errors.Is(err, ErrGone):
@@ -162,6 +186,127 @@ func (n *Notifier) flush(t target) {
 			log.Printf("notify: a message to a device of kind %s could not be sent: %v", d.Kind, err)
 		}
 	}
+	if !settings.Email || settings.Address == "" {
+		return
+	}
+	setup, err := n.store.MailSetupOf(n.ctx)
+	if err != nil || !setup.OK {
+		return
+	}
+	m := message(settings.Lang)
+	if err := SendMail(n.ctx, setup, settings.Address, "PhotoPack: "+m.Title, m.Title+": "+m.Body); err != nil {
+		log.Printf("notify: a mail could not be sent: %v", err)
+		if errors.Is(err, ErrMailServer) {
+			// Hidden from the users until the administrator has sent a test mail again.
+			_ = n.store.SetMailOK(n.ctx, false)
+		}
+	}
+}
+
+// Run sends what waits for its day, now and then until the server stops.
+func (n *Notifier) Run(every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-n.ctx.Done():
+			return
+		case now := <-ticker.C:
+			n.Tick(now)
+		}
+	}
+}
+
+const day = 24 * 60 * 60
+
+// Tick sends the collected messages about folders, and those about photos that are not shared, whose time has come.
+func (n *Notifier) Tick(now time.Time) {
+	users, err := n.store.QueuedUsers(n.ctx)
+	if err != nil {
+		log.Printf("notify: what waits could not be read: %v", err)
+	}
+	for _, user := range users {
+		if err := n.sendQueued(user, now.Unix()); err != nil {
+			log.Printf("notify: what waits could not be sent: %v", err)
+		}
+	}
+	users, err = n.store.UnsharedUsers(n.ctx)
+	if err != nil {
+		log.Printf("notify: the users could not be read: %v", err)
+	}
+	for _, user := range users {
+		if err := n.sendUnshared(user, now.Unix()); err != nil {
+			log.Printf("notify: the photos that are not shared could not be counted: %v", err)
+		}
+	}
+}
+
+func (n *Notifier) sendQueued(user string, now int64) error {
+	settings, err := n.store.NotifySettingsOf(n.ctx, user)
+	if err != nil || now-settings.FolderSent < int64(settings.FolderDays)*day {
+		return err
+	}
+	choices, err := n.store.NotifyFolders(n.ctx, user)
+	if err != nil {
+		return err
+	}
+	chosen := map[target]bool{}
+	for _, c := range choices {
+		chosen[target{user, c.FolderID, c.Path}] = true
+	}
+	waiting, err := n.store.TakeNotices(n.ctx, user)
+	if err != nil || len(waiting) == 0 {
+		return err
+	}
+	counts := map[target]int{}
+	for _, w := range waiting {
+		if t := (target{user, w.FolderID, w.Path}); chosen[t] {
+			counts[t]++
+		}
+	}
+	settings.FolderSent = now
+	if err := n.store.SaveNotifySettings(n.ctx, settings); err != nil {
+		return err
+	}
+	for t, count := range counts {
+		n.folderMessage(settings, t, count)
+	}
+	return nil
+}
+
+func (n *Notifier) sendUnshared(user string, now int64) error {
+	settings, err := n.store.NotifySettingsOf(n.ctx, user)
+	if err != nil || now-settings.UnsharedSince < int64(settings.UnsharedDays)*day {
+		return err
+	}
+	count, err := n.store.UnsharedSince(n.ctx, user, settings.UnsharedSince)
+	if err != nil || count <= settings.UnsharedOver {
+		return err
+	}
+	settings.UnsharedSince = now
+	if err := n.store.SaveNotifySettings(n.ctx, settings); err != nil {
+		return err
+	}
+	n.deliver(settings, func(lang string) Message {
+		return Message{Title: "PhotoPack", Body: unsharedBody(lang, count)}
+	})
+	return nil
+}
+
+var unsharedTexts = map[string]string{
+	"da": "{} nye billeder er ikke delt",
+	"en": "{} new photos are not shared",
+	"de": "{} neue Fotos sind nicht geteilt",
+	"es": "{} fotos nuevas no están compartidas",
+	"fr": "{} nouvelles photos ne sont pas partagées",
+}
+
+func unsharedBody(lang string, count int) string {
+	text, ok := unsharedTexts[lang]
+	if !ok {
+		text = unsharedTexts["en"]
+	}
+	return strings.Replace(text, "{}", strconv.Itoa(count), 1)
 }
 
 // The text in the languages of the app: for one and for several.
