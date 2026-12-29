@@ -57,6 +57,10 @@ const field = (placeholder, value, type) => h('input.field', { placeholder, valu
 // The mark of a choice: a square with a thin line, blue with a cream tick when chosen. Lines that are not a choice have none.
 const tick = (on) => h('i.tick' + (on ? '.on' : ''), null, on ? svg('check', 16) : null);
 const check = (label, on) => { const box = h('input', { type: 'checkbox', checked: !!on }); const l = h('label', null, box, label); l.box = box; return l; };
+// A line of an order: the name, and on the chosen one an arrow for the way it goes (up undefined on the others).
+const arrowRow = (label, up, run) => h('button.r.arrow', { onclick: act(run) }, h('span', null, label), h('b', null, up === undefined ? '' : svg(up ? 'arrow_upward' : 'arrow_downward', 24)));
+// Up for A–Z and oldest first, down for Z–A and newest first. A tap on the chosen order turns it round.
+const chose = (order, by) => ({ by, up: order.by === by ? !order.up : by === 'name' });
 const row = (icon, label, run, ticked, end) => h('button.r', { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
 const say = (text) => { note.textContent = text; note.hidden = !text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 6000); };
@@ -1071,7 +1075,7 @@ async function showPlaces() {
   const search = field(t('Search'));
   const rows = h('div');
   const folded = {};
-  let byDate = true;
+  let geoOrder = { by: 'date', up: false };
   const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
@@ -1083,7 +1087,7 @@ async function showPlaces() {
   const draw = () => {
     const wanted = search.value.trim().toLowerCase();
     const hit = (t) => String(t).toLowerCase().includes(wanted);
-    const countries = [...data.countries].sort((a, b) => (byDate ? String(b.last).localeCompare(String(a.last)) : a.name.localeCompare(b.name)))
+    const countries = [...data.countries].sort((a, b) => (geoOrder.up ? 1 : -1) * (geoOrder.by === 'date' ? String(a.last).localeCompare(String(b.last)) : a.name.localeCompare(b.name)))
       .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
     rows.replaceChildren(
       ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), icons.icon(p.icon, 24))),
@@ -1100,7 +1104,7 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), t('New place')) : null;
-  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); menu(sort(t('Date'), true), sort(t('A–Z'), false)); }),
+  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, by) => arrowRow(label, geoOrder.by === by ? geoOrder.up : undefined, () => { geoOrder = chose(geoOrder, by); closeLayer(); draw(); }); menu(sort(t('Date'), 'date'), sort(t('A–Z'), 'name')); layer.lastChild.classList.add('sorts'); }),
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), t('Map')), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
@@ -1657,7 +1661,7 @@ const monthName = (month) => cap(new Date(Date.UTC(2000, month - 1, 1)).toLocale
 const albumMonth = (a) => /^(0[1-9]|1[0-2])$/.test(a.name) && /^\d\d$|(^|\/)\d{4}\/\d\d$/.test(a.path || a.name) ? Number(a.name) : 0;
 const albumTitle = (a) => albumMonth(a) ? monthName(albumMonth(a)) : a.name;
 const albumOrder = (a) => albumMonth(a) ? a.name : a.name.toLowerCase();
-let albumSort = 'created';
+let albumSort = { by: 'created', up: false };
 let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
 async function showAlbums() {
   closeLayer();
@@ -1670,7 +1674,8 @@ async function showAlbums() {
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, cards));
 }
 function albumCards(list, q) {
-  const sorted = [...list].sort((a, b) => (albumSort === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
+  const made = (a) => String(a.created || a.day || '');
+  const sorted = [...list].sort((a, b) => (albumSort.up ? 1 : -1) * (albumSort.by === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : made(a).localeCompare(made(b))));
   return sorted.filter((a) => albumTitle(a).toLowerCase().includes(q)).map((a) => h('button.album', { onclick: act(() => { closeLayer(); return showAlbum(a); }) },
     h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, albumTitle(a)), h('small', null, t('Photos: {0}', a.count))));
 }
@@ -1697,12 +1702,12 @@ async function albumSearchBox(list) {
 }
 // What is searched among, and at the bottom, on its own, how the albums are ordered. A tap on the chosen kind takes it away.
 function albumFilterBox(list) {
-  const kind = (icon, label, value) => row(icon, label, () => {
+  const kind = (icon, label, value) => h('button.r.kind' + (albumKind === value ? '.on' : ''), { onclick: act(() => {
     albumKind = albumKind === value ? '' : value;
     closeLayer();
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
-  }, albumKind === value);
-  const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
+  }) }, h('b', null, svg(icon, 22)), h('span', null, label));
+  const sort = (label, by) => arrowRow(label, albumSort.by === by ? albumSort.up : undefined, () => { albumSort = chose(albumSort, by); closeLayer(); return showAlbums(); });
   drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
 }
@@ -1970,10 +1975,10 @@ async function showRecycle() {
   const main = h('main.recycle');
   const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
   const sort = round('swap_vert', t('Sort'), () => {
-    const line = (by, label) => h('button.r', { onclick: act(() => {
-      order = { by, up: order.by === by ? !order.up : by === 'name' };
+    const line = (by, label) => arrowRow(t(label), order.by === by ? order.up : undefined, () => {
+      order = chose(order, by);
       store.set('recycleSort', order); closeLayer(); draw();
-    }) }, h('span', null, t(label)), h('b', null, order.by === by ? svg(order.up ? 'arrow_upward' : 'arrow_downward', 24) : ''));
+    });
     menu(line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
     layer.lastChild.classList.add('sorts');
   });
