@@ -73,6 +73,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.settings_section_notifications
 import io.github.vandmollevej.photopack.resources.setup_done
 import io.github.vandmollevej.photopack.resources.setup_later
 import io.github.vandmollevej.photopack.resources.setup_next
@@ -173,7 +174,11 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Live -> LiveChoice(settings, sync::choose)
                             Step.Video -> VideoChoice(settings, sync::choose)
                             Step.Conflicts -> ConflictRows(settings, sync::choose)
-                            Step.Face -> FaceChoice(settings, sync::choose)
+                            Step.Face -> {
+                                FaceChoice(settings, sync::choose)
+                                SectionHeading(Res.string.settings_section_notifications)
+                                NotificationChoice(services)
+                            }
                             Step.Remove -> {
                                 RemoveChoice(sync.library, settings, sync::choose)
                                 CacheChoice(services.cache)
