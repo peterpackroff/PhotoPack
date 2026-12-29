@@ -457,7 +457,7 @@ func writeTrashError(w http.ResponseWriter, err error) {
 	case errors.Is(err, access.ErrNoRecycleBin):
 		writeError(w, http.StatusConflict, noRecycleBin)
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "DSM does not let you delete this")
+		writeError(w, http.StatusForbidden, "you are not allowed to delete this")
 	default:
 		log.Printf("upload: could not delete: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not delete the file")

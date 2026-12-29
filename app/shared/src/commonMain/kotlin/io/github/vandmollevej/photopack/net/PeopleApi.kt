@@ -187,6 +187,8 @@ private suspend fun <T> PhotoPackApi.peopleCall(
         if (status == 503 && message != null && message.contains("face recognition")) return PeopleResult.NotSetUp
         // 400, 403, 404 and 409 with a sentence are PhotoPack saying no to this request.
         if (message != null && status in listOf(400, 403, 404, 409)) return PeopleResult.Failed(Problem.Unexpected, message)
+        // PhotoPack has answered before, so an unknown path means that it is older than the app.
+        if (status == 404) return PeopleResult.Failed(Problem.ServerVersion)
         return PeopleResult.Failed(problemForStatus(status) ?: Problem.Unexpected)
     }
     return read(json)?.let { PeopleResult.Ok(it) } ?: PeopleResult.Failed(Problem.ServerVersion)
