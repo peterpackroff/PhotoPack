@@ -308,7 +308,7 @@ func (s *Server) shareMarks(ctx context.Context, u access.User, items []store.Ph
 	if s.deps.Shares == nil {
 		return nil, nil, nil
 	}
-	received, err := s.deps.Shares.ReceivedBy(ctx, u.ID, u.Groups)
+	received, err := s.deps.Shares.ReceivedBy(ctx, u.ID, s.sharingGroups(u.Groups))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -421,10 +421,8 @@ type userJSON struct {
 
 // me tells the app who is logged in, and so whether to show the setup of PhotoPack. It never hands back the session.
 func (s *Server) me(w http.ResponseWriter, r *http.Request, u access.User) {
-	groups := u.Groups
-	if groups == nil {
-		groups = []string{}
-	}
+	// Only the groups that can be shared with: the app and the web list these where something is shared.
+	groups := s.sharingGroups(u.Groups)
 	// An administrator chooses the permissions of those who have been here; a failure to note it is no failure of the call.
 	if s.deps.Store != nil {
 		_ = s.deps.Store.SeeUser(r.Context(), u.ID, u.Name)

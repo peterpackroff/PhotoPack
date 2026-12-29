@@ -33,6 +33,10 @@ func (d fakeDirectory) GroupsOf(name string) ([]string, error) {
 
 func (d fakeDirectory) GroupExists(group string) bool { return group == "family" }
 
+func (d fakeDirectory) Shareable(group string) bool {
+	return group != "users" && group != "administrators" && group != "docker"
+}
+
 type sharing struct {
 	t       *testing.T
 	h       http.Handler
@@ -378,5 +382,23 @@ func TestPublicAddressOfNewLinks(t *testing.T) {
 	sh, _ := f.share("owner", `{"kind":"link","folder_id":"lib"}`)
 	if !strings.HasPrefix(sh.URL, "https://example.org/p/s/") {
 		t.Errorf("url %q", sh.URL)
+	}
+}
+
+// Being in a group of the NAS's own (every account is in users) makes nobody someone to share with.
+func TestNothingIsSharedWithTheNasOwnGroups(t *testing.T) {
+	f := newSharing(t)
+	s := &Server{deps: Deps{Directory: fakeDirectory{"other": {"users"}}}}
+	me := access.User{ID: "owner", Name: "owner", Admin: true, Groups: []string{"users", "administrators", "docker"}}
+	for _, group := range append(me.Groups, "family") {
+		if _, _, ok := s.recipients(httptest.NewRecorder(), me, nil, group); ok {
+			t.Errorf("shared with %s", group)
+		}
+	}
+	if _, _, ok := s.recipients(httptest.NewRecorder(), me, []string{"other"}, ""); ok {
+		t.Error("shared with a user who is only in users")
+	}
+	if rec := f.api("POST", "/api/v1/shares", "owner", `{"kind":"group","group":"others","photo_ids":["a"]}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a group of others: %d %s", rec.Code, rec.Body)
 	}
 }

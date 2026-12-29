@@ -800,7 +800,7 @@ func (s *Server) teamAdminSave(w http.ResponseWriter, r *http.Request, _ access.
 		return
 	}
 	group := strings.TrimSpace(req.Group)
-	if !validName(group) || (s.deps.Directory != nil && !s.deps.Directory.GroupExists(group)) {
+	if !validName(group) || (s.deps.Directory != nil && !s.deps.Directory.Shareable(group)) {
 		writeError(w, http.StatusBadRequest, "there is no such group")
 		return
 	}

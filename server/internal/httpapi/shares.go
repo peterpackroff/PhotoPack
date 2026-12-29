@@ -28,6 +28,20 @@ import (
 type Directory interface {
 	GroupsOf(user string) ([]string, error)
 	GroupExists(group string) bool
+	// Shareable is false for the NAS's own groups, which nothing is shared with.
+	Shareable(group string) bool
+}
+
+// sharingGroups are those of the groups that the user can share with, and receive shares through. Without a directory
+// there are none.
+func (s *Server) sharingGroups(groups []string) []string {
+	out := []string{}
+	for _, g := range groups {
+		if s.deps.Directory != nil && s.deps.Directory.Shareable(g) {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 const (
@@ -181,7 +195,7 @@ func (s *Server) listShares(w http.ResponseWriter, r *http.Request, u access.Use
 			s.recheckOwner(r.Context(), u, found)
 		}
 	case "with_me":
-		found, err = s.deps.Shares.ReceivedBy(r.Context(), u.ID, u.Groups)
+		found, err = s.deps.Shares.ReceivedBy(r.Context(), u.ID, s.sharingGroups(u.Groups))
 	default:
 		writeError(w, http.StatusBadRequest, "scope must be mine or with_me")
 		return
@@ -343,7 +357,7 @@ func validPassword(p string) bool {
 // recipients checks who a share is for: users must be in a group of the owner, and a group must be one of the owner's.
 func (s *Server) recipients(w http.ResponseWriter, u access.User, userIDs []string, group string) (users, groups []string, ok bool) {
 	mine := func(g string) bool {
-		return slices.ContainsFunc(u.Groups, func(x string) bool { return strings.EqualFold(x, g) })
+		return slices.ContainsFunc(s.sharingGroups(u.Groups), func(x string) bool { return strings.EqualFold(x, g) })
 	}
 	if group != "" {
 		if !mine(group) {
@@ -734,7 +748,7 @@ func (s *Server) visibleShare(w http.ResponseWriter, r *http.Request, u access.U
 		return shares.Share{}, false
 	}
 	ok := false
-	if err == nil && (sh.OwnerID == u.ID || sh.SharedWith(u.ID, u.Groups)) && sh.Ended(s.now()) == "" {
+	if err == nil && (sh.OwnerID == u.ID || sh.SharedWith(u.ID, s.sharingGroups(u.Groups))) && sh.Ended(s.now()) == "" {
 		ok, err = s.deps.Shares.OwnerMayStillShare(r.Context(), sh)
 	}
 	if err != nil {

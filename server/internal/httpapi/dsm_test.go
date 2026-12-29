@@ -272,7 +272,7 @@ func TestMeSaysWhoIsLoggedInAndNeverHandsBackTheSession(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil {
 		t.Fatal(err)
 	}
-	if me.Name != "Admin" || !me.IsAdmin || strings.Join(me.Groups, ",") != "users,administrators" {
+	if me.Name != "Admin" || !me.IsAdmin || len(me.Groups) != 0 { // the NAS's own groups are never offered
 		t.Fatalf("%+v", me)
 	}
 	if strings.Contains(rec.Body.String(), "SESSION") || strings.Contains(rec.Body.String(), "TOKEN") {
