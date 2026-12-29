@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
+import io.github.vandmollevej.photopack.library.AlbumsState
 import io.github.vandmollevej.photopack.library.UploadFile
 import io.github.vandmollevej.photopack.sync.rfc3339
 import io.github.vandmollevej.photopack.resources.album_upload
@@ -513,17 +514,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                             sorting = albumKind != null,
                         )
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            val problem = albumsState.listFailure?.problem
-                            if (albumsState.albums.isEmpty() && albumsState.loading) {
-                                ShowLoading()
-                            } else if (albumsState.albums.isEmpty() && problem != null) {
-                                FailureMessage(problem.sentence(), onRetry = albums::refresh, modifier = Modifier.padding(EdgePadding))
-                            } else if (albumsState.albums.isEmpty()) {
-                                Text(
-                                    stringResource(Res.string.album_none),
-                                    color = PhotoPackColors.Brown,
-                                    modifier = Modifier.padding(EdgePadding),
-                                )
+                            if (albumsState.albums.isEmpty()) {
+                                NoAlbums(albumsState, albums::refresh, Modifier.padding(EdgePadding))
                             } else {
                                 AlbumGrid(
                                     albumsState.albums.topLevel().sortedFor(albumSort),
@@ -561,7 +553,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
             }
 
             if (editing) {
-                FooterEditor(albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false })
+                FooterEditor(albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false },
+                    noAlbums = if (albumsState.albums.isEmpty()) {
+                        { modifier -> Box(modifier) { NoAlbums(albumsState, albums::refresh) } }
+                    } else {
+                        null
+                    },
+                )
             }
 
             if (!editing) {
@@ -1162,6 +1160,19 @@ private fun FailureMessage(text: StringResource, onRetry: () -> Unit, modifier: 
     Column(modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Sentence(text)
         PillButton(Res.string.library_retry, onRetry, Modifier.width(ButtonWidth * 2))
+    }
+}
+
+/** Why there are no albums to show: the list is being read, could not be read, or there are none. */
+@Composable
+private fun NoAlbums(state: AlbumsState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val problem = state.listFailure?.problem
+    if (state.loading) {
+        ShowLoading()
+    } else if (problem != null) {
+        FailureMessage(problem.sentence(), onRetry = onRetry, modifier = modifier)
+    } else {
+        Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown, modifier = modifier)
     }
 }
 

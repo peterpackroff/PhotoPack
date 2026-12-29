@@ -28,9 +28,10 @@ private suspend fun <T> PhotoPackApi.albumCall(
     path: String,
     query: List<Pair<String, String>> = emptyList(),
     body: JsonObject? = null,
+    slow: Boolean = false,
     read: (JsonElement?) -> T?,
 ): AlbumResult<T> {
-    val (status, bytes) = send(method, path, query, body?.toString()) ?: return AlbumResult.Failed(Problem.Unreachable)
+    val (status, bytes) = send(method, path, query, body?.toString(), slow) ?: return AlbumResult.Failed(Problem.Unreachable)
     val json = try {
         Json.parseToJsonElement(bytes.decodeToString())
     } catch (e: IllegalArgumentException) {
@@ -58,9 +59,15 @@ private fun parseAlbum(e: JsonElement): Album? {
     )
 }
 
-/** The albums of all folders the user may read, by name. */
-suspend fun PhotoPackApi.albums(): AlbumResult<List<Album>> = albumCall(HttpMethod.Get, "/albums") { e ->
-    ((e as? JsonObject)?.get("items") as? JsonArray)?.mapNotNull(::parseAlbum)
+/** The albums of the answer of the server, or null when it is not one. */
+internal fun parseAlbums(e: JsonElement?): List<Album>? = ((e as? JsonObject)?.get("items") as? JsonArray)?.mapNotNull(::parseAlbum)
+
+/**
+ * The albums of all folders the user may read, by name. The server goes through every folder for it, so it is given longer
+ * than other requests. [keep] gets the answer as text, to show at once the next time.
+ */
+suspend fun PhotoPackApi.albums(keep: (String) -> Unit = {}): AlbumResult<List<Album>> = albumCall(HttpMethod.Get, "/albums", slow = true) { e ->
+    parseAlbums(e)?.also { keep(e.toString()) }
 }
 
 /** Makes a new album, a folder directly in the attached folder [folderId]. */
