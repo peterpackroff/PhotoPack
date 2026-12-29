@@ -583,4 +583,19 @@
     <string name="setup_after_allowed">You have permission to rename, merge and delete tags. You find this under Settings, at the bottom under Tags.</string>
     <string name="setup_after_change">Everything you have chosen here can be changed later under Settings.</string>
     <string name="setup_after_more">Under Settings you can also clear the cache and see how many photos are uploaded.</string>
+    <string name="push_at_once">At once</string>
+    <string name="push_unshared">New photos that are not shared</string>
+    <string name="push_unshared_over">More than %1$d photos</string>
+    <string name="mail_also">Also send by e-mail</string>
+    <string name="mail_address">E-mail</string>
+    <string name="mail_server">Mail server</string>
+    <string name="mail_server_host">Server</string>
+    <string name="mail_port">Port</string>
+    <string name="mail_none">None</string>
+    <string name="mail_user">User name</string>
+    <string name="mail_password">Password</string>
+    <string name="mail_sender">Sender</string>
+    <string name="mail_test">Send test mail</string>
+    <string name="mail_test_sent">Test mail sent to %1$s</string>
+    <string name="mail_test_failed">The test mail could not be sent: %1$s</string>
 </resources>

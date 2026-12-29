@@ -194,7 +194,7 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Face -> {
                                 FaceChoice(settings, sync::choose)
                                 SectionHeading(Res.string.settings_section_notifications)
-                                NotificationChoice(services)
+                                SharedMessages(services)
                             }
                             Step.Sharing -> TeamAutoChoice(services)
                             Step.After -> AfterSetup(library.me)

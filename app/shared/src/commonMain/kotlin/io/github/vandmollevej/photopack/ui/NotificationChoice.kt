@@ -20,7 +20,6 @@ import io.github.vandmollevej.photopack.net.notifications
 import io.github.vandmollevej.photopack.net.setNotifications
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.notify_denied
-import io.github.vandmollevej.photopack.resources.notify_intro
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -75,7 +74,6 @@ internal fun NotificationChoice(services: AppServices) {
         }
     }
 
-    FieldLabel(Res.string.notify_intro)
     val ticked = chosen ?: return
 
     fun toggle(folderId: String, path: String) {

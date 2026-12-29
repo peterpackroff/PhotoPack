@@ -1521,7 +1521,7 @@ paths:
       tags: [photos]
       summary: The folders that the user is told about when new photos come, and what the server can send to
       responses:
-        "200": { description: "folders [{folder_id, path}], web_key (for browsers), android (Firebase values, when set up), iphone (true when set up)" }
+        "200": { description: "folders [{folder_id, path}], web_key (for browsers), android (Firebase values, when set up), iphone (true when set up), folder_days, unshared, unshared_over, unshared_days, mail (true when mail can be sent), email_on, email" }
     put:
       tags: [photos]
       summary: Replace the folders (path "" is the attached folder; a folder takes what is below it with it)
@@ -1553,6 +1553,39 @@ paths:
             schema: { type: object, properties: { token: { type: string } } }
       responses:
         "204": { description: Removed }
+  /notifications/settings:
+    put:
+      tags: [photos]
+      summary: How often the user is told, and by mail. Only what is given is changed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { folder_days: { type: integer, enum: [0, 1, 2, 3, 5, 7, 14, 30] }, unshared: { type: boolean }, unshared_over: { type: integer, enum: [10, 25, 50, 75, 100, 500] }, unshared_days: { type: integer, enum: [0, 1, 2, 3, 5, 7, 14, 30] }, email_on: { type: boolean }, email: { type: string }, lang: { type: string } } }
+      responses:
+        "204": { description: Saved }
+  /admin/mail:
+    get:
+      tags: [photos]
+      summary: The mail server (administrators). The password is never returned
+      responses:
+        "200": { description: "host, port, security, user, has_password, sender, ok" }
+    put:
+      tags: [photos]
+      summary: Change the mail server. Only what is given is changed, and an empty password keeps the one that is there
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { host: { type: string }, port: { type: integer }, security: { type: string, enum: [starttls, tls, none] }, user: { type: string }, password: { type: string, writeOnly: true }, sender: { type: string } } }
+      responses:
+        "200": { description: "as for get; ok is false until a test mail has been sent" }
+  /admin/mail/test:
+    post:
+      tags: [photos]
+      summary: Send a test mail to the administrator
+      responses:
+        "200": { description: "ok, to, and error when it could not be sent" }
 
 components:
   securitySchemes:

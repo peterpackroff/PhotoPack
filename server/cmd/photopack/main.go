@@ -97,6 +97,7 @@ func main() {
 		deps.Access = shares.WithShareRight(station, share)
 		deps.Trash = station
 		deps.Private = station
+		deps.Mailbox = station
 		log.Printf("DSM login: on (%s, rights from %s)", cfg.AuthCGI, cfg.DSMURL)
 	} else {
 		log.Printf("DSM login: off, because %s is not on this machine, so the API stays closed", cfg.AuthCGI)
@@ -262,5 +263,6 @@ func startNotifications(ctx context.Context, cfg config.Config, st *store.Store)
 		senders["fcm"], out.Android = fcm, &fcm.App
 	}
 	out.Notifier = notify.New(ctx, st, senders)
+	go out.Notifier.Run(5 * time.Minute)
 	return out
 }

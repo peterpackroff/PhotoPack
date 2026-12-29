@@ -179,6 +179,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migratePermission(db) },
 		func() error { return migrateOwnPlacePicture(db) },
 		func() error { _, err := db.Exec(teamSchema); return err },
+		func() error { _, err := db.Exec(messageSchema); return err },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {

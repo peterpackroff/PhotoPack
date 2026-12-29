@@ -14,7 +14,6 @@ import kotlinx.coroutines.launch
 import io.github.vandmollevej.photopack.library.CacheController
 import io.github.vandmollevej.photopack.library.CacheSettings
 import io.github.vandmollevej.photopack.sync.SyncController
-import io.github.vandmollevej.photopack.resources.settings_cache_size
 import io.github.vandmollevej.photopack.resources.settings_gigabytes
 import io.github.vandmollevej.photopack.resources.settings_megabytes
 import io.github.vandmollevej.photopack.resources.setup_done
@@ -216,7 +215,7 @@ internal fun FolderRow(
     onOpen: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(PillHeight)
+        Modifier.fillMaxWidth().height(FolderRowHeight)
             .clickable(role = Role.Button, onClick = if (more) onOpen else onChoose ?: onOpen)
             .semantics { selected = chosen }
             .padding(start = TextInset),
@@ -225,7 +224,7 @@ internal fun FolderRow(
     ) {
         if (depth > 0) Spacer(Modifier.width(TopIconSize * depth))
         val mark = if (more && onChoose != null) Modifier.clickable(role = Role.Checkbox, onClick = onChoose) else Modifier
-        Box(mark.height(PillHeight), contentAlignment = Alignment.Center) { TickMark(chosen) }
+        Box(mark.height(FolderRowHeight), contentAlignment = Alignment.Center) { TickMark(chosen) }
         Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
         Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         // The thin arrow of the places, right after the name (the owner, 2026-12-29).
@@ -423,6 +422,9 @@ private val IMAGES = listOf(0) + (100..10_000 step 100)
 private val VIDEOS = listOf(0) + (10..1000 step 10)
 private val GIGABYTES = (0..500).toList()
 
+// The folders of a tree stand close (the owner, 2026-12-29).
+private val FolderRowHeight = 36.dp
+
 /** A closed dropdown: a pill with what is chosen and an arrow down. */
 @Composable
 private fun DropdownField(text: String, open: Boolean = false, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
@@ -434,12 +436,7 @@ private fun DropdownField(text: String, open: Boolean = false, modifier: Modifie
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(text, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-        Icon(
-            SearchSymbols.ChevronRight,
-            contentDescription = null,
-            tint = PhotoPackColors.Brown,
-            modifier = Modifier.size(IconSize).rotate(if (open) 270f else 90f),
-        )
+        DropArrow(open)
     }
 }
 
@@ -498,7 +495,6 @@ internal fun CacheSizeChoice(cache: CacheController) {
         stringResource(Res.string.settings_gigabytes, megabytes / 1024)
     }
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FieldLabel(Res.string.settings_cache_size)
         DropdownField(size(settings.maxMegabytes), open, Modifier.fillMaxWidth(0.5f)) { open = !open }
         if (open) {
             val sizes = CacheSettings.MAX_CHOICES.associateWith { size(it) }
