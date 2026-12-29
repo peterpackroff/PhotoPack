@@ -1,9 +1,11 @@
 package io.github.vandmollevej.photopack.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 
 /** The only four colours of PhotoPack, measured in the Mailpack logo (see docs/DESIGN.md). Light theme only. */
 object PhotoPackColors {
@@ -23,7 +25,10 @@ private val scheme = lightColorScheme(
     outline = PhotoPackColors.Edge,
 )
 
+/** Every page title is titleLarge: 20 sp, normal weight (the owner, 2026-12-29). */
+private val typography = Typography().let { it.copy(titleLarge = it.titleLarge.copy(fontSize = 20.sp)) }
+
 @Composable
 fun PhotoPackTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme, typography = typography, content = content)
 }
