@@ -139,6 +139,36 @@ func TestUploadAndDelete(t *testing.T) {
 	if items := binned("parent"); len(items) != 0 {
 		t.Fatalf("still in the bin: %+v", items)
 	}
+
+	// Emptying deletes for good what the user deleted, and nothing else in the bin.
+	if out := del("parent"); out.Deleted != 1 {
+		t.Fatalf("delete again: %+v", out)
+	}
+	items := binned("parent")
+	if len(items) != 1 || items[0].TakenAt == "" {
+		t.Fatalf("deleted again: %+v", items)
+	}
+	other := filepath.Join(f.root, "photo", "#recycle", "other.jpg")
+	if err := os.WriteFile(other, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	purge := func(user, body string) purgeResultJSON {
+		var out purgeResultJSON
+		_ = json.Unmarshal(post(f.handler, "/api/v1/recycle/purge", user, body).Body.Bytes(), &out)
+		return out
+	}
+	if out := purge("guest", `{"all":true}`); out.Purged != 0 {
+		t.Fatalf("purged another user's file: %+v", out)
+	}
+	if out := purge("parent", `{"all":true}`); out.Purged != 1 || len(out.Failed) != 0 {
+		t.Fatalf("purge: %+v", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, "photo", "#recycle", "n.jpg")); !os.IsNotExist(err) {
+		t.Fatalf("still in the recycle bin: %v", err)
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatalf("deleted more than the user's own: %v", err)
+	}
 }
 
 func TestUploadIntoAlbumAndMove(t *testing.T) {
