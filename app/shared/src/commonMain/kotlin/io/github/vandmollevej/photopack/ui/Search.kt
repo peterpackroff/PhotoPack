@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Canvas
+import io.github.vandmollevej.photopack.domain.folderTitle
 import io.github.vandmollevej.photopack.people.ApiPeopleSource
 import io.github.vandmollevej.photopack.net.personPhotos
 import androidx.compose.ui.window.PopupProperties
@@ -328,7 +329,7 @@ internal fun SortMenu(
                         pick("", stringResource(filter.title), 0)
                         teamAlbums.forEach { album ->
                             pick(album.group, album.name, 1)
-                            album.folders.forEach { pick("${album.group}/${it.path}", it.path.substringAfterLast('/'), 1 + it.path.split('/').size) }
+                            album.folders.forEach { pick("${album.group}/${it.path}", folderTitle(it.path), 1 + it.path.split('/').size) }
                         }
                     }
                 }

@@ -220,7 +220,7 @@ internal fun FooterFace(
 @Composable
 internal fun footerLabel(item: FooterItem): String = when (item) {
     is FooterItem.Tool -> stringResource(item.tool.title())
-    is FooterItem.Pinned -> item.name
+    is FooterItem.Pinned -> item.title
     is FooterItem.Found -> item.name
 }
 

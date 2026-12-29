@@ -2211,6 +2211,9 @@ const monthName = (month) => cap(new Date(Date.UTC(2000, month - 1, 1)).toLocale
 // The month of a folder "01" to "12" that lies in a year or right in the attached folder, as in the app.
 const albumMonth = (a) => /^(0[1-9]|1[0-2])$/.test(a.name) && /^\d\d$|(^|\/)\d{4}\/\d\d$/.test(a.path || a.name) ? Number(a.name) : 0;
 const albumTitle = (a) => albumMonth(a) ? monthName(albumMonth(a)) : a.name;
+// What a folder is called where only its path is known, and the path with that as its last part.
+const folderTitle = (path) => albumTitle({ name: path.split('/').pop(), path });
+const folderTitlePath = (path) => path.replace(/[^/]*$/, () => folderTitle(path));
 const albumOrder = (a) => albumMonth(a) ? a.name : a.name.toLowerCase();
 let albumSort = { by: 'created', up: false };
 let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
@@ -2399,7 +2402,7 @@ async function showTeam(group, sub) {
   if (!a) return showAlbums();
   const query = 'photos?limit=500&folder_id=' + a.folder_id + (sub ? '&album=' + encodeURIComponent(sub) : '');
   const items = (await api('GET', query)).items;
-  const title = sub ? sub.split('/').pop() : a.name;
+  const title = sub ? folderTitle(sub) : a.name;
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
     a.can_mkdir ? round('add', t('New folder'), () => newTeamFolder(a, sub)) : null,
@@ -2410,7 +2413,7 @@ async function showTeam(group, sub) {
   redraw = act(() => showTeam(group, sub));
   frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools), main);
   const folders = foldersIn(a, sub);
-  if (folders.length) main.append(h('div.chips', null, folders.map((f) => h('button.chip', { onclick: act(() => showTeam(group, f.path)) }, f.path.split('/').pop()))));
+  if (folders.length) main.append(h('div.chips', null, folders.map((f) => h('button.chip', { onclick: act(() => showTeam(group, f.path)) }, folderTitle(f.path)))));
   if (items.length) { const photos = h('div'); main.append(photos); grid(photos, items, 'squares'); } else if (!folders.length) main.append(h('p', null, t('Nothing here yet')));
 }
 function newTeamFolder(a, sub) {
@@ -2445,7 +2448,7 @@ async function teamShareBox(source, name) {
     say((r.failed || []).length ? t('{0} changed, {1} could not be.', r.changed, r.failed.length) : t('Shared'));
   };
   const merge = () => {
-    const folder = select([['', chosen().name], ...chosen().folders.map((f) => [f.path, f.path])]);
+    const folder = select([['', chosen().name], ...chosen().folders.map((f) => [f.path, folderTitlePath(f.path)])]);
     dialog(t('Merge into existing folder'), folder, atEnd(btn(t('Share'), () => send(folder.value, false)), cancel()));
   };
   const fresh = () => {
@@ -2467,7 +2470,7 @@ function teamFilterBox() {
     return el;
   };
   menu(pick('', t('Shared to shared album'), 0), ...team.albums.flatMap((a) => [pick(a.group, a.name, 1),
-    ...a.folders.map((f) => pick(a.group + '/' + f.path, f.path.split('/').pop(), 1 + f.path.split('/').length))]));
+    ...a.folders.map((f) => pick(a.group + '/' + f.path, folderTitle(f.path), 1 + f.path.split('/').length))]));
   underFilter();
 }
 // New photos are shared by themselves: one folder for each group, off to begin with.
@@ -2478,7 +2481,7 @@ function sharingCard() {
     const on = check(t('Share new photos to shared albums automatically'), team.auto.enabled);
     const picks = team.albums.map((a) => {
       const chosen = team.auto.destinations[a.group];
-      const select = h('select.field', null, [['', t('Off')], ['.', a.name], ...a.folders.map((f) => [f.path, f.path])]
+      const select = h('select.field', null, [['', t('Off')], ['.', a.name], ...a.folders.map((f) => [f.path, folderTitlePath(f.path)])]
         .map(([value, label]) => h('option', { value, selected: value === (chosen || '') }, label)));
       return { group: a.group, select, el: h('label', null, h('span', null, a.name), select) };
     });

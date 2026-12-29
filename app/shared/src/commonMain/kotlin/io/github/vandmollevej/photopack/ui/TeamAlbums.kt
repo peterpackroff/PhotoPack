@@ -29,6 +29,8 @@ import dev.chrisbanes.haze.hazeSource
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
+import io.github.vandmollevej.photopack.domain.folderTitle
+import io.github.vandmollevej.photopack.domain.folderTitlePath
 import io.github.vandmollevej.photopack.net.ActionResult
 import io.github.vandmollevej.photopack.net.AlbumResult
 import io.github.vandmollevej.photopack.net.TeamAlbum
@@ -83,7 +85,7 @@ internal fun SharedAlbumPage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                folders.forEach { QuietTextPill(it.path.substringAfterLast('/'), { onFolder(it.path) }, height = NameHeight) }
+                folders.forEach { QuietTextPill(folderTitle(it.path), { onFolder(it.path) }, height = NameHeight) }
             }
         })
         PhotoOverview(
@@ -106,7 +108,7 @@ internal fun SharedAlbumPage(
         ) {
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = onBack)
             Text(
-                if (sub.isEmpty()) album.name else sub.substringAfterLast('/'),
+                if (sub.isEmpty()) album.name else folderTitle(sub),
                 color = PhotoPackColors.Brown,
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
@@ -235,7 +237,7 @@ internal fun TeamShareBox(services: AppServices, source: TeamSource, name: Strin
                     step = ShareStep.Merge
                 }, Modifier.fillMaxWidth())
             }
-            ShareStep.Merge -> Dropdown(folder, listOf("") + album.folders.map { it.path }, { it.ifEmpty { album.name } }, { folder = it })
+            ShareStep.Merge -> Dropdown(folder, listOf("") + album.folders.map { it.path }, { if (it.isEmpty()) album.name else folderTitlePath(it) }, { folder = it })
             ShareStep.Create -> ShareField(fresh, { fresh = it }, Res.string.team_folder_name)
         }
         failure?.let { Text(it.said(), color = PhotoPackColors.Brown, modifier = TextSides) }
@@ -265,7 +267,7 @@ internal fun TeamAutoChoice(services: AppServices) {
                     Dropdown(
                         chosen[album.group].orEmpty(),
                         listOf("", ".") + album.folders.map { it.path },
-                        { if (it.isEmpty()) off else if (it == ".") album.name else it },
+                        { if (it.isEmpty()) off else if (it == ".") album.name else folderTitlePath(it) },
                         { path -> save(TeamAuto(true, if (path.isEmpty()) chosen - album.group else chosen + (album.group to path))) },
                     )
                 }

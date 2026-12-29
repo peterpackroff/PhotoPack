@@ -152,7 +152,7 @@ func (n *Notifier) flush(t target) {
 }
 
 func (n *Notifier) folderMessage(settings store.NotifySettings, t target, count int) {
-	title := path.Base(t.path)
+	title := ""
 	if t.path == "" {
 		f, err := n.store.Folder(n.ctx, t.folder)
 		if err != nil {
@@ -161,8 +161,42 @@ func (n *Notifier) folderMessage(settings store.NotifySettings, t target, count 
 		title = f.Name
 	}
 	n.deliver(settings, func(lang string) Message {
-		return Message{Title: title, Body: body(lang, count), FolderID: t.folder, Path: t.path}
+		name := title
+		if name == "" {
+			name = folderTitle(lang, t.path)
+		}
+		return Message{Title: name, Body: body(lang, count), FolderID: t.folder, Path: t.path}
 	})
+}
+
+// The months of the languages of the app.
+var months = map[string][12]string{
+	"da": {"Januar", "Februar", "Marts", "April", "Maj", "Juni", "Juli", "August", "September", "Oktober", "November", "December"},
+	"en": {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"},
+	"fr": {"Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"},
+	"es": {"Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"},
+	"de": {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"},
+}
+
+// folderTitle is what the app calls a folder: a folder "01" to "12" in a year, or right in the attached folder, goes by
+// the month's name.
+func folderTitle(lang, p string) string {
+	name, parent := path.Base(p), path.Dir(p)
+	month, err := strconv.Atoi(name)
+	if len(name) != 2 || err != nil || month < 1 || month > 12 {
+		return name
+	}
+	if parent != "." {
+		year := path.Base(parent)
+		if _, err := strconv.ParseUint(year, 10, 16); len(year) != 4 || err != nil {
+			return name
+		}
+	}
+	names, ok := months[lang]
+	if !ok {
+		names = months["en"]
+	}
+	return names[month-1]
 }
 
 // deliver sends a message to the devices of a user, and by mail to a user who has asked for that.

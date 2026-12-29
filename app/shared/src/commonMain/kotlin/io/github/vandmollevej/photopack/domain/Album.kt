@@ -24,14 +24,7 @@ data class Album(
      */
     val title: String get() = month?.let { MonthNames[it - 1] } ?: if (day.isNotEmpty() && name.all { it.isDigit() }) day else name
 
-    /** The month of a folder "01" to "12" that lies in a year or right in the attached folder, else null. */
-    private val month: Int?
-        get() {
-            if (name.length != 2 || !name.all { it.isDigit() }) return null
-            val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
-            if (parent.isNotEmpty() && !(parent.length == 4 && parent.all { it.isDigit() })) return null
-            return name.toInt().takeIf { it in 1..12 }
-        }
+    private val month: Int? get() = monthOf(path)
 
     /** Where it is, with [title] as its last part. */
     val titlePath: String get() = if ('/' in path) "${path.substringBeforeLast('/')}/$title" else title
@@ -39,6 +32,22 @@ data class Album(
     /** Months keep the order of the year, not of their names. */
     val sortName: String get() = if (month != null) name else title.lowercase()
 }
+
+/** The month of a folder "01" to "12" that lies in a year or right in the attached folder, else null. */
+fun monthOf(path: String): Int? {
+    val name = path.substringAfterLast('/')
+    if (name.length != 2 || !name.all { it.isDigit() }) return null
+    val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
+    if (parent.isNotEmpty() && !(parent.length == 4 && parent.all { it.isDigit() })) return null
+    return name.toInt().takeIf { it in 1..12 }
+}
+
+/** What a folder is called where only its path is known: the month's name, else the last part. */
+fun folderTitle(path: String): String = monthOf(path)?.let { MonthNames[it - 1] } ?: path.substringAfterLast('/')
+
+/** The path with [folderTitle] as its last part. */
+fun folderTitlePath(path: String): String =
+    if ('/' in path) "${path.substringBeforeLast('/')}/${folderTitle(path)}" else folderTitle(path)
 
 /** In the language of the app, see AppLanguage.use. */
 var MonthNames = listOf(

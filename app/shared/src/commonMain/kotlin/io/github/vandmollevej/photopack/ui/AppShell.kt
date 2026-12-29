@@ -560,7 +560,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
-                        PageTitle(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, Modifier.weight(1f))
+                        PageTitle(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.title, Modifier.weight(1f))
                         // Only an album with folders in it has something to order.
                         if (inside.isNotEmpty()) {
                             SortButton(albumSortOpen) {

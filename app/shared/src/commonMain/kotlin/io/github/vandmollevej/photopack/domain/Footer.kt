@@ -32,6 +32,9 @@ sealed interface FooterItem {
     /** [cover] is the id of the first photo of the album, shown in the album icon. */
     data class Pinned(val folderId: String, val path: String, val name: String, val cover: String?) : FooterItem {
         override val key: String get() = "album:$folderId/$path"
+
+        /** A month goes by its name, also when it was pinned as "01" or in another language. */
+        val title: String get() = monthOf(path)?.let { MonthNames[it - 1] } ?: name
     }
 
     /**
