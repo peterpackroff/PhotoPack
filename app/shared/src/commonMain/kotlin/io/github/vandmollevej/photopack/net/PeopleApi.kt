@@ -284,6 +284,10 @@ suspend fun PhotoPackApi.unassignFace(faceId: String): PeopleResult<Unit> =
 suspend fun PhotoPackApi.ignorePerson(personId: String): PeopleResult<Unit> =
     peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/ignore") { }
 
+/** The whole group is not a person: all its faces are ignored. */
+suspend fun PhotoPackApi.notAPerson(personId: String): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/not-a-person") { }
+
 /** The faces that the program placed in a person and that nobody has answered about. */
 suspend fun PhotoPackApi.checkFaces(personId: String, limit: Int = 30): PeopleResult<List<String>> =
     peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}/check", listOf("limit" to limit.toString())) { e ->

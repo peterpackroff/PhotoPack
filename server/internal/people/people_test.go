@@ -411,6 +411,43 @@ func TestAWrongFaceCanBeTakenOutAndIgnored(t *testing.T) {
 	}
 }
 
+func TestNotAPersonNeverComesBack(t *testing.T) {
+	e := newEnv(t)
+	for range 3 {
+		e.record("open", "g", at(0, 10, 0.95))
+	}
+	g := e.people(open, "")[0]
+	if err := e.svc.NotAPerson(ctx, open, "u", g.ID); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := e.svc.db.db.Query(`SELECT photo_id FROM faces`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var photos []string
+	for refs.Next() {
+		var id string
+		if err := refs.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		photos = append(photos, id)
+	}
+	refs.Close()
+	// The photos are read again (their files changed), and a new photo of the same thing comes.
+	for _, id := range photos {
+		if _, err := e.svc.Record(ctx, Recording{
+			PhotoID: id, FolderID: "open", Scope: "g", TakenAt: e.base, Size: 2000, ModTime: e.base,
+			Width: 1000, Height: 800, Faces: []facecv.Face{face(at(0, 10, 0.95))},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.record("open", "g", at(0, 10, 0.95))
+	if items, _ := e.svc.Training(ctx, open, 5); len(items) != 0 {
+		t.Errorf("not a person must not be asked about again: %+v", items)
+	}
+}
+
 func TestSkippedGroupsComeBackAfterADay(t *testing.T) {
 	e := newEnv(t)
 	e.record("open", "g", at(0, 10, 0.95))

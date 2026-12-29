@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -41,8 +40,8 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-// UNSPECIFIED: nothing has been given for the look of People and Face training except the question mark in front of a face
-// that nobody has named (requirement R47). Everything here is made from what the app already has (docs/DESIGN.md): the
+// UNSPECIFIED: nothing has been given for the look of People and Face training (requirement R47).
+// Everything here is made from what the app already has (docs/DESIGN.md): the
 // four colours, the pill of the footer buttons, the round buttons, the frame in the edge colour that waits for a picture,
 // and the sizes that are already in use (44 dp, 16 dp, 12 dp, 4 dp).
 
@@ -65,20 +64,6 @@ internal fun FaceCircle(faceId: String?, loader: FaceImageLoader<ImageBitmap>, m
         image?.let {
             Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
-    }
-}
-
-/** The question mark in front of a face: a blue circle with a cream question mark, as big as a round button. */
-@Composable
-internal fun QuestionBadge(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .size(PillHeight)
-            .clip(CircleShape)
-            .background(PhotoPackColors.RoyalBlue),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(PeopleSymbols.QuestionMark, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(24.dp))
     }
 }
 

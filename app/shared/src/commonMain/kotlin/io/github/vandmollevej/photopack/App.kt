@@ -102,7 +102,10 @@ fun App(secureStore: SecureStore) {
                 library.start()
                 onDispose { library.stop() }
             }
-            val albums = remember(library) { AlbumsController(api, scope, onMoved = library::reload) }
+            val places = remember(session, dataFolder) {
+                PlacesCache(FolderFileStore(dataFolder), "${session.account}@${session.baseUrl}")
+            }
+            val albums = remember(library) { AlbumsController(api, scope, onMoved = library::reload, cache = places) }
             val sync = remember(api) {
                 SyncController(
                     store = secureStore,
@@ -113,9 +116,6 @@ fun App(secureStore: SecureStore) {
             }
             // The rounds run while the app is open and somebody is logged in.
             LaunchedEffect(sync) { sync.rounds() }
-            val places = remember(session, dataFolder) {
-                PlacesCache(FolderFileStore(dataFolder), "${session.account}@${session.baseUrl}")
-            }
             val services = remember(api, library, thumbnails, albums, sync) {
                 AppServices(api, library, thumbnails, albums, secureStore, cache, sync, places)
             }

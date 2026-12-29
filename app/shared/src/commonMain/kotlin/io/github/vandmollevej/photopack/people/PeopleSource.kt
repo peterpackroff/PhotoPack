@@ -16,6 +16,7 @@ import io.github.vandmollevej.photopack.net.ignorePerson
 import io.github.vandmollevej.photopack.net.ignoreFace
 import io.github.vandmollevej.photopack.net.mergeGroup
 import io.github.vandmollevej.photopack.net.nameGroup
+import io.github.vandmollevej.photopack.net.notAPerson
 import io.github.vandmollevej.photopack.net.people
 import io.github.vandmollevej.photopack.net.personFaces
 import io.github.vandmollevej.photopack.net.peopleStatus
@@ -56,6 +57,8 @@ interface PeopleSource {
 
     suspend fun ignorePerson(personId: String): PeopleResult<Unit>
 
+    suspend fun notAPerson(personId: String): PeopleResult<Unit>
+
     suspend fun checkFaces(personId: String): PeopleResult<List<String>>
 
     suspend fun answerFace(faceId: String, personId: String, yes: Boolean): PeopleResult<Unit>
@@ -88,6 +91,8 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
     override suspend fun faceCrop(faceId: String) = api.faceCrop(faceId)
 
     override suspend fun ignorePerson(personId: String) = api.ignorePerson(personId)
+
+    override suspend fun notAPerson(personId: String) = api.notAPerson(personId)
 
     override suspend fun checkFaces(personId: String) = api.checkFaces(personId)
 

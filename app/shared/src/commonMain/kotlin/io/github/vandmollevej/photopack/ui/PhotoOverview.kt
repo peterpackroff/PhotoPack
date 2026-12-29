@@ -91,6 +91,8 @@ fun PhotoOverview(
     /** A year or a month ("2026" or "2026-12") to stand at when the sections are ready; [onJumped] is then called. */
     jumpTo: String? = null,
     onJumped: () -> Unit = {},
+    /** Full lines that stand above the photos and scroll with them, such as the albums inside an album. */
+    top: List<@Composable () -> Unit> = emptyList(),
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
@@ -131,42 +133,58 @@ fun PhotoOverview(
         if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) staggeredState.scrollToItem(index) else gridState.scrollToItem(index)
         onJumped()
     }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
-        if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) {
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(across),
-                state = staggeredState,
-                contentPadding = padding,
-                modifier = modifier.fillMaxSize(),
-                verticalItemSpacing = 4.dp,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                sections.forEach { section ->
-                    if (section.key != OneRun) {
-                        item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key) }
+    Box(modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
+            if (mode == ViewMode.ActualSize || mode == ViewMode.Adapted) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(across),
+                    state = staggeredState,
+                    contentPadding = padding,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalItemSpacing = 4.dp,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    top.forEachIndexed { index, line ->
+                        item(key = "top-$index", span = StaggeredGridItemSpan.FullLine) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { line() }
+                        }
                     }
-                    items(section.photos, key = { it.id }) { cell(it) }
-                }
-                if (sections.isNotEmpty()) item(key = "end", span = StaggeredGridItemSpan.FullLine) { EndLine() }
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(across),
-                state = gridState,
-                contentPadding = padding,
-                modifier = modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                sections.forEach { section ->
-                    if (section.key != OneRun) {
-                        item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key) }
+                    sections.forEach { section ->
+                        if (section.key != OneRun) {
+                            item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key) }
+                        }
+                        items(section.photos, key = { it.id }) { cell(it) }
                     }
-                    gridItems(section.photos, key = { it.id }) { cell(it) }
+                    if (sections.isNotEmpty()) item(key = "end", span = StaggeredGridItemSpan.FullLine) { EndLine() }
                 }
-                if (sections.isNotEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) { EndLine() }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(across),
+                    state = gridState,
+                    contentPadding = padding,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    top.forEachIndexed { index, line ->
+                        item(key = "top-$index", span = { GridItemSpan(maxLineSpan) }) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { line() }
+                        }
+                    }
+                    sections.forEach { section ->
+                        if (section.key != OneRun) {
+                            item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key) }
+                        }
+                        gridItems(section.photos, key = { it.id }) { cell(it) }
+                    }
+                    if (sections.isNotEmpty()) item(key = "end", span = { GridItemSpan(maxLineSpan) }) { EndLine() }
+                }
             }
+        }
+        // A list that begins with albums has their scroll bar.
+        if (top.isNotEmpty() && mode != ViewMode.ActualSize && mode != ViewMode.Adapted) {
+            ScrollBar(gridState, Modifier.matchParentSize().padding(bottom = bottomPadding))
         }
     }
 }

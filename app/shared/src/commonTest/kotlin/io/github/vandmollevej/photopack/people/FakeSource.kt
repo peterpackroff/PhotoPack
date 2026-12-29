@@ -121,6 +121,13 @@ internal class FakeSource : PeopleSource {
         return reply
     }
 
+    override suspend fun notAPerson(personId: String): PeopleResult<Unit> {
+        calls += "notAPerson:$personId"
+        val reply = answerReply()
+        if (reply is PeopleResult.Ok) queue.removeAll { it.personId == personId }
+        return reply
+    }
+
     override suspend fun ignorePerson(personId: String): PeopleResult<Unit> {
         calls += "ignorePerson:$personId"
         val reply = answerReply()

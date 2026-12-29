@@ -1006,17 +1006,52 @@ async function worldMap(map, points, open, own) {
       map.append(pin);
     }
   };
-  canvas.onwheel = (e) => {
-    e.preventDefault();
-    const next = Math.max(width / 1000, Math.min(1500, scale * (e.deltaY < 0 ? 1.3 : 1 / 1.3)));
-    ox = e.offsetX + (ox - e.offsetX) * next / scale; oy = e.offsetY + (oy - e.offsetY) * next / scale; scale = next; draw();
+  // The point of the map under (x - dx, y - dy) ends up under (x, y), zoomed by the factor.
+  const moveBy = (x, y, dx, dy, factor) => {
+    const next = Math.max(width / 1000, Math.min(1500, scale * factor));
+    ox = x - (x - dx - ox) * next / scale; oy = y - (y - dy - oy) * next / scale; scale = next; draw();
   };
-  canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); let x = e.clientX, y = e.clientY; canvas.onpointermove = (m) => { ox += m.clientX - x; oy += m.clientY - y; x = m.clientX; y = m.clientY; draw(); }; };
-  canvas.onpointerup = () => { canvas.onpointermove = null; };
+  map.onwheel = (e) => {
+    e.preventDefault();
+    const at = map.getBoundingClientRect();
+    moveBy(e.clientX - at.left, e.clientY - at.top, 0, 0, e.deltaY < 0 ? 1.3 : 1 / 1.3);
+  };
+  mapGestures(map, moveBy);
   draw();
   return {
     show(lon, lat) { marked = [lon, lat]; scale = width / 1000 * 40; ox = width / 2 - wx(lon) * scale; oy = height / 2 - wy(lat) * scale; draw(); },
   };
+}
+// One finger drags a map and two pinch it, also when they start on a pin; a finger that stays still is a tap on the pin.
+function mapGestures(element, move) {
+  const fingers = new Map();
+  let moving = false, travelled = 0;
+  const middle = () => {
+    const all = [...fingers.values()];
+    const x = all.reduce((sum, p) => sum + p.x, 0) / all.length, y = all.reduce((sum, p) => sum + p.y, 0) / all.length;
+    return { x, y, spread: all.reduce((sum, p) => sum + Math.hypot(p.x - x, p.y - y), 0) / all.length };
+  };
+  element.onpointerdown = (e) => {
+    if (!fingers.size) { moving = false; travelled = 0; }
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  element.onpointermove = (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    if (e.pointerType === 'mouse' && !e.buttons) { fingers.delete(e.pointerId); return; }
+    const before = middle();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const now = middle(), dx = now.x - before.x, dy = now.y - before.y;
+    travelled += Math.hypot(dx, dy);
+    if (!moving && fingers.size < 2 && travelled < 8) return;
+    moving = true;
+    // Held by the map from now on: the pins are drawn anew while it moves.
+    for (const id of fingers.keys()) if (!element.hasPointerCapture(id)) element.setPointerCapture(id);
+    const at = element.getBoundingClientRect();
+    move(now.x - at.left, now.y - at.top, dx, dy, before.spread && now.spread ? now.spread / before.spread : 1);
+  };
+  element.onpointerup = element.onpointercancel = (e) => fingers.delete(e.pointerId);
+  // The end of a drag or a pinch is no tap.
+  element.addEventListener('click', (e) => { if (moving && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 async function showMap() {
   const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
@@ -1284,10 +1319,11 @@ function streetMap(map, draft) {
     };
     element.onpointerup = element.onpointercancel = () => { element.onpointermove = null; };
   };
-  drag(canvas, (dx, dy) => {
+  mapGestures(canvas, (px, py, dx, dy, factor) => {
     const size = world(), x = mx(draft.lon) - dx / size, y = my(draft.lat) - dy / size;
     draft.lon = Math.max(0, Math.min(1, x)) * 360 - 180;
     draft.lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0, Math.min(1, y))))) * 180 / Math.PI;
+    zoomTo(draft.zoom + Math.log2(factor));
   });
   if (knob) drag(knob, (dx) => { draft.radius = Math.max(20, Math.min(50000, draft.radius + dx * perPixel())); });
   draw();
@@ -1402,7 +1438,7 @@ async function showTraining() {
       // The first face opens the whole photo, to point at or draw around the right face; the others are taken out.
       ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: item.photo_id, name: '' }, async (tag) => { if (tag.face_id !== id) await api('POST', 'faces/' + id + '/unassign'); await showTraining(); })) }
       : { title: t('Not the same person: take this face out'), onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
-    svg('question_mark', 48), name,
+    name,
     h('div.tools', null, btn(t('Save'), () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
     h('div.tools', null, item.suggestions.map((s) => h('div.tools', null, btn(s.name, () => save(s.name), true), btn(t('Not {0}', s.name), async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }, true)))),
