@@ -406,12 +406,12 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                         hint = Res.string.places_search_icon,
                         filtered = subject != null,
                         menu = { close ->
-                            MenuRow(all, filled = subject == null) {
+                            MenuRow(all, filter = subject == null) {
                                 subject = null
                                 close()
                             }
                             icons?.subjects.orEmpty().forEach { name ->
-                                MenuRow(name, filled = subject == name) {
+                                MenuRow(name, filter = subject == name) {
                                     subject = name
                                     close()
                                 }
