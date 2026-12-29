@@ -1,4 +1,14 @@
 {
+	"data-share": {
+		"shares": [
+			{
+				"name": "PhotoPack",
+				"permission": {
+					"rw": ["PhotoPack"]
+				}
+			}
+		]
+	},
 	"web-config": {
 		"nginx-static-config": {
 			"enable": [

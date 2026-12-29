@@ -93,7 +93,7 @@ func main() {
 	deps := httpapi.Deps{Store: st, Scanner: scanner, Shares: share, Directory: dsm.Directory{}, Rename: renaming, Notifications: notifications}
 	if _, err := os.Stat(cfg.AuthCGI); err == nil {
 		deps.Auth = dsm.NewAuthenticator(dsm.CGIRunner{Path: cfg.AuthCGI}, dsm.OSGroups, dsm.Options{AdminGroup: cfg.AdminGroup})
-		station := dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{})
+		station := dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{OwnShare: "/var/packages/PhotoPack/shares/PhotoPack"})
 		deps.Access = shares.WithShareRight(station, share)
 		deps.Trash = station
 		deps.Private = station

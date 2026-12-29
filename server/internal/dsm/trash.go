@@ -27,6 +27,26 @@ func (p *FileStation) Trash(ctx context.Context, u access.User, realPaths []stri
 	if len(realPaths) == 0 {
 		return nil
 	}
+	// PhotoPack moves what lies in its own share itself: the users have no rights there that File Station knows of.
+	var own, theirs []string
+	for _, real := range realPaths {
+		if owner, in := p.ownerOf(real); !in {
+			theirs = append(theirs, real)
+		} else if sameUser(owner, u.Name) {
+			own = append(own, real)
+		} else {
+			return access.ErrForbidden
+		}
+	}
+	if len(theirs) == 0 {
+		return p.recycleOwn(own)
+	}
+	if len(own) > 0 {
+		if err := p.Trash(ctx, u, theirs); err != nil {
+			return err
+		}
+		return p.recycleOwn(own)
+	}
 	stat := p.opt.Stat
 	if stat == nil {
 		stat = os.Lstat

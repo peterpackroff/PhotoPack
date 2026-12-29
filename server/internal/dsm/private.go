@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 )
@@ -44,6 +45,13 @@ func virtualPathFor(user, realPath string) (string, bool) {
 func (p *FileStation) PrivateFolder(ctx context.Context, u access.User) (string, error) {
 	if u.Session.SID == "" || u.Name == "" || u.Name == "." || u.Name == ".." || strings.ContainsAny(u.Name, `/\`) {
 		return "", nil
+	}
+	// A folder in the home from before stays the user's folder.
+	if dir := p.ExistingFolder(u); dir != "" {
+		return dir, nil
+	}
+	if p.opt.OwnShare != "" {
+		return p.ownFolder(u)
 	}
 	home := path.Join(homesRoot, u.Name)
 	if _, err := os.ReadDir(home); err != nil {
@@ -138,33 +146,85 @@ func (p *FileStation) ExistingFolder(u access.User) string {
 // Places lists the folders inside parent that the user sees in File Station, the shared folders when parent is "".
 // It fails for a user who may not use File Station.
 func (p *FileStation) Places(ctx context.Context, u access.User, parent string) ([]Place, error) {
-	form := url.Values{"api": {"SYNO.FileStation.List"}, "version": {"2"}, "method": {"list_share"}}
+	out := []Place{}
+	if p.opt.OwnShare != "" {
+		if parent == OwnPlace {
+			return out, nil // the folders of the others are no places
+		}
+		if parent == "" {
+			out = append(out, Place{Path: OwnPlace, Name: PrivateName})
+		}
+	}
+	form := url.Values{"api": {"SYNO.FileStation.List"}, "version": {"2"}, "method": {"list_share"}, "additional": {`["real_path"]`}}
 	if parent != "" {
 		form.Set("method", "list")
 		form.Set("folder_path", parent)
 		form.Set("filetype", "dir")
 	}
 	var data struct {
-		Shares []Place `json:"shares"`
-		Files  []Place `json:"files"`
+		Shares []listed `json:"shares"`
+		Files  []listed `json:"files"`
 	}
 	if err := p.call(ctx, u.Session, form, &data); err != nil {
 		return nil, err
 	}
-	out := []Place{}
-	for _, f := range append(data.Shares, data.Files...) {
+	// A shared folder that PhotoPack has not been given is no place: nothing could be kept there.
+	for _, f := range data.Shares {
+		if f.Additional.RealPath == "" || !readable(f.Additional.RealPath) {
+			continue
+		}
+		data.Files = append(data.Files, f)
+	}
+	for _, f := range data.Files {
 		// Hidden folders, DSM's own and the folder itself are no places to make it in.
 		if strings.HasPrefix(f.Name, ".") || strings.HasPrefix(f.Name, "@") || strings.HasPrefix(f.Name, "#") || f.Name == PrivateName || f.Path == "/homes" {
 			continue
 		}
-		out = append(out, f)
+		out = append(out, f.Place)
 	}
 	return out, nil
+}
+
+type listed struct {
+	Place
+	Additional struct {
+		RealPath string `json:"real_path"`
+	} `json:"additional"`
+}
+
+func readable(dir string) bool {
+	_, err := os.ReadDir(dir)
+	return err == nil
+}
+
+// CanChoose says whether there is any place to choose besides PhotoPack's own share.
+func (p *FileStation) CanChoose(ctx context.Context, u access.User) bool {
+	places, err := p.Places(ctx, u, "")
+	if err != nil {
+		return false
+	}
+	for _, place := range places {
+		if place.Path != OwnPlace {
+			return true
+		}
+	}
+	return false
 }
 
 // MakeFolder makes the PhotoPack folder in parent, as the user, and returns its real path. created says that it was not
 // there before.
 func (p *FileStation) MakeFolder(ctx context.Context, u access.User, parent string) (dir string, created bool, err error) {
+	if parent == OwnPlace {
+		if p.opt.OwnShare == "" {
+			parent = "/home"
+		} else {
+			dir, err = p.ownFolder(u)
+			if err == nil && dir == "" {
+				err = errors.New("this user can have no folder")
+			}
+			return dir, false, err
+		}
+	}
 	virtual := path.Join(parent, PrivateName)
 	if found, err := p.getinfo(ctx, u.Session, []string{virtual}); err == nil && len(found.Data.Files) == 1 && found.Data.Files[0].Code == 0 && found.Data.Files[0].Additional.RealPath != "" {
 		return found.Data.Files[0].Additional.RealPath, false, nil
@@ -192,4 +252,70 @@ func (p *FileStation) RemoveFolder(ctx context.Context, u access.User, parent st
 		"path":      {string(folder)},
 		"recursive": {"false"},
 	}, nil)
+}
+
+// OwnPlace is the path that stands for the user's folder in PhotoPack's own share.
+const OwnPlace = "/" + PrivateName
+
+// ownerOf says whose folder in PhotoPack's own share the path lies in. own is false for every path outside the share;
+// the share itself is nobody's.
+func (p *FileStation) ownerOf(realPath string) (owner string, own bool) {
+	if p.opt.OwnShare == "" {
+		return "", false
+	}
+	clean := path.Clean(filepath.ToSlash(realPath))
+	if clean == p.opt.OwnShare {
+		return "", true
+	}
+	rest, in := strings.CutPrefix(clean, p.opt.OwnShare+"/")
+	if !in {
+		return "", false
+	}
+	owner, _, _ = strings.Cut(rest, "/")
+	return owner, true
+}
+
+func sameUser(owner, user string) bool {
+	return owner != "" && !strings.HasPrefix(owner, "#") && !strings.HasPrefix(owner, "@") && strings.EqualFold(owner, user)
+}
+
+func plainName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, `/\`) && !strings.HasPrefix(name, "#") && !strings.HasPrefix(name, "@")
+}
+
+// ownFolder is the user's folder in PhotoPack's own share, made when it is not there. "" when there is no share.
+func (p *FileStation) ownFolder(u access.User) (string, error) {
+	if p.opt.OwnShare == "" || !plainName(u.Name) {
+		return "", nil
+	}
+	dir := path.Join(p.opt.OwnShare, u.Name)
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return "", err
+	}
+	return dir, nil
+}
+
+// recycleOwn moves files of PhotoPack's own share into the recycle bin at its root, keeping the folders below it.
+func (p *FileStation) recycleOwn(realPaths []string) error {
+	for _, real := range realPaths {
+		rel, in := strings.CutPrefix(path.Clean(filepath.ToSlash(real)), p.opt.OwnShare+"/")
+		if !in {
+			return access.ErrForbidden
+		}
+		to := path.Join(p.opt.OwnShare, "#recycle", rel)
+		if err := os.MkdirAll(path.Dir(to), 0o700); err != nil {
+			return err
+		}
+		// A file of the same name that was deleted before is kept under another name.
+		if _, err := os.Lstat(to); err == nil {
+			ext := path.Ext(to)
+			if err := os.Rename(to, fmt.Sprintf("%s_%d%s", strings.TrimSuffix(to, ext), time.Now().UnixNano(), ext)); err != nil {
+				return err
+			}
+		}
+		if err := os.Rename(real, to); err != nil {
+			return err
+		}
+	}
+	return nil
 }

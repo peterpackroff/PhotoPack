@@ -36,6 +36,9 @@ type FileStationOptions struct {
 	Now func() time.Time
 	// Stat looks up the recycle bin of a shared folder (default os.Lstat).
 	Stat func(string) (fs.FileInfo, error)
+	// OwnShare is the shared folder that DSM makes for the package and gives only the package: every user has a folder
+	// of the user's own in it. "" when there is none.
+	OwnShare string
 }
 
 type rightsAnswer struct {
@@ -84,6 +87,14 @@ func NewFileStation(baseURL string, folders FolderLookup, o FileStationOptions) 
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.OwnShare != "" {
+		// The package is given a link to the share; DSM and the index speak of the folder itself.
+		if real, err := filepath.EvalSymlinks(o.OwnShare); err == nil {
+			o.OwnShare = filepath.ToSlash(real)
+		} else {
+			o.OwnShare = ""
+		}
+	}
 	return &FileStation{base: strings.TrimSuffix(baseURL, "/"), folders: folders, opt: o, cache: map[string]rightsAnswer{}, paths: map[string]pathAnswer{}}
 }
 
@@ -102,6 +113,11 @@ func (p *FileStation) Rights(ctx context.Context, u access.User, id access.Folde
 	}
 	if err != nil {
 		return access.Rights{}, err
+	}
+	// In PhotoPack's own share it is PhotoPack that says whose a folder is: the user's own, and nobody else's.
+	if owner, own := p.ownerOf(folder.RootPath); own {
+		mine := sameUser(owner, u.Name)
+		return access.Rights{Read: mine, Upload: mine, Delete: mine}, nil
 	}
 	virtual, ok := virtualPathFor(u.Name, folder.RootPath)
 	if !ok {
@@ -269,6 +285,12 @@ func (p *FileStation) Denied(ctx context.Context, u access.User, id access.Folde
 	}
 	if err != nil {
 		return nil, err
+	}
+	if owner, own := p.ownerOf(folder.RootPath); own {
+		if sameUser(owner, u.Name) {
+			return nil, nil
+		}
+		return paths, nil
 	}
 	virtual, ok := virtualPathFor(u.Name, folder.RootPath)
 	if !ok {

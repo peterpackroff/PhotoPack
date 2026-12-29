@@ -29,9 +29,12 @@ const maxBody = 1 << 16
 // homeFolders is where DSM keeps the folders of the users themselves.
 var homeFolders = regexp.MustCompile(`(?i)^(/volume[0-9]+|/var/services)/homes(/|$)`)
 
+// ownFolders are the folders of the users in PhotoPack's own shared folder.
+var ownFolders = regexp.MustCompile(`^/volume[0-9]+/PhotoPack/[^/]+$`)
+
 // folderKind is "personal" for a folder in a user's own home, and "shared" for any other.
 func folderKind(root string) string {
-	if homeFolders.MatchString(root) {
+	if homeFolders.MatchString(root) || ownFolders.MatchString(root) {
 		return "personal"
 	}
 	return "shared"
@@ -272,10 +275,8 @@ func (s *Server) attachPrivate(ctx context.Context, u access.User) {
 	if id, err := s.deps.Store.UserFolder(ctx, u.ID); err != nil || id != "" {
 		return
 	}
-	if c, ok := s.deps.Private.(FolderChooser); ok && c.ExistingFolder(u) == "" {
-		if _, err := c.Places(ctx, u, ""); err == nil {
-			return
-		}
+	if c, ok := s.deps.Private.(FolderChooser); ok && c.ExistingFolder(u) == "" && c.CanChoose(ctx, u) {
+		return
 	}
 	dir, err := s.deps.Private.PrivateFolder(ctx, u)
 	if err != nil {
@@ -317,6 +318,7 @@ type FolderChooser interface {
 	Places(ctx context.Context, u access.User, parent string) ([]dsm.Place, error)
 	MakeFolder(ctx context.Context, u access.User, parent string) (string, bool, error)
 	RemoveFolder(ctx context.Context, u access.User, parent string) error
+	CanChoose(ctx context.Context, u access.User) bool
 }
 
 const unusablePlace = "PhotoPack may not use this place. Choose another."
@@ -342,10 +344,9 @@ func (s *Server) myFolder(w http.ResponseWriter, r *http.Request, u access.User)
 		writeError(w, http.StatusInternalServerError, "could not read the folder")
 		return
 	}
-	_, err = c.Places(r.Context(), u, "")
-	answer["can_choose"] = err == nil
-	// Without File Station there is nothing to choose, but the user is still told where the photos go.
-	answer["ask"] = id == "" && answer["can_choose"] == (c.ExistingFolder(u) == "")
+	answer["can_choose"] = c.CanChoose(r.Context(), u)
+	// Also with nothing to choose the user is told where the photos go.
+	answer["ask"] = id == "" && c.ExistingFolder(u) == ""
 	writeJSON(w, http.StatusOK, answer)
 }
 

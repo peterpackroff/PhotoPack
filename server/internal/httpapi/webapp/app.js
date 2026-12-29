@@ -2923,12 +2923,17 @@ function showWelcome() {
 async function chooseFolder(next) {
   const mine = await api('GET', 'myfolder').catch(() => ({ ask: false }));
   if (!mine.ask) return next();
-  let chosen = '/home';
+  let chosen = '/PhotoPack';
   const open = new Set(), under = new Map();
   const rows = h('div'), where = h('p'), problem = h('p');
-  const named = (p) => p.split('/').slice(1).map((part, i) => (!i && part === 'home' ? t('Home') : part)).concat('PhotoPack').join(' / ');
+  const named = (p) => (p === '/PhotoPack' ? 'PhotoPack' : p.split('/').slice(1).map((part, i) => (!i && part === 'home' ? t('Home') : part)).concat('PhotoPack').join(' / '));
   const load = async (path) => under.set(path, await api('GET', 'myfolder/places?path=' + encodeURIComponent(path)));
   const line = (place, depth) => {
+    // PhotoPack's own folder has nothing to unfold.
+    if (place.path === '/PhotoPack') {
+      const own = row('folder', place.name, () => { chosen = place.path; problem.textContent = ''; draw(); }, chosen === place.path);
+      return [own];
+    }
     const isOpen = open.has(place.path);
     const unfold = async () => { if (isOpen) open.delete(place.path); else { if (!under.has(place.path)) await load(place.path); open.add(place.path); } draw(); };
     const choose = () => { chosen = place.path; problem.textContent = ''; draw(); };
@@ -2940,7 +2945,7 @@ async function chooseFolder(next) {
   };
   const draw = () => {
     where.textContent = t('Your photos go to {0}.', named(chosen));
-    if (mine.can_choose) rows.replaceChildren(...under.get('').slice().sort((a, b) => (b.name === 'home') - (a.name === 'home')).flatMap((p) => line(p, 0)));
+    if (mine.can_choose) rows.replaceChildren(...under.get('').flatMap((p) => line(p, 0)));
   };
   if (mine.can_choose) await load('');
   draw();
@@ -2951,7 +2956,7 @@ async function chooseFolder(next) {
     h('main.guide', null, h('b', null, t('Your PhotoPack folder')), h('span', null, t('PhotoPack makes a folder of its own for your photos.')),
       mine.can_choose ? h('span.cmd', null, t('Make the folder in')) : null, rows, where, problem),
     h('div.bar.guidebar', null,
-      h('button.later', { onclick: act(async () => { await make('/home').catch(() => {}); await done(); }) }, t('Set up later')),
+      h('button.later', { onclick: act(async () => { await make('/PhotoPack').catch(() => {}); await done(); }) }, t('Set up later')),
       btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); })));
 }
 function showGuide(at) {

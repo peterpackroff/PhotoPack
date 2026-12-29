@@ -271,7 +271,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
     var question by remember { mutableStateOf<MyFolderQuestion?>(null) }
     var places by remember { mutableStateOf(emptyMap<String, List<Place>>()) }
     var open by remember { mutableStateOf(emptySet<String>()) }
-    var chosen by remember { mutableStateOf("/home") }
+    var chosen by remember { mutableStateOf("/PhotoPack") }
     var refused by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
@@ -309,7 +309,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
     }
 
     val home = stringResource(Res.string.my_folder_home)
-    val where = (chosen.trim('/').split('/').mapIndexed { i, part -> if (i == 0 && part == "home") home else part } + "PhotoPack").joinToString(" / ")
+    val where = if (chosen == "/PhotoPack") "PhotoPack" else (chosen.trim('/').split('/').mapIndexed { i, part -> if (i == 0 && part == "home") home else part } + "PhotoPack").joinToString(" / ")
 
     @Composable
     fun place(at: Place, depth: Int) {
@@ -318,10 +318,16 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
             if (depth == 0 && at.name == "home") home else at.name,
             depth,
             chosen = chosen == at.path,
-            more = true,
+            // PhotoPack's own folder has nothing to unfold.
+            more = at.path != "/PhotoPack",
             open = isOpen,
             onChoose = { chosen = at.path; refused = false },
         ) {
+            if (at.path == "/PhotoPack") {
+                chosen = at.path
+                refused = false
+                return@FolderRow
+            }
             open = if (isOpen) open - at.path else open + at.path
             if (!isOpen && at.path !in places) scope.launch { read(at.path) }
         }
@@ -345,7 +351,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
                 Text(stringResource(Res.string.my_folder_intro), color = PhotoPackColors.Brown)
                 if (asked.canChoose) {
                     Text(stringResource(Res.string.my_folder_in), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
-                    Column { places[""].orEmpty().sortedByDescending { it.name == "home" }.forEach { place(it, 0) } }
+                    Column { places[""].orEmpty().forEach { place(it, 0) } }
                 }
                 Text(stringResource(Res.string.my_folder_goes, where), color = PhotoPackColors.Brown)
                 if (refused) Text(stringResource(Res.string.my_folder_refused), color = PhotoPackColors.Brown)
@@ -355,7 +361,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
             Text(
                 stringResource(Res.string.setup_later),
                 color = PhotoPackColors.Brown,
-                modifier = Modifier.clickable { make("/home", leave = true) }.padding(vertical = 12.dp),
+                modifier = Modifier.clickable { make("/PhotoPack", leave = true) }.padding(vertical = 12.dp),
             )
             Spacer(Modifier.weight(1f))
             PillButton(Res.string.setup_next, onClick = { make(chosen, leave = false) }, modifier = Modifier.width(96.dp))
