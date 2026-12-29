@@ -3388,6 +3388,36 @@ function openViewer(list, at) {
     if (e.key === 'ArrowRight') move(-1);
   };
   const move = (by) => { if (at + by >= 0 && at + by < list.length) { at += by; draw(); } };
+  // The strip leafs when it is dragged or wheeled: one photo for each thumbnail's width. It is drawn anew for every photo,
+  // so the drag is followed on the view, which stays.
+  let drag = null, leafed = false, rolled = 0;
+  const step = 50;
+  view.addEventListener('pointerdown', (e) => {
+    leafed = false;
+    if (!e.button && e.target.closest('.strip')) drag = { id: e.pointerId, x: e.clientX };
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (!leafed) {
+      if (Math.abs(e.clientX - drag.x) < 8) return;
+      leafed = true;
+      view.setPointerCapture(e.pointerId);
+    }
+    // The newest is at the right: pulling to the right brings the older ones to the middle.
+    while (e.clientX - drag.x >= step) { drag.x += step; move(1); }
+    while (drag.x - e.clientX >= step) { drag.x -= step; move(-1); }
+  });
+  view.addEventListener('pointerup', () => { drag = null; });
+  view.addEventListener('pointercancel', () => { drag = null; });
+  // A drag is not a press on the thumbnail where it ends.
+  view.addEventListener('click', (e) => { if (leafed && e.detail) { leafed = false; e.stopPropagation(); } }, true);
+  view.addEventListener('wheel', (e) => {
+    if (!e.target.closest('.strip')) return;
+    e.preventDefault();
+    rolled += e.deltaX || e.deltaY;
+    while (rolled >= step) { rolled -= step; move(1); }
+    while (rolled <= -step) { rolled += step; move(-1); }
+  }, { passive: false });
   const draw = () => {
     const p = list[at];
     if (edits && (!side || edits.p !== p)) leave();

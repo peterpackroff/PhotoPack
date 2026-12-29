@@ -34,6 +34,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -173,7 +178,24 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
     LaunchedEffect(list.isEmpty()) { if (list.isEmpty()) leave() }
     val photo = list.getOrNull(pager.currentPage) ?: list.lastOrNull() ?: return
 
-    LaunchedEffect(pager.currentPage, list.size) { strip.animateScrollToItem(pager.currentPage.coerceIn(0, list.lastIndex)) }
+    // The strip leafs: while it is moved by hand, the photo in its middle is the one shown, and the strip is left alone.
+    val dragged by strip.interactionSource.collectIsDraggedAsState()
+    var byHand by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged) { if (dragged) byHand = true }
+    LaunchedEffect(strip) {
+        snapshotFlow { if (byHand) strip.middleItem() else null }.collect { if (it != null) pager.scrollToPage(it) }
+    }
+    LaunchedEffect(byHand, dragged, strip.isScrollInProgress) {
+        if (byHand && !dragged && !strip.isScrollInProgress) {
+            // A flick is let run out first; it starts a moment after the finger is lifted.
+            delay(StripRest)
+            byHand = false
+            strip.animateScrollToItem(pager.currentPage.coerceIn(0, current.lastIndex.coerceAtLeast(0)))
+        }
+    }
+    LaunchedEffect(pager.currentPage, list.size) {
+        if (!byHand) strip.animateScrollToItem(pager.currentPage.coerceIn(0, list.lastIndex))
+    }
 
     Column(
         Modifier
@@ -341,6 +363,15 @@ private fun shapeOf(photo: Photo): Float? {
     return if (photo.turn == 90 || photo.turn == 270) 1f / shape else shape
 }
 
+/** The thumbnail nearest the middle of the strip. */
+private fun LazyListState.middleItem(): Int? {
+    val info = layoutInfo
+    val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    return info.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - middle) }?.index
+}
+
+private const val StripRest = 100L
+
 /** The height is that of the strip; the width follows the picture, so that nothing of it is cut off. */
 private fun thumbWidth(shape: Float?, selected: Boolean): Dp {
     if (shape == null) return if (selected) CurrentThumbWidth else ThumbWidth
@@ -462,8 +493,11 @@ private fun Page(
             .pointerInput(photo.id) {
                 detectTapGestures(
                     onPress = {
-                        tryAwaitRelease()
-                        held = false
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            held = false
+                        }
                     },
                     onLongPress = { if (video || live) held = true },
                     onDoubleTap = {
@@ -598,6 +632,7 @@ private fun LiveButton(onTap: () -> Unit, onHold: (Boolean) -> Unit, modifier: M
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
     val label = stringResource(Res.string.viewer_live)
+    DisposableEffect(Unit) { onDispose { hold(false) } }
     Row(
         modifier
             .pill()
@@ -605,8 +640,11 @@ private fun LiveButton(onTap: () -> Unit, onHold: (Boolean) -> Unit, modifier: M
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
-                        tryAwaitRelease()
-                        hold(false)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            hold(false)
+                        }
                     },
                     onLongPress = { hold(true) },
                     onTap = { tap() },
