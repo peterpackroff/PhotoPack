@@ -188,7 +188,7 @@ async function request(method, path, body, raw) {
   if (answer.status === 401) { showStart(); throw new LoggedOut(t('Please log in again.')); }
   if (!answer.ok) {
     const data = await answer.json().catch(() => ({}));
-    throw new Error(tError(data.error));
+    throw Object.assign(new Error(tError(data.error)), { status: answer.status });
   }
   return answer;
 }
@@ -461,9 +461,17 @@ const seen = new IntersectionObserver((entries) => {
     if (!entry.isIntersecting) continue;
     seen.unobserve(entry.target);
     const img = entry.target;
-    picture(img.dataset.src).then((u) => { img.src = u; img.classList.remove('wait'); }).catch(() => { img.parentElement.classList.add('blank'); img.remove(); });
+    fill(img, 2000);
   }
 }, { rootMargin: '600px' });
+// A request can fail while the server is busy, so it is asked again for as long as the picture is on the page: a place
+// that gave up stayed empty. A file that has no thumbnail (404, 415, 422) is not asked for again.
+const fill = (img, wait) => picture(img.dataset.src).then((u) => { img.src = u; img.classList.remove('wait'); }).catch((e) => {
+  img.parentElement?.classList.add('blank');
+  if ([401, 404, 415, 422].includes(e.status)) { img.remove(); return; }
+  img.classList.remove('wait');
+  setTimeout(() => { if (img.isConnected) fill(img, Math.min(wait * 2, 30000)); }, wait);
+});
 // The gradient over the place of a picture while it is fetched; all of them go in step.
 const waiting = (img) => { img.classList.add('wait'); img.style.animationDelay = -(Date.now() % 1400) + 'ms'; return img; };
 // An empty picture of the shape of the photo holds its place until it is here.

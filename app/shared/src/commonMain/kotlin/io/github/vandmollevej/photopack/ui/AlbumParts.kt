@@ -61,7 +61,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private const val ThumbRetries = 3
+/** The longest wait between two tries of a picture that has not come. */
+private const val ThumbRetryMillis = 30_000L
 
 /** The square thumbnail of a photo, on the edge colour until it has come (or for good, when there is none). */
 @Composable
@@ -69,14 +70,14 @@ internal fun Thumb(photoId: String?, thumbnails: ThumbnailLoader<ImageBitmap>, m
     var answered by remember(photoId) { mutableStateOf(false) }
     val image by produceState<ImageBitmap?>(initialValue = null, photoId, thumbnails) {
         value = photoId?.let { thumbnails.load(it, ThumbSize.Medium, ThumbFit.Square) }
-        // A request can fail while the server is busy making thumbnails, so it is asked again. A picture that does not
+        // A request can fail while the server is busy, as when the phone is sending new photos to it, so it is asked
+        // again for as long as the tile is on the screen: a tile that gave up stayed empty. A picture that does not
         // exist is remembered by the loader, and asking for it again costs nothing.
         var wait = 2_000L
         answered = true
-        repeat(ThumbRetries) {
-            if (value != null || photoId == null) return@produceState
+        while (value == null && photoId != null) {
             delay(wait)
-            wait *= 2
+            wait = minOf(wait * 2, ThumbRetryMillis)
             value = thumbnails.load(photoId, ThumbSize.Medium, ThumbFit.Square)
         }
     }
