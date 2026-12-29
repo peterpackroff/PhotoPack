@@ -1,9 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +53,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.vandmollevej.photopack.domain.AlbumOrder
+import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.MapCamera
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
@@ -115,7 +117,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val SORT_KEY = "settings.geotags.sort"
-private const val Reversed = "-reversed"
 
 /** What the person chose to give the marked photos: a city (with where it is) or a country alone. */
 private class PlaceChoice(val country: String, val place: String, val position: PlacePosition?, val writeFiles: Boolean)
@@ -148,18 +149,19 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     val icons = rememberIconSet()
     var camera by remember { mutableStateOf<MapCamera?>(null) }
     var query by remember { mutableStateOf("") }
-    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY)?.startsWith("name") != true) }
-    var reversed by remember { mutableStateOf(services.store.read(SORT_KEY)?.endsWith(Reversed) == true) }
+    // Older builds kept "date" and "name".
+    var order by remember { mutableStateOf(AlbumOrder.of(services.store.read(SORT_KEY)?.replaceFirstChar { it.uppercase() })) }
     var sortOpen by remember { mutableStateOf(false) }
     var sortAt by remember { mutableStateOf(Rect.Zero) }
     val atTop = state.open == null && !picking && !pickingPeriod
 
     if (choosingIcon) {
-        IconPicker(icons, draft.icon, onDone = { draft.icon = it; choosingIcon = false }, onClose = { choosingIcon = false })
+        IconPicker(icons, draft.icon, onDone = { draft.icon = it; draft.picture = ""; choosingIcon = false }, onClose = { choosingIcon = false })
         return
     }
     if (making) {
         NewPlaceBox(
+            services = services,
             state = state,
             draft = draft,
             icons = icons,
@@ -168,7 +170,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             onClearSearch = controller::clearAddresses,
             onChooseIcon = { choosingIcon = true },
             onSave = {
-                controller.createPlace(draft.name.trim(), draft.icon, draft.view.center, draft.radius, draft.address) { making = false }
+                controller.createPlace(draft.name.trim(), draft.icon.ifEmpty { "image" }, draft.view.center, draft.radius, draft.address, draft.picture) { making = false }
             },
             onClose = { making = false },
         )
@@ -267,8 +269,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 icons = icons,
                 query = query,
                 onQueryChange = { query = it },
-                byDate = byDate,
-                reversed = reversed,
+                order = order,
                 sorting = sortOpen,
                 onSort = {
                     sortAt = it
@@ -302,17 +303,14 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     }
     if (sortOpen) {
         SystemBack { sortOpen = false }
-        SortBox(
+        ArrowSortBox(
             sortAt,
-            listOf(
-                SortOrder(stringResource(Res.string.geotags_sort_date), byDate, up = reversed),
-                SortOrder(stringResource(Res.string.geotags_sort_name), !byDate, up = !reversed),
-            ),
+            listOf(stringResource(Res.string.geotags_sort_date), stringResource(Res.string.geotags_sort_name)),
+            chosen = if (order.by == AlbumSort.Date) 0 else 1,
+            ascending = order.ascending,
             onChoose = {
-                // A tap on the chosen order turns it round.
-                reversed = byDate == (it == 0) && !reversed
-                byDate = it == 0
-                services.store.write(SORT_KEY, (if (byDate) "date" else "name") + (if (reversed) Reversed else ""))
+                order = order.chose(if (it == 0) AlbumSort.Date else AlbumSort.Name)
+                services.store.write(SORT_KEY, order.stored)
                 sortOpen = false
             },
             onDismiss = { sortOpen = false },
@@ -350,8 +348,7 @@ private fun PlacesList(
     icons: IconSet?,
     query: String,
     onQueryChange: (String) -> Unit,
-    byDate: Boolean,
-    reversed: Boolean,
+    order: AlbumOrder,
     sorting: Boolean,
     onSort: (Rect) -> Unit,
     onOpen: (OpenPlace) -> Unit,
@@ -382,8 +379,8 @@ private fun PlacesList(
             // A country is found by its name and by the name of a city in it; by date, the one with the newest photo is first.
             val countries = summary.countries
                 .filter { c -> c.name.contains(wanted, ignoreCase = true) || c.places.any { it.name.contains(wanted, ignoreCase = true) } }
-                .let { found -> if (byDate) found.sortedByDescending { it.last } else found.sortedBy { it.name.lowercase() } }
-                .let { found -> if (reversed) found.asReversed() else found }
+                .let { found -> if (order.by == AlbumSort.Date) found.sortedByDescending { it.last } else found.sortedBy { it.name.lowercase() } }
+                .let { found -> if (order.reversed) found.reversed() else found }
             val noPlace = summary.noPlace?.takeIf { stringResource(Res.string.geotags_no_place).contains(wanted, ignoreCase = true) }
             val own = state.own?.places.orEmpty().filter { it.name.contains(wanted, ignoreCase = true) }
             // The top country is open to begin with; a tap on the arrow folds or unfolds.
@@ -404,6 +401,7 @@ private fun PlacesList(
                         last = place.last,
                         onClick = { onOpen(OpenPlace(null, place.name, null, place.first, place.last, ownPlace = place.id)) },
                         leading = icons?.icon(place.icon),
+                        picture = place.picture,
                     )
                 }
                 countries.forEachIndexed { index, country ->
@@ -455,12 +453,17 @@ private fun PlaceRow(
     last: String,
     onClick: () -> Unit,
     leading: ImageVector? = null,
+    picture: String = "",
     unfolded: Boolean? = null,
     onFold: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(Modifier.heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (leading != null) Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
+            if (picture.isNotEmpty()) {
+                PlacePicture(picture, Modifier.size(24.dp).clip(CircleShape))
+            } else if (leading != null) {
+                Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
+            }
             // The name in bold, the number after it; only the years at the right (the owner, 2026-12-29).
             val named = buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(title) }

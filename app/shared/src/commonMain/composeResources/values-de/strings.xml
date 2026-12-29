@@ -18,6 +18,9 @@
     <string name="places_search_icon">Suchen</string>
     <string name="places_all">Alle</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Galerie</string>
+    <string name="places_device_photos">Fotos auf diesem Gerät</string>
+    <string name="places_own_photos">Fotos in PhotoPack</string>
     <string name="places_fold">Einklappen</string>
     <string name="places_unfold">Ausklappen</string>
     <string name="geotags_map">Karte</string>
@@ -65,6 +68,7 @@
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">Wer ist das?</string>
     <string name="training_name_hint">Name</string>
+    <string name="saving">Wird gesichert...</string>
     <string name="training_save">Sichern</string>
     <string name="training_skip">Überspringen</string>
     <string name="training_ignore_person">Person für immer ignorieren</string>
@@ -468,6 +472,14 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="recycle_rules_note">Fotos, die du in PhotoPack löschst, kommen in den Papierkorb. Wähle, wie er geleert wird. Fotos, die durch diese Regeln entfernt werden, werden endgültig gelöscht.</string>
+    <string name="recycle_rules_older">Löschen, wenn älter als</string>
+    <string name="recycle_rules_size">Die ältesten löschen, wenn sie mehr belegen als</string>
+    <string name="recycle_rules_count">Die ältesten löschen, wenn es mehr sind als</string>
+    <string name="recycle_rules_days">%1$d Tage</string>
+    <string name="recycle_rules_photos">%1$d Fotos</string>
+    <string name="recycle_rules_warning">Fotos, auf die diese Regeln zutreffen, werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="recycle_rules_not_saved">Die Auswahl konnte nicht gespeichert werden.</string>
     <string name="face_heading">Face ID</string>
     <string name="face_every">Face ID bei jedem Öffnen von PhotoPack verwenden</string>
     <string name="face_once">Auf diesem Gerät wird nach der Anmeldung nur einmal gefragt.</string>

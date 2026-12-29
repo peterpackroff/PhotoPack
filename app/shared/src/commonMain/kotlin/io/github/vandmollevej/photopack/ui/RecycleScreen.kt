@@ -227,13 +227,15 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     }
     if (sortOpen) {
         SystemBack { sortOpen = false }
-        SortBox(
+        ArrowSortBox(
             sortAt,
             listOf(
                 stringResource(Res.string.geotags_sort_date),
                 stringResource(Res.string.sort_name),
                 stringResource(Res.string.sort_deleted),
-            ).mapIndexed { index, name -> SortOrder(name, chosen = index == order.by.ordinal, up = order.ascending) },
+            ),
+            chosen = order.by.ordinal,
+            ascending = order.ascending,
             onChoose = {
                 order = order.chose(RecycleBy.entries[it])
                 services.store.write(RECYCLE_SORT_KEY, order.stored)

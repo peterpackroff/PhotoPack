@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.text.input.VisualTransformation
+import io.github.vandmollevej.photopack.domain.AlbumOrder
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.sort_date
@@ -511,75 +512,43 @@ internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
  * 2026-12-28). A tap on the chosen kind takes the choice away.
  */
 @Composable
-internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort) -> Unit, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
+internal fun FilterBox(chosen: SearchKind?, sort: AlbumOrder, onSort: (AlbumSort) -> Unit, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
     BoxOverlay(onDismiss) {
-        SearchKind.entries.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { kind ->
-                    val icon = when (kind) {
-                        SearchKind.People -> Symbols.Person
-                        SearchKind.Places -> Symbols.LocationOn
-                        SearchKind.Albums -> Symbols.Folder
-                        SearchKind.Tags -> SearchSymbols.Tag
-                    }
-                    IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }
+        Column(Modifier.fillMaxWidth()) {
+            SearchKind.entries.forEach { kind ->
+                val icon = when (kind) {
+                    SearchKind.People -> Symbols.Person
+                    SearchKind.Places -> Symbols.LocationOn
+                    SearchKind.Albums -> Symbols.Folder
+                    SearchKind.Tags -> SearchSymbols.Tag
+                }
+                val tint = if (kind == chosen) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown
+                Row(
+                    Modifier.fillMaxWidth().height(PillHeight)
+                        .clickable(role = Role.Button) { onChoose(kind.takeIf { it != chosen }) }
+                        .semantics { selected = kind == chosen },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(TopIconSize))
+                    Text(stringResource(kind.title), color = tint)
                 }
             }
         }
         BoxDivider(0.dp)
         Column(Modifier.fillMaxWidth()) {
-            albumOrders(sort).forEachIndexed { index, order -> SortRow(order) { onSort(sort.tapped(name = index == 1)) } }
+            ArrowRow(stringResource(Res.string.sort_date), sort.ascending.takeIf { sort.by == AlbumSort.Date }) { onSort(AlbumSort.Date) }
+            ArrowRow(stringResource(Res.string.sort_name), sort.ascending.takeIf { sort.by == AlbumSort.Name }) { onSort(AlbumSort.Name) }
         }
     }
-}
-
-/** One order of a sort box: [up] is where the arrow of the chosen one points. */
-internal class SortOrder(val name: String, val chosen: Boolean, val up: Boolean)
-
-/** Date (newest first: arrow down) and Name (A to Z: arrow up). */
-@Composable
-internal fun albumOrders(sort: AlbumSort): List<SortOrder> = listOf(
-    SortOrder(stringResource(Res.string.sort_date), !sort.byName, up = sort.reversed),
-    SortOrder(stringResource(Res.string.sort_name), sort.byName, up = !sort.reversed),
-)
-
-/** One line of a sort: the arrow stands right after the chosen name (the owner, 2026-12-29). */
-@Composable
-internal fun SortRow(order: SortOrder, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = order.chosen },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(order.name, color = PhotoPackColors.Brown)
-        if (order.chosen) {
-            val arrow = if (order.up) SearchSymbols.North else SearchSymbols.South
-            Icon(arrow, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(SortArrowSize))
-        }
-    }
-}
-
-private val SortArrowSize = 18.dp
-
-/** The sort icon, blue while its box is open; it says where it stands, so that the box can hang under it. */
-@Composable
-internal fun SortButton(open: Boolean, onOpen: (Rect) -> Unit) {
-    var at by remember { mutableStateOf(Rect.Zero) }
-    CircleButton(
-        SearchSymbols.SwapVert,
-        stringResource(Res.string.sort),
-        { onOpen(at) },
-        Modifier.onGloballyPositioned { at = it.boundsInWindow() },
-        selected = open,
-    )
 }
 
 /**
- * The box of the sort icon, only as wide as its words and right under the icon that opened it ([anchor]), with no cross
- * and no ticks: an arrow stands right after the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
+ * The box of the sort icon, only as wide as its words and under the button, with no cross and no ticks: an arrow stands
+ * at the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
  */
 @Composable
-internal fun SortBox(anchor: Rect, orders: List<SortOrder>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+internal fun ArrowSortBox(anchor: Rect, orders: List<String>, chosen: Int, ascending: Boolean, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
     var area by remember { mutableStateOf<Rect?>(null) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { area = it.boundsInWindow() }) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
@@ -597,9 +566,38 @@ internal fun SortBox(anchor: Rect, orders: List<SortOrder>, onChoose: (Int) -> U
                 .border(1.dp, PhotoPackColors.Edge, BoxShape)
                 .padding(EdgePadding),
         ) {
-            orders.forEachIndexed { index, order -> SortRow(order) { onChoose(index) } }
+            orders.forEachIndexed { index, name -> ArrowRow(name, ascending.takeIf { index == chosen }) { onChoose(index) } }
         }
     }
+}
+
+/** A line of an order: the name, and right after the chosen one a thin arrow for the way it goes (the owner, 2026-12-29). */
+@Composable
+private fun ArrowRow(name: String, ascending: Boolean?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = ascending != null },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(name, color = PhotoPackColors.Brown, maxLines = 1)
+        if (ascending != null) {
+            val arrow = if (ascending) SearchSymbols.North else SearchSymbols.South
+            Icon(arrow, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** The sort icon, blue while its box is open; it says where it stands, so that the box can hang under it. */
+@Composable
+internal fun SortButton(open: Boolean, onOpen: (Rect) -> Unit) {
+    var at by remember { mutableStateOf(Rect.Zero) }
+    CircleButton(
+        SearchSymbols.SwapVert,
+        stringResource(Res.string.sort),
+        { onOpen(at) },
+        Modifier.onGloballyPositioned { at = it.boundsInWindow() },
+        selected = open,
+    )
 }
 
 /** What was found, in one group for each kind, each under its heading with a line out to each side. */

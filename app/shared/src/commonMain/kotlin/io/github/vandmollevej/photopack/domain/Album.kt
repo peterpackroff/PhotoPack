@@ -46,26 +46,34 @@ var MonthNames = listOf(
     "July", "August", "September", "October", "November", "December",
 )
 
-enum class AlbumSort {
-    Name, Date, NameReversed, DateReversed;
+enum class AlbumSort { Name, Date }
 
-    val byName: Boolean get() = this == Name || this == NameReversed
-    val reversed: Boolean get() = this == NameReversed || this == DateReversed
+/** An order of albums: by name from A or newest first, or the other way round when [reversed]. */
+data class AlbumOrder(val by: AlbumSort, val reversed: Boolean = false) {
+    /** Up for A–Z and oldest first, down for Z–A and newest first. */
+    val ascending: Boolean get() = (by == AlbumSort.Name) != reversed
 
-    /** A tap on the line of the chosen order turns it round; a tap on the other one takes that one. */
-    fun tapped(name: Boolean): AlbumSort = when {
-        name != byName -> if (name) Name else Date
-        name -> if (reversed) Name else NameReversed
-        else -> if (reversed) Date else DateReversed
+    /** A tap on the chosen order turns it round; another one starts the usual way. */
+    fun chose(next: AlbumSort) = if (next == by) copy(reversed = !reversed) else AlbumOrder(next)
+
+    val stored: String get() = by.name + if (reversed) Reversed else ""
+
+    companion object {
+        private const val Reversed = " reversed"
+
+        fun of(stored: String?) = AlbumOrder(
+            AlbumSort.entries.firstOrNull { it.name == stored?.removeSuffix(Reversed) } ?: AlbumSort.Date,
+            stored?.endsWith(Reversed) == true,
+        )
     }
 }
 
-/** By name from A, or by when they were made with the newest first. */
-fun List<Album>.sortedFor(sort: AlbumSort): List<Album> = when (sort) {
-    AlbumSort.Name -> sortedBy { it.sortName }
-    AlbumSort.Date -> sortedByDescending { it.created }
-    AlbumSort.NameReversed -> sortedBy { it.sortName }.asReversed()
-    AlbumSort.DateReversed -> sortedByDescending { it.created }.asReversed()
+fun List<Album>.sortedFor(order: AlbumOrder): List<Album> {
+    val usual = when (order.by) {
+        AlbumSort.Name -> sortedBy { it.sortName }
+        AlbumSort.Date -> sortedByDescending { it.created }
+    }
+    return if (order.reversed) usual.reversed() else usual
 }
 
 /** The albums that are not inside another album of the list. */

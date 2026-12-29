@@ -18,6 +18,9 @@
     <string name="places_search_icon">Buscar</string>
     <string name="places_all">Todos</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Galería</string>
+    <string name="places_device_photos">Fotos de este dispositivo</string>
+    <string name="places_own_photos">Fotos en PhotoPack</string>
     <string name="places_fold">Plegar</string>
     <string name="places_unfold">Desplegar</string>
     <string name="geotags_map">Mapa</string>
@@ -65,6 +68,7 @@
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">¿Quién es?</string>
     <string name="training_name_hint">Nombre</string>
+    <string name="saving">Guardando...</string>
     <string name="training_save">Guardar</string>
     <string name="training_skip">Omitir</string>
     <string name="training_ignore_person">Ignorar persona para siempre</string>
@@ -468,6 +472,14 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vídeo</string>
+    <string name="recycle_rules_note">Las fotos que eliminas en PhotoPack van a la papelera. Elige cómo se vacía. Las fotos que quitan estas reglas se eliminan definitivamente.</string>
+    <string name="recycle_rules_older">Eliminar cuando tengan más de</string>
+    <string name="recycle_rules_size">Eliminar las más antiguas cuando ocupen más de</string>
+    <string name="recycle_rules_count">Eliminar las más antiguas cuando haya más de</string>
+    <string name="recycle_rules_days">%1$d días</string>
+    <string name="recycle_rules_photos">%1$d fotos</string>
+    <string name="recycle_rules_warning">Las fotos afectadas por estas reglas se eliminarán definitivamente. No se puede deshacer.</string>
+    <string name="recycle_rules_not_saved">No se pudieron guardar las opciones.</string>
     <string name="face_heading">Face ID</string>
     <string name="face_every">Usar Face ID cada vez que abras PhotoPack</string>
     <string name="face_once">Solo se preguntará una vez en este dispositivo tras iniciar sesión.</string>

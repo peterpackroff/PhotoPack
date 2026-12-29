@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.settings_newest
+import io.github.vandmollevej.photopack.resources.settings_off
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.widthIn
 import io.github.vandmollevej.photopack.resources.sync_delete_from_server
@@ -119,12 +121,16 @@ import io.github.vandmollevej.photopack.resources.sync_yes
 @Composable
 private fun Line(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown)
 
+/** The words over a field or a set of choices: a little heavier than body text, and close to what is under them. */
+@Composable
+internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
     // One block, so that a question stands by its own answers and apart from those of the question before it.
     Column {
-        Line(title)
+        FieldLabel(title)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Choice(stringResource(first), !secondChosen) { onChoose(false) }
             Choice(stringResource(second), secondChosen) { onChoose(true) }
@@ -156,7 +162,7 @@ private fun FolderTree(
     settings: SyncSettings,
     choose: (SyncSettings) -> Unit,
 ) {
-    Line(Res.string.sync_folder)
+    FieldLabel(Res.string.sync_folder)
     val writable = folders.filter { it.rights.upload }
     if (writable.isEmpty()) {
         Line(Res.string.sync_no_folder)
@@ -271,7 +277,7 @@ internal fun ScreenshotChoice(settings: SyncSettings, choose: (SyncSettings) -> 
     var name by remember { mutableStateOf(settings.screenshotFolder) }
     // The name of a field stands right above it.
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Line(Res.string.sync_screenshot_folder)
+        FieldLabel(Res.string.sync_screenshot_folder)
         LoginField(
             value = name,
             onValueChange = {
@@ -457,12 +463,13 @@ private fun DropdownField(text: String, open: Boolean = false, onClick: () -> Un
 
 /** A limit, chosen with the number picker of the phone in a sheet at the bottom. */
 @Composable
-private fun LimitChoice(title: StringResource, values: List<Int>, value: Int, label: (Int) -> String, onChoose: (Int) -> Unit) {
+internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, label: (Int) -> String, onChoose: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     // A number from before there was a picker takes the nearest one in the list.
     val at = values.indexOfFirst { it >= value }.let { if (it < 0) values.lastIndex else it }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Line(title)
+    // More air above than between the words and their field.
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(title)
         DropdownField(label(values[at])) { open = true }
     }
     if (!open) return
@@ -483,7 +490,7 @@ private fun LimitChoice(title: StringResource, values: List<Int>, value: Int, la
     }
 }
 
-/** How much room the pictures that are kept for showing may take. */
+/** How much room the pictures that are kept for showing may take, and how many of the newest are kept ready. */
 @Composable
 internal fun CacheChoice(cache: CacheController) {
     val settings by cache.settings.collectAsState()
@@ -496,8 +503,8 @@ internal fun CacheChoice(cache: CacheController) {
     } else {
         stringResource(Res.string.settings_gigabytes, megabytes / 1024)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Line(Res.string.settings_cache_size)
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(Res.string.settings_cache_size)
         DropdownField(size(settings.maxMegabytes), open) { open = !open }
         if (open) {
             CacheSettings.MAX_CHOICES.forEach { choice ->
@@ -515,6 +522,10 @@ internal fun CacheChoice(cache: CacheController) {
                 }
             }
         }
+    }
+    val off = stringResource(Res.string.settings_off)
+    LimitChoice(Res.string.settings_newest, CacheSettings.NEWEST_CHOICES, settings.newest, { if (it == 0) off else it.toString() }) {
+        scope.launch { cache.choose(settings.copy(newest = it)) }
     }
 }
 

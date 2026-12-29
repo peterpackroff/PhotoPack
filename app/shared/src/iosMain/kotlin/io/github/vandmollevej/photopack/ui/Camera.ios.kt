@@ -15,6 +15,7 @@ import platform.AVFoundation.requestAccessForMediaType
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSDate
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.timeIntervalSince1970
@@ -38,15 +39,16 @@ import platform.darwin.dispatch_get_main_queue
  * cannot ask again: the person must allow it in the phone's Settings). The first time, iOS asks.
  */
 @Composable
-actual fun rememberCameraLauncher(onResult: (CameraResult) -> Unit): () -> Unit {
+actual fun rememberCameraLauncher(onPhoto: ((path: String) -> Unit)?, onResult: (CameraResult) -> Unit): () -> Unit {
     val latest by rememberUpdatedState(onResult)
+    val photo by rememberUpdatedState(onPhoto)
     // The picker only keeps a weak reference to its delegate, so it is kept here while the camera is open.
     val keep = remember { arrayOfNulls<Any>(1) }
-    return remember { { openCamera(keep) { latest(it) } } }
+    return remember { { openCamera(keep, photo) { latest(it) } } }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun openCamera(keep: Array<Any?>, done: (CameraResult) -> Unit) {
+private fun openCamera(keep: Array<Any?>, photo: ((String) -> Unit)?, done: (CameraResult) -> Unit) {
     val camera = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
     if (!UIImagePickerController.isSourceTypeAvailable(camera)) {
         done(CameraResult.Unavailable) // the simulator has no camera
@@ -56,24 +58,26 @@ private fun openCamera(keep: Array<Any?>, done: (CameraResult) -> Unit) {
         AVAuthorizationStatusDenied, AVAuthorizationStatusRestricted -> done(CameraResult.PermissionDenied)
         AVAuthorizationStatusNotDetermined -> AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { granted ->
             dispatch_async(dispatch_get_main_queue()) {
-                if (granted) present(keep, done) else done(CameraResult.PermissionDenied)
+                if (granted) present(keep, photo, done) else done(CameraResult.PermissionDenied)
             }
         }
-        else -> present(keep, done)
+        else -> present(keep, photo, done)
     }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun present(keep: Array<Any?>, done: (CameraResult) -> Unit) {
+private fun present(keep: Array<Any?>, photo: ((String) -> Unit)?, done: (CameraResult) -> Unit) {
     val picker = UIImagePickerController()
     picker.sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
     val delegate = object : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
         override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
             val image = didFinishPickingMediaWithInfo[UIImagePickerControllerOriginalImage] as? UIImage
-            val saved = image != null && keepJpeg(image)
+            // A photo for the caller is not kept among the photos of the app.
+            val path = image?.let { keepJpeg(it, temporary = photo != null) }
             picker.dismissViewControllerAnimated(true, completion = null)
             keep[0] = null
-            done(if (saved) CameraResult.Saved else CameraResult.Unavailable)
+            if (path != null) photo?.invoke(path)
+            done(if (path != null) CameraResult.Saved else CameraResult.Unavailable)
         }
 
         override fun imagePickerControllerDidCancel(picker: UIImagePickerController) {
@@ -95,12 +99,13 @@ private fun present(keep: Array<Any?>, done: (CameraResult) -> Unit) {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun keepJpeg(image: UIImage): Boolean {
-    val data = UIImageJPEGRepresentation(image, 0.9) ?: return false
+private fun keepJpeg(image: UIImage, temporary: Boolean): String? {
+    val data = UIImageJPEGRepresentation(image, 0.9) ?: return null
     val documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull() as? String
-        ?: return false
-    val folder = "$documents/camera"
+        ?: return null
+    val folder = if (temporary) NSTemporaryDirectory() + "camera" else "$documents/camera"
     NSFileManager.defaultManager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
     val millis = (NSDate().timeIntervalSince1970 * 1000).toLong()
-    return data.writeToFile("$folder/photo-$millis.jpg", atomically = true)
+    val path = "$folder/photo-$millis.jpg"
+    return path.takeIf { data.writeToFile(it, atomically = true) }
 }

@@ -80,7 +80,11 @@ internal fun BigBox(
 
 /** The blue pill of a [BigBox], with an icon before its words when given one. */
 @Composable
-internal fun ActionPill(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: (@Composable () -> Unit)? = null) {
+internal fun ActionPill(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: (@Composable () -> Unit)? = null, saving: Boolean = false) {
+    if (saving) {
+        SavingPill()
+        return
+    }
     Row(
         Modifier
             .height(PillHeight)
