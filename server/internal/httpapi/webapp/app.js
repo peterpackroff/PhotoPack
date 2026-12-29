@@ -3111,6 +3111,7 @@ async function showRecycle() {
       const words = h('div', { onclick: () => cell.click() }, h('span', null, item.name), h('small', null, item.taken_at.slice(0, 10)), h('small', null, t('Deleted {0}', item.deleted_at.slice(0, 10))));
       return h('div.line', null, cell, words);
     }));
+    main.classList.toggle('none', !data.items.length);
     main.replaceChildren(...(data.items.length ? [squares, empty] : [h('p', null, t('Nothing here yet'))]));
     show();
   };

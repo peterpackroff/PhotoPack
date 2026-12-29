@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,15 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.Role
@@ -56,9 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.ApiResult
@@ -80,8 +74,8 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The recycle bin: a box with the X at its top left, the photos that the user has deleted, and at the bottom of the
- * screen the bar where Restore stands while photos are marked. A tap marks a photo.
+ * The recycle bin: the large box with the photos that the user has deleted; Restore stands at its bottom right while
+ * photos are marked. A tap marks a photo.
  */
 @Composable
 internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
@@ -112,24 +106,12 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
             is ApiResult.Failed -> failure = result
         }
     }
-    SystemBack(onBack)
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .safeDrawingPadding()
-                .padding(EdgePadding)
-                .clip(BoxShape)
-                .background(PhotoPackColors.Cream)
-                .border(1.dp, PhotoPackColors.Edge, BoxShape)
-                .padding(EdgePadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onBack)
-                Text(stringResource(Res.string.menu_recycle_bin), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+    BigBox(
+        stringResource(Res.string.menu_recycle_bin),
+        onBack,
+        header = {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The button shows the view that it changes to.
                 CircleButton(
                     if (asList) SearchSymbols.GridView else SearchSymbols.ListBulleted,
@@ -144,6 +126,29 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                     sortOpen = true
                 }
             }
+        },
+        action = {
+            if (marked.isNotEmpty()) {
+                ActionPill(
+                    stringResource(Res.string.recycle_restore),
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            val failed = services.api.restore(marked.toList())
+                            notRestored = if (failed == 0) null else failed ?: 0
+                            notDeleted = null
+                            marked = emptySet()
+                            busy = false
+                            reading++
+                            services.library.reload()
+                        }
+                    },
+                    enabled = !busy,
+                )
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val message = failure?.let { stringResource(it.problem.sentence()) }
                 ?: notRestored?.let {
                     if (it > 0) stringResource(Res.string.recycle_not_restored, it) else stringResource(Res.string.problem_unexpected)
@@ -155,7 +160,9 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
             val list = remember(deleted, order) { deleted?.let(order::sorted) }
             when {
                 list == null -> if (failure == null) SkeletonGrid(if (asList) 1 else 3, Modifier.weight(1f))
-                list.isEmpty() -> Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
+                list.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
+                }
                 else -> {
                     LazyVerticalGrid(
                         GridCells.Fixed(if (asList) 1 else 3),
@@ -193,34 +200,6 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                         textDecoration = TextDecoration.Underline,
                         modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
                             .clickable(enabled = !busy, role = Role.Button) { purging = marked.isNotEmpty() },
-                    )
-                }
-            }
-        }
-        // The bottom of the screen is for buttons.
-        Column(Modifier.fillMaxWidth().background(PhotoPackColors.Cream)) {
-            HorizontalDivider(color = PhotoPackColors.Edge)
-            Box(
-                Modifier.fillMaxWidth().safeDrawingPadding().height(96.dp).padding(horizontal = BottomPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (marked.isNotEmpty()) {
-                    PillButton(
-                        Res.string.recycle_restore,
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                val failed = services.api.restore(marked.toList())
-                                notRestored = if (failed == 0) null else failed ?: 0
-                                notDeleted = null
-                                marked = emptySet()
-                                busy = false
-                                reading++
-                                services.library.reload()
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
                     )
                 }
             }
