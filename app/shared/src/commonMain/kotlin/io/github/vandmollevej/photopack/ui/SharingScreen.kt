@@ -350,13 +350,13 @@ fun SharingScreen(
                 MenuRow(
                     if (selection.isSelecting) stringResource(Res.string.share_photos_selected, selection.ids.size)
                     else stringResource(Res.string.share_photos),
-                    chosen = photos,
+                    chosen = photos, iconSlot = false,
                 ) {
                     folderId = null
                     if (marked.isEmpty()) page = Page.Pick
                 }
                 folders.forEach { f ->
-                    MenuRow(f.name, chosen = folderId == f.id) {
+                    MenuRow(f.name, chosen = folderId == f.id, iconSlot = false) {
                         folderId = f.id
                         // A whole folder is not sent file by file through the phone.
                         if (kind == "others") kind = "group"
@@ -364,17 +364,17 @@ fun SharingScreen(
                 }
                 BoxDivider()
                 MenuHeading(stringResource(Res.string.share_with))
-                MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group") { kind = "group" }
+                MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group", iconSlot = false) { kind = "group" }
                 if (kind == "group") {
                     Column(Modifier.padding(start = 32.dp)) {
-                        library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g) { group = g.takeIf { it != group } } }
+                        library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g, iconSlot = false) { group = g.takeIf { it != group } } }
                     }
                 }
                 if (photos) {
-                    MenuRow(stringResource(Res.string.share_kind_others), chosen = kind == "others") { kind = "others" }
+                    MenuRow(stringResource(Res.string.share_kind_others), chosen = kind == "others", iconSlot = false) { kind = "others" }
                 }
-                MenuRow(stringResource(Res.string.share_kind_link), chosen = kind == "link") { kind = "link" }
-                if (photos && selection.isSelecting) MenuRow(stringResource(Res.string.team_album)) { toTeam = true }
+                MenuRow(stringResource(Res.string.share_kind_link), chosen = kind == "link", iconSlot = false) { kind = "link" }
+                if (photos && selection.isSelecting) MenuRow(stringResource(Res.string.team_album), iconSlot = false) { toTeam = true }
 
                 if (kind == "link") {
                     BoxDivider()
@@ -390,7 +390,7 @@ fun SharingScreen(
                 if (kind != "others") {
                     BoxDivider()
                     MenuHeading(stringResource(Res.string.share_expires_after))
-                    Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h) { hours = h } }
+                    Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h, iconSlot = false) { hours = h } }
                 }
 
                 failure?.let { Failure(it) }
@@ -398,7 +398,7 @@ fun SharingScreen(
                 if (notSent) Line(stringResource(Res.string.share_not_sent))
                 if (library.me?.isAdmin == true) {
                     BoxDivider()
-                    MenuRow(stringResource(Res.string.share_who)) { page = Page.Who }
+                    MenuRow(stringResource(Res.string.share_who), iconSlot = false) { page = Page.Who }
                 }
             }
         }

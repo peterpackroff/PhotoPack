@@ -421,6 +421,8 @@ internal fun MenuRow(
     open: Boolean = false,
     /** Whether this filter is chosen: an empty square at the left, with a brown tick in it when so. Null: not a filter. */
     filter: Boolean? = null,
+    /** False in a list where no row has an icon: the text then stands right after the tick. */
+    iconSlot: Boolean = true,
     onClick: () -> Unit,
 ) {
     val ink = PhotoPackColors.Brown
@@ -432,7 +434,7 @@ internal fun MenuRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (filter != null) FilterTick(filter) else TickMark(chosen)
-        Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = ink) }
+        if (iconSlot) Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = ink) }
         Text(title, color = ink, modifier = Modifier.weight(1f))
         if (more) {
             Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = ink, modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f))

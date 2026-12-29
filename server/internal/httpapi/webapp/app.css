@@ -79,6 +79,7 @@ img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 5
 .dlg.big{inset:24px;transform:none;margin:0 auto;width:auto;max-width:1200px;max-height:none}.dlg.big .foot{margin-top:auto}@media (max-width:700px){.dlg.big{inset:8px}}
 .r{display:flex;align-items:center;gap:12px;min-height:36px;background:none;border:0;text-align:left;width:100%;padding:0;flex:none}
 .r b{width:22px;display:flex;flex:none}.r span{flex:1}
+.dlg.big .r b:nth-child(2):empty{display:none}
 hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 /* The same room above and below a line: a heading in a menu is as high as a row. */
 .drop>small{display:flex;align-items:center;min-height:36px;flex:none;font-size:inherit}
