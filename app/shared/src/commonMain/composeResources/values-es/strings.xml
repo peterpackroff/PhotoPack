@@ -79,7 +79,7 @@
     <string name="settings_reset_people">Restablecer mis elecciones de personas</string>
     <string name="settings_reset_people_note">Solo se restablecen las elecciones que hiciste tú.</string>
     <string name="settings_reset">Restablecer</string>
-    <string name="training_not_a_face">No es un rostro</string>
+    <string name="training_not_a_face">No es una persona</string>
     <string name="training_not_this">No es %1$s</string>
     <string name="training_done">No queda nada por preguntar.</string>
     <string name="people_rename">Renombrar</string>

@@ -308,7 +308,7 @@ const TEXTS = {
   'Add person': ['Tilføj person', 'Ajouter une personne', 'Añadir persona', 'Person hinzufügen'],
   'Not the same person: take this face out': ['Ikke samme person: tag ansigtet ud', 'Pas la même personne : retirer ce visage', 'No es la misma persona: quitar esta cara', 'Nicht dieselbe Person: Gesicht entfernen'],
   'Skip': ['Spring over', 'Passer', 'Omitir', 'Überspringen'],
-  'Not a face': ['Ikke et ansigt', 'Pas un visage', 'No es una cara', 'Kein Gesicht'],
+  'Not a person': ['Ikke en person', 'Pas une personne', 'No es una persona', 'Keine Person'],
   'Not {0}': ['Ikke {0}', 'Pas {0}', 'No es {0}', 'Nicht {0}'],
   'Ignore person': ['Ignorer person', 'Ignorer la personne', 'Ignorar persona', 'Person ignorieren'],
   'Ignore this person?': ['Ignorer denne person?', 'Ignorer cette personne ?', '¿Ignorar a esta persona?', 'Diese Person ignorieren?'],

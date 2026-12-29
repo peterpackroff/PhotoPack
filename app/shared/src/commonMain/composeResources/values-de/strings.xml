@@ -79,7 +79,7 @@
     <string name="settings_reset_people">Meine Personenauswahl zurücksetzen</string>
     <string name="settings_reset_people_note">Nur deine eigenen Auswahlen werden zurückgesetzt.</string>
     <string name="settings_reset">Zurücksetzen</string>
-    <string name="training_not_a_face">Kein Gesicht</string>
+    <string name="training_not_a_face">Keine Person</string>
     <string name="training_not_this">Nicht %1$s</string>
     <string name="training_done">Es gibt keine Fragen mehr.</string>
     <string name="people_rename">Umbenennen</string>

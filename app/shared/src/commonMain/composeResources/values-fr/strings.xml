@@ -79,7 +79,7 @@
     <string name="settings_reset_people">Réinitialiser mes choix de personnes</string>
     <string name="settings_reset_people_note">Seuls vos propres choix sont réinitialisés.</string>
     <string name="settings_reset">Réinitialiser</string>
-    <string name="training_not_a_face">Pas un visage</string>
+    <string name="training_not_a_face">Pas une personne</string>
     <string name="training_not_this">Pas %1$s</string>
     <string name="training_done">Il n’y a plus rien à demander.</string>
     <string name="people_rename">Renommer</string>

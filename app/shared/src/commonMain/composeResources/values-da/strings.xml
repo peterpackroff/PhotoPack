@@ -79,7 +79,7 @@
     <string name="settings_reset_people">Nulstil mine personvalg</string>
     <string name="settings_reset_people_note">Kun de valg, du selv har truffet, nulstilles.</string>
     <string name="settings_reset">Nulstil</string>
-    <string name="training_not_a_face">Ikke et ansigt</string>
+    <string name="training_not_a_face">Ikke en person</string>
     <string name="training_not_this">Ikke %1$s</string>
     <string name="training_done">Der er ikke mere at spørge om.</string>
     <string name="people_rename">Omdøb</string>
