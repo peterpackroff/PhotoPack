@@ -496,6 +496,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     PhotoOverview(
                                         photos = shown,
                                         oldestFirst = view.oldestFirst,
+                                        order = view.byAdded,
                                         mode = view.mode,
                                         selection = selection,
                                         onSelectionChange = { selection = it },
@@ -551,6 +552,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         bottomPadding = footerHeight,
                         modifier = Modifier.hazeSource(topGlass),
                         topPadding = barHeight,
+                        order = albumSort,
                         top = albumRows(inside, thumbnails) { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
                     )
                     TopFade(topGlass, statusTop)
@@ -632,6 +634,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     contentPadding = PaddingValues(start = EdgePadding, top = barHeight, end = EdgePadding, bottom = footerHeight),
                                     shared = albumsState.team.albums,
                                     onOpenShared = { openSharedAlbum(it, "") },
+                                    order = albumSort,
                                 )
                             }
                         }

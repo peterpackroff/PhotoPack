@@ -46,7 +46,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.mutableStateOf
@@ -121,8 +120,10 @@ internal fun AlbumGrid(
     /** The shared albums, which stand on top under their own heading; empty when the user has none. */
     shared: List<TeamAlbum> = emptyList(),
     onOpenShared: (TeamAlbum) -> Unit = {},
+    /** What the albums are ordered by; a new order starts at the top. */
+    order: Any? = null,
 ) {
-    val state = rememberLazyGridState()
+    val state = remember(order) { LazyGridState() }
     Box(modifier) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),

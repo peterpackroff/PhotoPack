@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -554,7 +555,10 @@ internal fun ShortcutGrid(
     shortcut: @Composable (FooterItem) -> Modifier,
 ) {
     fun matches(name: String) = name.contains(search.trim(), ignoreCase = true)
+    // A new order starts at the top.
+    val state = remember(listed, sort) { LazyGridState() }
     LazyVerticalGrid(
+        state = state,
         columns = GridCells.Fixed(if (listed == SearchKind.People) 3 else if (listed == SearchKind.Albums) 2 else 1),
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(if (listed == SearchKind.Places || listed == SearchKind.Tags) LineSpace else 16.dp),

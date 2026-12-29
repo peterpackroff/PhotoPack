@@ -1505,7 +1505,7 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), t('New place')) : null;
-  const byButton = round('swap_vert', t('Sort'), () => { const sort = (label, by) => arrowRow(label, geoOrder.by === by ? geoOrder.up : undefined, () => { geoOrder = chose(geoOrder, by); closeLayer(); draw(); }); sortMenu(byButton, sort(t('Date'), 'date'), sort(t('A–Z'), 'name')); });
+  const byButton = round('swap_vert', t('Sort'), () => { const sort = (label, by) => arrowRow(label, geoOrder.by === by ? geoOrder.up : undefined, () => { geoOrder = chose(geoOrder, by); closeLayer(); draw(); rows.parentElement.scrollTop = 0; }); sortMenu(byButton, sort(t('Date'), 'date'), sort(t('A–Z'), 'name')); });
   box(t('Geotags'), leaveOver, [searchBar, byButton,
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), t('Map')), create], h('main', null, rows));
 }
@@ -3027,7 +3027,7 @@ async function showRecycle() {
   const sort = round('swap_vert', t('Sort'), () => {
     const line = (by, label) => arrowRow(t(label), order.by === by ? order.up : undefined, () => {
       order = chose(order, by);
-      store.set('recycleSort', order); closeLayer(); draw();
+      store.set('recycleSort', order); closeLayer(); draw(); main.scrollTop = 0;
     });
     sortMenu(sort, line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
   });

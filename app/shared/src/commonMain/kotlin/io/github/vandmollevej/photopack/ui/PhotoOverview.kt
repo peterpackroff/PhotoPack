@@ -126,11 +126,15 @@ fun PhotoOverview(
     /** Room above the first photo, for a list that goes on under the status bar and the top buttons. */
     topPadding: Dp = 0.dp,
     oldestFirst: Boolean = false,
+    /** What else the list is ordered by; when it or [oldestFirst] changes, the list starts at the top again. */
+    order: Any? = null,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
-    val sections by produceState(emptyList<Section>(), photos, mode.byDay, period, oldestFirst) {
-        value = withContext(Dispatchers.Default) {
+    // The order goes with the sections, so that the list moves to the top when the newly ordered ones are there.
+    val asked = order to oldestFirst
+    val grouped by produceState(asked to emptyList<Section>(), photos, mode.byDay, period, oldestFirst, order) {
+        value = asked to withContext(Dispatchers.Default) {
             when {
                 photos.isEmpty() -> emptyList()
                 period != null -> groupTimeline(photos, period, oldestFirst = oldestFirst)
@@ -139,6 +143,7 @@ fun PhotoOverview(
             }
         }
     }
+    val (shownOrder, sections) = grouped
     val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
     val padding = PaddingValues(start = 8.dp, top = topPadding, end = 8.dp, bottom = bottomPadding)
     val drag = remember { DragMarking<String>() }
@@ -159,9 +164,9 @@ fun PhotoOverview(
         }
     }
     // The newest photo is at the top (the owner's choice, 2026-12-28), and the rows fill from the right, away from the buttons
-    // at the left; each cell is still left to right. A new period starts at the top again.
-    val gridState = remember(period) { LazyGridState() }
-    val staggeredState = remember(period) { LazyStaggeredGridState() }
+    // at the left; each cell is still left to right. A new period or order starts at the top again.
+    val gridState = remember(period, shownOrder) { LazyGridState() }
+    val staggeredState = remember(period, shownOrder) { LazyStaggeredGridState() }
     LaunchedEffect(jumpTo, sections) {
         val wanted = jumpTo ?: return@LaunchedEffect
         val index = indexOf(sections, wanted, period) ?: return@LaunchedEffect

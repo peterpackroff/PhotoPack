@@ -1,7 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +88,6 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     var deleted by remember { mutableStateOf<List<Recycled>?>(null) }
     var marked by remember { mutableStateOf(emptySet<Recycled>()) }
     val drag = remember { DragMarking<Recycled>() }
-    val grid = rememberLazyGridState()
     var failure by remember { mutableStateOf<ApiResult.Failed?>(null) }
     // Null: nothing to say. Zero or less: the server could not be asked.
     var notRestored by remember { mutableStateOf<Int?>(null) }
@@ -97,6 +96,8 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var asList by remember { mutableStateOf(services.store.read(VIEW_KEY) != "grid") }
     var order by remember { mutableStateOf(RecycleOrder.of(services.store.read(RECYCLE_SORT_KEY))) }
+    // A new order starts at the top.
+    val grid = remember(order) { LazyGridState() }
     var sortOpen by remember { mutableStateOf(false) }
     var sortAt by remember { mutableStateOf(Rect.Zero) }
     // Set while the warning is shown: whether only the marked ones are to go, or everything.

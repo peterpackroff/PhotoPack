@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -403,7 +404,9 @@ private fun PlacesList(
                     modifier = Modifier.padding(horizontal = TextInset).padding(EdgePadding),
                 )
             }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = EdgePadding)) {
+            // A new order starts at the top; the list would otherwise follow the row that stood first.
+            val list = remember(order) { LazyListState() }
+            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = EdgePadding)) {
                 items(own, key = { "own-" + it.id }) { place ->
                     PlaceRow(
                         title = place.name,
