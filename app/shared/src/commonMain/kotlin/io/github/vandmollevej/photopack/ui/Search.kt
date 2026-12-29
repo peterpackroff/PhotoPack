@@ -1,9 +1,16 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import io.github.vandmollevej.photopack.net.personPhotos
+import io.github.vandmollevej.photopack.people.ApiPeopleSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -150,7 +157,7 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
  * [SearchPage], and furthest right the sorting icon that opens [SortMenu]; blue while that is open.
  */
 @Composable
-internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
+internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false, filtered: Boolean = false) {
     Row(
         // Right under the status bar, as the iPhone's own buttons stand (the owner, 2026-12-29).
         modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding),
@@ -158,7 +165,7 @@ internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modi
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
         CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), onSearch, size = CircleSize, iconSize = IconSize)
-        CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort, selected = sorting, size = CircleSize, iconSize = IconSize)
+        CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort, selected = sorting || filtered, size = CircleSize, iconSize = IconSize)
     }
 }
 
@@ -201,6 +208,9 @@ internal data class LibraryView(
     val columns: Int = 3,
     val aspectGrid: Boolean = false,
     val screenshots: Boolean = true,
+    /** The person that is chosen in the filter, and the ids of the photos that they are in. */
+    val person: String? = null,
+    val personPhotos: Set<String> = emptySet(),
 ) {
     val mode: ViewMode get() = if (aspectGrid) ViewMode.ActualSize else ViewMode.Filled
 
@@ -208,6 +218,7 @@ internal data class LibraryView(
     fun apply(photos: List<Photo>): List<Photo> {
         val kept = photos.filter {
             filter.shows(it) &&
+                (person == null || it.id in personPhotos) &&
                 (screenshots || !it.isScreenshot || filter == ItemFilter.Screenshots)
         }
         // The overview sorts by the time of a photo, so by date added it gets that time. It is only for showing.
@@ -234,6 +245,8 @@ internal fun SortMenu(
     /** Years, Months or All, at the top of the box and one with it. */
     periods: (@Composable () -> Unit)? = null,
     part: SortPart = SortPart.All,
+    /** The "Persons" of the filter. */
+    persons: (@Composable () -> Unit)? = null,
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var options by remember { mutableStateOf(false) }
@@ -279,6 +292,7 @@ internal fun SortMenu(
                 if (media) {
                     ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), chosen = view.filter == it) { show(it) } }
                 }
+                persons?.invoke()
             }
             if (part != SortPart.Filter) {
                 BoxDivider()
@@ -358,18 +372,22 @@ internal fun MenuRow(
     icon: ImageVector? = null,
     more: Boolean = false,
     open: Boolean = false,
+    /** A chosen filter: the line is written in blue, without a tick. */
+    filled: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val ink = if (filled) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown
     Row(
-        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true },
+        Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true || filled },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TickMark(chosen)
-        Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown) }
-        Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = ink) }
+        Text(title, color = ink, modifier = Modifier.weight(1f))
         if (more) {
-            Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f))
+            Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = ink, modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f))
         }
     }
 }
@@ -453,20 +471,28 @@ internal fun PillField(
     }
 }
 
-/** The search field. With [onFilter] the filter icon is inside it, blue when [filtered]. */
+/**
+ * The search field: the glass first, a cross that empties it while something is written, and the filter inside it at the
+ * right, blue when [filtered]. With [menu] the filter is a box that drops down under its button; with [onFilter] the
+ * caller opens its own.
+ */
 @Composable
 internal fun SearchField(
     text: String,
     onText: (String) -> Unit,
     hint: StringResource,
-    filtered: Boolean,
-    onFilter: (() -> Unit)?,
+    filtered: Boolean = false,
+    onFilter: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onOpen: (() -> Unit)? = null,
+    menu: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val brown = PhotoPackColors.Brown
     val label = stringResource(Res.string.search_filter)
+    val clear = stringResource(Res.string.menu_close)
+    var dropped by remember { mutableStateOf(false) }
+    val filters = onFilter != null || menu != null
     PillField(
         value = text,
         onValueChange = onText,
@@ -478,24 +504,102 @@ internal fun SearchField(
         leading = {
             Icon(SearchSymbols.Search, contentDescription = null, tint = brown, modifier = Modifier.padding(end = 8.dp))
         },
-        trailing = if (onFilter == null) null else {
+        trailing = if (!filters && text.isEmpty()) null else {
             {
-                Box(
-                    Modifier
-                        .size(PillHeight)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) {
+                if (text.isNotEmpty()) {
+                    FieldButton(PeopleSymbols.Close, clear, brown) { onText("") }
+                }
+                if (filters) {
+                    Box {
+                        FieldButton(SearchSymbols.FilterList, label, if (filtered) PhotoPackColors.RoyalBlue else brown) {
                             focus.clearFocus()
-                            onFilter()
+                            if (menu != null) dropped = !dropped else onFilter?.invoke()
                         }
-                        .semantics { contentDescription = label },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(SearchSymbols.FilterList, contentDescription = null, tint = if (filtered) PhotoPackColors.RoyalBlue else brown)
+                        if (dropped && menu != null) FilterDrop({ dropped = false }) { menu { dropped = false } }
+                    }
                 }
             }
         },
     )
+}
+
+@Composable
+private fun FieldButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(PillHeight).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint)
+    }
+}
+
+private val DropHeight = 420.dp
+
+/** The box under a filter button: no cross, a blue line round the choices; the button or a touch outside closes it. */
+@Composable
+internal fun FilterDrop(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val below = with(LocalDensity.current) { (PillHeight + 4.dp).roundToPx() }
+    Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, below), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        Column(
+            Modifier
+                .width(IntrinsicSize.Max)
+                .heightIn(max = DropHeight)
+                .clip(BoxShape)
+                .background(PhotoPackColors.Cream)
+                .border(1.dp, PhotoPackColors.RoyalBlue, BoxShape)
+                .verticalScroll(rememberScrollState())
+                .padding(EdgePadding),
+            content = content,
+        )
+    }
+}
+
+/** "Persons", which opens to everybody with a name, A to Z. A tap on a name narrows to that person; on the chosen one, back. */
+@Composable
+internal fun PersonChoices(services: AppServices, chosen: String?, onChoose: (Person?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    MenuRow(stringResource(Res.string.filter_persons), icon = Symbols.Person, more = true, open = open) { open = !open }
+    if (!open) return
+    val source = remember(services.api) { ApiPeopleSource(services.api) }
+    val faces = remember(source) { FaceImageLoader<ImageBitmap>(source, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes) }
+    val people by produceState(emptyList<Person>(), services) {
+        val found = mutableListOf<Person>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val page = services.api.people(cursor, minPhotos = 1) as? PeopleResult.Ok ?: break
+            found += page.value.people
+            cursor = page.value.nextCursor
+        } while (cursor != null && ++pages < 100)
+        value = found.filter { !it.name.isNullOrBlank() }.sortedBy { it.name.orEmpty().lowercase() }
+    }
+    people.forEach { person ->
+        val filled = person.id == chosen
+        Row(
+            Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+                .clickable(role = Role.Button) { onChoose(person.takeIf { !filled }) }
+                .semantics { selected = filled }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FaceCircle(person.coverFaceId, faces, Modifier.size(32.dp))
+            Text(person.name.orEmpty(), color = if (filled) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown, maxLines = 1)
+        }
+    }
+}
+
+/** The photos that a person is in, every page. */
+internal suspend fun photosOf(services: AppServices, person: Person): List<Photo> {
+    val photos = mutableListOf<Photo>()
+    var cursor: String? = null
+    var pages = 0
+    do {
+        val page = services.api.personPhotos(person.id, cursor, limit = 500) as? PeopleResult.Ok ?: break
+        photos += page.value.photos
+        cursor = page.value.nextCursor?.takeIf { it != cursor }
+    } while (cursor != null && ++pages < 2_000)
+    return photos
 }
 
 /** What a screen reader calls a view. */
@@ -512,10 +616,19 @@ internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
  * 2026-12-28). A tap on the chosen kind takes the choice away.
  */
 @Composable
-internal fun FilterBox(chosen: SearchKind?, sort: AlbumOrder, onSort: (AlbumSort) -> Unit, onDismiss: () -> Unit, onChoose: (SearchKind?) -> Unit) {
-    BoxOverlay(onDismiss) {
+internal fun FilterBox(
+    chosen: SearchKind?,
+    sort: AlbumOrder,
+    onSort: (AlbumSort) -> Unit,
+    onDismiss: () -> Unit,
+    services: AppServices,
+    onPerson: (Person) -> Unit,
+    onChoose: (SearchKind?) -> Unit,
+) {
+    BoxOverlay(onDismiss, cross = false) {
         Column(Modifier.fillMaxWidth()) {
-            SearchKind.entries.forEach { kind ->
+            PersonChoices(services, null) { if (it != null) onPerson(it) }
+            SearchKind.entries.filter { it != SearchKind.People }.forEach { kind ->
                 val icon = when (kind) {
                     SearchKind.People -> Symbols.Person
                     SearchKind.Places -> Symbols.LocationOn
@@ -800,7 +913,8 @@ internal fun SearchPage(
     onRecent: (String, List<Photo>) -> Unit,
     onSuggestion: (Suggestion) -> Unit,
     onSort: () -> Unit,
-    onFilter: () -> Unit,
+    filterMenu: @Composable ColumnScope.(close: () -> Unit) -> Unit,
+    filtered: Boolean,
     sorting: Boolean,
     onClose: () -> Unit,
     header: @Composable () -> Unit,
@@ -816,7 +930,7 @@ internal fun SearchPage(
             modifier = Modifier.fillMaxWidth(),
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = kind != null, onFilter = onFilter, modifier = Modifier.weight(1f))
+            SearchField(text, onText, kind?.hint ?: Res.string.search_library, filtered = filtered || kind != null, menu = filterMenu, modifier = Modifier.weight(1f))
             CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onSort, selected = sorting)
         }
         if (text.isNotBlank() || kind != null) {

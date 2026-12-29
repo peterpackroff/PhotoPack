@@ -96,6 +96,9 @@ func (s *Server) places(w http.ResponseWriter, r *http.Request, u access.User) {
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return
 	}
+	if !s.onlyPerson(w, r, visible) {
+		return
+	}
 	q := r.URL.Query()
 	var ids []string
 	if want := q.Get("folder_id"); want != "" {

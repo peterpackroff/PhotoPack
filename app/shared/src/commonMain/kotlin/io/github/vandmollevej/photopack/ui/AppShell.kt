@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.geometry.Rect
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
@@ -277,6 +278,18 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val actions = remember(onLogout) { MenuActions(onOpen = { route = it }, onLogOut = onLogout) }
 
+    // Narrows the photos to one person, or back to all; the list changes when their photos are known.
+    fun choosePerson(person: Person?) {
+        selection = Selection()
+        if (person == null) {
+            view = view.copy(person = null, personPhotos = emptySet())
+        } else {
+            scope.launch {
+                val ids = photosOf(services, person).map { it.id }.toSet()
+                view = view.copy(person = person.id, personPhotos = ids)
+            }
+        }
+    }
     fun show(next: FooterTool) {
         tab = next
         openAlbum = null
@@ -439,6 +452,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         }
                         TopFade(topGlass, statusTop)
                         LibraryBar(
+                            filtered = view.filter != ItemFilter.All || view.person != null,
                             onSort = { sortOpen = true },
                             onSearch = {
                                 selection = Selection()
@@ -548,7 +562,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
 
             if (editing) {
-                FooterEditor(albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false },
+                FooterEditor(services, albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false },
                     noAlbums = if (albumsState.albums.isEmpty()) {
                         { modifier -> Box(modifier) { NoAlbums(albumsState, albums::refresh) } }
                     } else {
@@ -687,7 +701,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         if (albumSearchOpen && !albumFilterOpen) {
             val found = rememberSearchable(services, true)
-            AlbumSearchBox(albumText, { albumText = it }, albumKind, onFilter = { albumFilterOpen = true }, onClose = closeAlbumSearch) { modifier ->
+            AlbumSearchBox(
+                albumText,
+                { albumText = it },
+                albumKind,
+                onClose = closeAlbumSearch,
+                menu = { close ->
+                    AlbumFilterRows(services, albumKind, { albumKind = it; albumText = ""; close() }) { person ->
+                        close()
+                        closeAlbumSearch()
+                        scope.launch { foundList = person.name.orEmpty() to photosOf(services, person) }
+                    }
+                },
+            ) { modifier ->
                 ShortcutGrid(albumKind ?: SearchKind.Albums, albumText, albumsState.albums, found, thumbnails, faces, albumSort, modifier) { item ->
                     Modifier.clickable(role = Role.Button) {
                         closeAlbumSearch()
@@ -718,6 +744,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     albumFilterOpen = false
                 },
                 onDismiss = { albumFilterOpen = false },
+                services = services,
+                onPerson = { person ->
+                    closeAlbumSearch()
+                    scope.launch { foundList = person.name.orEmpty() to photosOf(services, person) }
+                },
                 onChoose = {
                     albumKind = it
                     albumText = ""
@@ -775,10 +806,29 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     sortPart = SortPart.Order
                     sortOpen = true
                 },
-                onFilter = {
-                    sortPart = SortPart.Filter
-                    sortOpen = true
+                filterMenu = { close ->
+                    PersonChoices(services, view.person) { person ->
+                        close()
+                        closeSearch()
+                        choosePerson(person)
+                    }
+                    SearchKind.entries.filter { it != SearchKind.People }.forEach {
+                        MenuRow(stringResource(it.title), filled = it == searchKind) {
+                            searchKind = it.takeIf { k -> k != searchKind }
+                            close()
+                        }
+                    }
+                    BoxDivider()
+                    ItemFilter.entries.forEach {
+                        MenuRow(stringResource(it.title), filled = view.filter == it) {
+                            view = view.copy(filter = it)
+                            selection = Selection()
+                            close()
+                            closeSearch()
+                        }
+                    }
                 },
+                filtered = view.filter != ItemFilter.All || view.person != null,
                 sorting = false,
                 onClose = closeSearch,
                 header = {
@@ -832,6 +882,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     sortPart = SortPart.All
                 },
                 part = sortPart,
+                persons = {
+                    PersonChoices(services, view.person) { person ->
+                        sortOpen = false
+                        searchOpen = false
+                        choosePerson(person)
+                    }
+                },
                 header = if (tab == FooterTool.Photos) {
                     {
                         LibraryBar(
