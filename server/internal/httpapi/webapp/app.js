@@ -162,7 +162,7 @@ async function dsm(fields) {
   const answer = await fetch('/webapi/entry.cgi', { method: 'POST', body: new URLSearchParams({ api: 'SYNO.API.Auth', version: '6', ...fields }) });
   return answer.json();
 }
-const loginErrors = { 400: 'Wrong user name or password.', 401: 'This account is disabled in DSM.', 402: 'This account is not allowed to sign in.', 403: 'Enter the code from your authenticator app.', 404: 'The verification code is wrong. Try the next code.', 406: 'DSM requires two-step verification for this account.', 407: 'DSM has blocked this connection after too many failed attempts.', 408: 'The password has expired. Change it in DSM.', 409: 'The password has expired. Change it in DSM.', 410: 'DSM requires a new password. Change it in DSM.' };
+const loginErrors = { 400: 'Wrong user name or password.', 401: 'This account is disabled.', 402: 'This account is not allowed to sign in.', 403: 'Enter the code from your authenticator app.', 404: 'The verification code is wrong. Try the next code.', 406: 'This account requires two-step verification.', 407: 'This connection is blocked after too many failed attempts.', 408: 'The password has expired. Change it on your server.', 409: 'The password has expired. Change it on your server.', 410: 'A new password is required. Change it on your server.' };
 
 function forget() {
   token = ''; me = null;
@@ -207,7 +207,7 @@ function showLogin() {
       if (!answer.success) {
         const n = answer.error && answer.error.code;
         if (n === 403 || n === 404) code.hidden = false;
-        throw new Error(t(loginErrors[n] || 'DSM answered with an error.'));
+        throw new Error(t(loginErrors[n] || 'Your server answered with an error.'));
       }
       token = answer.data.synotoken || '';
       const keep = remember.box.checked;
