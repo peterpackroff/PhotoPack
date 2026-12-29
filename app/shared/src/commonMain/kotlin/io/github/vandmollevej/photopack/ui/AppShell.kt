@@ -448,30 +448,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                     }
                 } else if (tab == FooterTool.Albums && album != null) {
                     val inside = albumsState.albums.inside(album.folderId, album.path).sortedFor(albumSort)
-                    // An album with folders in it shows those, and under them the photos that lie in the album itself.
-                    if (inside.isNotEmpty()) {
-                        Column(Modifier.fillMaxSize().padding(top = 76.dp)) {
-                            AlbumGrid(
-                                inside,
-                                thumbnails,
-                                onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = if (albumsState.photos.isEmpty()) footerHeight else 16.dp),
-                            )
-                            if (albumsState.photos.isNotEmpty()) {
-                                PhotoOverview(
-                                    photos = albumsState.photos,
-                                    mode = mode,
-                                    selection = selection,
-                                    onSelectionChange = { selection = it },
-                                    thumbnails = thumbnails,
-                                    onOpen = { viewing = it },
-                                    bottomPadding = footerHeight,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    } else PhotoOverview(
+                    // An album with folders in it shows those, and after the last of them the photos that lie in the album
+                    // itself, in one list that scrolls as a whole.
+                    PhotoOverview(
                         photos = albumsState.photos,
                         mode = mode,
                         selection = selection,
@@ -479,7 +458,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
                         thumbnails = thumbnails,
                         onOpen = { viewing = it },
                         bottomPadding = footerHeight,
-                        modifier = Modifier.padding(top = TopButtonSize + EdgePadding * 2),
+                        modifier = Modifier.padding(top = if (inside.isNotEmpty()) 76.dp else TopButtonSize + EdgePadding * 2),
+                        top = albumRows(inside, thumbnails) { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
                     )
                     Row(
                         Modifier.align(Alignment.TopStart).padding(EdgePadding),
