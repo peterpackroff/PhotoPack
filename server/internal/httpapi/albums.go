@@ -141,7 +141,7 @@ func (s *Server) mayWrite(w http.ResponseWriter, r *http.Request, u access.User,
 }
 
 // noWriteMessage is what the user is told when PhotoPack may not write. On a Synology the fix is in DSM.
-const noWriteMessage = "PhotoPack is not allowed to write in this folder: in DSM, give the user PhotoPack read and write access to the shared folder"
+const noWriteMessage = "PhotoPack is not allowed to save in this folder. Ask the person who set up your server to give permission."
 
 type createAlbumRequest struct {
 	FolderID string `json:"folder_id"`
