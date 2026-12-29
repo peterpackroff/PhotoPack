@@ -105,6 +105,7 @@ type ownPlaceJSON struct {
 	Count     int     `json:"count"`
 	First     string  `json:"first,omitempty"`
 	Last      string  `json:"last,omitempty"`
+	Picture   string  `json:"picture,omitempty"`
 }
 
 type addressJSON struct {
@@ -147,7 +148,7 @@ func (s *Server) ownPlaces(w http.ResponseWriter, r *http.Request, u access.User
 			fail()
 			return
 		}
-		j := ownPlaceJSON{ID: p.ID, Name: p.Name, Icon: p.Icon, Latitude: p.Latitude, Longitude: p.Longitude, Radius: p.Radius, Count: n}
+		j := ownPlaceJSON{ID: p.ID, Name: p.Name, Icon: p.Icon, Latitude: p.Latitude, Longitude: p.Longitude, Radius: p.Radius, Count: n, Picture: p.Picture}
 		if n > 0 {
 			j.First, j.Last = first.Format(time.RFC3339), last.Format(time.RFC3339)
 		}
@@ -168,6 +169,15 @@ func validIcon(name string) bool {
 	return name != "" && len(name) <= 64 && strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789_") == ""
 }
 
+// validPicture tells whether the text is a small JPEG in base64.
+func validPicture(text string) bool {
+	if len(text) > 350_000 {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(text)
+	return err == nil && len(raw) <= 256<<10 && len(raw) > 3 && raw[0] == 0xff && raw[1] == 0xd8 && raw[2] == 0xff
+}
+
 func (s *Server) addOwnPlace(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
 		Name      string  `json:"name"`
@@ -177,6 +187,8 @@ func (s *Server) addOwnPlace(w http.ResponseWriter, r *http.Request, u access.Us
 		Radius    float64 `json:"radius"`
 		// Address is the address that was searched for, if one was: it is then shown to everyone among the last used.
 		Address string `json:"address"`
+		// Picture is a small square JPEG in base64, shown instead of the icon.
+		Picture string `json:"picture"`
 	}
 	if !decodeBigJSON(w, r, &req) {
 		return
@@ -195,7 +207,11 @@ func (s *Server) addOwnPlace(w http.ResponseWriter, r *http.Request, u access.Us
 		writeError(w, http.StatusBadRequest, "a place has a name, an icon, a position and a radius of 10 m to 100 km")
 		return
 	}
-	p, err := s.deps.Store.AddOwnPlace(r.Context(), u.ID, store.OwnPlace{Name: name, Icon: req.Icon, Latitude: req.Latitude, Longitude: req.Longitude, Radius: req.Radius})
+	if req.Picture != "" && !validPicture(req.Picture) {
+		writeError(w, http.StatusBadRequest, "the picture of a place is a JPEG of at most 256 KB, in base64")
+		return
+	}
+	p, err := s.deps.Store.AddOwnPlace(r.Context(), u.ID, store.OwnPlace{Name: name, Icon: req.Icon, Latitude: req.Latitude, Longitude: req.Longitude, Radius: req.Radius, Picture: req.Picture})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save the place")
 		return
@@ -208,7 +224,7 @@ func (s *Server) addOwnPlace(w http.ResponseWriter, r *http.Request, u access.Us
 		// The place is made; an address that cannot be noted is no failure of that.
 		_ = s.deps.Store.UseAddress(r.Context(), store.Address{Address: address, Country: country, Latitude: req.Latitude, Longitude: req.Longitude})
 	}
-	writeJSON(w, http.StatusOK, ownPlaceJSON{ID: p.ID, Name: p.Name, Icon: p.Icon, Latitude: p.Latitude, Longitude: p.Longitude, Radius: p.Radius})
+	writeJSON(w, http.StatusOK, ownPlaceJSON{ID: p.ID, Name: p.Name, Icon: p.Icon, Latitude: p.Latitude, Longitude: p.Longitude, Radius: p.Radius, Picture: p.Picture})
 }
 
 var outside = &http.Client{Timeout: 8 * time.Second}

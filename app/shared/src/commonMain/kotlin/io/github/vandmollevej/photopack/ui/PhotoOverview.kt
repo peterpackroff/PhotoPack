@@ -86,6 +86,7 @@ import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
 import io.github.vandmollevej.photopack.domain.aspect
+import io.github.vandmollevej.photopack.domain.byTime
 import io.github.vandmollevej.photopack.domain.groupTimeline
 import io.github.vandmollevej.photopack.domain.uprightAspect
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
@@ -123,16 +124,17 @@ fun PhotoOverview(
     ruledTitles: Boolean = false,
     /** Room above the first photo, for a list that goes on under the status bar and the top buttons. */
     topPadding: Dp = 0.dp,
+    oldestFirst: Boolean = false,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
-    val sections by produceState(emptyList<Section>(), photos, mode.byDay, period) {
+    val sections by produceState(emptyList<Section>(), photos, mode.byDay, period, oldestFirst) {
         value = withContext(Dispatchers.Default) {
             when {
                 photos.isEmpty() -> emptyList()
-                period != null -> groupTimeline(photos, period)
-                mode.byDay -> groupTimeline(photos, Zoom.Day)
-                else -> listOf(Section(OneRun, photos.sortedByDescending { it.takenAtEpochMillis }))
+                period != null -> groupTimeline(photos, period, oldestFirst = oldestFirst)
+                mode.byDay -> groupTimeline(photos, Zoom.Day, oldestFirst = oldestFirst)
+                else -> listOf(Section(OneRun, photos.byTime(oldestFirst)))
             }
         }
     }

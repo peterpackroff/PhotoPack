@@ -18,6 +18,9 @@
     <string name="places_search_icon">Søg</string>
     <string name="places_all">Alle</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Galleri</string>
+    <string name="places_device_photos">Billeder på denne enhed</string>
+    <string name="places_own_photos">Billeder i PhotoPack</string>
     <string name="places_fold">Fold sammen</string>
     <string name="places_unfold">Fold ud</string>
     <string name="geotags_map">Kort</string>
@@ -102,7 +105,7 @@
     <string name="settings_gigabytes">%1$d GB</string>
     <string name="settings_off">Fra</string>
     <string name="settings_used">Bruges nu: %1$d MB</string>
-    <string name="settings_clear">Tøm cache</string>
+    <string name="settings_clear">Ryd cache</string>
     <string name="setup_title_upload">Upload fra denne telefon</string>
     <string name="setup_title_screenshots">Skærmbilleder og mobildata</string>
     <string name="setup_title_files">Videoer, Live Photos og filnavne</string>
@@ -469,6 +472,22 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="people_groups">Grupper</string>
+    <string name="people_group_new">+ Ny gruppe</string>
+    <string name="people_group_name">Gruppens navn</string>
+    <string name="people_group_add">+ Tilføj personer</string>
+    <string name="people_group_from">Fra %1$s</string>
+    <string name="people_group_delete">Slet gruppe</string>
+    <string name="people_group_delete_ask">Slet gruppen “%1$s”? Personer og billeder bliver.</string>
+    <string name="people_group_remove">Fjern fra gruppen</string>
+    <string name="recycle_rules_note">Billeder, du sletter i PhotoPack, flyttes til papirkurven. Vælg, hvordan den tømmes. Billeder, som disse regler fjerner, slettes permanent.</string>
+    <string name="recycle_rules_older">Slet, når de er ældre end</string>
+    <string name="recycle_rules_size">Slet de ældste, når de fylder mere end</string>
+    <string name="recycle_rules_count">Slet de ældste, når der er flere end</string>
+    <string name="recycle_rules_days">%1$d dage</string>
+    <string name="recycle_rules_photos">%1$d billeder</string>
+    <string name="recycle_rules_warning">Billeder, der rammes af disse regler, slettes permanent. Det kan ikke fortrydes.</string>
+    <string name="recycle_rules_not_saved">Valgene kunne ikke gemmes.</string>
     <string name="face_heading">Face ID</string>
     <string name="face_every">Brug Face ID hver gang du åbner PhotoPack</string>
     <string name="face_once">Du bliver kun spurgt én gang på denne enhed, når du er logget ind.</string>
@@ -504,4 +523,12 @@
     <string name="team_off">Fra</string>
     <string name="team_empty">Her er intet endnu</string>
     <string name="team_album_no_photos">Der er ingen billeder i dette album.</string>
+    <string name="action_convert">Convert to jpg</string>
+    <string name="action_converted">%1$d konverteret.</string>
+    <string name="action_convert_failed">%1$d konverteret, %2$d kunne ikke konverteres.</string>
+    <string name="heic_note">Apple HEIC-billeder kan se slørede ud i visningen. Du kan trykke + på valgte billeder og vælge "Convert to jpg".</string>
+    <string name="settings_converted_local">Convert to jpg: billedet gemmes kun på din telefon.</string>
+    <string name="setup_help_convert">Billeder i Apples HEIC-format kan se slørede ud. Vælg dem, tryk på + og vælg "Convert to jpg". Så laver PhotoPack en skarp JPG-udgave i cachen. Billedet gemmes kun på din telefon. Originalen og serveren ændres ikke. Tømmer du cachen, fjernes JPG-udgaverne også.</string>
+    <string name="close">Luk</string>
+    <string name="filter_persons">Personer</string>
 </resources>

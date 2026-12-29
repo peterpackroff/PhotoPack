@@ -1,5 +1,14 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -71,12 +80,14 @@ internal class PhotoActionList(
     val onDelete: () -> Unit,
     /** Null when none of the photos is shared to a shared album. */
     val onTakeBack: (() -> Unit)? = null,
+    /** "Convert to jpg"; null when no marked photo is HEIC, and on iPhone. */
+    val onConvert: (() -> Unit)? = null,
 )
 
 /**
- * The box of the three dots and of the plus: what is added to a photo at the top, then Move to album, Share and Favourite,
- * Adjust Info, Copy and Duplicate, and Delete last (the owner, 2026-12-28). With [overViewer] the three dots stay at the
- * top right over the box, and a tap on them closes it.
+ * The box of the plus: what is added to a photo at the top, then Move to album, Share and Favourite,
+ * Adjust Info, Copy and Duplicate, and Delete last (the owner, 2026-12-28). With [overViewer] the plus of the viewer
+ * stays at the top right over the box, and a tap on it closes it.
  */
 @Composable
 internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overViewer: Boolean) {
@@ -86,8 +97,8 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
     } else {
         {
             CircleButton(
-                ViewerSymbols.More,
-                stringResource(Res.string.viewer_more),
+                Symbols.Add,
+                stringResource(Res.string.plus),
                 onDismiss,
                 Modifier.align(Alignment.TopEnd).padding(horizontal = EdgePadding, vertical = EdgePadding / 2),
             )
@@ -110,6 +121,7 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
                 icon = SearchSymbols.Favorite,
                 onClick = actions.onFavorite,
             )
+            actions.onConvert?.let { MenuRow(stringResource(Res.string.action_convert), onClick = it) }
             BoxDivider()
             MenuRow(stringResource(Res.string.action_adjust), icon = SearchSymbols.Info, more = true, open = adjust) { adjust = !adjust }
             if (adjust) {
@@ -340,6 +352,54 @@ internal fun NewAlbum(
             if (folders.size > 1) {
                 Choices { folders.forEach { f -> Choice(f.name, f.id == folder.id) { chosen = f.id } } }
             }
+        }
+    }
+}
+
+/** Where it is remembered that the note about HEIC has been closed. */
+internal const val HeicNoteClosed = "heic.note.closed"
+
+private val PlusInCircle: ImageVector by lazy {
+    materialSymbol("add_circle", "M440-280h80v-160h160v-80H520v-160h-80v160H280v80h160v160Zm40 200q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z")
+}
+
+private val Cross: ImageVector by lazy {
+    materialSymbol("close", "m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z")
+}
+
+/** A sentence in which the first "+" is drawn as a plus in a circle, so that it is seen to be the button. */
+@Composable
+internal fun TextWithPlus(text: String, modifier: Modifier = Modifier) {
+    val at = text.indexOf('+')
+    Text(
+        buildAnnotatedString {
+            if (at < 0) {
+                append(text)
+            } else {
+                append(text.substring(0, at))
+                appendInlineContent("plus", "+")
+                append(text.substring(at + 1))
+            }
+        },
+        inlineContent = mapOf(
+            "plus" to InlineTextContent(Placeholder(18.sp, 18.sp, PlaceholderVerticalAlign.TextCenter)) {
+                Icon(PlusInCircle, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(18.dp))
+            },
+        ),
+        color = PhotoPackColors.Brown,
+        modifier = modifier,
+    )
+}
+
+/** That HEIC pictures may look blurred and what to do about it, with a cross that closes it for good. */
+@Composable
+internal fun HeicNote(onClose: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, RoundedCornerShape(22.dp)).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        TextWithPlus(stringResource(Res.string.heic_note), Modifier.weight(1f).padding(vertical = 10.dp))
+        IconButton(onClose) {
+            Icon(Cross, contentDescription = stringResource(Res.string.close), tint = PhotoPackColors.Brown, modifier = Modifier.size(20.dp))
         }
     }
 }

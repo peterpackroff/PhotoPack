@@ -1,5 +1,30 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.vandmollevej.photopack.net.PeopleGroup
+import io.github.vandmollevej.photopack.net.Person
+import io.github.vandmollevej.photopack.people.GroupsController
+import io.github.vandmollevej.photopack.resources.menu_people
+import io.github.vandmollevej.photopack.resources.people_cancel
+import io.github.vandmollevej.photopack.resources.people_group_add
+import io.github.vandmollevej.photopack.resources.people_group_delete
+import io.github.vandmollevej.photopack.resources.people_group_delete_ask
+import io.github.vandmollevej.photopack.resources.people_group_from
+import io.github.vandmollevej.photopack.resources.people_group_name
+import io.github.vandmollevej.photopack.resources.people_group_new
+import io.github.vandmollevej.photopack.resources.people_group_remove
+import io.github.vandmollevej.photopack.resources.people_rename
+import io.github.vandmollevej.photopack.resources.people_unnamed
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,7 +136,8 @@ internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = PhotoPackColors.Brown, maxLines = 1)
@@ -137,4 +163,187 @@ internal fun NameField(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
     )
+}
+
+/**
+ * People as round faces with their names, three in a row. [ticked] marks the chosen ones (as marked photos are marked), and
+ * [remove] puts a trash button at the top right of each face. [header] stands above them.
+ */
+@Composable
+internal fun PeopleFaces(
+    people: List<Person>,
+    faces: FaceImageLoader<ImageBitmap>,
+    onOpen: (Person) -> Unit,
+    modifier: Modifier = Modifier,
+    ticked: Set<String>? = null,
+    remove: ((Person) -> Unit)? = null,
+    header: @Composable () -> Unit = {},
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = modifier,
+        contentPadding = PaddingValues(EdgePadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) { header() }
+        items(people, key = { it.id }) { person ->
+            Column(
+                Modifier.clickable(role = Role.Button) { onOpen(person) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box {
+                    FaceCircle(person.coverFaceId, faces, Modifier.fillMaxWidth())
+                    if (ticked != null) {
+                        val on = person.id in ticked
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .then(if (on) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier.border(2.dp, PhotoPackColors.Cream, CircleShape)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (on) Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    if (remove != null) {
+                        CircleButton(
+                            SearchSymbols.Delete,
+                            stringResource(Res.string.people_group_remove),
+                            { remove(person) },
+                            Modifier.align(Alignment.TopEnd),
+                        )
+                    }
+                }
+                Text(
+                    person.name ?: stringResource(Res.string.people_unnamed),
+                    color = PhotoPackColors.Brown,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** A field that makes or renames a group: Done on the keyboard saves. */
+@Composable
+internal fun GroupNameField(label: StringResource, initial: String = "", onSave: (String) -> Unit) {
+    var typed by remember(initial) { mutableStateOf(initial) }
+    NameField(
+        value = typed,
+        onValueChange = { typed = it },
+        label = label,
+        enabled = true,
+        onDone = {
+            if (typed.isNotBlank()) {
+                onSave(typed)
+                typed = initial
+            }
+        },
+    )
+}
+
+/**
+ * One group: its people, and for its owner the name, the adding and removing of people, and at the bottom the deleting of
+ * the group. [people] are those who can be added (the named ones).
+ */
+@Composable
+internal fun GroupPage(
+    group: PeopleGroup,
+    people: List<Person>,
+    faces: FaceImageLoader<ImageBitmap>,
+    groups: GroupsController,
+    onOpen: (Person) -> Unit,
+    onBack: () -> Unit,
+) {
+    var adding by remember(group.id) { mutableStateOf(false) }
+    var renaming by remember(group.id) { mutableStateOf(false) }
+    var deleting by remember(group.id) { mutableStateOf(false) }
+    // What has been ticked here; saved at once, and shown before the server has answered.
+    var ticked by remember(group.id, adding) { mutableStateOf(group.people.map { it.id }.toSet()) }
+
+    if (adding) {
+        ScreenFrame(title = Res.string.menu_people, name = group.name, onBack = { adding = false }) {
+            PeopleFaces(
+                people.filter { it.name != null },
+                faces,
+                onOpen = {
+                    val member = it.id !in ticked
+                    ticked = if (member) ticked + it.id else ticked - it.id
+                    groups.setMember(group.id, it.id, member)
+                },
+                modifier = Modifier.fillMaxSize(),
+                ticked = ticked,
+            )
+        }
+        return
+    }
+    ScreenFrame(title = Res.string.menu_people, name = group.name, onBack = onBack) {
+        Column(Modifier.fillMaxSize()) {
+            PeopleFaces(
+                group.people,
+                faces,
+                onOpen,
+                Modifier.weight(1f).fillMaxWidth(),
+                remove = if (group.mine) { person -> groups.setMember(group.id, person.id, false) } else null,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (group.mine) {
+                        QuietPill(Res.string.people_rename, { renaming = !renaming })
+                        if (renaming) {
+                            GroupNameField(Res.string.people_group_name, group.name) {
+                                groups.rename(group.id, it)
+                                renaming = false
+                            }
+                        }
+                        PillButton(Res.string.people_group_add, { adding = true }, Modifier.fillMaxWidth())
+                    } else {
+                        Text(stringResource(Res.string.people_group_from, group.ownerName), color = PhotoPackColors.Brown)
+                    }
+                }
+            }
+            if (group.mine) {
+                Column(
+                    Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = BottomPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (deleting) {
+                        Text(stringResource(Res.string.people_group_delete_ask, group.name), color = PhotoPackColors.Brown)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            IconPill(SearchSymbols.Delete, Res.string.people_group_delete, {
+                                groups.delete(group.id)
+                                onBack()
+                            }, Modifier.weight(1f))
+                            QuietPill(Res.string.people_cancel, { deleting = false }, Modifier.weight(1f))
+                        }
+                    } else {
+                        IconPill(SearchSymbols.Delete, Res.string.people_group_delete, { deleting = true })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The groups of the user for one person: a tick puts the person in, and is saved at once. */
+@Composable
+internal fun PersonGroups(personId: String, groups: List<PeopleGroup>, controller: GroupsController) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EdgePadding)) {
+        groups.filter { it.mine }.forEach { group ->
+            val member = group.people.any { it.id == personId }
+            Row(
+                Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Checkbox) { controller.setMember(group.id, personId, !member) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TickBox(member)
+                Text(group.name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        GroupNameField(Res.string.people_group_new) { controller.create(it, member = personId) }
+    }
 }

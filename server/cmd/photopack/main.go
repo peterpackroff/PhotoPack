@@ -121,6 +121,12 @@ func main() {
 		api.WarmThumbnails(ctx)
 	}()
 	go api.TrimThumbnails(ctx)
+	// The recycle bin is emptied for the users who have turned a rule on.
+	warmed.Add(1)
+	go func() {
+		defer warmed.Done()
+		api.EmptyRecycleBins(ctx)
+	}()
 	// The files that a search for duplicates has to compare are read in the background.
 	warmed.Add(1)
 	go func() {

@@ -48,10 +48,32 @@ var MonthNames = listOf(
 
 enum class AlbumSort { Name, Date }
 
-/** By name from A, or by when they were made with the newest first. */
-fun List<Album>.sortedFor(sort: AlbumSort): List<Album> = when (sort) {
-    AlbumSort.Name -> sortedBy { it.sortName }
-    AlbumSort.Date -> sortedByDescending { it.created }
+/** An order of albums: by name from A or newest first, or the other way round when [reversed]. */
+data class AlbumOrder(val by: AlbumSort, val reversed: Boolean = false) {
+    /** Up for A–Z and oldest first, down for Z–A and newest first. */
+    val ascending: Boolean get() = (by == AlbumSort.Name) != reversed
+
+    /** A tap on the chosen order turns it round; another one starts the usual way. */
+    fun chose(next: AlbumSort) = if (next == by) copy(reversed = !reversed) else AlbumOrder(next)
+
+    val stored: String get() = by.name + if (reversed) Reversed else ""
+
+    companion object {
+        private const val Reversed = " reversed"
+
+        fun of(stored: String?) = AlbumOrder(
+            AlbumSort.entries.firstOrNull { it.name == stored?.removeSuffix(Reversed) } ?: AlbumSort.Date,
+            stored?.endsWith(Reversed) == true,
+        )
+    }
+}
+
+fun List<Album>.sortedFor(order: AlbumOrder): List<Album> {
+    val usual = when (order.by) {
+        AlbumSort.Name -> sortedBy { it.sortName }
+        AlbumSort.Date -> sortedByDescending { it.created }
+    }
+    return if (order.reversed) usual.reversed() else usual
 }
 
 /** The albums that are not inside another album of the list. */

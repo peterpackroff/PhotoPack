@@ -421,6 +421,15 @@ func (s *Service) mergeInto(ctx context.Context, from, into string) error {
 }
 
 func mergeTx(ctx context.Context, x execer, from, into string) error {
+	// A group that holds the one now holds the other.
+	if _, err := x.ExecContext(ctx, `
+INSERT OR IGNORE INTO group_members(group_id, person_id, name)
+SELECT group_id, ?1, COALESCE((SELECT name FROM people WHERE id = ?1), name) FROM group_members WHERE person_id = ?2`, into, from); err != nil {
+		return err
+	}
+	if _, err := x.ExecContext(ctx, `DELETE FROM group_members WHERE person_id = ?`, from); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`UPDATE faces SET person_id = ? WHERE person_id = ?`,
 	} {
@@ -931,6 +940,9 @@ ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&other)
 		if _, err := tx.ExecContext(ctx, `UPDATE people SET name = ? WHERE id = ?`, clean, personID); err != nil {
 			return NameResult{}, err
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE group_members SET name = ? WHERE person_id = ?`, clean, personID); err != nil {
+			return NameResult{}, err
+		}
 	} else {
 		if err := mergeTx(ctx, tx, personID, other); err != nil {
 			return NameResult{}, err
@@ -1422,4 +1434,165 @@ func (s *Service) resetChoices(ctx context.Context, user, personID string) error
 	}
 	s.ix.built = false
 	return nil
+}
+
+// ---- Groups of people -----------------------------------------------------------------------------------------------
+
+// Group is a group of named people that a user has made ("Family"). Only its owner changes it. Others see it when some of
+// its people are on photos in the shared folders, and then only those people.
+type Group struct {
+	ID        string
+	Name      string
+	OwnerName string
+	Mine      bool
+	People    []Person
+}
+
+type groupMember struct{ person, name string }
+
+// Groups lists the groups that the user sees. readable are the folders the user may read, shared those of them that are
+// shared with others.
+func (s *Service) Groups(ctx context.Context, user string, readable, shared []string) ([]Group, error) {
+	named := func(folders []string) ([]Person, error) {
+		if len(folders) == 0 {
+			return nil, nil
+		}
+		return s.listPeople(ctx, folders, "", PeopleQuery{Filter: "named", Limit: 100000})
+	}
+	all, err := named(readable)
+	if err != nil {
+		return nil, err
+	}
+	common, err := named(shared)
+	if err != nil {
+		return nil, err
+	}
+	byID, byName, inCommon := map[string]Person{}, map[string]Person{}, map[string]bool{}
+	for _, p := range all {
+		byID[p.ID], byName[p.Name] = p, p
+	}
+	for _, p := range common {
+		inCommon[p.ID] = true
+	}
+
+	rows, err := s.db.db.QueryContext(ctx, `
+SELECT g.id, g.owner, g.owner_name, g.name, COALESCE(m.person_id, ''), COALESCE(m.name, '')
+FROM groups_of_people g LEFT JOIN group_members m ON m.group_id = g.id
+ORDER BY lower(g.name), g.created_at, g.id, lower(m.name), m.person_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Group{}
+	seen := map[string]bool{}
+	last := ""
+	for rows.Next() {
+		var g Group
+		var owner string
+		var m groupMember
+		if err := rows.Scan(&g.ID, &owner, &g.OwnerName, &g.Name, &m.person, &m.name); err != nil {
+			return nil, err
+		}
+		if g.ID != last {
+			g.Mine, g.People = owner == user, []Person{}
+			out = append(out, g)
+			last, seen = g.ID, map[string]bool{}
+		}
+		p, ok := byID[m.person]
+		if !ok {
+			// The faces have been read anew since: the person of that name is meant.
+			p, ok = byName[m.name]
+		}
+		at := &out[len(out)-1]
+		if ok && !seen[p.ID] && (at.Mine || inCommon[p.ID]) {
+			seen[p.ID] = true
+			at.People = append(at.People, p)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	visible := out[:0]
+	for _, g := range out {
+		if g.Mine || len(g.People) > 0 {
+			visible = append(visible, g)
+		}
+	}
+	return visible, nil
+}
+
+// ownGroup is ErrNotFound for a group that is not the user's: only the owner changes a group.
+func (s *Service) ownGroup(ctx context.Context, user, id string) error {
+	var n int
+	if err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM groups_of_people WHERE id = ? AND owner = ?`, id, user).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CreateGroup makes a new, empty group and returns its id.
+func (s *Service) CreateGroup(ctx context.Context, user, userName, name string) (string, error) {
+	clean, err := cleanName(name)
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := newID()
+	_, err = s.db.db.ExecContext(ctx, `INSERT INTO groups_of_people(id, owner, owner_name, name, created_at) VALUES(?, ?, ?, ?, ?)`,
+		id, user, userName, clean, s.now().Unix())
+	return id, err
+}
+
+// RenameGroup gives a group of the user a new name.
+func (s *Service) RenameGroup(ctx context.Context, user, id, name string) error {
+	clean, err := cleanName(name)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ownGroup(ctx, user, id); err != nil {
+		return err
+	}
+	_, err = s.db.db.ExecContext(ctx, `UPDATE groups_of_people SET name = ? WHERE id = ?`, clean, id)
+	return err
+}
+
+// DeleteGroup removes a group of the user. The people and the photos stay.
+func (s *Service) DeleteGroup(ctx context.Context, user, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ownGroup(ctx, user, id); err != nil {
+		return err
+	}
+	_, err := s.db.db.ExecContext(ctx, `DELETE FROM groups_of_people WHERE id = ?`, id)
+	return err
+}
+
+// SetMember puts a named person that the user sees into a group of the user, or takes the person out of it.
+func (s *Service) SetMember(ctx context.Context, user string, readable []string, group, personID string, in bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ownGroup(ctx, user, group); err != nil {
+		return err
+	}
+	p, err := s.Person(ctx, readable, personID)
+	if err != nil {
+		return err
+	}
+	if p.Name == "" {
+		return ErrNotFound
+	}
+	if !in {
+		_, err = s.db.db.ExecContext(ctx, `DELETE FROM group_members WHERE group_id = ? AND (person_id = ? OR name = ?)`, group, p.ID, p.Name)
+		return err
+	}
+	_, err = s.db.db.ExecContext(ctx, `
+INSERT INTO group_members(group_id, person_id, name) VALUES(?, ?, ?)
+ON CONFLICT(group_id, person_id) DO UPDATE SET name = excluded.name`, group, p.ID, p.Name)
+	return err
 }

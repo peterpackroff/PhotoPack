@@ -152,7 +152,7 @@ internal fun TagBox(
             },
             bar = { PillButton(Res.string.tags_create, { step = TagStep.New; name = ""; icon = null }) },
         ) {
-            PillField(search, { search = it }, stringResource(Res.string.tags_search))
+            SearchField(search, { search = it }, Res.string.tags_search)
             val shown = known.filter { it.name.contains(search.trim(), ignoreCase = true) }.sortedByDescending { it.count }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                 // Room over the first row for the name of a tag that is held.

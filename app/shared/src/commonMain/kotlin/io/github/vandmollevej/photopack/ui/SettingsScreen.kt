@@ -1,5 +1,23 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.settings_converted_local
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import io.github.vandmollevej.photopack.net.ApiResult
+import io.github.vandmollevej.photopack.net.RecycleRules
+import io.github.vandmollevej.photopack.net.recycleRules
+import io.github.vandmollevej.photopack.net.saveRecycleRules
+import io.github.vandmollevej.photopack.resources.menu_recycle_bin
+import io.github.vandmollevej.photopack.resources.places_save
+import io.github.vandmollevej.photopack.resources.recycle_rules_note
+import io.github.vandmollevej.photopack.resources.recycle_rules_older
+import io.github.vandmollevej.photopack.resources.recycle_rules_size
+import io.github.vandmollevej.photopack.resources.recycle_rules_count
+import io.github.vandmollevej.photopack.resources.recycle_rules_days
+import io.github.vandmollevej.photopack.resources.recycle_rules_photos
+import io.github.vandmollevej.photopack.resources.recycle_rules_warning
+import io.github.vandmollevej.photopack.resources.recycle_rules_not_saved
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,30 +122,29 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 RemoveChoice(sync.library, chosen, sync::choose)
                 ClearUploaded(sync)
 
+                SectionHeading(Res.string.menu_recycle_bin)
+                RecycleRulesChoice(services)
+
                 SectionHeading(Res.string.settings_section_cache)
-                Text(stringResource(Res.string.settings_cache_size), color = PhotoPackColors.Brown)
-                val size = settings.maxMegabytes
-                TextPill(
-                    if (size < 1024) stringResource(Res.string.settings_megabytes, size) else stringResource(Res.string.settings_gigabytes, size / 1024),
-                    onClick = { scope.launch { cache.choose(settings.copy(maxMegabytes = CacheSettings.next(CacheSettings.MAX_CHOICES, size))) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(stringResource(Res.string.settings_newest), color = PhotoPackColors.Brown)
+                if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown)
+                CacheSizeChoice(cache)
+                FieldLabel(Res.string.settings_newest)
                 TextPill(
                     if (settings.newest == 0) stringResource(Res.string.settings_off) else settings.newest.toString(),
                     onClick = { scope.launch { cache.choose(settings.copy(newest = CacheSettings.next(CacheSettings.NEWEST_CHOICES, settings.newest))) } },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown)
-                QuietPill(
-                    Res.string.settings_clear,
-                    onClick = {
+                Text(
+                    stringResource(Res.string.settings_clear),
+                    color = PhotoPackColors.Brown,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
                         scope.launch {
                             cache.clear()
                             services.thumbnails.forget()
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                    }.padding(vertical = 12.dp),
                 )
 
                 FaceChoice(chosen, sync::choose, heading = true)
@@ -142,9 +159,80 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     }
 }
 
+// The same choices as the server takes and the web page shows; 0 is off.
+private val RULE_DAYS = listOf(0, 30, 90, 180, 365)
+private val RULE_GIGABYTES = listOf(0, 1, 5, 10, 50)
+private val RULE_PHOTOS = listOf(0, 100, 500, 1000, 5000)
+
+/**
+ * The rules that empty the recycle bin, also in the setup at the first login. Every one is off until the user chooses it,
+ * and nothing is sent before Save, because what a rule removes is gone for good.
+ */
+@Composable
+internal fun RecycleRulesChoice(services: AppServices) {
+    val scope = rememberCoroutineScope()
+    var saved by remember { mutableStateOf<RecycleRules?>(null) }
+    var chosen by remember { mutableStateOf(RecycleRules()) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(services.api) {
+        when (val result = services.api.recycleRules()) {
+            is ApiResult.Ok -> {
+                saved = result.value
+                chosen = result.value
+            }
+            is ApiResult.Failed -> problem = result.problem
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(stringResource(Res.string.recycle_rules_note), color = PhotoPackColors.Brown)
+        problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+        val kept = saved ?: return@Column
+        val off = stringResource(Res.string.settings_off)
+        val days = RULE_DAYS.associateWith { if (it == 0) off else stringResource(Res.string.recycle_rules_days, it) }
+        val sizes = RULE_GIGABYTES.associateWith { if (it == 0) off else stringResource(Res.string.settings_gigabytes, it) }
+        val numbers = RULE_PHOTOS.associateWith { if (it == 0) off else stringResource(Res.string.recycle_rules_photos, it) }
+        LimitChoice(Res.string.recycle_rules_older, RULE_DAYS, chosen.days, { days[it] ?: it.toString() }) { chosen = chosen.copy(days = it) }
+        LimitChoice(Res.string.recycle_rules_size, RULE_GIGABYTES, chosen.gigabytes, { sizes[it] ?: it.toString() }) {
+            chosen = chosen.copy(gigabytes = it)
+        }
+        LimitChoice(Res.string.recycle_rules_count, RULE_PHOTOS, chosen.photos, { numbers[it] ?: it.toString() }) {
+            chosen = chosen.copy(photos = it)
+        }
+        if (failed) Text(stringResource(Res.string.recycle_rules_not_saved), color = PhotoPackColors.Brown)
+        if (chosen == kept) return@Column
+        if (chosen.on) Text(stringResource(Res.string.recycle_rules_warning), color = PhotoPackColors.Brown)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuietPill(
+                Res.string.people_cancel,
+                {
+                    chosen = kept
+                    failed = false
+                },
+                Modifier.weight(1f),
+            )
+            PillButton(
+                Res.string.places_save,
+                {
+                    val wanted = chosen
+                    saving = true
+                    scope.launch {
+                        failed = !services.api.saveRecycleRules(wanted)
+                        if (!failed) saved = wanted
+                        saving = false
+                    }
+                },
+                Modifier.weight(1f),
+                saving = saving,
+            )
+        }
+    }
+}
+
 /** How many photos a person must be in before being shown under People and asked about in Face training. */
 @Composable
-private fun MinPhotos(services: AppServices) {
+internal fun MinPhotos(services: AppServices) {
     val scope = rememberCoroutineScope()
     var chosen by remember { mutableStateOf<Int?>(null) }
     var problem by remember { mutableStateOf<Problem?>(null) }
@@ -156,7 +244,7 @@ private fun MinPhotos(services: AppServices) {
         }
     }
     chosen?.let { number ->
-        Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
         Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
             scope.launch {
                 when (val result = services.api.setMinPhotos(next)) {
@@ -177,7 +265,7 @@ private val MinPhotosChoices = listOf(1, 2, 3, 4, 5, 10, 20)
 
 /** Whether profiles are left out of the faces that are suggested. */
 @Composable
-private fun FrontOnly(services: AppServices) {
+internal fun FrontOnly(services: AppServices) {
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf<Boolean?>(null) }
     var problem by remember { mutableStateOf<Problem?>(null) }

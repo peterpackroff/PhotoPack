@@ -7,9 +7,11 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -368,6 +370,9 @@ func (s *Server) copyIn(ctx context.Context, u access.User, p store.Photo, a sto
 	}
 	for _, l := range lines {
 		if l.SourceID == p.ID && l.FolderID == a.FolderID {
+			if p.VideoPath != "" {
+				s.addVideo(ctx, source, p, l)
+			}
 			return ""
 		}
 	}
@@ -417,6 +422,51 @@ func (s *Server) copyIn(ctx context.Context, u access.User, p store.Photo, a sto
 		return "could not share"
 	}
 	return ""
+}
+
+// addVideo puts the video of a Live Photo beside the copy that was made before the video had come. It never writes over
+// a file that is there.
+func (s *Server) addVideo(ctx context.Context, source store.Folder, p store.Photo, l store.TeamShare) {
+	target, err := s.deps.Store.Folder(ctx, l.FolderID)
+	if err != nil {
+		return
+	}
+	from, err := pathsafe.OpenRoot(source.RootPath)
+	if err != nil {
+		return
+	}
+	defer from.Close()
+	to, err := pathsafe.OpenRoot(target.RootPath)
+	if err != nil {
+		return
+	}
+	defer to.Close()
+	in, err := from.Open(p.VideoPath)
+	if err != nil {
+		return
+	}
+	defer in.Close()
+	rel := strings.TrimSuffix(l.RelPath, path.Ext(l.RelPath)) + path.Ext(p.VideoPath)
+	out, err := to.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return
+	}
+	_, err = io.Copy(out, in)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		log.Printf("shared albums: could not copy the video of a Live Photo: %v", err)
+		_ = to.Remove(rel)
+		return
+	}
+	items, err := indexer.Files(target.ID, target.RootPath, []string{l.RelPath, rel})
+	if err == nil {
+		err = s.deps.Store.SavePhotos(ctx, items)
+	}
+	if err != nil {
+		log.Printf("shared albums: could not index a copy: %v", err)
+	}
 }
 
 // afterUpload notes a photo that was sent straight into a shared album, or shares it on when the user has asked for that.
