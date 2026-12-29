@@ -60,6 +60,7 @@ The first version of the shell uses simple placeholders. Replace them when the o
 ## Photos from the server placeholders
 
 - While a list is fetched (photos, albums, places, people, faces, the recycle bin, search) there is no load bar: empty fields stand where the content comes, with the same gradient over them as over a picture, and the content takes their place as it arrives (the owner, 2026-12-29). People shows each page of the list as it comes. On the web the fields only show when the answer is not here within 150 ms.
+- While a save is on its way every Save button (app and web) says "Saving..." in brown in a 1 dp blue frame on cream and fills with blue from the left, the text cream on the blue. The fill stops at 90 % until the server has answered, and the button cannot be pressed again (the owner, 2026-12-29).
 - When something goes wrong (the server cannot be reached, PhotoPack is not installed or not running on the NAS, the web server of DSM turns the phone away, the package and the app are of different versions, DSM could not check the login), the Photos tab says what in one plain brown sentence in the middle, and has the pill button "Try again" below it. The sentence is never empty and never looks like a library without photos, and it holds no number or technical word. The same sentence and button are shown while PhotoPack is still reading a folder for the first time (the server says `reading` on the folder): in the middle when no photo has come yet, and above the photos that have, as for any failure after photos.
 - When the failure comes after photos have already arrived, they stay, and the same sentence and button are shown above them, to the left of the view button.
 - The buttons use the pill of the footer buttons (blue, cream text), as the login button does. Nothing new in colour, size or shape.
@@ -204,15 +205,27 @@ Approved by the owner as an HTML sketch; this replaces the earlier look of the G
 
 - Geotags is a large box over the app (the box of the menus, 28 dp corners, the rest blurred), closed by a cross at the top left or a touch outside it. The strip at the bottom of the box is cream and only for buttons, at the right.
 - "New place" (with `add`) is at the bottom right of the list, for users who may make places. Own places stand above the countries with their icon; countries with addresses have a thin arrow (1.5 dp strokes) that folds them, the top one open to begin with; under them the addresses used last by anyone.
-- New place: a box with a pill field for the name, a round 44 dp button for the icon (`image` until one is chosen), and a street map with a search field over it. The circle lies in the middle of the map; the blue knob (28 dp) on its right side changes its size. "Save" at the bottom right.
+- New place: a box with a pill field for the name, a street map with a search field over it, and under the map three round buttons with their names: the icon (`image` until one is chosen), the camera and the gallery (photos on the device, or in PhotoPack). A chosen photo is shown round instead of the icon, in the list and on the map too (the owner, 2026-12-29). The circle lies in the middle of the map; the blue knob (28 dp) on its right side changes its size. "Save" at the bottom right.
 - The street map is drawn by the app from vector tiles (OpenStreetMap data from OpenFreeMap, fetched by the NAS): land cream, water and buildings edge, roads brown (6, 4, 2 and 1 dp), the circle royal blue.
 - Icon: a box with a search field (the filter of Google's subjects in it, in the box of the sorting icon), all outlined Material Symbols in four columns, a screen high and paged sideways (also for the icon of a tag), "OK" at the bottom right once one is marked. Icons: Material Symbols, Apache License 2.0, in `files/symbols.txt`.
 - Permissions are set in DSM ("PhotoPack Permissions", `/photopack/permissions`), not in the app.
 
 The web page has own places as described above for the app: the same list, New place with the street map, the circle and the icons.
 
+## Words over a field, check boxes and the emptying of the recycle bin (2026-12-29)
+
+- The words over a field or a set of choices (a command, such as "Delete when older than") are a little heavier than body text (600), 8 from their own field and clearly further from what is before them, so that they never stand between two (the owner). The heading of a group stays bold between its two lines.
+- A check box has a column of its own, with no text under it, and every check box in the app and on the web page looks the same (the owner).
+- Every setting is also in the setup at the first login (the owner).
+- Recycle bin, under Settings and on the last page of the setup: three rules (older than 30 / 90 / 180 / 365 days; the oldest when they take up more than 1 / 5 / 10 / 50 GB; the oldest when there are more than 100 / 500 / 1000 / 5000 photos), each off to begin with and free to combine. Nothing is sent before Save, under a line saying that what matches is deleted for good. The web page has the same, with lists to choose from.
+
 ## Tags and names (the owner, 2026-12-29)
 
 - Everywhere, in the app and on the web, tags and names are 40 high. Buttons and fields are never that height, so the two are not taken for each other.
 - Face training: the names a group looks like stand to the right, two side by side, with the first name only. The person's face (50, white frame) stands out of the blue pill, more above than below; the cross in a cream ring is inside the pill.
 - "Ignore person forever" is an underlined text at the bottom and does not ask first.
+
+## Web: the setup of the first login, and dropping folders (2026-12-29)
+
+On the web the welcome (language, then the square "Get started" button) and three pages (upload; cache and people; recycle bin) are shown until the setup is done on the web or in the app (`setup_done` of `/api/v1/me`). The pages are full width, with "Set up later" and Next/Done in the bar.
+Files and whole folders can be dropped anywhere on the web page; folders become albums.

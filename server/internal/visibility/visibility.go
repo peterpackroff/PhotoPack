@@ -4,6 +4,7 @@ package visibility
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 )
 
@@ -19,6 +20,14 @@ func With(ctx context.Context, h Hidden) context.Context { return context.WithVa
 func From(ctx context.Context) Hidden {
 	h, _ := ctx.Value(key{}).(Hidden)
 	return h
+}
+
+type onlyKey struct{}
+
+// Only narrows the queries of the context to these photos; an empty list leaves none.
+func Only(ctx context.Context, photoIDs []string) context.Context {
+	list, _ := json.Marshal(append([]string{}, photoIDs...))
+	return context.WithValue(ctx, onlyKey{}, string(list))
 }
 
 // DirSQL is the SQL expression of the folder that an item lies in, with a "/" after it ("" at the top).
@@ -41,8 +50,13 @@ func Clause(ctx context.Context, idColumn string) (string, []any) {
 			args = append(args, d+"/")
 		}
 	}
-	if len(parts) == 0 {
-		return "", nil
+	clause := ""
+	if len(parts) > 0 {
+		clause = ` AND ` + idColumn + ` NOT IN (SELECT id FROM photos WHERE ` + strings.Join(parts, " OR ") + `)`
 	}
-	return ` AND ` + idColumn + ` NOT IN (SELECT id FROM photos WHERE ` + strings.Join(parts, " OR ") + `)`, args
+	if only, ok := ctx.Value(onlyKey{}).(string); ok {
+		clause += ` AND ` + idColumn + ` IN (SELECT value FROM json_each(?))`
+		args = append(args, only)
+	}
+	return clause, args
 }

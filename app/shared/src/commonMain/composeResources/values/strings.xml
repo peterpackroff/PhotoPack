@@ -18,6 +18,9 @@
     <string name="places_search_icon">Search</string>
     <string name="places_all">All</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Gallery</string>
+    <string name="places_device_photos">Photos on this device</string>
+    <string name="places_own_photos">Photos in PhotoPack</string>
     <string name="places_fold">Fold</string>
     <string name="places_unfold">Unfold</string>
     <string name="geotags_map">Map</string>
@@ -65,6 +68,7 @@
     <string name="people_photos_count">Photos: %1$d</string>
     <string name="people_who_is_this">Who is this?</string>
     <string name="training_name_hint">Name</string>
+    <string name="saving">Saving...</string>
     <string name="training_save">Save</string>
     <string name="training_skip">Skip</string>
     <string name="training_ignore_person">Ignore person forever</string>
@@ -475,6 +479,22 @@
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="people_groups">Groups</string>
+    <string name="people_group_new">+ New group</string>
+    <string name="people_group_name">Group name</string>
+    <string name="people_group_add">+ Add people</string>
+    <string name="people_group_from">From %1$s</string>
+    <string name="people_group_delete">Delete group</string>
+    <string name="people_group_delete_ask">Delete the group “%1$s”? The people and photos stay.</string>
+    <string name="people_group_remove">Remove from group</string>
+    <string name="recycle_rules_note">Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.</string>
+    <string name="recycle_rules_older">Delete when older than</string>
+    <string name="recycle_rules_size">Delete the oldest when they take up more than</string>
+    <string name="recycle_rules_count">Delete the oldest when there are more than</string>
+    <string name="recycle_rules_days">%1$d days</string>
+    <string name="recycle_rules_photos">%1$d photos</string>
+    <string name="recycle_rules_warning">Photos that match these rules will be deleted permanently. This cannot be undone.</string>
+    <string name="recycle_rules_not_saved">The choices could not be saved.</string>
     <string name="recycle_empty">Empty recycle bin</string>
     <string name="recycle_delete_selected">Delete selected</string>
     <string name="recycle_warning">Warning</string>
@@ -485,6 +505,14 @@
     <string name="sort_deleted">Date deleted</string>
     <string name="view_list">List</string>
     <string name="view_grid">Grid</string>
+    <string name="action_convert">Convert to jpg</string>
+    <string name="action_converted">%1$d converted.</string>
+    <string name="action_convert_failed">%1$d converted, %2$d could not be converted.</string>
+    <string name="heic_note">Apple HEIC-images may occur blurred in preview. You can click + on selected images to choose "Convert to jpg".</string>
+    <string name="settings_converted_local">Convert to jpg: the picture is stored only on your phone.</string>
+    <string name="setup_help_convert">Pictures in Apple's HEIC format may look blurred. Select them, tap + and choose "Convert to jpg". PhotoPack then makes a sharp JPG version in the cache. The picture is stored only on your phone. The original and the server are not changed. Emptying the cache also removes the JPG versions.</string>
+    <string name="close">Close</string>
+    <string name="filter_persons">Persons</string>
     <string name="settings_section_tags">Tags</string>
     <string name="settings_manage_tags">Manage tags</string>
     <string name="tag_admin_off">Writing into the files is switched off, so tags cannot be changed.</string>
@@ -510,5 +538,5 @@
     <string name="setup_after_admin">As an administrator you can rename, merge and delete tags. You find this under Settings, at the bottom under Tags.</string>
     <string name="setup_after_allowed">You have permission to rename, merge and delete tags. You find this under Settings, at the bottom under Tags.</string>
     <string name="setup_after_change">Everything you have chosen here can be changed later under Settings.</string>
-    <string name="setup_after_people">Under Settings, under People, you can also choose how many photos a person must be in before being suggested, and whether only faces seen from the front are suggested.</string>
+    <string name="setup_after_more">Under Settings you can also clear the cache and see how many photos are uploaded.</string>
 </resources>

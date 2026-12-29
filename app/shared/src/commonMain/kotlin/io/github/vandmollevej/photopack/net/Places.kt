@@ -99,6 +99,8 @@ data class PhotoFilter(
     val area: MapArea? = null,
     val tag: String? = null,
     val ownPlace: String? = null,
+    /** Only the photos that this person is in. */
+    val person: String? = null,
 ) {
     internal fun query(): List<Pair<String, String>> = listOfNotNull(
         country?.let { "country" to it },
@@ -109,6 +111,7 @@ data class PhotoFilter(
         area?.let { "bbox" to it.wire },
         tag?.let { "tag" to it },
         ownPlace?.let { "own_place" to it },
+        person?.let { "person" to it },
     )
 }
 
@@ -210,6 +213,8 @@ data class OwnPlace(
     val count: Int,
     val first: String,
     val last: String,
+    /** A square JPEG in base64 that is shown instead of the icon; empty when there is none. */
+    val picture: String = "",
 )
 
 /** An address with where it is. [country] is known only for the last used ones. */
@@ -240,6 +245,7 @@ internal fun parseOwnPlace(element: JsonElement): OwnPlace? {
         count = o["count"].asInt() ?: 0,
         first = o["first"].asText().orEmpty(),
         last = o["last"].asText().orEmpty(),
+        picture = o["picture"].asText().orEmpty(),
     )
 }
 

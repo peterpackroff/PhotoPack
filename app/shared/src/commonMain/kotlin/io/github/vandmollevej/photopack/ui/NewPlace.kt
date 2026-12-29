@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.menu_close
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.pager.rememberPagerState
@@ -52,12 +53,39 @@ import io.github.vandmollevej.photopack.resources.places_ok
 import io.github.vandmollevej.photopack.resources.places_save
 import io.github.vandmollevej.photopack.resources.places_search_icon
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import io.github.vandmollevej.photopack.net.Problem
+import io.github.vandmollevej.photopack.net.ApiResult
+import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.net.ThumbFit
+import io.github.vandmollevej.photopack.net.ThumbSize
+import io.github.vandmollevej.photopack.net.ThumbnailResult
+import io.github.vandmollevej.photopack.resources.camera
+import io.github.vandmollevej.photopack.resources.camera_denied
+import io.github.vandmollevej.photopack.resources.camera_unavailable
+import io.github.vandmollevej.photopack.resources.places_device_photos
+import io.github.vandmollevej.photopack.resources.places_gallery
+import io.github.vandmollevej.photopack.resources.places_own_photos
+import kotlin.io.encoding.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** The place that is being made. */
 internal class PlaceDraft {
     var name by mutableStateOf("")
     var icon by mutableStateOf("")
+    /** A square JPEG in base64, shown instead of the icon; empty when an icon is used. */
+    var picture by mutableStateOf("")
     var query by mutableStateOf("")
     var address by mutableStateOf<String?>(null)
     var view by mutableStateOf(StreetView(PlacePosition(56.0, 10.5), 6.0))
@@ -67,6 +95,7 @@ internal class PlaceDraft {
     fun reset(state: GeotagsState) {
         name = ""
         icon = ""
+        picture = ""
         query = ""
         address = null
         radius = 150.0
@@ -100,11 +129,15 @@ internal fun SubmitField(
     onSearch: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
+    val clear = stringResource(Res.string.menu_close)
     PillField(
         text,
         onText,
         hint,
         modifier,
+        leading = if (onSearch == null) null else {
+            { Icon(SearchSymbols.Search, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.padding(end = 8.dp)) }
+        },
         keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done),
         keyboardActions = KeyboardActions(
             onSearch = {
@@ -113,13 +146,26 @@ internal fun SubmitField(
             },
             onDone = { focus.clearFocus() },
         ),
-        trailing = trailing,
+        // A search has a cross that empties it while something is written.
+        trailing = if (onSearch == null || text.isEmpty()) trailing else {
+            {
+                Box(
+                    Modifier.size(PillHeight).clip(CircleShape).clickable(role = Role.Button) { onText("") }.semantics { contentDescription = clear },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown)
+                }
+                trailing?.invoke()
+                Unit
+            }
+        },
     )
 }
 
 /** The box where a place is made: its name, its icon, and the circle on the street map. */
 @Composable
 internal fun NewPlaceBox(
+    services: AppServices,
     state: GeotagsState,
     draft: PlaceDraft,
     icons: IconSet?,
@@ -130,35 +176,50 @@ internal fun NewPlaceBox(
     onSave: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val ready = draft.name.isNotBlank() && draft.icon.isNotEmpty() && !state.working
+    val ready = draft.name.isNotBlank() && (draft.icon.isNotEmpty() || draft.picture.isNotEmpty()) && !state.working
+    var choosingGallery by remember { mutableStateOf(false) }
+    var choosingOwn by remember { mutableStateOf(false) }
+    var cameraMessage by remember { mutableStateOf<StringResource?>(null) }
+    val use: (ByteArray?) -> Unit = { jpeg -> if (jpeg != null) draft.picture = Base64.encode(jpeg) }
+    val scope = rememberCoroutineScope()
+    val openCamera = rememberCameraLauncher(onPhoto = { path -> scope.launch { use(withContext(Dispatchers.Default) { takeSquareJpeg(path) }) } }) { result ->
+        cameraMessage = when (result) {
+            CameraResult.PermissionDenied -> Res.string.camera_denied
+            CameraResult.Unavailable -> Res.string.camera_unavailable
+            CameraResult.Saved, CameraResult.Cancelled -> null
+        }
+    }
+    val openDevicePhotos = rememberImagePicker { path -> scope.launch { use(withContext(Dispatchers.Default) { takeSquareJpeg(path) }) } }
+    if (choosingOwn) {
+        OwnPhotoPicker(
+            services,
+            onPick = { jpeg ->
+                use(jpeg)
+                choosingOwn = false
+            },
+            onClose = { choosingOwn = false },
+        )
+        return
+    }
+    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().then(if (choosingGallery) Modifier.blur(BackgroundBlur) else Modifier)) {
     BigBox(
         title = stringResource(Res.string.places_new),
         onClose = onClose,
-        action = { ActionPill(stringResource(Res.string.places_save), onSave, enabled = ready) },
+        action = { ActionPill(stringResource(Res.string.places_save), onSave, enabled = ready, saving = state.working) },
     ) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.padding(start = EdgePadding, end = EdgePadding, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SubmitField(draft.name, stringResource(Res.string.places_name), { draft.name = it }, Modifier.weight(1f))
-                val chosen = icons?.icon(draft.icon.ifEmpty { "image" })
-                val label = stringResource(Res.string.places_icon)
-                Box(
-                    Modifier
-                        .size(PillHeight)
-                        .clip(CircleShape)
-                        .border(1.dp, PhotoPackColors.Edge, CircleShape)
-                        .clickable(role = Role.Button, onClick = onChooseIcon)
-                        .semantics { contentDescription = label },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (chosen != null) Icon(chosen, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
-                }
-            }
+            SubmitField(
+                draft.name,
+                stringResource(Res.string.places_name),
+                { draft.name = it },
+                Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = 12.dp),
+            )
             state.ownProblem?.let {
                 Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
+            }
+            cameraMessage?.let {
+                Text(stringResource(it), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 StreetMap(
@@ -188,6 +249,128 @@ internal fun NewPlaceBox(
                     }
                 }
             }
+            // What stands for the place: an icon, a photo taken now, or one from a gallery.
+            Row(
+                Modifier.padding(start = EdgePadding, end = EdgePadding, top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                val iconLabel = stringResource(Res.string.places_icon)
+                LabelledCircle(iconLabel) {
+                    if (draft.picture.isNotEmpty()) {
+                        PlacePicture(
+                            draft.picture,
+                            Modifier.size(CircleSize).clip(CircleShape).clickable(role = Role.Button, onClick = onChooseIcon)
+                                .semantics { contentDescription = iconLabel },
+                        )
+                    } else {
+                        val chosen = icons?.icon(draft.icon.ifEmpty { "image" })
+                        if (chosen != null) CircleButton(chosen, iconLabel, onChooseIcon, selected = draft.icon.isNotEmpty(), size = CircleSize)
+                    }
+                }
+                val cameraLabel = stringResource(Res.string.camera)
+                LabelledCircle(cameraLabel) {
+                    icons?.icon("photo_camera")?.let { CircleButton(it, cameraLabel, openCamera, size = CircleSize) }
+                }
+                val galleryLabel = stringResource(Res.string.places_gallery)
+                LabelledCircle(galleryLabel) {
+                    icons?.icon("photo_library")?.let { CircleButton(it, galleryLabel, { choosingGallery = true }, size = CircleSize) }
+                }
+            }
+        }
+    }
+    }
+    if (choosingGallery) {
+        BoxOverlay(onDismiss = { choosingGallery = false }) {
+            Column(Modifier.fillMaxWidth()) {
+                MenuRow(stringResource(Res.string.places_device_photos)) {
+                    choosingGallery = false
+                    openDevicePhotos()
+                }
+                MenuRow(stringResource(Res.string.places_own_photos)) {
+                    choosingGallery = false
+                    choosingOwn = true
+                }
+            }
+        }
+    }
+    }
+}
+
+/** A round button with its name under it. */
+@Composable
+private fun LabelledCircle(label: String, button: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        button()
+        Text(label, color = PhotoPackColors.Brown)
+    }
+}
+
+/** The picture of a place, cut round by [modifier]. */
+@Composable
+internal fun PlacePicture(picture: String, modifier: Modifier, label: String? = null) {
+    val image = remember(picture) { runCatching { decodeImage(Base64.decode(picture)) }.getOrNull() }
+    Box(modifier) {
+        if (image != null) Image(image, contentDescription = label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** The photos of PhotoPack, the newest first: a tap on one makes it the picture of the place. */
+@Composable
+private fun OwnPhotoPicker(services: AppServices, onPick: (ByteArray?) -> Unit, onClose: () -> Unit) {
+    var photos by remember { mutableStateOf<List<Photo>>(emptyList()) }
+    var cursor by remember { mutableStateOf<String?>(null) }
+    var more by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(true) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    val scope = rememberCoroutineScope()
+    suspend fun next() {
+        loading = true
+        when (val result = services.api.photos(cursor)) {
+            is ApiResult.Failed -> {
+                problem = result.problem
+                more = false
+            }
+            is ApiResult.Ok -> {
+                photos = photos + result.value.photos
+                cursor = result.value.nextCursor
+                more = cursor != null
+            }
+        }
+        loading = false
+    }
+    LaunchedEffect(Unit) { next() }
+    BigBox(title = stringResource(Res.string.places_own_photos), onClose = onClose) {
+        Column(Modifier.fillMaxSize()) {
+        problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+        if (loading && photos.isEmpty()) {
+            SkeletonGrid(3, Modifier.weight(1f), padding = PaddingValues(horizontal = EdgePadding))
+        } else {
+        LazyVerticalGrid(
+            GridCells.Fixed(3),
+            Modifier.fillMaxSize().padding(horizontal = EdgePadding),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(photos.size, key = { photos[it].id }) { index ->
+                val photo = photos[index]
+                // The next page is read when the last photo of this one comes on the screen.
+                if (index == photos.lastIndex && more && !loading) LaunchedEffect(cursor) { next() }
+                val image by produceState<ImageBitmap?>(null, photo.id) {
+                    value = services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Square, photo.turn)
+                }
+                Box(
+                    Modifier.aspectRatio(1f).loadingGradient(image == null).clickable(role = Role.Button) {
+                        scope.launch {
+                            val got = services.api.thumbnail(photo.id, ThumbSize.Medium, ThumbFit.Square)
+                            onPick((got as? ThumbnailResult.Bytes)?.let { withContext(Dispatchers.Default) { squareJpeg(it.data) } })
+                        }
+                    },
+                ) {
+                    image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                }
+            }
+        }
+        }
         }
     }
 }
@@ -204,10 +387,9 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
     var text by remember { mutableStateOf("") }
     var subject by remember { mutableStateOf<String?>(null) }
     var marked by remember { mutableStateOf(current) }
-    var filtering by remember { mutableStateOf(false) }
     val all = stringResource(Res.string.places_all)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (filtering) Modifier.blur(BackgroundBlur) else Modifier)) {
+        Box(Modifier.fillMaxSize()) {
             BigBox(
                 title = stringResource(Res.string.places_icon),
                 onClose = onClose,
@@ -223,7 +405,18 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                         onText = { text = it },
                         hint = Res.string.places_search_icon,
                         filtered = subject != null,
-                        onFilter = { filtering = true },
+                        menu = { close ->
+                            MenuRow(all, filled = subject == null) {
+                                subject = null
+                                close()
+                            }
+                            icons?.subjects.orEmpty().forEach { name ->
+                                MenuRow(name, filled = subject == name) {
+                                    subject = name
+                                    close()
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
                     )
                     if (icons == null) {
@@ -261,23 +454,6 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-        if (filtering && icons != null) {
-            // The box of the sorting icon of the photos, with the subjects in it.
-            BoxOverlay(onDismiss = { filtering = false }) {
-                Column(Modifier.fillMaxWidth()) {
-                    MenuRow(all, chosen = subject == null) {
-                        subject = null
-                        filtering = false
-                    }
-                    icons.subjects.forEach { name ->
-                        MenuRow(name, chosen = subject == name) {
-                            subject = name
-                            filtering = false
                         }
                     }
                 }

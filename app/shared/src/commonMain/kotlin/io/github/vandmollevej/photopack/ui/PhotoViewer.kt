@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.only
@@ -87,7 +88,7 @@ import io.github.vandmollevej.photopack.resources.viewer_delete
 import io.github.vandmollevej.photopack.resources.viewer_favorite
 import io.github.vandmollevej.photopack.resources.viewer_live
 import io.github.vandmollevej.photopack.resources.viewer_months
-import io.github.vandmollevej.photopack.resources.viewer_more
+import io.github.vandmollevej.photopack.resources.plus
 import io.github.vandmollevej.photopack.resources.viewer_pause
 import io.github.vandmollevej.photopack.resources.viewer_play
 import io.github.vandmollevej.photopack.resources.viewer_share
@@ -250,7 +251,7 @@ private fun TopRow(photo: Photo, onBack: () -> Unit, onMore: () -> Unit) {
         ) {
             Text(dateAndTime(photo), color = PhotoPackColors.Brown, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-        CircleButton(ViewerSymbols.More, stringResource(Res.string.viewer_more), onMore, Modifier.align(Alignment.CenterEnd))
+        CircleButton(Symbols.Add, stringResource(Res.string.plus), onMore, Modifier.align(Alignment.CenterEnd))
     }
 }
 
@@ -272,16 +273,15 @@ private fun BottomRow(photo: Photo, actions: ViewerActions) {
     val inset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
     val below = if (inset <= HomeIndicator) BottomPadding else inset + EdgePadding / 2
     Box(Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, bottom = below)) {
-        CircleButton(
+        // The icons stand free, without circles or a box (the owner, 2026-12-29).
+        PillIcon(
             Symbols.Share,
             stringResource(Res.string.viewer_share),
-            { actions.onShare(photo) },
             Modifier.align(Alignment.CenterStart),
-            size = CircleSize,
             iconSize = IconSize,
-        )
+        ) { actions.onShare(photo) }
         Row(
-            Modifier.align(Alignment.Center).width(MiddleWidth).height(CircleSize).pill(),
+            Modifier.align(Alignment.Center).width(MiddleWidth).height(CircleSize),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             PillIcon(
@@ -292,14 +292,12 @@ private fun BottomRow(photo: Photo, actions: ViewerActions) {
             PillIcon(Symbols.Person, stringResource(Res.string.viewer_add_person)) { actions.onAddPerson(photo) }
             PillIcon(ViewerSymbols.Crop, stringResource(Res.string.viewer_crop)) { actions.onCrop(photo) }
         }
-        CircleButton(
+        PillIcon(
             ViewerSymbols.Delete,
             stringResource(Res.string.viewer_delete),
-            { actions.onDelete(photo) },
             Modifier.align(Alignment.CenterEnd),
-            size = CircleSize,
             iconSize = IconSize,
-        )
+        ) { actions.onDelete(photo) }
     }
 }
 
@@ -309,9 +307,16 @@ private fun Modifier.pill(): Modifier =
     clip(CircleShape).glass(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
 
 @Composable
-private fun PillIcon(icon: ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) {
+private fun PillIcon(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    iconSize: Dp = TopIconSize,
+    onClick: () -> Unit,
+) {
     Box(
-        Modifier
+        modifier
             .size(CircleSize)
             .clip(CircleShape)
             .semantics {
@@ -325,7 +330,7 @@ private fun PillIcon(icon: ImageVector, label: String, selected: Boolean = false
             imageVector = icon,
             contentDescription = null,
             tint = if (selected) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown,
-            modifier = Modifier.size(TopIconSize),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -366,7 +371,11 @@ private fun Page(
     screenshotTag: Boolean,
 ) {
     // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
-    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn) }
+    val picture by rememberPicture(photo.id, photo.turn) {
+        // A HEIC photo that has been converted to JPEG on this phone is shown sharp at once.
+        val converted = if (photo.heic) services.thumbnails.converted(photo.id, photo.turn) else null
+        converted ?: services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
+    }
     val video = photo.kind == MediaKind.Video
     val live = photo.kind == MediaKind.Live
     var started by remember(photo.id) { mutableStateOf(false) } // the play button or a tap on LIVE
@@ -387,6 +396,13 @@ private fun Page(
         }
     }
     LaunchedEffect(current, scale > 1f) { if (current) onZoomed(scale > 1f) }
+
+    // Zooming fetches more pixels, and the picture changes to them when they are there. It is let go of with the page.
+    var sharp by remember(photo.id, photo.turn) { mutableStateOf<ImageBitmap?>(null) }
+    val wantsSharp = current && !video && scale > 1f
+    LaunchedEffect(photo.id, photo.turn, wantsSharp, picture.image != null) {
+        if (wantsSharp && sharp == null && picture.image != null) sharp = services.thumbnails.sharp(photo.id, photo.turn, photo.heic)
+    }
 
     val wantsVideo = current && (video || live) && (started || held)
     val playing = held || (started && !paused)
@@ -477,7 +493,7 @@ private fun Page(
                 }
             }
             // The box has the shape of the picture, so that the place and the LIVE button sit right on its edges.
-            val bitmap = picture.image
+            val bitmap = sharp ?: picture.image
             val ratio = when {
                 photo.width > 0 && photo.height > 0 -> photo.width.toFloat() / photo.height
                 bitmap != null && bitmap.height > 0 -> bitmap.width.toFloat() / bitmap.height
@@ -638,7 +654,8 @@ internal object ViewerSymbols {
         materialSymbol("favorite_fill1", "m480-120-58-52q-101-91-167-157T150-447.5Q111-500 95.5-544T80-634q0-94 63-157t157-63q52 0 99 22t81 62q34-40 81-62t99-22q94 0 157 63t63 157q0 46-15.5 90T810-447.5Q771-395 705-329T538-172l-58 52Z")
     }
     val Crop: ImageVector by lazy {
-        materialSymbol("crop", "M680-40v-160H280q-33 0-56.5-23.5T200-280v-400H40v-80h160v-160h80v640h640v80H760v160h-80Zm0-320v-320H360v-80h320q33 0 56.5 23.5T760-680v320h-80Z")
+        // Two corners and two arrows, as the iPhone's own Crop button.
+        materialSymbol("crop_rotate_ios", "M159-640h450a29 29 0 0 1 0 58H159a29 29 0 0 1 0-58ZM312-796a29 29 0 0 1 58 0v447a29 29 0 0 1-58 0ZM341-378h460a29 29 0 0 1 0 58H341a29 29 0 0 1 0-58ZM582-611a29 29 0 0 1 58 0v447a29 29 0 0 1-58 0ZM627-875a192 192 0 0 1 192 192v69a26 26 0 0 1-52 0v-69a140 140 0 0 0-140-140ZM506-849L627-922v146ZM333-85a192 192 0 0 1-192-192v-69a26 26 0 0 1 52 0v69a140 140 0 0 0 140 140ZM454-111L333-38v-146Z")
     }
     val Delete: ImageVector by lazy {
         materialSymbol("delete", "M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z")

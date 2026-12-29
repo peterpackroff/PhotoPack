@@ -70,6 +70,7 @@ type Server struct {
 	prints     printQueue    // the files that wait to be hashed for finding duplicates
 	tagJobs    sync.WaitGroup
 	moveMu     sync.Mutex // one move of photos at a time, so that two of them cannot take the same name
+	emptyNow   chan struct{} // a user has saved rules for the recycle bin, which are then applied at once
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
 
@@ -88,7 +89,7 @@ func New(cfg config.Config, deps Deps) *Server {
 	s := &Server{
 		cfg: cfg, deps: deps, thumbSem: make(chan struct{}, maxThumbJobs),
 		warmSem: make(chan struct{}, 1), warmPace: 1, warmFailed: map[string]struct{}{},
-		prints: printQueue{wake: make(chan struct{}, 1)},
+		prints: printQueue{wake: make(chan struct{}, 1)}, emptyNow: make(chan struct{}, 1),
 	}
 	if cfg.DataDir != "" {
 		s.thumbDir = filepath.Join(cfg.DataDir, "thumbs")
@@ -113,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /api/v1/info", s.info)
 	mux.HandleFunc("GET /api/v1/me", s.withUser(s.me))
+	mux.HandleFunc("PUT /api/v1/me/setup", s.withUser(s.setupDone))
 	mux.HandleFunc("GET /api/v1/folders", s.withUser(s.folders))
 	mux.HandleFunc("POST /api/v1/folders", s.withUser(s.attachFolder))
 	mux.HandleFunc("POST /api/v1/folders/{id}/scan", s.withUser(s.scanFolder))
@@ -402,6 +404,8 @@ type userJSON struct {
 	Name    string   `json:"name"`
 	IsAdmin bool     `json:"is_admin"`
 	Groups  []string `json:"groups"`
+	// SetupDone says that the setup of the first login is done, in the app or on the web.
+	SetupDone bool `json:"setup_done"`
 	// ManageTags says whether the app offers to rename, merge and delete tags under Settings.
 	ManageTags bool `json:"manage_tags"`
 }
@@ -416,12 +420,32 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u access.User) {
 	if s.deps.Store != nil {
 		_ = s.deps.Store.SeeUser(r.Context(), u.ID, u.Name)
 	}
+	done := false
+	if s.deps.Store != nil {
+		v, err := s.deps.Store.Meta(r.Context(), setupDoneKey(u))
+		done = err == nil && v != ""
+	}
 	manage := u.Admin
 	if !manage && s.deps.Store != nil {
 		p, err := s.permission(r.Context(), u)
 		manage = err == nil && p.ManageTags // a failure to read it only hides the choice
 	}
-	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, ManageTags: manage})
+	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, SetupDone: done, ManageTags: manage})
+}
+
+func setupDoneKey(u access.User) string { return "setup_done:" + u.ID }
+
+// setupDone notes that the user has been through the setup of the first login, or put it off.
+func (s *Server) setupDone(w http.ResponseWriter, r *http.Request, u access.User) {
+	if s.deps.Store == nil {
+		writeError(w, http.StatusServiceUnavailable, "PhotoPack cannot keep settings yet")
+		return
+	}
+	if err := s.deps.Store.SetMeta(r.Context(), setupDoneKey(u), "1"); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not be saved")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // visibleFolders returns the attached folders the user may read, with the user's rights.
@@ -507,6 +531,9 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 	visible, err := s.visibleFolders(r, u)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
+	if !s.onlyPerson(w, r, visible) {
 		return
 	}
 	q := r.URL.Query()

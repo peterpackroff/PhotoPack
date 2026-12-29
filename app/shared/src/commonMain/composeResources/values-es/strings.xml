@@ -18,6 +18,9 @@
     <string name="places_search_icon">Buscar</string>
     <string name="places_all">Todos</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Galería</string>
+    <string name="places_device_photos">Fotos de este dispositivo</string>
+    <string name="places_own_photos">Fotos en PhotoPack</string>
     <string name="places_fold">Plegar</string>
     <string name="places_unfold">Desplegar</string>
     <string name="geotags_map">Mapa</string>
@@ -65,6 +68,7 @@
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">¿Quién es?</string>
     <string name="training_name_hint">Nombre</string>
+    <string name="saving">Guardando...</string>
     <string name="training_save">Guardar</string>
     <string name="training_skip">Omitir</string>
     <string name="training_ignore_person">Ignorar persona para siempre</string>
@@ -468,6 +472,22 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vídeo</string>
+    <string name="people_groups">Grupos</string>
+    <string name="people_group_new">+ Nuevo grupo</string>
+    <string name="people_group_name">Nombre del grupo</string>
+    <string name="people_group_add">+ Añadir personas</string>
+    <string name="people_group_from">De %1$s</string>
+    <string name="people_group_delete">Eliminar grupo</string>
+    <string name="people_group_delete_ask">¿Eliminar el grupo “%1$s”? Las personas y las fotos se conservan.</string>
+    <string name="people_group_remove">Quitar del grupo</string>
+    <string name="recycle_rules_note">Las fotos que eliminas en PhotoPack van a la papelera. Elige cómo se vacía. Las fotos que quitan estas reglas se eliminan definitivamente.</string>
+    <string name="recycle_rules_older">Eliminar cuando tengan más de</string>
+    <string name="recycle_rules_size">Eliminar las más antiguas cuando ocupen más de</string>
+    <string name="recycle_rules_count">Eliminar las más antiguas cuando haya más de</string>
+    <string name="recycle_rules_days">%1$d días</string>
+    <string name="recycle_rules_photos">%1$d fotos</string>
+    <string name="recycle_rules_warning">Las fotos afectadas por estas reglas se eliminarán definitivamente. No se puede deshacer.</string>
+    <string name="recycle_rules_not_saved">No se pudieron guardar las opciones.</string>
     <string name="face_heading">Face ID</string>
     <string name="face_every">Usar Face ID cada vez que abras PhotoPack</string>
     <string name="face_once">Solo se preguntará una vez en este dispositivo tras iniciar sesión.</string>
@@ -485,6 +505,14 @@
     <string name="sort_deleted">Fecha de eliminación</string>
     <string name="view_list">Lista</string>
     <string name="view_grid">Cuadrícula</string>
+    <string name="action_convert">Convertir a jpg</string>
+    <string name="action_converted">%1$d convertidas.</string>
+    <string name="action_convert_failed">%1$d convertidas, %2$d no se pudieron convertir.</string>
+    <string name="heic_note">Las imágenes HEIC de Apple pueden verse borrosas en la vista previa. Pulsa + con las imágenes seleccionadas y elige "Convertir a jpg".</string>
+    <string name="settings_converted_local">Convertir a jpg: la imagen se guarda solo en tu teléfono.</string>
+    <string name="setup_help_convert">Las imágenes en el formato HEIC de Apple pueden verse borrosas. Selecciónalas, pulsa + y elige "Convertir a jpg". PhotoPack crea entonces una versión JPG nítida en la caché. La imagen se guarda solo en tu teléfono. El original y el servidor no cambian. Al vaciar la caché también se eliminan las versiones JPG.</string>
+    <string name="close">Cerrar</string>
+    <string name="filter_persons">Personas</string>
     <string name="settings_section_tags">Etiquetas</string>
     <string name="settings_manage_tags">Gestionar etiquetas</string>
     <string name="tag_admin_off">La escritura en los archivos está desactivada, así que las etiquetas no se pueden cambiar.</string>
@@ -510,5 +538,5 @@
     <string name="setup_after_admin">Como administrador puedes cambiar el nombre, combinar y eliminar etiquetas. Lo encuentras en Ajustes, abajo del todo en Etiquetas.</string>
     <string name="setup_after_allowed">Tienes permiso para cambiar el nombre, combinar y eliminar etiquetas. Lo encuentras en Ajustes, abajo del todo en Etiquetas.</string>
     <string name="setup_after_change">Todo lo que has elegido aquí se puede cambiar más tarde en Ajustes.</string>
-    <string name="setup_after_people">En Ajustes, en Personas, también puedes elegir en cuántas fotos debe aparecer una persona para que se sugiera, y si solo se sugieren caras de frente.</string>
+    <string name="setup_after_more">En Ajustes también puedes vaciar la caché y ver cuántas fotos se han subido.</string>
 </resources>

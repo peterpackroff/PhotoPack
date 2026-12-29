@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.people
 
+import io.github.vandmollevej.photopack.net.PeopleGroup
 import io.github.vandmollevej.photopack.net.FaceModels
 import io.github.vandmollevej.photopack.net.FacePage
 import io.github.vandmollevej.photopack.net.NameResult
@@ -51,6 +52,32 @@ internal class FakeSource : PeopleSource {
 
     /** When set, an answer that joins groups waits for it, so a test can ask twice while the first is on its way. */
     var gate: CompletableDeferred<Unit>? = null
+
+    var groupList = mutableListOf<PeopleGroup>()
+
+    override suspend fun groups(): PeopleResult<List<PeopleGroup>> = PeopleResult.Ok(groupList.toList())
+
+    override suspend fun createGroup(name: String): PeopleResult<String> {
+        calls += "createGroup $name"
+        groupList += PeopleGroup("g${groupList.size + 1}", name, mine = true, ownerName = "me", people = emptyList())
+        return PeopleResult.Ok(groupList.last().id)
+    }
+
+    override suspend fun renameGroup(groupId: String, name: String): PeopleResult<Unit> {
+        calls += "renameGroup $groupId $name"
+        return PeopleResult.Ok(Unit)
+    }
+
+    override suspend fun deleteGroup(groupId: String): PeopleResult<Unit> {
+        calls += "deleteGroup $groupId"
+        groupList.removeAll { it.id == groupId }
+        return PeopleResult.Ok(Unit)
+    }
+
+    override suspend fun setGroupMember(groupId: String, personId: String, member: Boolean): PeopleResult<Unit> {
+        calls += "setGroupMember $groupId $personId $member"
+        return PeopleResult.Ok(Unit)
+    }
 
     override suspend fun status(): PeopleResult<PeopleStatus> {
         calls += "status"

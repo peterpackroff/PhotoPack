@@ -66,7 +66,7 @@ sealed interface ApiResult<out T> {
     data class Failed(val problem: Problem) : ApiResult<Nothing>
 }
 
-enum class ThumbSize(val wire: String) { Small("small"), Medium("medium"), Large("large") }
+enum class ThumbSize(val wire: String) { Small("small"), Medium("medium"), Large("large"), Zoom("zoom") }
 
 /** Square crops the picture on the server; Original keeps its shape. */
 enum class ThumbFit(val wire: String) { Square("square"), Original("original") }
@@ -117,6 +117,11 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         }
     }
 
+    /** Tells the server that the setup of the first login is done, so that the web page does not ask again. */
+    suspend fun setupDone() {
+        send(HttpMethod.Put, "/me/setup")
+    }
+
     /** The folders the user may see, with what the user may do in each. */
     suspend fun folders(): ApiResult<List<LibraryFolder>> = getJson("/folders") { element ->
         (element as? JsonArray)?.mapNotNull(::parseFolder)
@@ -139,11 +144,11 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     suspend fun places(): ApiResult<PlacesSummary> = getJson("/places") { parsePlaces(it) }
 
     /** [places] with the server's own text too, which the app keeps to show the list at once the next time. */
-    internal suspend fun placesWithText(): ApiResult<Pair<PlacesSummary, String>> =
-        getJson("/places") { element -> parsePlaces(element)?.let { it to element.toString() } }
+    internal suspend fun placesWithText(person: String? = null): ApiResult<Pair<PlacesSummary, String>> =
+        getJson("/places", query = listOfNotNull(person?.let { "person" to it })) { element -> parsePlaces(element)?.let { it to element.toString() } }
 
     /** Where the pins of the map go (requirement R61), with the server's own text to keep. */
-    internal suspend fun mapPoints(): ApiResult<Pair<List<MapPoint>, String>> = getJson("/places/map") { element ->
+    internal suspend fun mapPoints(person: String? = null): ApiResult<Pair<List<MapPoint>, String>> = getJson("/places/map", query = listOfNotNull(person?.let { "person" to it })) { element ->
         (element as? JsonArray)?.let { list -> list.mapNotNull(::parseMapPoint) to element.toString() }
     }
 
@@ -160,17 +165,26 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     suspend fun ownPlaces(): ApiResult<OwnPlaces> = getJson("/myplaces") { parseOwnPlaces(it) }
 
     /** Makes a place: a circle of [radius] metres round [position]. [address] is the one searched for, if any. */
-    suspend fun addOwnPlace(name: String, icon: String, position: PlacePosition, radius: Double, address: String?): ApiResult<OwnPlace> = postJson(
+    suspend fun addOwnPlace(
+        name: String,
+        icon: String,
+        position: PlacePosition,
+        radius: Double,
+        address: String?,
+        picture: String = "",
+    ): ApiResult<OwnPlace> = postJson(
         "/myplaces",
         JsonObject(
-            mapOf(
+            listOfNotNull(
                 "name" to JsonPrimitive(name),
                 "icon" to JsonPrimitive(icon),
                 "latitude" to JsonPrimitive(position.latitude),
                 "longitude" to JsonPrimitive(position.longitude),
                 "radius" to JsonPrimitive(radius),
                 "address" to JsonPrimitive(address.orEmpty()),
-            ),
+                // Only sent when there is one: a server from before does not know the field.
+                if (picture.isEmpty()) null else "picture" to JsonPrimitive(picture),
+            ).toMap(),
         ).toString(),
     ) { parseOwnPlace(it) }
 
@@ -523,5 +537,6 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         sharedWithMe = o["shared_with_me"].asBool() == true,
         sharedByMe = o["shared_by_me"].asBool() == true,
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
+        heic = o["name"].asText().orEmpty().lowercase().let { it.endsWith(".heic") || it.endsWith(".heif") },
     )
 }

@@ -1,8 +1,11 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.geometry.Rect
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.vandmollevej.photopack.domain.AlbumOrder
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.FoundKind
 import io.github.vandmollevej.photopack.domain.inside
@@ -170,7 +173,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newShare by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(ViewMode.Filled) }
-    var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Date) }
+    var albumSort by remember { mutableStateOf(AlbumOrder.of(services.store.read(AlbumSortKey))) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var tagging by remember { mutableStateOf<Photo?>(null) }
@@ -275,6 +278,18 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val actions = remember(onLogout) { MenuActions(onOpen = { route = it }, onLogOut = onLogout) }
 
+    // Narrows the photos to one person, or back to all; the list changes when their photos are known.
+    fun choosePerson(person: Person?) {
+        selection = Selection()
+        if (person == null) {
+            view = view.copy(person = null, personPhotos = emptySet())
+        } else {
+            scope.launch {
+                val ids = photosOf(services, person).map { it.id }.toSet()
+                view = view.copy(person = person.id, personPhotos = ids)
+            }
+        }
+    }
     fun show(next: FooterTool) {
         tab = next
         openAlbum = null
@@ -290,8 +305,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         albums.open(album.folderId, album.path)
     }
     fun sortAlbums(next: AlbumSort) {
-        albumSort = next
-        services.store.write(AlbumSortKey, next.name)
+        albumSort = albumSort.chose(next)
+        services.store.write(AlbumSortKey, albumSort.stored)
     }
     // Back goes one folder up, and from a folder at the top to the list of albums.
     fun closeAlbum(album: FooterItem.Pinned) {
@@ -314,6 +329,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var albumSearchOpen by remember { mutableStateOf(false) }
     var albumFilterOpen by remember { mutableStateOf(false) }
     var albumSortOpen by remember { mutableStateOf(false) }
+    var albumSortAt by remember { mutableStateOf(Rect.Zero) }
     var albumText by remember { mutableStateOf("") }
     var albumKind by remember { mutableStateOf<SearchKind?>(null) }
     val closeAlbumSearch = {
@@ -399,6 +415,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         LibraryMessage(state, onRetry = library::retry, modifier = Modifier.padding(top = barHeight).padding(EdgePadding))
                                     }
                                     val shown = remember(state.photos, view) { view.apply(state.photos) }
+                                    // Android shows the note until it is closed, when there are HEIC photos.
+                                    var noteClosed by remember { mutableStateOf(services.store.read(HeicNoteClosed) != null) }
+                                    val hasHeic = remember(state.photos) { state.photos.any { it.heic } }
+                                    val note = convertsHeic && !noteClosed && hasHeic
+                                    if (note) {
+                                        HeicNote(
+                                            onClose = {
+                                                services.store.write(HeicNoteClosed, "true")
+                                                noteClosed = true
+                                            },
+                                            modifier = Modifier.padding(top = if (state.phase == LibraryPhase.Failed) 0.dp else barHeight).padding(horizontal = EdgePadding),
+                                        )
+                                    }
                                     if (shown.isEmpty()) {
                                         Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(top = if (state.phase == LibraryPhase.Failed) 0.dp else barHeight).padding(EdgePadding))
                                     }
@@ -423,7 +452,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         bottomPadding = footerHeight,
                                         modifier = Modifier.weight(1f).hazeSource(topGlass),
                                         // Under a message the photos begin where it ends.
-                                        topPadding = if (state.phase == LibraryPhase.Failed || shown.isEmpty()) 0.dp else barHeight,
+                                        topPadding = if (state.phase == LibraryPhase.Failed || shown.isEmpty() || note) 0.dp else barHeight,
                                         period = period,
                                         columns = view.columns,
                                     )
@@ -436,6 +465,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         }
                         TopFade(topGlass, statusTop)
                         LibraryBar(
+                            filtered = view.filter != ItemFilter.All || view.person != null,
                             onSort = { sortOpen = true },
                             onSearch = {
                                 selection = Selection()
@@ -472,7 +502,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     Row(Modifier.align(Alignment.TopEnd).padding(end = EdgePadding, top = statusTop), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Only an album with folders in it has something to order.
                         if (inside.isNotEmpty()) {
-                            CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = { albumSortOpen = true }, selected = albumSortOpen)
+                            SortButton(albumSortOpen) {
+                                albumSortAt = it
+                                albumSortOpen = true
+                            }
                         }
                         ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
@@ -542,7 +575,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
 
             if (editing) {
-                FooterEditor(albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false },
+                FooterEditor(services, albumsState.albums, thumbnails, rememberSearchable(services, true), faces, albumSort, ::sortAlbums, drag, onAdd = { keep(footer.add(it)) }, onDrop = { drop(reach) }, onDone = { editing = false },
                     noAlbums = if (albumsState.albums.isEmpty()) {
                         { modifier -> Box(modifier) { NoAlbums(albumsState, albums::refresh) } }
                     } else {
@@ -681,7 +714,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         if (albumSearchOpen && !albumFilterOpen) {
             val found = rememberSearchable(services, true)
-            AlbumSearchBox(albumText, { albumText = it }, albumKind, onFilter = { albumFilterOpen = true }, onClose = closeAlbumSearch) { modifier ->
+            AlbumSearchBox(
+                albumText,
+                { albumText = it },
+                albumKind,
+                onClose = closeAlbumSearch,
+                menu = { close ->
+                    AlbumFilterRows(services, albumKind, { albumKind = it; albumText = ""; close() }) { person ->
+                        close()
+                        closeAlbumSearch()
+                        scope.launch { foundList = person.name.orEmpty() to photosOf(services, person) }
+                    }
+                },
+            ) { modifier ->
                 ShortcutGrid(albumKind ?: SearchKind.Albums, albumText, albumsState.albums, found, thumbnails, faces, albumSort, modifier) { item ->
                     Modifier.clickable(role = Role.Button) {
                         closeAlbumSearch()
@@ -691,11 +736,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
         if (albumSortOpen) {
-            SortBox(
-                listOf(
-                    stringResource(Res.string.sort_date) to (albumSort == AlbumSort.Date),
-                    stringResource(Res.string.sort_name) to (albumSort == AlbumSort.Name),
-                ),
+            ArrowSortBox(
+                albumSortAt,
+                listOf(stringResource(Res.string.sort_date), stringResource(Res.string.sort_name)),
+                chosen = if (albumSort.by == AlbumSort.Date) 0 else 1,
+                ascending = albumSort.ascending,
                 onChoose = {
                     sortAlbums(if (it == 0) AlbumSort.Date else AlbumSort.Name)
                     albumSortOpen = false
@@ -712,6 +757,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     albumFilterOpen = false
                 },
                 onDismiss = { albumFilterOpen = false },
+                services = services,
+                onPerson = { person ->
+                    closeAlbumSearch()
+                    scope.launch { foundList = person.name.orEmpty() to photosOf(services, person) }
+                },
                 onChoose = {
                     albumKind = it
                     albumText = ""
@@ -769,10 +819,29 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     sortPart = SortPart.Order
                     sortOpen = true
                 },
-                onFilter = {
-                    sortPart = SortPart.Filter
-                    sortOpen = true
+                filterMenu = { close ->
+                    PersonChoices(services, view.person) { person ->
+                        close()
+                        closeSearch()
+                        choosePerson(person)
+                    }
+                    SearchKind.entries.filter { it != SearchKind.People }.forEach {
+                        MenuRow(stringResource(it.title), filled = it == searchKind) {
+                            searchKind = it.takeIf { k -> k != searchKind }
+                            close()
+                        }
+                    }
+                    BoxDivider()
+                    ItemFilter.entries.forEach {
+                        MenuRow(stringResource(it.title), filled = view.filter == it) {
+                            view = view.copy(filter = it)
+                            selection = Selection()
+                            close()
+                            closeSearch()
+                        }
+                    }
                 },
+                filtered = view.filter != ItemFilter.All || view.person != null,
                 sorting = false,
                 onClose = closeSearch,
                 header = {
@@ -826,6 +895,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     sortPart = SortPart.All
                 },
                 part = sortPart,
+                persons = {
+                    PersonChoices(services, view.person) { person ->
+                        sortOpen = false
+                        searchOpen = false
+                        choosePerson(person)
+                    }
+                },
                 header = if (tab == FooterTool.Photos) {
                     {
                         LibraryBar(
@@ -988,6 +1064,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             }
                         },
                         onDuplicate = { act { services.api.duplicate(it) } },
+                        onConvert = targets.filter { it.heic }.takeIf { convertsHeic && it.isNotEmpty() }?.let { photos ->
+                            {
+                                plusBox = null
+                                selection = Selection()
+                                scope.launch {
+                                    var done = 0
+                                    photos.forEach { if (services.thumbnails.convert(it.id, it.turn)) done++ }
+                                    actionMessage = if (done == photos.size) {
+                                        getString(Res.string.action_converted, done)
+                                    } else {
+                                        getString(Res.string.action_convert_failed, done, photos.size - done)
+                                    }
+                                }
+                            }
+                        },
                         onShare = {
                             sharing = actionIds
                             selection = Selection()
@@ -1087,6 +1178,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // The sync's questions cover the photos, but not a screen that is open.
         val syncSettings by services.sync.settings.collectAsState()
         if (syncSettings.setupSeen) SyncPrompts(services)
+        // Told again at every start, also for a setup from before the server kept it.
+        LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
 
         // Last, so that it covers everything, the footer included.
         route?.let {
