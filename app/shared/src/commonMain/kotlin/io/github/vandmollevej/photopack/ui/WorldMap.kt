@@ -144,7 +144,11 @@ internal fun WorldMap(
                         .clickable(role = Role.Button) { onPlace(place) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, contentDescription = place.name, tint = PhotoPackColors.Cream)
+                    if (place.picture.isNotEmpty()) {
+                        PlacePicture(place.picture, Modifier.fillMaxSize(), place.name)
+                    } else {
+                        Icon(icon, contentDescription = place.name, tint = PhotoPackColors.Cream)
+                    }
                 }
             }
         }

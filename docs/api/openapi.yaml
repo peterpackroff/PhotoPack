@@ -574,7 +574,7 @@ paths:
         - $ref: "#/components/parameters/PhotoId"
         - name: size
           in: query
-          schema: { type: string, enum: [small, medium, large], default: medium }
+          schema: { type: string, enum: [small, medium, large, zoom], default: medium }
         - name: fit
           in: query
           description: square crops the thumbnail, original keeps the aspect ratio.
@@ -1084,6 +1084,71 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /people-groups:
+    get:
+      summary: The groups of people that the user sees, by name.
+      description: The user's own groups, and those of others that hold someone who is on photos in shared folders (then only those people, and read only).
+      responses:
+        "200":
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        mine: { type: boolean }
+                        owner_name: { type: string }
+                        people: { type: array, items: { type: object, description: "A person, as in GET /people." } }
+    post:
+      summary: Make a group.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string } } }
+      responses:
+        "200": { description: "{ id }" }
+        "400": { description: The name is not valid. }
+  /people-groups/{groupId}:
+    parameters:
+      - { name: groupId, in: path, required: true, schema: { type: string } }
+    delete:
+      summary: Delete the user's own group. The people and photos stay.
+      responses:
+        "200": { description: Deleted. }
+        "404": { description: Not a group of the user. }
+  /people-groups/{groupId}/name:
+    parameters:
+      - { name: groupId, in: path, required: true, schema: { type: string } }
+    post:
+      summary: Rename the user's own group.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string } } }
+      responses:
+        "200": { description: Renamed. }
+        "404": { description: Not a group of the user. }
+  /people-groups/{groupId}/people/{personId}:
+    parameters:
+      - { name: groupId, in: path, required: true, schema: { type: string } }
+      - { name: personId, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Put a named person into the user's own group.
+      responses:
+        "200": { description: Added. }
+        "404": { description: Not a group of the user, or not a named person that the user sees. }
+    delete:
+      summary: Take a person out of the user's own group.
+      responses:
+        "200": { description: Removed. }
+        "404": { description: Not a group of the user, or not a named person that the user sees. }
   /people/status:
     get:
       tags: [people]

@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.people
 
+import io.github.vandmollevej.photopack.net.PeopleGroup
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.PeopleStatus
@@ -194,5 +197,67 @@ class PersonPhotosController(
 
     private companion object {
         const val MAX_PAGES = 200
+    }
+}
+
+data class GroupsState(
+    val groups: List<PeopleGroup> = emptyList(),
+    /** Why the last change or reading did not work. */
+    val problem: Problem? = null,
+)
+
+/**
+ * The groups of people. Every change is saved on the server at once, one after the other, and the groups are read again
+ * after it. A server without groups (an older one) simply has none.
+ */
+class GroupsController(
+    private val source: PeopleSource,
+    private val scope: CoroutineScope,
+) {
+    private val mutableState = MutableStateFlow(GroupsState())
+    private val order = Mutex()
+
+    val state: StateFlow<GroupsState> = mutableState.asStateFlow()
+
+    fun load() {
+        scope.launch { order.withLock { read(null) } }
+    }
+
+    /** Makes a group, puts [member] into it when given, and hands the new id to [made]. */
+    fun create(name: String, member: String? = null, made: (String) -> Unit = {}) {
+        if (name.isBlank()) return
+        scope.launch {
+            order.withLock {
+                when (val result = source.createGroup(name.trim())) {
+                    is PeopleResult.Ok -> {
+                        val added = member?.let { source.setGroupMember(result.value, it, true) }
+                        read((added as? PeopleResult.Failed)?.problem)
+                        made(result.value)
+                    }
+                    is PeopleResult.Failed -> read(result.problem)
+                    PeopleResult.NotSetUp -> read(Problem.ServerVersion)
+                }
+            }
+        }
+    }
+
+    fun rename(groupId: String, name: String) {
+        if (name.isNotBlank()) change { source.renameGroup(groupId, name.trim()) }
+    }
+
+    fun delete(groupId: String) = change { source.deleteGroup(groupId) }
+
+    fun setMember(groupId: String, personId: String, member: Boolean) = change { source.setGroupMember(groupId, personId, member) }
+
+    private fun change(call: suspend () -> PeopleResult<Unit>) {
+        scope.launch { order.withLock { read((call() as? PeopleResult.Failed)?.problem) } }
+    }
+
+    private suspend fun read(problem: Problem?) {
+        when (val result = source.groups()) {
+            is PeopleResult.Ok -> mutableState.value = GroupsState(result.value, problem)
+            is PeopleResult.Failed -> mutableState.update { it.copy(problem = problem ?: result.problem.takeIf { p -> p != Problem.ServerVersion }) }
+            PeopleResult.NotSetUp -> {}
+        }
     }
 }

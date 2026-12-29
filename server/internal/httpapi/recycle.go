@@ -3,6 +3,9 @@ package httpapi
 // What a user has deleted through PhotoPack and that still lies in the recycle bin of its shared folder (DSM's
 // "#recycle"). Each user sees, and can put back, only what that user deleted. It also takes the right to delete in the
 // folder and to read the folder that a file came from; putting back takes the right to upload too.
+//
+// A user may turn on rules that empty the recycle bin of what that user deleted. Nothing is removed for a user who has not
+// turned one on, and only files that the user deleted through PhotoPack are removed, for good.
 // The user can also delete those files for good, one by one or all of them.
 
 import (
@@ -74,6 +77,146 @@ func (s *Server) recycleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/recycle/thumbnail", s.withUser(s.recycleThumbnail))
 	mux.HandleFunc("POST /api/v1/recycle/restore", s.withUser(s.recycleRestore))
 	mux.HandleFunc("POST /api/v1/recycle/purge", s.withUser(s.recyclePurge))
+	mux.HandleFunc("GET /api/v1/recycle/rules", s.withUser(s.recycleRulesGet))
+	mux.HandleFunc("PUT /api/v1/recycle/rules", s.withUser(s.recycleRulesPut))
+}
+
+// The choices of the rules, the same in the app and on the web page. 0 is off.
+var (
+	ruleDays      = []int{0, 30, 90, 180, 365}
+	ruleGigabytes = []int{0, 1, 5, 10, 50}
+	rulePhotos    = []int{0, 100, 500, 1000, 5000}
+)
+
+func (s *Server) recycleRulesGet(w http.ResponseWriter, r *http.Request, u access.User) {
+	rules, err := s.deps.Store.RecycleRulesOf(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the settings")
+		return
+	}
+	writeJSON(w, http.StatusOK, rules)
+}
+
+func (s *Server) recycleRulesPut(w http.ResponseWriter, r *http.Request, u access.User) {
+	var rules store.RecycleRules
+	if !decodeJSON(w, r, &rules) {
+		return
+	}
+	if !slices.Contains(ruleDays, rules.Days) || !slices.Contains(ruleGigabytes, rules.Gigabytes) || !slices.Contains(rulePhotos, rules.Photos) {
+		writeError(w, http.StatusBadRequest, "there is no such choice")
+		return
+	}
+	if err := s.deps.Store.SaveRecycleRules(r.Context(), u.ID, rules); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save the settings")
+		return
+	}
+	select {
+	case s.emptyNow <- struct{}{}:
+	default:
+	}
+	writeJSON(w, http.StatusOK, rules)
+}
+
+// EmptyRecycleBins applies the rules of the users now, every hour and when rules are saved, until ctx ends.
+func (s *Server) EmptyRecycleBins(ctx context.Context) {
+	if s.deps.Store == nil {
+		return
+	}
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		if err := s.emptyByRules(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("recycle bin: could not be emptied: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		case <-s.emptyNow:
+		}
+	}
+}
+
+// binned is a deleted file that lies in the recycle bin, with the room that it and the video of its Live Photo take.
+type binned struct {
+	item  store.Recycled
+	bytes int64
+}
+
+// overRules returns what the rules remove, of files listed newest first. Each rule counts for itself: a file goes when one
+// of them takes it, and the newest are the ones that stay within a number or a size.
+func overRules(files []binned, rules store.RecycleRules, now time.Time) []binned {
+	var out []binned
+	var total int64
+	limit := int64(rules.Gigabytes) << 30
+	for i, f := range files {
+		total += f.bytes
+		old := rules.Days > 0 && f.item.DeletedAt.Before(now.AddDate(0, 0, -rules.Days))
+		many := rules.Photos > 0 && i >= rules.Photos
+		big := rules.Gigabytes > 0 && total > limit
+		if old || many || big {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func (s *Server) emptyByRules(ctx context.Context) error {
+	users, err := s.deps.Store.AllRecycleRules(ctx)
+	if err != nil {
+		return err
+	}
+	for userID, rules := range users {
+		if err := s.emptyFor(ctx, userID, rules); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) emptyFor(ctx context.Context, userID string, rules store.RecycleRules) error {
+	if !rules.On() {
+		return nil
+	}
+	// A file is not removed while it is being put back.
+	s.moveMu.Lock()
+	defer s.moveMu.Unlock()
+	all, err := s.deps.Store.RecycledBy(ctx, userID)
+	if err != nil {
+		return err
+	}
+	folders := map[string]store.Folder{}
+	var files []binned
+	for _, r := range all {
+		f, ok := folders[r.FolderID]
+		if !ok {
+			if f, err = s.deps.Store.Folder(ctx, r.FolderID); errors.Is(err, store.ErrNotFound) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			folders[r.FolderID] = f
+		}
+		if !inBin(f, r) {
+			continue
+		}
+		b := binned{item: r, bytes: r.Size}
+		if r.VideoPath != "" && fs.ValidPath(r.VideoPath) {
+			if info, err := os.Lstat(filepath.Join(recycleRoot(f.RootPath), filepath.FromSlash(r.VideoPath))); err == nil && info.Mode().IsRegular() {
+				b.bytes += info.Size()
+			}
+		}
+		files = append(files, b)
+	}
+	for _, b := range overRules(files, rules, s.now()) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if why := s.purgeOne(ctx, folders[b.item.FolderID], b.item); why != "" {
+			log.Printf("recycle bin: a file stays: %s", why)
+		}
+	}
+	return nil
 }
 
 // recycleRoot is where the deleted files of an attached folder lie: the recycle bin is at the root of the shared

@@ -18,7 +18,8 @@ import java.io.File
  * the photo is not put in the gallery. The app asks for no camera permission of its own: the camera app that takes the photo has it.
  */
 @Composable
-actual fun rememberCameraLauncher(onResult: (CameraResult) -> Unit): () -> Unit {
+actual fun rememberCameraLauncher(onPhoto: ((path: String) -> Unit)?, onResult: (CameraResult) -> Unit): () -> Unit {
+    val photo by rememberUpdatedState(onPhoto)
     val context = LocalContext.current
     val latest by rememberUpdatedState(onResult)
     var pending by remember { mutableStateOf<File?>(null) }
@@ -26,6 +27,7 @@ actual fun rememberCameraLauncher(onResult: (CameraResult) -> Unit): () -> Unit 
         val file = pending
         pending = null
         if (taken) {
+            if (file != null) photo?.invoke(file.absolutePath)
             latest(CameraResult.Saved)
         } else {
             file?.delete()

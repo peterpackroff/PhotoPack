@@ -1,5 +1,11 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.LaunchedEffect
+import io.github.vandmollevej.photopack.people.GroupsController
+import io.github.vandmollevej.photopack.resources.people_group_name
+import io.github.vandmollevej.photopack.resources.people_group_new
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +61,7 @@ import org.jetbrains.compose.resources.stringResource
  * ([FaceTrainingScreen]). A tap on a person opens the photos that the person is in. What is shown rests only on the folders
  * that the user may read in DSM: the server sees to that. [services] holds the server, the library and the thumbnails.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -68,17 +75,26 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
     val state by controller.state.collectAsState()
     var open by remember { mutableStateOf<Person?>(null) }
     var training by remember { mutableStateOf(false) }
+    val groups = remember(source) { GroupsController(source, scope) }
+    LaunchedEffect(groups) { groups.load() }
+    val groupState by groups.state.collectAsState()
+    var openGroup by remember { mutableStateOf<String?>(null) }
+    var naming by remember { mutableStateOf(false) }
+    val group = groupState.groups.firstOrNull { it.id == openGroup }
 
     val person = open
     when {
         training -> FaceTrainingScreen(services, onBack = {
             training = false
             controller.retry() // what was answered has changed the people
+            groups.load()
         })
         person != null -> PersonPage(services, source, faces, person, onBack = {
             open = null
             controller.retry() // a face may have been taken out, or the person renamed
+            groups.load()
         })
+        group != null -> GroupPage(group, state.people, faces, groups, onOpen = { open = it }, onBack = { openGroup = null })
         else -> ScreenFrame(
             title = Res.string.menu_people,
             onBack = onBack,
@@ -102,7 +118,21 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
                 onOpen = { open = it },
                 onRetry = controller::retry,
                 onTrain = { training = true },
-            )
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        groupState.groups.forEach { QuietTextPill(it.name, { openGroup = it.id }) }
+                        QuietPill(Res.string.people_group_new, { naming = !naming })
+                    }
+                    if (naming) {
+                        GroupNameField(Res.string.people_group_name) { name ->
+                            naming = false
+                            groups.create(name) { openGroup = it }
+                        }
+                    }
+                    groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+                }
+            }
         }
     }
 }
@@ -119,6 +149,7 @@ private fun PeopleContent(
     onOpen: (Person) -> Unit,
     onRetry: () -> Unit,
     onTrain: () -> Unit,
+    groupsHeader: @Composable () -> Unit,
 ) {
     val centred = Modifier.fillMaxSize().padding(EdgePadding)
     when {
@@ -141,7 +172,7 @@ private fun PeopleContent(
                 Message(Res.string.people_none_identified)
                 PillButton(Res.string.menu_face_training, onTrain)
             }
-        else -> PeopleGrid(state, faces, onOpen, onRetry)
+        else -> PeopleGrid(state, faces, onOpen, onRetry, groupsHeader)
     }
 }
 
@@ -151,6 +182,7 @@ private fun PeopleGrid(
     faces: FaceImageLoader<ImageBitmap>,
     onOpen: (Person) -> Unit,
     onRetry: () -> Unit,
+    groupsHeader: @Composable () -> Unit,
 ) {
     val status = state.status
     LazyVerticalGrid(
@@ -170,6 +202,7 @@ private fun PeopleGrid(
                     Text(stringResource(Res.string.people_working), color = PhotoPackColors.Brown)
                     Text(stringResource(Res.string.people_progress, status.photosDone, status.photosTotal), color = PhotoPackColors.Brown)
                 }
+                if (state.phase == PeoplePhase.Ready) groupsHeader()
             }
         }
         items(state.people, key = { it.id }) { person ->

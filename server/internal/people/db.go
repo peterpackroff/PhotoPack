@@ -95,6 +95,20 @@ CREATE TABLE IF NOT EXISTS preferences(
   user TEXT PRIMARY KEY,
   min_photos INTEGER NOT NULL
 );
+-- The groups of people that users make. Nothing but their owner changes them: not a new version, and not wiping the faces.
+CREATE TABLE IF NOT EXISTS groups_of_people(
+  id TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  owner_name TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_members(
+  group_id TEXT NOT NULL REFERENCES groups_of_people(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  PRIMARY KEY(group_id, person_id)
+);
 CREATE TABLE IF NOT EXISTS decisions(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,

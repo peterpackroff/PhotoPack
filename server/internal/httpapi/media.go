@@ -29,8 +29,8 @@ import (
 // thumbVersion goes into the cache key, so changing how thumbnails are made never serves old ones.
 const thumbVersion = 1
 
-// thumbSizes are the sizes a client may ask for: the longest side in pixels.
-var thumbSizes = map[string]int{"small": 200, "medium": 400, "large": 1000}
+// thumbSizes are the sizes a client may ask for: the longest side in pixels. "zoom" is for a picture that is zoomed into.
+var thumbSizes = map[string]int{"small": 200, "medium": 400, "large": 1000, "zoom": 4096}
 
 // contentTypes are the types the server answers with. They are set from the file name, never guessed from the
 // content, and responses carry nosniff, so a file can never be shown as something it is not.
@@ -130,7 +130,7 @@ func thumbQuery(r *http.Request) (size int, fit thumb.Fit, msg string) {
 	}
 	size, ok := thumbSizes[sizeName]
 	if !ok {
-		return 0, 0, "size must be small, medium or large"
+		return 0, 0, "size must be small, medium, large or zoom"
 	}
 	fit = thumb.FitOriginal
 	switch q.Get("fit") {
@@ -264,20 +264,44 @@ func renderFrom(folder store.Folder, p store.Photo, variants []thumbVariant) ([]
 		opts[i] = thumb.Options{Size: v.size, Fit: v.fit}
 		size = max(size, v.size)
 	}
-	for _, rel := range synologyThumbs(p.RelPath, size) {
-		f, err := pathsafe.Open(folder.RootPath, rel)
-		if err != nil {
-			continue
+	readable := p.Media != "video" && thumbnailable[extOf(p.RelPath)]
+	fromDSM := func() [][]byte {
+		for _, rel := range synologyThumbs(p.RelPath, size) {
+			f, err := pathsafe.Open(folder.RootPath, rel)
+			if err != nil {
+				continue
+			}
+			data, err := thumb.RenderAll(f, facecv.Turned(1, turn), opts)
+			f.Close()
+			if err == nil {
+				return data
+			}
 		}
-		data, err := thumb.RenderAll(f, facecv.Turned(1, turn), opts)
-		f.Close()
-		if err == nil {
+		return nil
+	}
+	// DSM's thumbnails are about 1280 pixels, so a bigger one is made from the original, and from DSM's only when
+	// the original cannot be read.
+	bigger := size > thumbSizes["large"]
+	if !bigger || !readable {
+		if data := fromDSM(); data != nil {
 			return data, nil
 		}
 	}
-	if p.Media == "video" || !thumbnailable[extOf(p.RelPath)] {
+	if !readable {
 		return nil, thumb.ErrUnsupported
 	}
+	if bigger {
+		if data, err := renderOriginal(folder, p, turn, opts); err == nil {
+			return data, nil
+		}
+		if data := fromDSM(); data != nil {
+			return data, nil
+		}
+	}
+	return renderOriginal(folder, p, turn, opts)
+}
+
+func renderOriginal(folder store.Folder, p store.Photo, turn int, opts []thumb.Options) ([][]byte, error) {
 	src, err := pathsafe.Open(folder.RootPath, p.RelPath)
 	if err != nil {
 		return nil, err

@@ -71,6 +71,7 @@ type Server struct {
 	prints     printQueue    // the files that wait to be hashed for finding duplicates
 	tagJobs    sync.WaitGroup
 	moveMu     sync.Mutex // one move of photos at a time, so that two of them cannot take the same name
+	emptyNow   chan struct{} // a user has saved rules for the recycle bin, which are then applied at once
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
 
@@ -89,7 +90,7 @@ func New(cfg config.Config, deps Deps) *Server {
 	s := &Server{
 		cfg: cfg, deps: deps, thumbSem: make(chan struct{}, maxThumbJobs),
 		warmSem: make(chan struct{}, 1), warmPace: 1, warmFailed: map[string]struct{}{},
-		prints: printQueue{wake: make(chan struct{}, 1)},
+		prints: printQueue{wake: make(chan struct{}, 1)}, emptyNow: make(chan struct{}, 1),
 	}
 	if cfg.DataDir != "" {
 		s.thumbDir = filepath.Join(cfg.DataDir, "thumbs")
@@ -502,6 +503,9 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 	visible, err := s.visibleFolders(r, u)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
+	if !s.onlyPerson(w, r, visible) {
 		return
 	}
 	q := r.URL.Query()

@@ -75,7 +75,7 @@ internal fun NotificationChoice(services: AppServices) {
         }
     }
 
-    Text(stringResource(Res.string.notify_intro), color = PhotoPackColors.Brown)
+    FieldLabel(Res.string.notify_intro)
     val ticked = chosen ?: return
 
     fun toggle(folderId: String, path: String) {

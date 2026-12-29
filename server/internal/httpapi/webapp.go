@@ -48,7 +48,12 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 				return
 			}
 			w.Header().Set("Content-Type", contentType)
-			w.Header().Set("Content-Security-Policy", webAppPolicy)
+			policy := webAppPolicy
+			if name == "app.js" {
+				// Only a worker goes by the policy of its own script: the one that reads HEIC may run WebAssembly.
+				policy = strings.Replace(policy, "script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'", 1)
+			}
+			w.Header().Set("Content-Security-Policy", policy)
 			w.Header().Set("Cache-Control", "no-cache")
 			_, _ = w.Write(data)
 		})
@@ -56,6 +61,8 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	file("/web", "index.html", "text/html; charset=utf-8")
 	file("/web/app.css", "app.css", "text/css; charset=utf-8")
 	file("/web/app.js", "app.js", "text/javascript; charset=utf-8")
+	file("/web/heif/libheif.js", "heif/libheif.js", "text/javascript; charset=utf-8")
+	file("/web/heif/libheif.wasm", "heif/libheif.wasm", "application/wasm")
 	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
 	file("/web/i18n.js", "i18n.js", "text/javascript; charset=utf-8")
 	file("/web/sw.js", "sw.js", "text/javascript; charset=utf-8")
