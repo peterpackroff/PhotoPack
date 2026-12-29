@@ -1,5 +1,13 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -18,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -44,6 +53,9 @@ import org.jetbrains.compose.resources.stringResource
 
 // UNSPECIFIED: no look has been given for buttons yet (see docs/DESIGN.md). This is the pill of the footer buttons.
 internal val PillHeight = 44.dp
+
+/** Tags and names, so that they are never taken for a button or a field. */
+internal val NameHeight = 40.dp
 
 /** The same pill as the footer buttons: blue with cream text. The caller sets its width. */
 @Composable
@@ -140,6 +152,45 @@ private fun LoadBar(fraction: Float?, modifier: Modifier) {
         }
     }
 }
+
+/** A picture that is fetched: [loading] until the answer is here, and then [image], or null when there is none. */
+internal class Picture(val image: ImageBitmap?, val loading: Boolean)
+
+@Composable
+internal fun rememberPicture(vararg keys: Any?, load: suspend () -> ImageBitmap?): State<Picture> =
+    produceState(Picture(null, true), *keys) { value = Picture(load(), false) }
+
+/**
+ * The gradient that runs over the place of a picture while it is fetched: See You Cal's skeleton, in the app's two
+ * colours. All of them on the screen go in step, as the clock of the frames sets where they are. Nothing is drawn until
+ * the second frame, so a picture that is already on the phone does not blink.
+ */
+@Composable
+internal fun Modifier.loadingGradient(loading: Boolean): Modifier {
+    if (!loading) return this
+    var time by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) {
+        withFrameMillis { }
+        while (true) withFrameMillis { time = it }
+    }
+    return drawBehind {
+        val now = time ?: return@drawBehind
+        val start = -2 * size.width * (1f - (now % GradientMillis) / GradientMillis.toFloat())
+        drawRect(
+            Brush.horizontalGradient(
+                0f to PhotoPackColors.Edge,
+                0.38f to PhotoPackColors.Edge,
+                0.5f to PhotoPackColors.Cream,
+                0.62f to PhotoPackColors.Edge,
+                1f to PhotoPackColors.Edge,
+                startX = start,
+                endX = start + 3 * size.width,
+            ),
+        )
+    }
+}
+
+private const val GradientMillis = 1400L
 
 // The owner's choice (2026-12-28), from a sketch.
 private val LoadBarHeight = 26.dp

@@ -172,5 +172,6 @@ internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean 
 
 @Composable
 private fun LoginButton(enabled: Boolean, onClick: () -> Unit) {
-    PillButton(Res.string.login_button, onClick, Modifier.fillMaxWidth(), enabled)
+    // More air above than between the fields, so that "Remember me" is not tapped instead.
+    PillButton(Res.string.login_button, onClick, Modifier.padding(top = 16.dp).fillMaxWidth(), enabled)
 }

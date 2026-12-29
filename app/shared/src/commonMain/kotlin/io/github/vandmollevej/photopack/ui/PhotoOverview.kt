@@ -117,6 +117,8 @@ fun PhotoOverview(
     top: List<@Composable () -> Unit> = emptyList(),
     /** Each title stands in a dividing line, as in the photos of a place. */
     ruledTitles: Boolean = false,
+    /** Room above the first photo, for a list that goes on under the status bar and the top buttons. */
+    topPadding: Dp = 0.dp,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
@@ -131,7 +133,7 @@ fun PhotoOverview(
         }
     }
     val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
-    val padding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding)
+    val padding = PaddingValues(start = 8.dp, top = topPadding, end = 8.dp, bottom = bottomPadding)
     val drag = remember { DragMarking<String>() }
     val ordered = remember(sections) { sections.flatMap { section -> section.photos.map { it.id } } }
     val cell: @Composable (Photo) -> Unit = { photo ->
@@ -219,7 +221,7 @@ fun PhotoOverview(
         }
         // A list that begins with albums has their scroll bar.
         if (top.isNotEmpty() && mode != ViewMode.ActualSize && mode != ViewMode.Adapted) {
-            ScrollBar(gridState, Modifier.matchParentSize().padding(bottom = bottomPadding))
+            ScrollBar(gridState, Modifier.matchParentSize().padding(top = topPadding, bottom = bottomPadding))
         }
     }
 }
@@ -316,9 +318,7 @@ private fun PhotoCell(
     val size = if (mode == ViewMode.Detail) ThumbSize.Large else ThumbSize.Medium
     // The request starts when the cell comes on the screen and is cancelled when it leaves, so scrolling fast does not queue
     // up pictures that nobody sees.
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn, fit, size, thumbnails) {
-        value = thumbnails?.load(photo.id, size, fit, photo.turn)
-    }
+    val picture by rememberPicture(photo.id, photo.turn, fit, size, thumbnails) { thumbnails?.load(photo.id, size, fit, photo.turn) }
     // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
     val tap by rememberUpdatedState(onTap)
     val frame = Modifier
@@ -335,8 +335,8 @@ private fun PhotoCell(
             detectHorizontalDragGestures { change, _ -> change.consume() }
         }
     Column(modifier) {
-        Box(frame) {
-            image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        Box(frame.loadingGradient(picture.loading && thumbnails != null)) {
+            picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             // While marking, each photo has a round circle at the top left: a cream ring, or blue with a cream tick when marked.
             if (selecting) MarkCircle(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
         }

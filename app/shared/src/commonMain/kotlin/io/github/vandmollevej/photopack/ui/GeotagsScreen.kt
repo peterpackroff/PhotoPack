@@ -591,8 +591,6 @@ private fun PlaceOfPhotos(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            // The first photos are here and the rest is on its way.
-            if (state.photos.isNotEmpty() && !state.photosComplete && state.photosPhase != GeotagsPhase.Failed) ShowLoading()
             when {
                 state.photos.isNotEmpty() -> PhotoOverview(
                     photos = state.photos,
