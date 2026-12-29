@@ -19,6 +19,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -84,7 +85,12 @@ internal fun TopFade(state: HazeState, statusTop: Dp, modifier: Modifier = Modif
     )
     Box(
         modifier.fillMaxWidth().height(end)
-            .hazeEffect(state, style) { mask = fade(Color.Black, 1f) }
+            .hazeEffect(state, style) {
+                mask = fade(Color.Black, 1f)
+                // Nothing can be read above the screen. Clamped there, the blur would smear the one top row of pixels down
+                // over the whole header, and that row changes with every pixel scrolled: the header flickered.
+                blurredEdgeTreatment = BlurredEdgeTreatment.Unbounded
+            }
             .background(fade(PhotoPackColors.Brown, TopFadeAlpha)),
     )
 }
