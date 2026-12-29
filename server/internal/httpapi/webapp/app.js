@@ -3183,7 +3183,8 @@ async function peopleOnPhoto(p, added) {
   let tags = [], face = '', mark = null;
   const img = h('img', { alt: p.name, draggable: false });
   const marks = h('div.marks');
-  const stage = h('div.marking-pic', null, img, marks);
+  const zoomed = h('div.zoom', null, img, marks);
+  const stage = h('div.marking-pic.zoomable', null, zoomed);
   const names = h('div.chips'), known = h('div.chips');
   const name = field(t('Name'));
   const show = () => {
@@ -3200,22 +3201,66 @@ async function peopleOnPhoto(p, added) {
     name.value = ''; face = ''; mark = null; match();
     await load();
   };
-  let from = null;
-  marks.onpointerdown = (e) => { from = spot(e, marks); marks.setPointerCapture(e.pointerId); face = ''; mark = null; };
-  marks.onpointermove = (e) => {
+  // Zoom: a pinch or the wheel, a double tap in and out again, and two fingers (or the right button) move the zoomed
+  // picture; one finger or the left button still taps a face or drags a frame.
+  let zoom = 1, x = 0, y = 0, sharp = false, from = null, tapped = null, panned = null;
+  const fingers = new Map();
+  const zoomTo = (to, cx, cy, dx = 0, dy = 0) => {
+    // What is under (cx, cy) stays there, and the picture always covers its place.
+    const r = stage.getBoundingClientRect(), mx = cx - r.left - r.width / 2, my = cy - r.top - r.height / 2;
+    to = clamp(to, 1, 5);
+    const w = r.width * (to - 1) / 2, ht = r.height * (to - 1) / 2;
+    x = clamp(mx - (mx - x) * to / zoom + dx, -w, w);
+    y = clamp(my - (my - y) * to / zoom + dy, -ht, ht);
+    zoom = to;
+    zoomed.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')';
+    zoomed.style.setProperty('--zoom', zoom);
+    // Zooming fetches more pixels, and the picture changes to them when they are there.
+    if (sharp || zoom <= 1 || img.classList.contains('wait')) return;
+    sharp = true;
+    sharpUrl(p).then((u) => { const next = new Image(); next.src = u; return next.decode().then(() => { if (img.isConnected) img.src = u; }); }).catch(() => {});
+  };
+  stage.onwheel = (e) => { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / (e.ctrlKey ? 100 : 500)), e.clientX, e.clientY); };
+  stage.oncontextmenu = (e) => e.preventDefault();
+  const pair = () => { const [m, n] = [...fingers.values()]; return { d: Math.hypot(m.x - n.x, m.y - n.y), x: (m.x + n.x) / 2, y: (m.y + n.y) / 2 }; };
+  stage.onpointerdown = (e) => {
+    stage.setPointerCapture(e.pointerId);
+    if (e.button) { panned = { x: e.clientX, y: e.clientY }; return; }
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size > 1) { from = null; mark = null; show(); return; }
+    from = { at: spot(e, marks), x: e.clientX, y: e.clientY, dragged: false };
+  };
+  stage.onpointermove = (e) => {
+    if (panned) { zoomTo(zoom, e.clientX, e.clientY, e.clientX - panned.x, e.clientY - panned.y); panned = { x: e.clientX, y: e.clientY }; return; }
+    if (!fingers.has(e.pointerId)) return;
+    const was = fingers.size > 1 ? pair() : null;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (was) { const now = pair(); zoomTo(zoom * now.d / was.d, was.x, was.y, now.x - was.x, now.y - was.y); return; }
     if (!from) return;
+    if (!from.dragged && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 8) return;
+    from.dragged = true; face = '';
     const to = spot(e, marks);
-    const b = { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) };
-    mark = b.w >= 0.03 && b.h >= 0.03 ? b : null;
+    const b = { x: Math.min(from.at.x, to.x), y: Math.min(from.at.y, to.y), w: Math.abs(to.x - from.at.x), h: Math.abs(to.y - from.at.y) };
+    // The smallest mark is as small on the screen, however far the picture is zoomed in.
+    mark = b.w * zoom >= 0.03 && b.h * zoom >= 0.03 ? b : null;
     show();
   };
-  marks.onpointerup = () => {
-    if (from && !mark) {
-      const hit = tags.find((t) => from.x >= t.box.x && from.x <= t.box.x + t.box.w && from.y >= t.box.y && from.y <= t.box.y + t.box.h);
-      face = hit ? hit.face_id : '';
+  stage.onpointerup = (e) => {
+    panned = null;
+    if (!fingers.delete(e.pointerId) || !from) return;
+    const { at, dragged } = from;
+    from = null;
+    if (dragged) return;
+    if (tapped && e.timeStamp - tapped.at < 300 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30) {
+      tapped = null;
+      zoomTo(zoom > 1 ? 1 : 2, e.clientX, e.clientY);
+      return;
     }
-    from = null; show();
+    tapped = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+    const hit = tags.find((t) => t.box.w > 0 && at.x >= t.box.x && at.x <= t.box.x + t.box.w && at.y >= t.box.y && at.y <= t.box.y + t.box.h);
+    face = hit ? hit.face_id : ''; mark = null; show();
   };
+  stage.onpointercancel = (e) => { panned = null; fingers.delete(e.pointerId); from = null; };
   // The suggestions are the names that hold what is typed.
   const match = () => { const q = name.value.trim().toLowerCase(); for (const chip of known.children) chip.hidden = !chip.textContent.toLowerCase().includes(q); };
   name.oninput = match;
