@@ -1318,6 +1318,17 @@ paths:
       responses:
         "200":
           description: Done
+  /people/preferences:
+    get:
+      summary: The smallest number of photos of a group before it is shown under People or asked about in Face training.
+      responses:
+        "200": { description: "min_photos, 3 until the user chooses another number" }
+    put:
+      summary: Choose that number.
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { min_photos: { type: integer, minimum: 1, maximum: 100 } } } } }
+      responses:
+        "200": { description: saved }
   /people/choices:
     delete:
       tags: [people]

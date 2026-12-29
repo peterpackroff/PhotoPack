@@ -20,9 +20,9 @@
     if (token) headers['X-SYNO-TOKEN'] = token;
     if (body) headers['Content-Type'] = 'application/json';
     const answer = await fetch(base + 'api/v1/' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-    if (answer.status === 401) { showLogin('Please log in again.'); throw new Error('Please log in again.'); }
+    if (answer.status === 401) { showLogin(t('Please log in again.')); throw new Error(t('Please log in again.')); }
     const data = answer.status === 204 ? {} : await answer.json();
-    if (!answer.ok) throw new Error(data.error || 'It could not be done.');
+    if (!answer.ok) throw new Error(data.error ? tError(data.error) : t('It could not be done.'));
     return data;
   }
 
@@ -50,7 +50,7 @@
     if (!answer.success) {
       const code = answer.error && answer.error.code;
       if (code === 403 || code === 404) $('coderow').hidden = false;
-      throw new Error(loginErrors[code] || 'DSM did not accept the login.');
+      throw new Error(t(loginErrors[code] || 'DSM did not accept the login.'));
     }
     sid = answer.data.sid;
     token = answer.data.synotoken || '';
@@ -80,7 +80,7 @@
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = user[right];
-        box.setAttribute('aria-label', user.name + ': ' + right.replace('_', ' '));
+        box.setAttribute('aria-label', user.name + ': ' + t({ create_places: 'Create new places', edit_shared: 'Edit shared photos', create_tags: 'Create new tags' }[right]));
         row.insertCell().append(box);
         return box;
       });
@@ -88,7 +88,7 @@
         const change = { id: user.id };
         rights.forEach((right, i) => { change[right] = boxes[i].checked; });
         await api('PUT', 'admin/permissions', change);
-        say('Saved.');
+        say(t('Saved.'));
       })));
     }
   }

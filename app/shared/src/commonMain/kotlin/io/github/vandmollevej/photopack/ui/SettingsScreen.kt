@@ -47,6 +47,10 @@ import io.github.vandmollevej.photopack.resources.settings_section_screenshots
 import io.github.vandmollevej.photopack.resources.settings_section_upload
 import io.github.vandmollevej.photopack.resources.settings_used
 import io.github.vandmollevej.photopack.resources.sync_status
+import io.github.vandmollevej.photopack.net.minPhotos
+import io.github.vandmollevej.photopack.net.setMinPhotos
+import io.github.vandmollevej.photopack.resources.settings_min_photos
+import io.github.vandmollevej.photopack.resources.settings_section_language
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -122,11 +126,46 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                SectionHeading(Res.string.settings_section_language)
+                LanguagePicker()
+
                 SectionHeading(Res.string.menu_people)
+                MinPhotos(services)
                 ResetPeople(services)
             }
     }
 }
+
+/** How many photos a person must be in before being shown under People and asked about in Face training. */
+@Composable
+private fun MinPhotos(services: AppServices) {
+    val scope = rememberCoroutineScope()
+    var chosen by remember { mutableStateOf<Int?>(null) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    LaunchedEffect(services.api) {
+        when (val result = services.api.minPhotos()) {
+            is PeopleResult.Ok -> chosen = result.value
+            is PeopleResult.Failed -> problem = result.problem
+        }
+    }
+    chosen?.let { number ->
+        Text(stringResource(Res.string.settings_min_photos), color = PhotoPackColors.Brown)
+        Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
+            scope.launch {
+                when (val result = services.api.setMinPhotos(next)) {
+                    is PeopleResult.Ok -> {
+                        chosen = next
+                        problem = null
+                    }
+                    is PeopleResult.Failed -> problem = result.problem
+                }
+            }
+        })
+    }
+    problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+}
+
+private val MinPhotosChoices = listOf(1, 2, 3, 4, 5, 10, 20)
 
 /** Takes back the names, the yes and no and the ignored ones that this user has chosen. It asks once before it does. */
 @Composable

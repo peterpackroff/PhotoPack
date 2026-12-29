@@ -41,7 +41,7 @@ var tagsPolicy = func() string {
 		sum := sha256.Sum256([]byte(s))
 		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 	}
-	return "default-src 'none'; connect-src 'self'; img-src blob:; style-src " + hash(tagsPageCSS) + "; script-src " + hash(tagsPageJS) +
+	return "default-src 'none'; connect-src 'self'; img-src blob:; style-src " + hash(tagsPageCSS) + "; script-src " + hash(inlineScript(tagsPageJS)) +
 		"; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
@@ -55,7 +55,7 @@ func (s *Server) tagAdminRoutes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 			"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>PhotoPack - Tags</title>\n<style>" +
-			tagsPageCSS + "</style>\n</head>\n<body>\n" + tagsPageHTML + "<script>" + tagsPageJS + "</script>\n</body>\n</html>\n"))
+			tagsPageCSS + "</style>\n</head>\n<body>\n" + tagsPageHTML + "<script>" + inlineScript(tagsPageJS) + "</script>\n</body>\n</html>\n"))
 	})
 	admin := func(h userHandler) http.HandlerFunc {
 		return s.withUser(func(w http.ResponseWriter, r *http.Request, u access.User) {

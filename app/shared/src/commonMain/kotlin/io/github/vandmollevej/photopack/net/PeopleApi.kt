@@ -200,11 +200,11 @@ suspend fun PhotoPackApi.peopleStatus(): PeopleResult<PeopleStatus> =
  * One page of people: the people with a name first, then groups of faces that nobody has named and that hold at least
  * [minPhotos] photos. [cursor] is the `nextCursor` of the page before.
  */
-suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: Int = 3): PeopleResult<PeoplePage> =
+suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: Int? = null): PeopleResult<PeoplePage> =
     peopleCall(
         HttpMethod.Get,
         "/people",
-        listOfNotNull("limit" to limit.toString(), "min_photos" to minPhotos.toString(), cursor?.let { "cursor" to it }),
+        listOfNotNull("limit" to limit.toString(), minPhotos?.let { "min_photos" to it.toString() }, cursor?.let { "cursor" to it }),
     ) { e ->
         val o = e as? JsonObject ?: return@peopleCall null
         val items = o["items"] as? JsonArray ?: return@peopleCall null
@@ -300,6 +300,13 @@ suspend fun PhotoPackApi.answerFace(faceId: String, personId: String, yes: Boole
             put("yes", JsonPrimitive(yes))
         },
     ) { }
+
+/** The number of photos a group must be in before it is shown or asked about, as this user has chosen it. */
+suspend fun PhotoPackApi.minPhotos(): PeopleResult<Int> =
+    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("min_photos").asText()?.toIntOrNull() }
+
+suspend fun PhotoPackApi.setMinPhotos(number: Int): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Put, "/people/preferences", body = buildJsonObject { put("min_photos", JsonPrimitive(number)) }) { }
 
 /** Takes back the choices that this user has made about people. */
 suspend fun PhotoPackApi.resetPeopleChoices(): PeopleResult<Unit> =

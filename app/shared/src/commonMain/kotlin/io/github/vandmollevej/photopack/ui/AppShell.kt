@@ -153,7 +153,7 @@ private const val AlbumSortKey = "album-sort"
  * ([MenuOverlay]). The screen behind a box is blurred.
  */
 @Composable
-fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
+fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route? = null) {
     val library = services.library
     val albums = services.albums
     val thumbnails = services.thumbnails
@@ -164,7 +164,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}) {
     val drag = remember { FooterDrag() }
     var menuState by remember { mutableStateOf(MenuState()) }
     var plusBox by remember { mutableStateOf<PlusBox?>(null) }
-    var route by remember { mutableStateOf<Route?>(null) }
+    var route by remember { mutableStateOf(startRoute) }
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newShare by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(ViewMode.Filled) }
