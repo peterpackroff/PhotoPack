@@ -23,6 +23,28 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.vandmollevej.photopack.resources.sort
+import io.github.vandmollevej.photopack.resources.sort_name
+import io.github.vandmollevej.photopack.resources.sort_deleted
+import io.github.vandmollevej.photopack.resources.geotags_sort_date
+import io.github.vandmollevej.photopack.resources.view_list
+import io.github.vandmollevej.photopack.resources.view_grid
+import io.github.vandmollevej.photopack.resources.recycle_empty
+import io.github.vandmollevej.photopack.resources.recycle_delete_selected
+import io.github.vandmollevej.photopack.resources.recycle_warning
+import io.github.vandmollevej.photopack.resources.recycle_warning_all
+import io.github.vandmollevej.photopack.resources.recycle_warning_selected
+import io.github.vandmollevej.photopack.resources.recycle_not_deleted
+import io.github.vandmollevej.photopack.resources.recycle_deleted_on
+import io.github.vandmollevej.photopack.resources.action_delete
+import io.github.vandmollevej.photopack.net.purge
+import io.github.vandmollevej.photopack.net.emptyRecycleBin
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,6 +95,12 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    var asList by remember { mutableStateOf(services.store.read(VIEW_KEY) != "grid") }
+    var order by remember { mutableStateOf(RecycleOrder.of(services.store.read(RECYCLE_SORT_KEY))) }
+    var sortOpen by remember { mutableStateOf(false) }
+    // Set while the warning is shown: whether only the marked ones are to go, or everything.
+    var purging by remember { mutableStateOf<Boolean?>(null) }
+    var notDeleted by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(reading) {
         when (val result = services.api.recycled()) {
             is ApiResult.Ok -> {
@@ -83,6 +111,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
         }
     }
     SystemBack(onBack)
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         Column(
             Modifier
@@ -98,30 +127,69 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onBack)
-                Text(stringResource(Res.string.menu_recycle_bin), color = PhotoPackColors.Brown)
+                Text(stringResource(Res.string.menu_recycle_bin), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+                // The button shows the view that it changes to.
+                CircleButton(
+                    if (asList) SearchSymbols.GridView else SearchSymbols.ListBulleted,
+                    stringResource(if (asList) Res.string.view_grid else Res.string.view_list),
+                    {
+                        asList = !asList
+                        services.store.write(VIEW_KEY, if (asList) "list" else "grid")
+                    },
+                )
+                CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), { sortOpen = true }, selected = sortOpen)
             }
             val message = failure?.let { stringResource(it.problem.sentence()) }
                 ?: notRestored?.let {
                     if (it > 0) stringResource(Res.string.recycle_not_restored, it) else stringResource(Res.string.problem_unexpected)
                 }
+                ?: notDeleted?.let {
+                    if (it > 0) stringResource(Res.string.recycle_not_deleted, it) else stringResource(Res.string.problem_unexpected)
+                }
             message?.let { Text(it, color = PhotoPackColors.Brown) }
-            val list = deleted
+            val list = remember(deleted, order) { deleted?.let(order::sorted) }
             when {
                 list == null -> if (failure == null) ShowLoading()
                 list.isEmpty() -> Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
-                else -> LazyVerticalGrid(
-                    GridCells.Fixed(3),
-                    Modifier.weight(1f).fillMaxWidth()
-                        .dragMarking(drag, list, marked, selecting = true, grid, bottomPadding = 0.dp) { marked = it },
-                    state = grid,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(list, key = { it.folderId + "/" + it.path }) { item ->
-                        RecycledCell(services, item, item in marked, Modifier.dragMarkingCell(drag, item)) {
-                            marked = if (item in marked) marked - item else marked + item
+                else -> {
+                    LazyVerticalGrid(
+                        GridCells.Fixed(if (asList) 1 else 3),
+                        Modifier.weight(1f).fillMaxWidth()
+                            .dragMarking(drag, list, marked, selecting = true, grid, bottomPadding = 0.dp) { marked = it },
+                        state = grid,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(list, key = { it.folderId + "/" + it.path }) { item ->
+                            val toggle = { marked = if (item in marked) marked - item else marked + item }
+                            val cell = Modifier.dragMarkingCell(drag, item)
+                            if (asList) {
+                                Row(
+                                    cell.fillMaxWidth().clickable(onClick = toggle),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    RecycledCell(services, item, item in marked, Modifier.size(72.dp), toggle)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(item.name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(item.takenAt.take(10), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+                                        Text(stringResource(Res.string.recycle_deleted_on, item.deletedAt.take(10)), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            } else {
+                                RecycledCell(services, item, item in marked, cell, toggle)
+                            }
                         }
                     }
+                    // Well below the pictures: it deletes for good.
+                    Text(
+                        stringResource(if (marked.isEmpty()) Res.string.recycle_empty else Res.string.recycle_delete_selected),
+                        color = PhotoPackColors.Brown,
+                        textDecoration = TextDecoration.Underline,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
+                            .clickable(enabled = !busy, role = Role.Button) { purging = marked.isNotEmpty() },
+                    )
                 }
             }
         }
@@ -140,6 +208,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                             scope.launch {
                                 val failed = services.api.restore(marked.toList())
                                 notRestored = if (failed == 0) null else failed ?: 0
+                                notDeleted = null
                                 marked = emptySet()
                                 busy = false
                                 reading++
@@ -151,6 +220,87 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                     )
                 }
             }
+        }
+    }
+    if (sortOpen) {
+        SystemBack { sortOpen = false }
+        ArrowSortBox(
+            listOf(
+                stringResource(Res.string.geotags_sort_date),
+                stringResource(Res.string.sort_name),
+                stringResource(Res.string.sort_deleted),
+            ),
+            chosen = order.by.ordinal,
+            ascending = order.ascending,
+            onChoose = {
+                order = order.chose(RecycleBy.entries[it])
+                services.store.write(RECYCLE_SORT_KEY, order.stored)
+                sortOpen = false
+            },
+            onDismiss = { sortOpen = false },
+        )
+    }
+    purging?.let { onlyMarked ->
+        SystemBack { purging = null }
+        BoxOverlay(
+            { purging = null },
+            bar = {
+                IconPill(SearchSymbols.Delete, Res.string.action_delete, {
+                    val chosen = marked.toList()
+                    purging = null
+                    busy = true
+                    scope.launch {
+                        val failed = if (onlyMarked) services.api.purge(chosen) else services.api.emptyRecycleBin()
+                        notDeleted = if (failed == 0) null else failed ?: 0
+                        notRestored = null
+                        marked = emptySet()
+                        busy = false
+                        reading++
+                    }
+                })
+            },
+        ) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(Res.string.recycle_warning),
+                    color = PhotoPackColors.Brown,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    stringResource(if (onlyMarked) Res.string.recycle_warning_selected else Res.string.recycle_warning_all),
+                    color = PhotoPackColors.Brown,
+                )
+            }
+        }
+    }
+    }
+}
+
+private const val VIEW_KEY = "recycle_view"
+private const val RECYCLE_SORT_KEY = "recycle_sort"
+
+private enum class RecycleBy { Taken, Name, Deleted }
+
+private data class RecycleOrder(val by: RecycleBy, val ascending: Boolean) {
+    /** A tap on the chosen order turns it round; another one starts with A–Z, or with the newest first. */
+    fun chose(next: RecycleBy) = if (next == by) copy(ascending = !ascending) else RecycleOrder(next, next == RecycleBy.Name)
+
+    fun sorted(list: List<Recycled>): List<Recycled> {
+        val up = when (by) {
+            RecycleBy.Taken -> list.sortedBy { it.takenAt }
+            RecycleBy.Name -> list.sortedBy { it.name.lowercase() }
+            RecycleBy.Deleted -> list.sortedBy { it.deletedAt }
+        }
+        return if (ascending) up else up.reversed()
+    }
+
+    val stored: String get() = by.name + if (ascending) " up" else ""
+
+    companion object {
+        fun of(stored: String?): RecycleOrder {
+            val by = RecycleBy.entries.firstOrNull { it.name == stored?.substringBefore(' ') } ?: return RecycleOrder(RecycleBy.Deleted, false)
+            return RecycleOrder(by, stored.orEmpty().endsWith(" up"))
         }
     }
 }
