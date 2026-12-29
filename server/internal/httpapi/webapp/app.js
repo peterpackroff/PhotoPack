@@ -1352,7 +1352,7 @@ async function showTraining() {
       : { title: 'Not the same person: take this face out', onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
     svg('question_mark', 48), name,
     h('div.tools', null, btn('Save', () => save(name.value.trim())), btn('Skip', async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
-      btn('Not a face', async () => { for (const id of item.face_ids) await api('POST', 'faces/' + id + '/ignore'); await showTraining(); }, true)),
+      btn('Not a person', async () => { for (const id of item.face_ids) await api('POST', 'faces/' + id + '/ignore'); await showTraining(); }, true)),
     h('div.tools', null, item.suggestions.map((s) => h('div.tools', null, btn(s.name, () => save(s.name), true), btn('Not ' + s.name, async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }, true)))),
     // Alone at the bottom, away from Skip, and it asks first.
     h('div.end', null, btn('Ignore person', () => dialog('Ignore this person?', h('span', null, 'Be aware that this person will be forever ignored and will not be suggested again.'), btn('Ignore person', async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }), cancel()), true))));
