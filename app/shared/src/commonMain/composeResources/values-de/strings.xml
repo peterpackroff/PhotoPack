@@ -478,4 +478,14 @@
     <string name="people_group_delete">Gruppe löschen</string>
     <string name="people_group_delete_ask">Die Gruppe “%1$s” löschen? Personen und Fotos bleiben.</string>
     <string name="people_group_remove">Aus der Gruppe entfernen</string>
+    <string name="recycle_empty">Papierkorb leeren</string>
+    <string name="recycle_delete_selected">Ausgewählte löschen</string>
+    <string name="recycle_warning">Warnung</string>
+    <string name="recycle_warning_all">Alle Fotos und Videos im Papierkorb werden endgültig gelöscht und können nie wiederhergestellt werden.</string>
+    <string name="recycle_warning_selected">Die ausgewählten Fotos und Videos werden endgültig gelöscht und können nie wiederhergestellt werden.</string>
+    <string name="recycle_not_deleted">%1$d konnten nicht gelöscht werden.</string>
+    <string name="recycle_deleted_on">Gelöscht am %1$s</string>
+    <string name="sort_deleted">Löschdatum</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Raster</string>
 </resources>

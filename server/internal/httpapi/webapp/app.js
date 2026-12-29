@@ -461,13 +461,23 @@ function periods(main, list) {
   return main;
 }
 
+const monthAndYear = (month) => cap(new Date(month + '-01T00:00:00Z').toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' }));
+// The photos of a place, as in the app: under their months, with the years of them at the right of the name.
+function showPlaceSet(title, items, back, ...tools) {
+  items.byMonth = true;
+  const years = items.map((p) => p.taken_at.slice(0, 4)).sort();
+  const span = years.length ? h('span', null, years[0] === years[years.length - 1] ? years[0] : years[0] + ' – ' + years[years.length - 1]) : null;
+  showSet(title, items, back, span, ...tools);
+}
+
 // Sections are drawn as they are scrolled to, so that a library of many thousand photos stays quick.
 function grid(main, list, view) {
   const dated = view === 'squares' || view === 'actual';
   const sections = [];
   if (dated) {
     for (const p of list) {
-      const key = day(state.sort === 'added' ? p.added_at : p.taken_at);
+      const taken = state.sort === 'added' ? p.added_at : p.taken_at;
+      const key = list.byMonth ? monthAndYear(taken.slice(0, 7)) : day(taken);
       if (!sections.length || sections[sections.length - 1].title !== key) sections.push({ title: key, month: p.taken_at.slice(0, 7), items: [] });
       sections[sections.length - 1].items.push(p);
     }
@@ -482,7 +492,7 @@ function grid(main, list, view) {
     let count = 0;
     while (next < sections.length && count < atLeast) {
       const s = sections[next++];
-      const box = h('section', null, s.title ? h('h4', null, s.title) : null, rowsOf(s.items, view, list, main));
+      const box = h('section', null, s.title ? h(list.byMonth ? 'h4.ruled' : 'h4', null, list.byMonth ? h('span', null, s.title) : s.title) : null, rowsOf(s.items, view, list, main));
       box.dataset.month = s.month;
       main.insertBefore(box, end);
       count += s.items.length;
@@ -1022,7 +1032,7 @@ async function showPlaces() {
   // The photos taken within about 150 m of an address.
   const atAddress = async (x) => {
     const found = await api('GET', 'photos?limit=500&bbox=' + [x.latitude - 0.0015, x.longitude - 0.0025, x.latitude + 0.0015, x.longitude + 0.0025].join(','));
-    showSet(x.address, found.items, showPlaces);
+    showPlaceSet(x.address, found.items, showPlaces);
   };
   const draw = () => {
     const wanted = search.value.trim().toLowerCase();
@@ -1070,7 +1080,7 @@ async function showPlace(country, place, from, to) {
   const picked = (b) => { b.classList.add('selonly'); return b; };
   const filter = round('filter_list', t('Filter'), period, !!(from || to));
   filter.classList.add('top');
-  showSet(country ? country.name : t('No place'), data.items, showPlaces,
+  showPlaceSet(country ? country.name : t('No place'), data.items, showPlaces,
     filter, cities.length ? btn(place || t('All places'), nextCity, true) : null,
     picked(btn(t('Set place'), () => placeBox(marked(), again))),
     picked(btn(t('Remove place'), () => change('clear'), true)), picked(btn(t('Reset place'), () => change('reset'), true)));
@@ -1190,7 +1200,7 @@ async function showMap() {
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet(mainPlace(data.items), data.items, showMap); },
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showPlaceSet(mainPlace(data.items), data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 
@@ -1199,7 +1209,7 @@ const ownPlaces = () => api('GET', 'myplaces').catch(() => ({ places: [], addres
 async function showOwnPlace(place, back) {
   const data = await api('GET', 'photos?limit=500&own_place=' + encodeURIComponent(place.id));
   closeLayer();
-  showSet(place.name, data.items, back);
+  showPlaceSet(place.name, data.items, back);
 }
 // A thin arrow: down when folded, up when open.
 function foldArrow(open) {
@@ -1930,26 +1940,64 @@ async function showRecycle() {
   const data = await api('GET', 'recycle');
   state.tab = 'recycle';
   state.marked.clear();
-  // Only what the user deleted is here, and only that can be put back.
+  // Only what the user deleted is here, and only that can be put back or deleted for good.
   const marked = new Set();
+  let asList = store.get('recycleView', 'list') !== 'grid';
+  let order = store.get('recycleSort', { by: 'deleted_at', up: false });
+  const items = () => [...marked].map((item) => ({ folder_id: item.folder_id, path: item.path }));
   const restore = btn(t('Restore'), async () => {
-    const answer = await api('POST', 'recycle/restore', { items: [...marked].map((item) => ({ folder_id: item.folder_id, path: item.path })) });
+    const answer = await api('POST', 'recycle/restore', { items: items() });
     await showRecycle();
     if (answer.failed.length) say(t('{0} could not be restored.', answer.failed.length));
   });
   restore.hidden = true;
-  const squares = h('div.squares', null, data.items.map((item) => {
-    const cell = h('button.ph.blank', { title: item.path + ' · ' + day(item.deleted_at) }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
+  const purge = () => {
+    const chosen = marked.size ? items() : null;
+    dialog('', h('h2', null, t('Warning')), h('span', null, t(chosen ? 'The selected photos and videos will be permanently deleted and can never be restored.' : 'All photos and videos in the recycle bin will be permanently deleted and can never be restored.')),
+      atEnd(iconBtn('delete', t('Delete'), async () => {
+        const answer = await api('POST', 'recycle/purge', chosen ? { items: chosen } : { all: true });
+        await showRecycle();
+        if (answer.failed.length) say(t('{0} could not be deleted.', answer.failed.length));
+      })));
+  };
+  const empty = h('button.purge', { onclick: act(purge) }, t('Empty recycle bin'));
+  const main = h('main.recycle');
+  const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
+  const sort = round('swap_vert', t('Sort'), () => {
+    const line = (by, label) => h('button.r', { onclick: act(() => {
+      order = { by, up: order.by === by ? !order.up : by === 'name' };
+      store.set('recycleSort', order); closeLayer(); draw();
+    }) }, h('span', null, t(label)), h('b', null, order.by === by ? svg(order.up ? 'arrow_upward' : 'arrow_downward', 24) : ''));
+    menu(line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
+    layer.lastChild.classList.add('sorts');
+  });
+  const draw = () => {
+    const label = t(asList ? 'Grid' : 'List');
+    view.replaceChildren(svg(asList ? 'grid_view' : 'format_list_bulleted'));
+    view.title = label; view.ariaLabel = label;
+    const key = (item) => (order.by === 'name' ? item.name.toLowerCase() : item[order.by]);
+    const sorted = [...data.items].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+    if (!order.up) sorted.reverse();
+    const squares = h('div.squares' + (asList ? '.list' : ''), null);
     const show = () => {
       squares.querySelectorAll('.ph').forEach((c) => c.classList.toggle('marked', c.pick.has()));
       squares.classList.toggle('marking', marked.size > 0);
       restore.hidden = !marked.size;
+      empty.textContent = t(marked.size ? 'Delete selected' : 'Empty recycle bin');
     };
-    cell.pick = { has: () => marked.has(item), set: (on) => { if (on) marked.add(item); else marked.delete(item); }, show };
-    cell.onclick = () => { cell.pick.set(!cell.pick.has()); show(); };
-    return cell;
-  }));
-  box(t('Recycle bin'), leaveOver, [], h('main', null, data.items.length ? squares : h('p', null, t('Nothing here yet'))));
+    squares.append(...sorted.map((item) => {
+      const cell = h('button.ph.blank', { title: item.path }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
+      cell.pick = { has: () => marked.has(item), set: (on) => { if (on) marked.add(item); else marked.delete(item); }, show };
+      cell.onclick = () => { cell.pick.set(!cell.pick.has()); show(); };
+      if (!asList) return cell;
+      const words = h('div', { onclick: () => cell.click() }, h('span', null, item.name), h('small', null, item.taken_at.slice(0, 10)), h('small', null, t('Deleted {0}', item.deleted_at.slice(0, 10))));
+      return h('div.line', null, cell, words);
+    }));
+    main.replaceChildren(...(data.items.length ? [squares, empty] : [h('p', null, t('Nothing here yet'))]));
+    show();
+  };
+  box(t('Recycle bin'), leaveOver, [view, sort], main);
+  draw();
   overlay.lastChild.querySelector(':scope > .bar').append(restore);
 }
 
