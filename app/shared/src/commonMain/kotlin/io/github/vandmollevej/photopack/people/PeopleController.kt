@@ -92,6 +92,8 @@ class PeopleController(
             mutableState.value = PeopleState(phase = PeoplePhase.Off, status = status)
             return null
         }
+        // The status is shown as soon as it is here: it does not wait for the pages of people.
+        mutableState.update { it.copy(status = status) }
         val people = mutableListOf<Person>()
         // What was on the screen before this read. A later read shows each page as it comes, over the old list, so new names
         // are there at once (the server gives the named people first).

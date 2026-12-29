@@ -98,7 +98,8 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
         else -> ScreenFrame(
             title = Res.string.menu_people,
             onBack = onBack,
-            action = if ((state.status?.faces ?: 0) > 0) {
+            // There at once: until the server has answered it is taken that there are faces to ask about.
+            action = if (state.status?.let { it.faces > 0 } ?: (state.phase == PeoplePhase.Loading)) {
                 {
                     CircleButton(
                         Symbols.Person,

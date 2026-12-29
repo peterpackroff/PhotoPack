@@ -2063,7 +2063,9 @@ function streetMap(map, draft) {
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
 async function showPeople() {
   closeLayer();
-  const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500&filter=named'), peopleGroups()]));
+  const training = () => h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder());
+  // The button of Face training is there at once, while the people are still being fetched.
+  const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [training()], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500&filter=named'), peopleGroups()]));
   state.tab = 'people';
   const name = nameField(t('Group name'), '', async (value) => { const r = await api('POST', 'people-groups', { name: value }); await showGroup(r.id); });
   name.hidden = true;
@@ -2071,7 +2073,7 @@ async function showPeople() {
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
   // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
   const none = status.enabled && !people.items.length;
-  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
+  box(t('People'), leaveOver, status.faces > 0 ? [training()] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
 }
 // Groups of people: every change is saved at once. A server without them has none.
