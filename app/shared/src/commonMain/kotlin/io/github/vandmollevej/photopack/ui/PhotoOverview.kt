@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.MonthNames
 import io.github.vandmollevej.photopack.domain.Photo
@@ -246,6 +248,18 @@ private fun sectionTitle(key: String): String =
 
 @Composable
 private fun DayTitle(day: String) {
+    // The title of a year or a month (keys of 4 and 7 characters) stands at the left, with air above it and close to its
+    // own pictures. The 4 dp between the items of the grid is part of both distances.
+    if (day.length < 10) {
+        Text(
+            sectionTitle(day),
+            color = PhotoPackColors.Brown,
+            textAlign = TextAlign.Left,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+            modifier = Modifier.fillMaxWidth().absolutePadding(left = 8.dp, top = 20.dp),
+        )
+        return
+    }
     Text(
         sectionTitle(day),
         color = PhotoPackColors.Brown,

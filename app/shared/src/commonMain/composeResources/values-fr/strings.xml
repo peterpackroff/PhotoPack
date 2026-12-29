@@ -478,4 +478,14 @@
     <string name="recycle_rules_photos">%1$d photos</string>
     <string name="recycle_rules_warning">Les photos concernées par ces règles seront supprimées définitivement. Cette action est irréversible.</string>
     <string name="recycle_rules_not_saved">Les choix n’ont pas pu être enregistrés.</string>
+    <string name="recycle_empty">Vider la corbeille</string>
+    <string name="recycle_delete_selected">Supprimer la sélection</string>
+    <string name="recycle_warning">Attention</string>
+    <string name="recycle_warning_all">Toutes les photos et vidéos de la corbeille seront définitivement supprimées et ne pourront jamais être restaurées.</string>
+    <string name="recycle_warning_selected">Les photos et vidéos sélectionnées seront définitivement supprimées et ne pourront jamais être restaurées.</string>
+    <string name="recycle_not_deleted">Non supprimés : %1$d.</string>
+    <string name="recycle_deleted_on">Supprimé le %1$s</string>
+    <string name="sort_deleted">Date de suppression</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Grille</string>
 </resources>

@@ -196,3 +196,6 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 /* The words over a field are a little heavier than body text, close to their field and well apart from the one before. */
 .cmd{font-weight:600}.choice{display:flex;flex-direction:column;gap:8px;margin-top:18px}
 .pair{display:flex;gap:12px}.pair>.btn{flex:1}.pair[hidden]{display:none}
+.recycle .purge{display:block;margin:24px 0 0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.drop.sorts{width:max-content}.sorts .r{gap:12px}.sorts .r b{width:24px}

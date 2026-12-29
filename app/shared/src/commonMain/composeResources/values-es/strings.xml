@@ -478,4 +478,14 @@
     <string name="recycle_rules_photos">%1$d fotos</string>
     <string name="recycle_rules_warning">Las fotos afectadas por estas reglas se eliminarán definitivamente. No se puede deshacer.</string>
     <string name="recycle_rules_not_saved">No se pudieron guardar las opciones.</string>
+    <string name="recycle_empty">Vaciar la papelera</string>
+    <string name="recycle_delete_selected">Eliminar seleccionados</string>
+    <string name="recycle_warning">Advertencia</string>
+    <string name="recycle_warning_all">Todas las fotos y vídeos de la papelera se eliminarán para siempre y nunca se podrán recuperar.</string>
+    <string name="recycle_warning_selected">Las fotos y vídeos seleccionados se eliminarán para siempre y nunca se podrán recuperar.</string>
+    <string name="recycle_not_deleted">Sin eliminar: %1$d.</string>
+    <string name="recycle_deleted_on">Eliminado el %1$s</string>
+    <string name="sort_deleted">Fecha de eliminación</string>
+    <string name="view_list">Lista</string>
+    <string name="view_grid">Cuadrícula</string>
 </resources>

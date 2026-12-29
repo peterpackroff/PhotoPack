@@ -478,4 +478,14 @@
     <string name="recycle_rules_photos">%1$d billeder</string>
     <string name="recycle_rules_warning">Billeder, der rammes af disse regler, slettes permanent. Det kan ikke fortrydes.</string>
     <string name="recycle_rules_not_saved">Valgene kunne ikke gemmes.</string>
+    <string name="recycle_empty">Tøm papirkurv</string>
+    <string name="recycle_delete_selected">Slet valgte</string>
+    <string name="recycle_warning">Advarsel</string>
+    <string name="recycle_warning_all">Alle billeder og videoer i papirkurven slettes for evigt og kan aldrig genskabes.</string>
+    <string name="recycle_warning_selected">De valgte billeder og videoer slettes for evigt og kan aldrig genskabes.</string>
+    <string name="recycle_not_deleted">%1$d kunne ikke slettes.</string>
+    <string name="recycle_deleted_on">Slettet %1$s</string>
+    <string name="sort_deleted">Slettedato</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Gitter</string>
 </resources>

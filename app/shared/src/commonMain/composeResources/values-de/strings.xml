@@ -478,4 +478,14 @@
     <string name="recycle_rules_photos">%1$d Fotos</string>
     <string name="recycle_rules_warning">Fotos, auf die diese Regeln zutreffen, werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.</string>
     <string name="recycle_rules_not_saved">Die Auswahl konnte nicht gespeichert werden.</string>
+    <string name="recycle_empty">Papierkorb leeren</string>
+    <string name="recycle_delete_selected">Ausgewählte löschen</string>
+    <string name="recycle_warning">Warnung</string>
+    <string name="recycle_warning_all">Alle Fotos und Videos im Papierkorb werden endgültig gelöscht und können nie wiederhergestellt werden.</string>
+    <string name="recycle_warning_selected">Die ausgewählten Fotos und Videos werden endgültig gelöscht und können nie wiederhergestellt werden.</string>
+    <string name="recycle_not_deleted">%1$d konnten nicht gelöscht werden.</string>
+    <string name="recycle_deleted_on">Gelöscht am %1$s</string>
+    <string name="sort_deleted">Löschdatum</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Raster</string>
 </resources>
