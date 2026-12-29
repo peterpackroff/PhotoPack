@@ -100,7 +100,6 @@
     <string name="settings_section_remove">Fjern fra telefonen</string>
     <string name="settings_section_cache">Cache</string>
     <string name="settings_cache_size">Maksimal cachestørrelse</string>
-    <string name="settings_newest">Nyeste fotos, der holdes klar</string>
     <string name="settings_megabytes">%1$d MB</string>
     <string name="settings_gigabytes">%1$d GB</string>
     <string name="settings_off">Fra</string>

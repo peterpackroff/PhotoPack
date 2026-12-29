@@ -71,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import io.github.vandmollevej.photopack.library.CacheSettings
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.net.frontOnly
@@ -88,7 +87,6 @@ import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.settings_clear
 import io.github.vandmollevej.photopack.resources.settings_gigabytes
 import io.github.vandmollevej.photopack.resources.settings_megabytes
-import io.github.vandmollevej.photopack.resources.settings_newest
 import io.github.vandmollevej.photopack.resources.settings_off
 import io.github.vandmollevej.photopack.resources.settings_section_cache
 import io.github.vandmollevej.photopack.resources.settings_section_files
@@ -115,7 +113,6 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     val cache = services.cache
-    val settings by cache.settings.collectAsState()
     val used by cache.cache.used.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(cache) { cache.cache.open() }
@@ -175,12 +172,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 SectionHeading(Res.string.settings_section_cache)
                 if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown, modifier = TextSides)
                 CacheSizeChoice(cache)
-                FieldLabel(Res.string.settings_newest)
-                TextPill(
-                    if (settings.newest == 0) stringResource(Res.string.settings_off) else settings.newest.toString(),
-                    onClick = { scope.launch { cache.choose(settings.copy(newest = CacheSettings.next(CacheSettings.NEWEST_CHOICES, settings.newest))) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                CacheNewestChoice(cache)
                 Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown, modifier = TextSides)
                 Text(
                     stringResource(Res.string.settings_clear),

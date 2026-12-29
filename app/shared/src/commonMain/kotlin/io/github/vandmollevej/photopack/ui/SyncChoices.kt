@@ -1,6 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
-import io.github.vandmollevej.photopack.resources.settings_newest
+import io.github.vandmollevej.photopack.resources.recycle_rules_photos
 import io.github.vandmollevej.photopack.resources.settings_off
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.widthIn
@@ -473,12 +473,18 @@ internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, l
 @Composable
 internal fun CacheChoice(cache: CacheController) {
     CacheSizeChoice(cache)
+    CacheNewestChoice(cache)
+}
+
+/** How many of the newest photos are kept ready. No heading: the value says what it is (the owner, 2026-12-29). */
+@Composable
+internal fun CacheNewestChoice(cache: CacheController) {
     val settings by cache.settings.collectAsState()
     val scope = rememberCoroutineScope()
-    val off = stringResource(Res.string.settings_off)
-    LimitChoice(Res.string.settings_newest, CacheSettings.NEWEST_CHOICES, settings.newest, { if (it == 0) off else it.toString() }) {
+    val photos = CacheSettings.NEWEST_CHOICES.associateWith { stringResource(Res.string.recycle_rules_photos, it) }
+    Dropdown(settings.newest, CacheSettings.NEWEST_CHOICES, { photos[it] ?: it.toString() }, {
         scope.launch { cache.choose(settings.copy(newest = it)) }
-    }
+    }, Modifier.fillMaxWidth(0.5f))
 }
 
 /** How much room the pictures kept on the phone may take. */

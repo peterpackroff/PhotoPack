@@ -100,7 +100,6 @@
     <string name="settings_section_remove">Vom Telefon entfernen</string>
     <string name="settings_section_cache">Cache</string>
     <string name="settings_cache_size">Maximale Cachegröße</string>
-    <string name="settings_newest">Neueste Fotos bereithalten</string>
     <string name="settings_megabytes">%1$d MB</string>
     <string name="settings_gigabytes">%1$d GB</string>
     <string name="settings_off">Aus</string>

@@ -100,7 +100,6 @@
     <string name="settings_section_remove">Eliminar del teléfono</string>
     <string name="settings_section_cache">Caché</string>
     <string name="settings_cache_size">Tamaño máximo de caché</string>
-    <string name="settings_newest">Fotos recientes siempre listas</string>
     <string name="settings_megabytes">%1$d MB</string>
     <string name="settings_gigabytes">%1$d GB</string>
     <string name="settings_off">No</string>
