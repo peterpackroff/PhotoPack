@@ -1,0 +1,49 @@
+---
+name: android-play
+
+# Builds the signed app bundle (.aab) for Google Play. Only on command, like the TestFlight build:
+#   gh workflow run android-play.yml --ref main
+# The bundle is an artifact of the run; upload it in Play Console (Testing > Internal testing).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the signed app bundle
+        working-directory: app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PHOTOPACK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PHOTOPACK_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$PHOTOPACK_KEYSTORE_PASSWORD" ]; then
+            echo "::error::The secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are missing."
+            exit 1
+          fi
+          export PHOTOPACK_KEYSTORE_FILE="$RUNNER_TEMP/upload.p12"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$PHOTOPACK_KEYSTORE_FILE"
+          chmod +x ./gradlew
+          ./gradlew :shared:testDebugUnitTest :androidApp:bundleRelease
+          jarsigner -verify "androidApp/build/outputs/bundle/release/androidApp-release.aab"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photopack-android-release-${{ github.run_number }}
+          path: app/androidApp/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
