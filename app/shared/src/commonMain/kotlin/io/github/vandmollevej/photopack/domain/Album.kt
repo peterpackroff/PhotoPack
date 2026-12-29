@@ -40,7 +40,8 @@ data class Album(
     val sortName: String get() = if (month != null) name else title.lowercase()
 }
 
-val MonthNames = listOf(
+/** In the language of the app, see AppLanguage.use. */
+var MonthNames = listOf(
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
 )

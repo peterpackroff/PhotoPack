@@ -97,6 +97,11 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .chip.person{display:flex;align-items:center;gap:8px;border-radius:22px;padding:3px 14px 3px 3px}.chip.person .ph{width:32px;height:32px;flex:none;border-radius:50%}.chip.person .ph svg{width:100%;height:100%}
 .albums{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding-top:8px}
 .album{background:none;border:0;padding:0;text-align:left}.album .ph{height:200px;border-radius:12px;width:100%;display:block}
+/* A choice from a list: the pill, and under it the list with the same border. */
+.dd{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:none}
+.dd-list{display:flex;flex-direction:column;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;overflow:hidden}
+.dd-list button{height:44px;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0 24px;text-align:left}
+.dd svg{flex:none}
 .find{flex-wrap:nowrap}.find .field{flex:1}
 .sfield{flex:1;min-width:0;height:44px;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;display:flex;align-items:center;gap:8px;padding:0 0 0 16px}
 .sfield:focus-within{border-color:#0255C9}.sfield>svg{flex:none}.sfield input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font:inherit;padding:0}
@@ -183,3 +188,4 @@ main.pages .icons>*{scroll-snap-align:start}
 .cell.gone .ph{filter:blur(20px)}
 .cell.gone::after{content:"\00d7";position:absolute;inset:0;border-radius:50%;background:rgba(2,85,201,.75);color:#F9F2E6;font-size:80px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .cell.gone .c{z-index:1}
+button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;text-decoration:underline;text-align:left}

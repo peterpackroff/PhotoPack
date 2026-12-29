@@ -174,7 +174,7 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 			ID: newID(), PhotoID: r.PhotoID, FolderID: r.FolderID, Scope: r.Scope, TakenAt: r.TakenAt,
 			X: clamp(float64(ff.X) / float64(r.Width)), Y: clamp(float64(ff.Y) / float64(r.Height)),
 			W: clamp(float64(ff.W) / float64(r.Width)), H: clamp(float64(ff.H) / float64(r.Height)),
-			Score: float64(ff.Score), SizePx: float64(ff.Size()), Emb: ff.Embedding, State: StateAuto,
+			Score: float64(ff.Score), SizePx: float64(ff.Size()), Emb: ff.Embedding, State: StateAuto, Pose: ff.Pose,
 		}
 		// A face that was said not to be one stays ignored, also when its photo is read again.
 		for i, o := range olds {
@@ -455,8 +455,9 @@ type Person struct {
 type PeopleQuery struct {
 	// Filter is "" or "all" (the people with a name, and the groups of at least MinPhotos photos), "named" or "unnamed".
 	Filter    string
-	MinPhotos int // default 3
-	Limit     int // default 100, at most 500
+	MinPhotos int  // default 3
+	FrontOnly bool // groups without a name are made of faces seen from the front only
+	Limit     int  // default 100, at most 500
 	Offset    int
 }
 
@@ -476,8 +477,8 @@ func (s *Service) listPeople(ctx context.Context, readable []string, one string,
 	all = append(all, limit, max(0, q.Offset))
 	query := `
 SELECT p.id, COALESCE(p.name, ''), p.scope, COUNT(*), COUNT(DISTINCT f.photo_id),
-  (SELECT c.id FROM faces c WHERE c.person_id = p.id AND c.folder_id IN ` + coverIn + ` AND c.state != '` + StateIgnored + `'` + coverHidden + `
-   ORDER BY c.taken_at DESC, (c.state = '` + StateConfirmed + `') DESC, c.score * MIN(c.size_px, 400.0) DESC, c.id LIMIT 1)
+  (SELECT c.id FROM faces c WHERE c.person_id = p.id AND c.folder_id IN ` + coverIn + ` AND c.state != '` + StateIgnored + `'` + isFace("c.") + coverHidden + `
+   ORDER BY ` + fromFront("c.") + ` DESC, c.taken_at DESC, (c.state = '` + StateConfirmed + `') DESC, c.score * MIN(c.size_px, 400.0) DESC, c.id LIMIT 1)
 FROM people p JOIN faces f ON f.person_id = p.id
 WHERE ` + where + `
 GROUP BY p.id ` + having + `
@@ -505,7 +506,10 @@ LIMIT ? OFFSET ?`
 func peopleSelection(ctx context.Context, readable []string, one string, q PeopleQuery) (where, having string, args []any) {
 	in, args := inList(readable)
 	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	where = `p.ignored = 0 AND f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'` + hidden
+	where = `p.ignored = 0 AND f.folder_id IN ` + in + ` AND f.state != '` + StateIgnored + `'` + isFace("f.") + hidden
+	if q.FrontOnly {
+		where += ` AND (p.name IS NOT NULL OR ` + fromFront("f.") + `)`
+	}
 	args = append(args, hiddenArgs...)
 	if one != "" {
 		return where + ` AND p.id = ?`, "", append(args, one)
@@ -571,7 +575,7 @@ func (s *Service) PersonPhotos(ctx context.Context, readable []string, id, curso
 	}
 	in, args := inList(readable)
 	args = append([]any{id}, args...)
-	where := `person_id = ? AND folder_id IN ` + in + ` AND state != '` + StateIgnored + `'`
+	where := `person_id = ? AND folder_id IN ` + in + ` AND state != '` + StateIgnored + `'` + isFace("")
 	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
 	where += hidden
 	args = append(args, hiddenArgs...)
@@ -639,7 +643,7 @@ func (s *Service) PersonFaces(ctx context.Context, readable []string, id string,
 	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
 	args = append(append(args, hiddenArgs...), limit, max(0, offset))
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT id, photo_id, state FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'`+hidden+`
+SELECT id, photo_id, state FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'`+isFace("")+hidden+`
 ORDER BY (state = '`+StateConfirmed+`') DESC, score * MIN(size_px, 400.0) DESC, id LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
@@ -713,14 +717,18 @@ const sampleFaces = 5
 // skipFor is how long a group that was skipped is left alone.
 const skipFor = 24 * time.Hour
 
-func (s *Service) sampleOf(ctx context.Context, readable []string, personID string, n int) ([]string, error) {
+func (s *Service) sampleOf(ctx context.Context, readable []string, personID string, n int, frontOnly bool) ([]string, error) {
 	in, args := inList(readable)
 	args = append([]any{personID}, args...)
 	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
 	args = append(append(args, hiddenArgs...), n)
+	front := ""
+	if frontOnly {
+		front = ` AND ` + fromFront("")
+	}
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'`+hidden+`
-ORDER BY (state = '`+StateConfirmed+`') DESC, score * MIN(size_px, 400.0) DESC, id LIMIT ?`, args...)
+SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'`+isFace("")+front+hidden+`
+ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MIN(size_px, 400.0) DESC, id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -738,7 +746,7 @@ ORDER BY (state = '`+StateConfirmed+`') DESC, score * MIN(size_px, 400.0) DESC, 
 
 // Training lists the groups that nobody has named yet and that the user can see, the biggest first (one answer then
 // names the most faces), each with the people it looks like.
-func (s *Service) Training(ctx context.Context, readable []string, limit int) ([]TrainingItem, error) {
+func (s *Service) Training(ctx context.Context, readable []string, limit, minPhotos int, frontOnly bool) ([]TrainingItem, error) {
 	if len(readable) == 0 {
 		return nil, nil
 	}
@@ -747,12 +755,16 @@ func (s *Service) Training(ctx context.Context, readable []string, limit int) ([
 	}
 	in, args := inList(readable)
 	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix(), limit)
+	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix(), minPhotos, limit)
+	front := isFace("f.")
+	if frontOnly {
+		front += ` AND ` + fromFront("f.")
+	}
 	rows, err := s.db.db.QueryContext(ctx, `
 SELECT p.id, COUNT(*), COUNT(DISTINCT f.photo_id)
 FROM people p JOIN faces f ON f.person_id = p.id
-WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+` AND p.skipped_at < ?
-GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
+WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+front+hidden+` AND p.skipped_at < ?
+GROUP BY p.id HAVING COUNT(DISTINCT f.photo_id) >= ? ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -777,7 +789,7 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 	}
 	for i := range items {
 		it := &items[i]
-		if it.Faces, err = s.sampleOf(ctx, readable, it.PersonID, sampleFaces); err != nil {
+		if it.Faces, err = s.sampleOf(ctx, readable, it.PersonID, sampleFaces, frontOnly); err != nil {
 			return nil, err
 		}
 		g := s.ix.profiles[it.PersonID]
@@ -794,7 +806,7 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 			in2, args2 := inList(readable)
 			hidden2, hiddenArgs2 := visibility.Clause(ctx, "photo_id")
 			args2 = append(append([]any{pid}, args2...), hiddenArgs2...)
-			err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces WHERE person_id = ? AND folder_id IN `+in2+` AND state != '`+StateIgnored+`'`+hidden2, args2...).Scan(&n)
+			err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces WHERE person_id = ? AND folder_id IN `+in2+` AND state != '`+StateIgnored+`'`+isFace("")+hidden2, args2...).Scan(&n)
 			if err != nil || n == 0 {
 				return false
 			}
@@ -846,7 +858,7 @@ func (s *Service) visiblePerson(ctx context.Context, readable []string, id strin
 // confirmSample marks the best faces of a person that the user can see as confirmed: the user has looked at them and
 // said who it is. They are what the person's profile is made of from then on.
 func (s *Service) confirmSample(ctx context.Context, tx execer, readable []string, personID string) error {
-	ids, err := s.sampleOf(ctx, readable, personID, sampleFaces)
+	ids, err := s.sampleOf(ctx, readable, personID, sampleFaces, false)
 	if err != nil {
 		return err
 	}
@@ -1243,8 +1255,8 @@ func (s *Service) CheckFaces(ctx context.Context, readable []string, id string, 
 	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
 	args = append(append(args, hiddenArgs...), limit)
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state = '`+StateAuto+`'`+hidden+`
-ORDER BY score * MIN(size_px, 400.0) DESC, id LIMIT ?`, args...)
+SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state = '`+StateAuto+`'`+isFace("")+hidden+`
+ORDER BY `+fromFront("")+` DESC, score * MIN(size_px, 400.0) DESC, id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1325,6 +1337,19 @@ func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, p
 // ResetChoices takes back what this user has said: names, yes and no, and ignored faces and persons. What other users have
 // said stays. Persons that were joined stay joined.
 func (s *Service) ResetChoices(ctx context.Context, user string) error {
+	return s.resetChoices(ctx, user, "")
+}
+
+// ResetPersonChoices takes back what this user has said about one person only.
+func (s *Service) ResetPersonChoices(ctx context.Context, readable []string, user, personID string) error {
+	if _, err := s.Person(ctx, readable, personID); err != nil {
+		return err
+	}
+	return s.resetChoices(ctx, user, personID)
+}
+
+// resetChoices takes back the choices of a user about one person, or about everybody when personID is "".
+func (s *Service) resetChoices(ctx context.Context, user, personID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.db.BeginTx(ctx, nil)
@@ -1333,10 +1358,12 @@ func (s *Service) ResetChoices(ctx context.Context, user string) error {
 	}
 	defer tx.Rollback()
 	// others is true when another user has made the same kind of choice about the same thing.
+	// about holds for the decisions d that are reset.
+	const about = `(?2 = '' OR d.person_id = ?2 OR d.face_id IN (SELECT id FROM faces WHERE person_id = ?2))`
 	const otherFace = `NOT EXISTS (SELECT 1 FROM decisions o WHERE o.user != d.user AND o.kind = d.kind AND o.face_id = d.face_id)`
 	const otherPerson = `NOT EXISTS (SELECT 1 FROM decisions o WHERE o.user != d.user AND o.kind = d.kind AND o.person_id = d.person_id)`
 	mine := func(column, kind, other string) string {
-		return `SELECT d.` + column + ` FROM decisions d WHERE d.user = ?1 AND d.kind = '` + kind + `' AND ` + other
+		return `SELECT d.` + column + ` FROM decisions d WHERE d.user = ?1 AND d.kind = '` + kind + `' AND ` + about + ` AND ` + other
 	}
 	named := mine("person_id", "name", otherPerson)
 	for _, q := range []string{
@@ -1344,15 +1371,15 @@ func (s *Service) ResetChoices(ctx context.Context, user string) error {
 		`UPDATE people SET ignored = 0 WHERE id IN (` + mine("person_id", "ignore_person", otherPerson) + `)`,
 		`UPDATE faces SET state = '` + StateAuto + `' WHERE state = '` + StateConfirmed + `' AND (id IN (` + mine("face_id", "yes", otherFace) + `) OR person_id IN (` + named + `))`,
 		`UPDATE people SET name = NULL WHERE id IN (` + named + `)`,
-		`DELETE FROM rejections WHERE EXISTS (SELECT 1 FROM decisions d WHERE d.user = ?1 AND d.kind IN ('no', 'unassign') AND d.face_id = rejections.face_id AND d.person_id = rejections.person_id)`,
-		`DELETE FROM rejections WHERE EXISTS (SELECT 1 FROM decisions d JOIN faces f ON f.person_id = d.detail WHERE d.user = ?1 AND d.kind = 'reject' AND f.id = rejections.face_id AND d.person_id = rejections.person_id)`,
+		`DELETE FROM rejections WHERE EXISTS (SELECT 1 FROM decisions d WHERE d.user = ?1 AND d.kind IN ('no', 'unassign') AND ` + about + ` AND d.face_id = rejections.face_id AND d.person_id = rejections.person_id)`,
+		`DELETE FROM rejections WHERE EXISTS (SELECT 1 FROM decisions d JOIN faces f ON f.person_id = d.detail WHERE d.user = ?1 AND d.kind = 'reject' AND ` + about + ` AND f.id = rejections.face_id AND d.person_id = rejections.person_id)`,
 	} {
-		if _, err := tx.ExecContext(ctx, q, user); err != nil {
+		if _, err := tx.ExecContext(ctx, q, user, personID); err != nil {
 			return err
 		}
 	}
 	// A face that was ignored comes back, in a group of its own.
-	rows, err := tx.QueryContext(ctx, `SELECT id, scope FROM faces WHERE state = '`+StateIgnored+`' AND id IN (`+mine("face_id", "ignore", otherFace)+`)`, user)
+	rows, err := tx.QueryContext(ctx, `SELECT id, scope FROM faces WHERE state = '`+StateIgnored+`' AND id IN (`+mine("face_id", "ignore", otherFace)+`)`, user, personID)
 	if err != nil {
 		return err
 	}
@@ -1378,7 +1405,7 @@ func (s *Service) ResetChoices(ctx context.Context, user string) error {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM decisions WHERE user = ?`, user); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM decisions AS d WHERE d.user = ?1 AND `+about, user, personID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

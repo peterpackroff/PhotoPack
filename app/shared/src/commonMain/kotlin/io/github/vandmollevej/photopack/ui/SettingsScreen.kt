@@ -23,11 +23,9 @@ import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.library.CacheSettings
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.Problem
-import io.github.vandmollevej.photopack.net.resetPeopleChoices
+import io.github.vandmollevej.photopack.net.frontOnly
+import io.github.vandmollevej.photopack.net.setFrontOnly
 import io.github.vandmollevej.photopack.resources.people_cancel
-import io.github.vandmollevej.photopack.resources.settings_reset
-import io.github.vandmollevej.photopack.resources.settings_reset_people
-import io.github.vandmollevej.photopack.resources.settings_reset_people_note
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +45,11 @@ import io.github.vandmollevej.photopack.resources.settings_section_screenshots
 import io.github.vandmollevej.photopack.resources.settings_section_upload
 import io.github.vandmollevej.photopack.resources.settings_used
 import io.github.vandmollevej.photopack.resources.sync_status
+import io.github.vandmollevej.photopack.net.minPhotos
+import io.github.vandmollevej.photopack.net.setMinPhotos
+import io.github.vandmollevej.photopack.resources.settings_min_photos
+import io.github.vandmollevej.photopack.resources.settings_front_only
+import io.github.vandmollevej.photopack.resources.settings_section_language
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
@@ -122,35 +125,74 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                SectionHeading(Res.string.settings_section_language)
+                LanguagePicker()
+
                 SectionHeading(Res.string.menu_people)
-                ResetPeople(services)
+                MinPhotos(services)
+                FrontOnly(services)
             }
     }
 }
 
-/** Takes back the names, the yes and no and the ignored ones that this user has chosen. It asks once before it does. */
+/** How many photos a person must be in before being shown under People and asked about in Face training. */
 @Composable
-private fun ResetPeople(services: AppServices) {
+private fun MinPhotos(services: AppServices) {
     val scope = rememberCoroutineScope()
-    var asking by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<Int?>(null) }
     var problem by remember { mutableStateOf<Problem?>(null) }
-    if (!asking) {
-        QuietPill(Res.string.settings_reset_people, { asking = true }, Modifier.fillMaxWidth())
-    } else {
-        Text(stringResource(Res.string.settings_reset_people_note), color = PhotoPackColors.Brown)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuietPill(Res.string.people_cancel, { asking = false }, Modifier.weight(1f))
-            PillButton(
-                Res.string.settings_reset,
-                {
-                    scope.launch {
-                        val result = services.api.resetPeopleChoices()
-                        problem = (result as? PeopleResult.Failed)?.problem
-                        asking = false
+    LaunchedEffect(services.api) {
+        when (val result = services.api.minPhotos()) {
+            is PeopleResult.Ok -> chosen = result.value
+            is PeopleResult.Failed -> problem = result.problem
+            else -> Unit
+        }
+    }
+    chosen?.let { number ->
+        Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown)
+        Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
+            scope.launch {
+                when (val result = services.api.setMinPhotos(next)) {
+                    is PeopleResult.Ok -> {
+                        chosen = next
+                        problem = null
                     }
-                },
-                Modifier.weight(1f),
-            )
+                    is PeopleResult.Failed -> problem = result.problem
+                    else -> Unit
+                }
+            }
+        })
+    }
+    problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+}
+
+private val MinPhotosChoices = listOf(1, 2, 3, 4, 5, 10, 20)
+
+/** Whether profiles are left out of the faces that are suggested. */
+@Composable
+private fun FrontOnly(services: AppServices) {
+    val scope = rememberCoroutineScope()
+    var on by remember { mutableStateOf<Boolean?>(null) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    LaunchedEffect(services.api) {
+        when (val result = services.api.frontOnly()) {
+            is PeopleResult.Ok -> on = result.value
+            is PeopleResult.Failed -> problem = result.problem
+            else -> Unit
+        }
+    }
+    on?.let { checked ->
+        CheckRow(Res.string.settings_front_only, checked) { next ->
+            scope.launch {
+                when (val result = services.api.setFrontOnly(next)) {
+                    is PeopleResult.Ok -> {
+                        on = next
+                        problem = null
+                    }
+                    is PeopleResult.Failed -> problem = result.problem
+                    else -> Unit
+                }
+            }
         }
     }
     problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }

@@ -7,7 +7,7 @@ import "context"
 // NamedPhotos returns the photos that have a face or a mark of a person with a name.
 func (s *Service) NamedPhotos(ctx context.Context) ([]string, error) {
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT DISTINCT f.photo_id FROM faces f JOIN people p ON p.id = f.person_id WHERE p.name IS NOT NULL AND f.state != ?`, StateIgnored)
+SELECT DISTINCT f.photo_id FROM faces f JOIN people p ON p.id = f.person_id WHERE p.name IS NOT NULL AND f.state != ?`+isFace("f."), StateIgnored)
 	if err != nil {
 		return nil, err
 	}
