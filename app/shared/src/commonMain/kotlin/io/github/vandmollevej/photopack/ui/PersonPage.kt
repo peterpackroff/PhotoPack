@@ -51,12 +51,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.net.Person
 import io.github.vandmollevej.photopack.net.Problem
+import io.github.vandmollevej.photopack.net.resetPersonChoices
+import io.github.vandmollevej.photopack.resources.people_reset_person
+import io.github.vandmollevej.photopack.resources.settings_reset
+import io.github.vandmollevej.photopack.resources.settings_reset_people_note
 import io.github.vandmollevej.photopack.people.FaceImageLoader
 import io.github.vandmollevej.photopack.people.PeopleSource
 import io.github.vandmollevej.photopack.people.PersonFacesController
@@ -169,6 +174,7 @@ internal fun PersonPage(
                     }
                 }
             }
+            ResetPerson(services, person, onBack)
             faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
             // The two views: the photos of the person, and the faces of the person.
             Row(Modifier.padding(horizontal = EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -186,6 +192,42 @@ internal fun PersonPage(
                 PhotosView(services, person, photoState, photos)
             }
         }
+    }
+}
+
+/** Takes back the name and the yes and no that this user has said about this person. It asks once before it does. */
+@Composable
+private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var asking by remember(person.id) { mutableStateOf(false) }
+    var problem by remember(person.id) { mutableStateOf<Problem?>(null) }
+    Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!asking) {
+            Text(
+                stringResource(Res.string.people_reset_person),
+                color = PhotoPackColors.Brown,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier.clickable(role = Role.Button) { asking = true },
+            )
+        } else {
+            Text(stringResource(Res.string.settings_reset_people_note), color = PhotoPackColors.Brown)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuietPill(Res.string.people_cancel, { asking = false }, Modifier.weight(1f))
+                PillButton(
+                    Res.string.settings_reset,
+                    {
+                        scope.launch {
+                            val result = services.api.resetPersonChoices(person.id)
+                            problem = (result as? PeopleResult.Failed)?.problem
+                            asking = false
+                            if (result is PeopleResult.Ok) onReset()
+                        }
+                    },
+                    Modifier.weight(1f),
+                )
+            }
+        }
+        problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
     }
 }
 

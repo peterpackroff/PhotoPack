@@ -1354,7 +1354,8 @@ async function showPerson(person) {
   };
   // The two ways to check who is in the person stand at the top, opposite the X.
   const checks = person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
-  showSet(person.name || t('Unnamed'), data.items, showPeople, btn(t('Rename'), rename, true), btn(t('Faces'), faces, true), checks);
+  const reset = h('button.plain', { onclick: act(() => dialog(t('Only the choices you made yourself are reset.'), btn(t('Reset'), async () => { await api('DELETE', 'people/' + person.id + '/choices'); closeLayer(); say(t('Saved')); await showPeople(); }), cancel())) }, t('Reset face-recognition for this person'));
+  showSet(person.name || t('Unnamed'), data.items, showPeople, btn(t('Rename'), rename, true), btn(t('Faces'), faces, true), checks, reset);
 }
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));
@@ -1706,15 +1707,17 @@ function showSettings() {
     sessionStorage.setItem('pp.settings', '1');
     location.reload();
   });
-  const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }));
-  api('GET', 'people/preferences').then((p) => least.set(p.min_photos)).catch(() => {});
+  const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }).then((p) => identify(p.min_photos)));
+  const leastText = h('span');
+  const identify = (n) => { leastText.textContent = t('Identify {0} similar faces before suggesting person', n); };
+  const front = check(t('Only suggest faces seen from the front'), false);
+  front.box.onchange = act(async () => { await api('PUT', 'people/preferences', { front_only: front.box.checked }); });
+  api('GET', 'people/preferences').then((p) => { least.set(p.min_photos); identify(p.min_photos); front.box.checked = p.front_only; }).catch(() => {});
   box(t('Settings'), leaveOver, [], h('main', null,
     h('div.card', null, h('h3', null, t('Language')), language),
     h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names),
     h('br'), h('div.card', null, h('h3', null, t('Cache')), h('span', null, t('Maximum cache size')), cache, btn(t('Clear cache'), () => { pictures.clear(); say(t('Clear cache')); }, true)),
-    h('br'), h('div.card', null, h('h3', null, t('People')), h('span', null, t('Photos before a person is shown')), least, btn(t('Reset my people choices'), () => {
-      dialog(t('Only the choices you made yourself are reset.'), btn(t('Reset'), async () => { await api('DELETE', 'people/choices'); closeLayer(); say(t('Saved')); }), cancel());
-    }, true)),
+    h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
       btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));

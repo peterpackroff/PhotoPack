@@ -76,7 +76,7 @@
     <string name="check_swipe">Deslizar rostros</string>
     <string name="check_remove">No es esta persona</string>
     <string name="check_reload">Recargar</string>
-    <string name="settings_reset_people">Restablecer mis elecciones de personas</string>
+    <string name="people_reset_person">Restablecer el reconocimiento facial de esta persona</string>
     <string name="settings_reset_people_note">Solo se restablecen las elecciones que hiciste tú.</string>
     <string name="settings_reset">Restablecer</string>
     <string name="training_not_a_face">No es una persona</string>
@@ -466,7 +466,8 @@
         <item>Domingo</item>
     </string-array>
     <string name="settings_section_language">Idioma</string>
-    <string name="settings_min_photos">Fotos antes de mostrar una persona</string>
+    <string name="settings_min_photos">Identificar %1$d caras parecidas antes de sugerir la persona</string>
+    <string name="settings_front_only">Sugerir solo caras vistas de frente</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vídeo</string>

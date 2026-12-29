@@ -76,7 +76,7 @@
     <string name="check_swipe">Swipe faces</string>
     <string name="check_remove">Not this person</string>
     <string name="check_reload">Reload</string>
-    <string name="settings_reset_people">Reset my people choices</string>
+    <string name="people_reset_person">Reset face-recognition for this person</string>
     <string name="settings_reset_people_note">Only the choices you made yourself are reset.</string>
     <string name="settings_reset">Reset</string>
     <string name="training_not_a_face">Not a person</string>
@@ -466,7 +466,8 @@
         <item>Sunday</item>
     </string-array>
     <string name="settings_section_language">Language</string>
-    <string name="settings_min_photos">Photos before a person is shown</string>
+    <string name="settings_min_photos">Identify %1$d similar faces before suggesting person</string>
+    <string name="settings_front_only">Only suggest faces seen from the front</string>
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>

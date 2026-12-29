@@ -135,12 +135,15 @@ func (s *Service) Wipe(ctx context.Context) error {
 type analyzedRow struct {
 	size, mtime int64
 	model       int
-	turn        int // -1: which way the picture stands has not been looked at
+	turn        int  // -1: which way the picture stands has not been looked at
+	poses       bool // some of its faces have not had their landmarks judged
 }
 
 // analyzedPhotos says which photos of a folder were read, and how.
 func (s *Service) analyzedPhotos(ctx context.Context, folderID string) (map[string]analyzedRow, error) {
-	rows, err := s.db.db.QueryContext(ctx, `SELECT photo_id, size, mtime, model_version, turn FROM analyzed WHERE folder_id = ?`, folderID)
+	rows, err := s.db.db.QueryContext(ctx, `SELECT photo_id, size, mtime, model_version, turn,
+EXISTS (SELECT 1 FROM faces f WHERE f.photo_id = analyzed.photo_id AND f.pose = 0 AND f.state != 'manual')
+FROM analyzed WHERE folder_id = ?`, folderID)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +152,7 @@ func (s *Service) analyzedPhotos(ctx context.Context, folderID string) (map[stri
 	for rows.Next() {
 		var id string
 		var r analyzedRow
-		if err := rows.Scan(&id, &r.size, &r.mtime, &r.model, &r.turn); err != nil {
+		if err := rows.Scan(&id, &r.size, &r.mtime, &r.model, &r.turn, &r.poses); err != nil {
 			return nil, err
 		}
 		out[id] = r
@@ -166,7 +169,7 @@ func (s *Service) Counts(ctx context.Context, readable []string) (faces, photos,
 	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
 	args = append(args, hiddenArgs...)
 	err = s.db.db.QueryRowContext(ctx,
-		`SELECT COUNT(*), COUNT(DISTINCT photo_id), COUNT(DISTINCT person_id) FROM faces WHERE folder_id IN `+in+` AND state != '`+StateIgnored+`'`+hidden, args...).
+		`SELECT COUNT(*), COUNT(DISTINCT photo_id), COUNT(DISTINCT person_id) FROM faces WHERE folder_id IN `+in+` AND state != '`+StateIgnored+`'`+isFace("")+hidden, args...).
 		Scan(&faces, &photos, &persons)
 	return faces, photos, persons, err
 }
