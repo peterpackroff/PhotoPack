@@ -180,6 +180,7 @@ The owner's pictures of the iPhone's own Photos app, in PhotoPack's colours:
 - The box of the sorting button has no X (the owner, 2026-12-28): the button or a touch outside it closes it. Years, Months and All are inside it, at its top. «Shared with You» is only in the filter, not under View Options.
 - Opened from the icon at the top, the box is wide (16 dp on each side on the phone) and hangs 8 dp under the icon, so that the two belong together (the owner, 2026-12-29). The same on the web.
 - The search is no new window (the owner, 2026-12-28): a box over the blurred photos, shaped like the sorting box and starting at the same height under the top buttons. The close button at its top left, "Recents", under it the search field (magnifying glass at the left, filter inside at the right) with the sort button (two arrows) beside it, the box reaching to the bottom; then the cards Recently Viewed and Recently Shared (116 dp, 16 dp corners, brown fading in behind cream text), the suggestions as 44 dp framed boxes (the city with the most photos, the season of the newest photo, the trips of its year).
+- The search box is wide and hangs 8 dp under the search icon, as the sorting box does, and the icon is blue while it is open. The keyboard lies over the box and does not squeeze it (the owner, 2026-12-29). The same on the web.
 
 ## The web page of the library (/photopack/web)
 

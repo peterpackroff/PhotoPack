@@ -1166,9 +1166,11 @@ function filterBox(part) {
   layer.lastChild.classList.add('sorts');
   if (part !== 'order' && part !== 'filter') underFilter();
 }
-// The filter's box, and the lists opened from it, are wide and hang right under the icon at the top, which is blue meanwhile.
-function underFilter() {
-  const button = document.querySelector('.sub button[aria-label="' + t('Sort and filter') + '"]'), box = layer.lastChild;
+// The filter's box, the lists opened from it and the search are wide and hang right under their icon at the top, which is
+// blue meanwhile.
+const underFilter = () => hangUnder('Sort and filter');
+function hangUnder(label) {
+  const button = document.querySelector('.sub button[aria-label="' + t(label) + '"]'), box = layer.lastChild;
   if (!button || !button.offsetParent) return;
   const at = button.getBoundingClientRect(), wasOn = button.classList.contains('on');
   box.classList.add('wide');
@@ -1224,6 +1226,7 @@ async function searchBox() {
   const results = h('div.tools');
   const box = drop(h('h2', null, t('Recents')), h('div.tools.find', null, el, round('swap_vert', t('Sort'), () => filterBox('order'))), results);
   box.classList.add('search');
+  hangUnder('Search');
   input.focus();
   const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => []), api('GET', 'albums').catch(() => ({ items: [] })), allPlaces().catch(() => ({}))]);
   const own = await ownPlaces();

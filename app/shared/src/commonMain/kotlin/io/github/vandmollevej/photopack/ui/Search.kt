@@ -30,6 +30,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -171,6 +174,8 @@ internal fun LibraryBar(
     modifier: Modifier = Modifier,
     sorting: Boolean = false,
     filtered: Boolean = false,
+    /** The search is open: its icon is blue, as the sorting icon is while its box is open. */
+    searching: Boolean = false,
     /** The room under the icons; less when a box hangs from them. */
     bottom: Dp = EdgePadding,
 ) {
@@ -180,7 +185,7 @@ internal fun LibraryBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
-        CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), onSearch, size = CircleSize, iconSize = IconSize)
+        CircleButton(SearchSymbols.Search, stringResource(Res.string.search_all), onSearch, selected = searching, size = CircleSize, iconSize = IconSize)
         CircleButton(SearchSymbols.FilterList, stringResource(Res.string.search_filter), onSort, selected = sorting || filtered, size = CircleSize, iconSize = IconSize)
     }
 }
@@ -965,7 +970,7 @@ internal fun SearchPage(
     results: @Composable (Modifier) -> Unit,
 ) {
     val brown = PhotoPackColors.Brown
-    BoxOverlay(onClose, scrolls = false, header = header, tall = true) {
+    BoxOverlay(onClose, scrolls = false, header = header, attached = true, tall = true) {
         Text(
             stringResource(Res.string.search_recents),
             color = brown,
@@ -1003,6 +1008,8 @@ internal fun SearchPage(
                         }
                     }
                 }
+                // The keyboard lies over the box; this room lets the last lines be scrolled up from under it.
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
             }
         }
     }

@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
@@ -230,7 +233,8 @@ internal fun BoxOverlay(
             }
         }
         if (header != null) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            // The keyboard lies over a box that hangs from the top; it does not squeeze the box (the owner, 2026-12-29).
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) {
                 header()
                 Box(Modifier.weight(1f, fill = false).fillMaxWidth(), contentAlignment = if (narrow || attached) Alignment.TopEnd else Alignment.TopCenter) { box() }
             }

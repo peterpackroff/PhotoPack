@@ -78,6 +78,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
@@ -960,6 +961,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             sortOpen = true
                         },
                         onSearch = closeSearch,
+                        searching = true,
+                        bottom = 8.dp,
                     )
                 },
             ) { resultsModifier ->
@@ -970,7 +973,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     albums = albumsState.albums,
                     thumbnails = thumbnails,
                     faces = faces,
-                    bottomPadding = 0.dp,
+                    // Room for the keyboard, which lies over the box.
+                    bottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
                     onPerson = { foundPerson = it },
                     onPlace = {
                         val filter = if (it.ownPlace != null) PhotoFilter(ownPlace = it.ownPlace) else PhotoFilter(country = it.country, place = it.place)
