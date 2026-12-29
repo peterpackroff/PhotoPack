@@ -83,22 +83,23 @@ hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 .acts{margin-left:auto;display:flex;gap:4px;overflow:auto}
 .act{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;text-align:center;background:none;border:0;padding:0}
 .viewer{position:fixed;inset:0;background:#F9F2E6;z-index:12;display:flex;flex-direction:column}
-.viewer header{justify-content:flex-start}.viewer .me{z-index:13}
+.viewer header{justify-content:flex-start}
 .pill{margin:0 auto;min-height:44px;border:1px solid #E0D0C0;border-radius:22px;display:flex;align-items:center;gap:6px;padding:0 24px}
-.vw{flex:1;display:flex;min-height:0;padding-top:64px}
+.vw{flex:1;display:flex;flex-direction:column;min-height:0}
+.where{display:flex;align-items:center;justify-content:center;gap:4px;padding-bottom:6px}
 .stage{flex:1;display:flex;align-items:center;gap:16px;padding:0 16px 16px;min-width:0}
 .pic{flex:1;align-self:stretch;position:relative;display:flex;align-items:center;justify-content:center;min-width:0}
 .pic img,.pic video{max-width:100%;max-height:100%;position:absolute}
-.pic.actual{overflow:auto}.pic.actual img{max-width:none;max-height:none}
 .pic .kind{left:8px;right:auto;border:0}
 .onphoto{position:absolute;bottom:8px;left:8px}
 aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
 .card{border:1px solid #E0D0C0;border-radius:22px;padding:14px 22px;display:flex;flex-direction:column;gap:6px;background:none;text-align:left;font-size:16px;flex:none}
 .link{color:#0255C9}
 .strip{display:flex;gap:2px;justify-content:center;align-items:center;padding:0 0 16px;flex:none;overflow:hidden}
-.strip .ph{width:48px;height:64px;flex:none}.strip .ph.cur{width:60px;height:80px;border:3px solid #0255C9;margin:0 8px}.strip .mark{display:none}
-.vbar{display:flex;justify-content:center;gap:16px;padding:0 0 16px;flex:none}
-.vbar svg{width:28px;height:28px}
+.strip{direction:rtl}.strip .ph{width:48px;height:64px;flex:none}.strip .ph.cur{width:60px;height:80px;border:3px solid #0255C9;margin:0 8px}.strip .mark{display:none}
+.vbar{display:flex;justify-content:space-between;align-items:center;padding:0 28px 28px;flex:none}
+.vbar .middle{display:flex;justify-content:space-evenly;width:162px}
+.free{width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;color:#62200C}.free.on{color:#0255C9}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 /* Tags and names are 40 high, never as high as a button or a field. */
 .chip{background:#F9F2E6;border:1px solid #E0D0C0;border-radius:20px;padding:0 14px;height:40px;display:inline-flex;align-items:center}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
@@ -172,7 +173,7 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .who{flex:1;display:flex;flex-wrap:wrap;gap:8px}.name{background:#0255C9;color:#F9F2E6;border-radius:18px;padding:6px 14px}
 .tagrow{display:flex;gap:8px;width:190px;flex:none;overflow-x:auto;scrollbar-width:none;cursor:default}
 .shot{position:absolute;top:8px;left:8px;z-index:1;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;padding:4px 12px}
-.pic{touch-action:none;user-select:none}.pic:not(.actual){overflow:hidden}.pic.actual{touch-action:pan-x pan-y}
+.pic{touch-action:none;user-select:none}.pic{overflow:hidden}
 .dlg.full{top:80px;bottom:96px;max-height:none}
 .top .mine{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.has{display:flex;align-items:center;background:none;border:0;padding:0}
 .taggrid{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:40px;gap:12px;justify-items:center;padding-top:36px}
@@ -214,7 +215,7 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .marks{display:flex;gap:24px;padding:12px 24px 0;flex:none}.marks>span{display:flex;flex-direction:column;align-items:center;gap:4px}.placepic{border-radius:50%;object-fit:cover;flex:none;display:block}.marks .c{overflow:hidden}
 .recycle .purge{display:block;margin:24px 0 0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 .squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.drop.sorts{width:max-content}.r.arrow b{width:24px}.r.kind.on{color:#0255C9}
+.drop.sorts{width:max-content}.r.arrow{gap:8px}.r.arrow span{flex:none}.r.arrow b{width:18px}.r.kind.on{color:#0255C9}
 /* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
 #page{position:relative}
 #page>header:not(.sel):has(+.me+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
@@ -232,3 +233,8 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .textlink{background:none;border:0;padding:12px 0;align-self:center;color:#62200C;font:inherit;text-decoration:underline;cursor:pointer}
 .sfield{position:relative}.sfield button[hidden]{display:none}.fdrop{position:absolute;top:48px;right:0;width:max-content;max-height:420px;overflow:auto;background:#F9F2E6;border:1px solid #0255C9;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:6px;z-index:30}
 .r.pick{height:44px;border-radius:22px;padding:0 8px;cursor:pointer}.r.pick.on{color:#0255C9}.r.pick .ph{width:32px;height:32px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center}.r.pick .ph>*{width:100%;height:100%;object-fit:cover}.persons{display:flex;flex-direction:column;flex:none}
+/* The setup of the first login, and a file held over the page. */
+main.guide{width:100%;max-width:640px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+.guidebar{justify-content:space-between}.guidebar>:first-child{margin-left:0}
+.square{border:1px solid #62200C;border-radius:0;background:none;color:#0255C9;font-size:17px;padding:12px 16px;margin-top:32px;flex:none}
+.dropping{position:fixed;inset:0;pointer-events:none;z-index:40}

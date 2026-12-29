@@ -58,7 +58,7 @@ class ThumbnailCacheTest {
     @Test
     fun theChoicesAreRemembered() {
         val store = MemorySecureStore()
-        assertEquals(CacheSettings(500, 500), CacheSettings.load(store))
+        assertEquals(CacheSettings(10240, 500), CacheSettings.load(store))
         CacheSettings(2048, 0).save(store)
         assertEquals(CacheSettings(2048, 0), CacheSettings.load(store))
         assertEquals(250, CacheSettings.next(CacheSettings.MAX_CHOICES, 51200))

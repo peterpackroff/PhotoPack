@@ -13,6 +13,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import io.github.vandmollevej.photopack.net.personPhotos
+import io.github.vandmollevej.photopack.people.ApiPeopleSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -668,14 +678,18 @@ internal fun FilterBox(
  * at the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
  */
 @Composable
-internal fun ArrowSortBox(orders: List<String>, chosen: Int, ascending: Boolean, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
+internal fun ArrowSortBox(anchor: Rect, orders: List<String>, chosen: Int, ascending: Boolean, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    var area by remember { mutableStateOf<Rect?>(null) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { area = it.boundsInWindow() }) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
+        val own = area ?: return@Box
+        val (top, end) = with(LocalDensity.current) {
+            (anchor.bottom - own.top).toDp().coerceAtLeast(0.dp) to (own.right - anchor.right).toDp().coerceAtLeast(0.dp)
+        }
         Column(
             Modifier
                 .align(Alignment.TopEnd)
-                .safeDrawingPadding()
-                .padding(top = EdgePadding * 2 + TopButtonSize, end = EdgePadding)
+                .padding(top = top + 8.dp, end = end)
                 .width(IntrinsicSize.Max)
                 .clip(BoxShape)
                 .background(PhotoPackColors.Cream)
@@ -687,19 +701,33 @@ internal fun ArrowSortBox(orders: List<String>, chosen: Int, ascending: Boolean,
     }
 }
 
-/** A line of an order: the name, and on the chosen one an arrow for the way it goes ([ascending] null on the others). */
+/** A line of an order: the name, and right after the chosen one a thin arrow for the way it goes (the owner, 2026-12-29). */
 @Composable
 private fun ArrowRow(name: String, ascending: Boolean?, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = ascending != null },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(name, color = PhotoPackColors.Brown, maxLines = 1, modifier = Modifier.weight(1f))
-        Box(Modifier.size(TopIconSize)) {
-            if (ascending != null) Icon(if (ascending) SearchSymbols.ArrowUp else SearchSymbols.ArrowDown, contentDescription = null, tint = PhotoPackColors.Brown)
+        Text(name, color = PhotoPackColors.Brown, maxLines = 1)
+        if (ascending != null) {
+            val arrow = if (ascending) SearchSymbols.North else SearchSymbols.South
+            Icon(arrow, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(18.dp))
         }
     }
+}
+
+/** The sort icon, blue while its box is open; it says where it stands, so that the box can hang under it. */
+@Composable
+internal fun SortButton(open: Boolean, onOpen: (Rect) -> Unit) {
+    var at by remember { mutableStateOf(Rect.Zero) }
+    CircleButton(
+        SearchSymbols.SwapVert,
+        stringResource(Res.string.sort),
+        { onOpen(at) },
+        Modifier.onGloballyPositioned { at = it.boundsInWindow() },
+        selected = open,
+    )
 }
 
 /** What was found, in one group for each kind, each under its heading with a line out to each side. */

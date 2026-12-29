@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.ui
 import androidx.compose.foundation.layout.ColumnScope
 import io.github.vandmollevej.photopack.net.PushOpen
 import io.github.vandmollevej.photopack.net.notifications
+import androidx.compose.ui.geometry.Rect
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -345,6 +346,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var albumSearchOpen by remember { mutableStateOf(false) }
     var albumFilterOpen by remember { mutableStateOf(false) }
     var albumSortOpen by remember { mutableStateOf(false) }
+    var albumSortAt by remember { mutableStateOf(Rect.Zero) }
     var albumText by remember { mutableStateOf("") }
     var albumKind by remember { mutableStateOf<SearchKind?>(null) }
     val closeAlbumSearch = {
@@ -517,7 +519,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     Row(Modifier.align(Alignment.TopEnd).padding(end = EdgePadding, top = statusTop), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Only an album with folders in it has something to order.
                         if (inside.isNotEmpty()) {
-                            CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = { albumSortOpen = true }, selected = albumSortOpen)
+                            SortButton(albumSortOpen) {
+                                albumSortAt = it
+                                albumSortOpen = true
+                            }
                         }
                         ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
@@ -749,6 +754,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         if (albumSortOpen) {
             ArrowSortBox(
+                albumSortAt,
                 listOf(stringResource(Res.string.sort_date), stringResource(Res.string.sort_name)),
                 chosen = if (albumSort.by == AlbumSort.Date) 0 else 1,
                 ascending = albumSort.ascending,
@@ -1196,6 +1202,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 askNotices()
             }
         }
+        // Told again at every start, also for a setup from before the server kept it.
+        LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
 
         // Last, so that it covers everything, the footer included.
         route?.let {

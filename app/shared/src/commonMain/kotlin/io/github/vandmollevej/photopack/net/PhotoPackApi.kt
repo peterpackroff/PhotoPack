@@ -117,6 +117,11 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         }
     }
 
+    /** Tells the server that the setup of the first login is done, so that the web page does not ask again. */
+    suspend fun setupDone() {
+        send(HttpMethod.Put, "/me/setup")
+    }
+
     /** The folders the user may see, with what the user may do in each. */
     suspend fun folders(): ApiResult<List<LibraryFolder>> = getJson("/folders") { element ->
         (element as? JsonArray)?.mapNotNull(::parseFolder)
@@ -242,10 +247,6 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         "{}",
         onStatus = { status -> if (status == 409) UndoResult(0, 0) else null },
     ) { parseUndoResult(it) }
-
-    /** The file of a photo as it is, or null when it could not be fetched. */
-    suspend fun original(photoId: String): ByteArray? =
-        send(HttpMethod.Get, "/photos/${photoId.encodeURLPathPart()}/original", slow = true)?.takeIf { it.first == 200 }?.second
 
     suspend fun thumbnail(photoId: String, size: ThumbSize, fit: ThumbFit): ThumbnailResult {
         val reply = when (

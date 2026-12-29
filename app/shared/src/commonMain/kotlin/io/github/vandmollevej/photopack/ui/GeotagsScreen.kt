@@ -1,6 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,8 +80,6 @@ import io.github.vandmollevej.photopack.resources.geotags_cancel
 import io.github.vandmollevej.photopack.resources.geotags_changed_many
 import io.github.vandmollevej.photopack.resources.geotags_changed_one
 import io.github.vandmollevej.photopack.resources.geotags_choose_country
-import io.github.vandmollevej.photopack.resources.geotags_count_many
-import io.github.vandmollevej.photopack.resources.geotags_count_one
 import io.github.vandmollevej.photopack.resources.geotags_file_place
 import io.github.vandmollevej.photopack.resources.geotags_loading
 import io.github.vandmollevej.photopack.resources.geotags_list
@@ -151,6 +153,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     // Older builds kept "date" and "name".
     var order by remember { mutableStateOf(AlbumOrder.of(services.store.read(SORT_KEY)?.replaceFirstChar { it.uppercase() })) }
     var sortOpen by remember { mutableStateOf(false) }
+    var sortAt by remember { mutableStateOf(Rect.Zero) }
     val atTop = state.open == null && !picking && !pickingPeriod
 
     if (choosingIcon) {
@@ -276,7 +279,10 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 onQueryChange = { query = it },
                 order = order,
                 sorting = sortOpen,
-                onSort = { sortOpen = true },
+                onSort = {
+                    sortAt = it
+                    sortOpen = true
+                },
                 onOpen = controller::open,
                 onRetry = controller::retry,
             )
@@ -306,6 +312,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     if (sortOpen) {
         SystemBack { sortOpen = false }
         ArrowSortBox(
+            sortAt,
             listOf(stringResource(Res.string.geotags_sort_date), stringResource(Res.string.geotags_sort_name)),
             chosen = if (order.by == AlbumSort.Date) 0 else 1,
             ascending = order.ascending,
@@ -336,9 +343,12 @@ private fun Message(text: StringResource, onRetry: (() -> Unit)? = null) {
     }
 }
 
-@Composable
-private fun countText(count: Int): String =
-    if (count == 1) stringResource(Res.string.geotags_count_one) else stringResource(Res.string.geotags_count_many, count.toString())
+/** "2011 – 2026", or one year when both dates are in it. */
+private fun years(first: String, last: String): String {
+    val from = first.take(4)
+    val to = last.take(4)
+    return if (from == to || to.isEmpty()) from else "$from – $to"
+}
 
 @Composable
 private fun PlacesList(
@@ -349,7 +359,7 @@ private fun PlacesList(
     onQueryChange: (String) -> Unit,
     order: AlbumOrder,
     sorting: Boolean,
-    onSort: () -> Unit,
+    onSort: (Rect) -> Unit,
     onOpen: (OpenPlace) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -373,7 +383,7 @@ private fun PlacesList(
                     Box(Modifier.weight(1f)) {
                         SearchField(query, onQueryChange, Res.string.geotags_search, filtered = state.person != null, menu = persons)
                     }
-                    CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = onSort, selected = sorting)
+                    SortButton(sorting, onSort)
                 }
             }
             val wanted = query.trim()
@@ -398,6 +408,8 @@ private fun PlacesList(
                     PlaceRow(
                         title = place.name,
                         count = place.count,
+                        first = place.first,
+                        last = place.last,
                         onClick = { onOpen(OpenPlace(null, place.name, null, place.first, place.last, ownPlace = place.id)) },
                         leading = icons?.icon(place.icon),
                         picture = place.picture,
@@ -410,6 +422,8 @@ private fun PlacesList(
                         PlaceRow(
                             title = country.name,
                             count = country.count,
+                            first = country.first,
+                            last = country.last,
                             onClick = { onOpen(OpenPlace(country.code, country.name, null, country.first, country.last)) },
                             unfolded = if (addresses.isEmpty()) null else open,
                             onFold = { folded = folded + (country.code to open) },
@@ -431,6 +445,8 @@ private fun PlacesList(
                         PlaceRow(
                             title = stringResource(Res.string.geotags_no_place),
                             count = none.count,
+                            first = none.first,
+                            last = none.last,
                             onClick = { onOpen(OpenPlace(null, "", null, none.first, none.last)) },
                         )
                     }
@@ -444,6 +460,8 @@ private fun PlacesList(
 private fun PlaceRow(
     title: String,
     count: Int,
+    first: String,
+    last: String,
     onClick: () -> Unit,
     leading: ImageVector? = null,
     picture: String = "",
@@ -457,8 +475,13 @@ private fun PlaceRow(
             } else if (leading != null) {
                 Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
             }
-            Text(title, color = PhotoPackColors.Brown, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            Text(countText(count), color = PhotoPackColors.Brown)
+            // The name in bold, the number after it; only the years at the right (the owner, 2026-12-29).
+            val named = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(title) }
+                append(" ($count)")
+            }
+            Text(named, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            Text(years(first, last), color = PhotoPackColors.Brown)
             if (unfolded != null) FoldArrow(unfolded, onFold)
         }
         BoxDivider(0.dp)
