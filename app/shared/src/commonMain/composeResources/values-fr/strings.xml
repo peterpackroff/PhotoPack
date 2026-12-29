@@ -75,7 +75,7 @@
     <string name="check_swipe">Balayer les visages</string>
     <string name="check_remove">Pas cette personne</string>
     <string name="check_reload">Recharger</string>
-    <string name="settings_reset_people">Réinitialiser mes choix de personnes</string>
+    <string name="people_reset_person">Réinitialiser la reconnaissance faciale de cette personne</string>
     <string name="settings_reset_people_note">Seuls vos propres choix sont réinitialisés.</string>
     <string name="settings_reset">Réinitialiser</string>
     <string name="training_not_a_face">Pas une personne</string>
@@ -465,7 +465,8 @@
         <item>Dimanche</item>
     </string-array>
     <string name="settings_section_language">Langue</string>
-    <string name="settings_min_photos">Photos avant d’afficher une personne</string>
+    <string name="settings_min_photos">Identifier %1$d visages semblables avant de proposer la personne</string>
+    <string name="settings_front_only">Ne proposer que les visages vus de face</string>
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vidéo</string>

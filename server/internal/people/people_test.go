@@ -206,7 +206,7 @@ func TestAUserSeesOnlyWhatTheFoldersOfTheUserShow(t *testing.T) {
 	// A face in the open folder that is like Bo, but not enough to be taken for him, is asked about. The guest is never told
 	// "is this Secret Bo?", because the guest cannot see him. The owner is.
 	e.record("open", "g", at(1, 20, 0.40))
-	items, err := e.svc.Training(ctx, open, 10, 1)
+	items, err := e.svc.Training(ctx, open, 10, 1, false)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("the guest is asked about the one new group: %+v %v", items, err)
 	}
@@ -217,7 +217,7 @@ func TestAUserSeesOnlyWhatTheFoldersOfTheUserShow(t *testing.T) {
 			}
 		}
 	}
-	items, err = e.svc.Training(ctx, both, 10, 1)
+	items, err = e.svc.Training(ctx, both, 10, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestNamingOneGroupTeachesTheOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Y is now asked about, and Xena is suggested, because the two are alike enough.
-	items, err := e.svc.Training(ctx, open, 5, 1)
+	items, err := e.svc.Training(ctx, open, 5, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestADifferentAnswerIsRemembered(t *testing.T) {
 	if _, err := e.svc.Name(ctx, open, "u", gx.ID, "Xena"); err != nil {
 		t.Fatal(err)
 	}
-	items, _ := e.svc.Training(ctx, open, 5, 1)
+	items, _ := e.svc.Training(ctx, open, 5, 1, false)
 	if len(items) != 1 || len(items[0].Suggest) == 0 {
 		t.Fatalf("the group must be asked about, with a suggestion: %+v", items)
 	}
@@ -330,7 +330,7 @@ func TestADifferentAnswerIsRemembered(t *testing.T) {
 	if err := e.svc.Reject(ctx, open, "u", items[0].PersonID, gx.ID); err != nil {
 		t.Fatal(err)
 	}
-	items, _ = e.svc.Training(ctx, open, 5, 1)
+	items, _ = e.svc.Training(ctx, open, 5, 1, false)
 	if len(items) != 1 || len(items[0].Suggest) != 0 {
 		t.Errorf("Xena must not be suggested again: %+v", items)
 	}
@@ -443,7 +443,7 @@ func TestNotAPersonNeverComesBack(t *testing.T) {
 		}
 	}
 	e.record("open", "g", at(0, 10, 0.95))
-	if items, _ := e.svc.Training(ctx, open, 5, 1); len(items) != 0 {
+	if items, _ := e.svc.Training(ctx, open, 5, 1, false); len(items) != 0 {
 		t.Errorf("not a person must not be asked about again: %+v", items)
 	}
 }
@@ -455,11 +455,11 @@ func TestSkippedGroupsComeBackAfterADay(t *testing.T) {
 	if err := e.svc.Skip(ctx, open, g.ID); err != nil {
 		t.Fatal(err)
 	}
-	if items, _ := e.svc.Training(ctx, open, 5, 1); len(items) != 0 {
+	if items, _ := e.svc.Training(ctx, open, 5, 1, false); len(items) != 0 {
 		t.Errorf("a skipped group must not be asked about now: %+v", items)
 	}
 	e.svc.now = func() time.Time { return time.Now().Add(25 * time.Hour) }
-	if items, _ := e.svc.Training(ctx, open, 5, 1); len(items) != 1 {
+	if items, _ := e.svc.Training(ctx, open, 5, 1, false); len(items) != 1 {
 		t.Errorf("a skipped group comes back after a day: %+v", items)
 	}
 }

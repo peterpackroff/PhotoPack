@@ -311,12 +311,19 @@ suspend fun PhotoPackApi.answerFace(faceId: String, personId: String, yes: Boole
 suspend fun PhotoPackApi.minPhotos(): PeopleResult<Int> =
     peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("min_photos").asText()?.toIntOrNull() }
 
+/** Whether only faces seen from the front are suggested to this user. */
+suspend fun PhotoPackApi.frontOnly(): PeopleResult<Boolean> =
+    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("front_only").asText()?.toBooleanStrictOrNull() }
+
+suspend fun PhotoPackApi.setFrontOnly(on: Boolean): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Put, "/people/preferences", body = buildJsonObject { put("front_only", JsonPrimitive(on)) }) { }
+
 suspend fun PhotoPackApi.setMinPhotos(number: Int): PeopleResult<Unit> =
     peopleCall(HttpMethod.Put, "/people/preferences", body = buildJsonObject { put("min_photos", JsonPrimitive(number)) }) { }
 
-/** Takes back the choices that this user has made about people. */
-suspend fun PhotoPackApi.resetPeopleChoices(): PeopleResult<Unit> =
-    peopleCall(HttpMethod.Delete, "/people/choices") { }
+/** Takes back the choices that this user has made about one person. */
+suspend fun PhotoPackApi.resetPersonChoices(personId: String): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Delete, "/people/${personId.encodeURLPathPart()}/choices") { }
 
 /** Says that this is not a face. */
 suspend fun PhotoPackApi.ignoreFace(faceId: String): PeopleResult<Unit> =

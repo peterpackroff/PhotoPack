@@ -75,7 +75,7 @@
     <string name="check_swipe">Swipe ansigter</string>
     <string name="check_remove">Ikke denne person</string>
     <string name="check_reload">Genindlæs</string>
-    <string name="settings_reset_people">Nulstil mine personvalg</string>
+    <string name="people_reset_person">Nulstil ansigtsgenkendelsen for denne person</string>
     <string name="settings_reset_people_note">Kun de valg, du selv har truffet, nulstilles.</string>
     <string name="settings_reset">Nulstil</string>
     <string name="training_not_a_face">Ikke en person</string>
@@ -465,7 +465,8 @@
         <item>Søndag</item>
     </string-array>
     <string name="settings_section_language">Sprog</string>
-    <string name="settings_min_photos">Antal fotos, før en person vises</string>
+    <string name="settings_min_photos">Find %1$d ens ansigter, før personen foreslås</string>
+    <string name="settings_front_only">Foreslå kun ansigter set forfra</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
