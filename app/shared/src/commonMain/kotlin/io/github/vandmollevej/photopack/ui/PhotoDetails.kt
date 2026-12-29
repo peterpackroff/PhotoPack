@@ -144,10 +144,13 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             if (edits.newName(last) != null || edits.newCaption(last) != null) Leaving.launch { edits.save(photo, services, last) }
         }
     }
+    var saving by remember { mutableStateOf(false) }
     val save: () -> Unit = {
         focus.clearFocus()
+        saving = true
         scope.launch {
             val error = edits.save(photo, services, details)
+            saving = false
             problem = error?.ifBlank { notSaved }
             if (error == null) saved++
         }
@@ -218,7 +221,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             problem?.let { Text(it, color = PhotoPackColors.Brown) }
         }
         if (edits.newName(details) != null || edits.newCaption(details) != null) {
-            PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp))
+            PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp), saving = saving)
         }
     }
 }
