@@ -1995,7 +1995,7 @@ function streetMap(map, draft) {
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
 async function showPeople() {
   closeLayer();
-  const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500'), peopleGroups()]));
+  const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500&filter=named'), peopleGroups()]));
   state.tab = 'people';
   const name = nameField(t('Group name'), '', async (value) => { const r = await api('POST', 'people-groups', { name: value }); await showGroup(r.id); });
   name.hidden = true;

@@ -201,13 +201,13 @@ suspend fun PhotoPackApi.peopleStatus(): PeopleResult<PeopleStatus> =
 
 /**
  * One page of people: the people with a name first, then groups of faces that nobody has named and that hold at least
- * [minPhotos] photos. [cursor] is the `nextCursor` of the page before.
+ * [minPhotos] photos; with [named] only the people with a name. [cursor] is the `nextCursor` of the page before.
  */
-suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: Int? = null): PeopleResult<PeoplePage> =
+suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: Int? = null, named: Boolean = false): PeopleResult<PeoplePage> =
     peopleCall(
         HttpMethod.Get,
         "/people",
-        listOfNotNull("limit" to limit.toString(), minPhotos?.let { "min_photos" to it.toString() }, cursor?.let { "cursor" to it }),
+        listOfNotNull("limit" to limit.toString(), minPhotos?.let { "min_photos" to it.toString() }, if (named) "filter" to "named" else null, cursor?.let { "cursor" to it }),
     ) { e ->
         val o = e as? JsonObject ?: return@peopleCall null
         val items = o["items"] as? JsonArray ?: return@peopleCall null

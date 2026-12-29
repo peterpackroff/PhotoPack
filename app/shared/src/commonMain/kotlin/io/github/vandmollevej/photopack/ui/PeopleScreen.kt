@@ -57,7 +57,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * People (requirement R47), opened from the burger menu: the people of the photos as round pictures of their faces with
- * their names, the named ones first, and the face finder at the top right that asks who the faces are that nobody has named
+ * their names (only those who have one: the trained ones), and the face finder at the top right that asks who the faces are that nobody has named
  * ([FaceTrainingScreen]). A tap on a person opens the photos that the person is in. What is shown rests only on the folders
  * that the user may read in DSM: the server sees to that. [services] holds the server, the library and the thumbnails.
  */

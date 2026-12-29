@@ -84,7 +84,8 @@ interface PeopleSource {
 class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
     override suspend fun status() = api.peopleStatus()
 
-    override suspend fun people(cursor: String?) = api.people(cursor)
+    // The list of People holds only the trained ones (those with a name); the rest are faces, asked about in Face training.
+    override suspend fun people(cursor: String?) = api.people(cursor, named = true)
 
     override suspend fun personPhotos(personId: String, cursor: String?) = api.personPhotos(personId, cursor)
 
