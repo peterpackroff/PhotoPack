@@ -8,7 +8,6 @@
     <string name="menu_sharing">Deling</string>
     <string name="menu_shared_items">Delte emner</string>
     <string name="menu_geotags">Geotags</string>
-    <string name="loading_content">Henter indhold</string>
     <string name="geotags_loading">Henter steder…</string>
     <string name="geotags_nothing">Der er endnu ingen fotos at sortere efter sted.</string>
     <string name="places_new">Nyt sted</string>
@@ -64,15 +63,14 @@
     <string name="people_working">Leder efter ansigter på fotoene. Første gang tager det lang tid, og personer vises, efterhånden som de findes.</string>
     <string name="people_progress">%1$d af %2$d fotos læst</string>
     <string name="people_none_yet">Der er endnu ikke fundet nogen ansigter.</string>
+    <string name="people_none_identified">Ingen personer identificeret</string>
     <string name="people_unnamed">Uden navn</string>
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">Hvem er det?</string>
     <string name="training_name_hint">Navn</string>
     <string name="training_save">Gem</string>
     <string name="training_skip">Spring over</string>
-    <string name="training_ignore_person">Ignorer person</string>
-    <string name="training_ignore_note">Vær opmærksom på, at denne person ignoreres for altid og ikke bliver foreslået igen.</string>
-    <string name="training_ignore_question">Ignorer denne person?</string>
+    <string name="training_ignore_person">Ignorer person for altid</string>
     <string name="check_is_this">Er det %1$s?</string>
     <string name="check_faces">Tjek ansigter</string>
     <string name="check_swipe">Swipe ansigter</string>

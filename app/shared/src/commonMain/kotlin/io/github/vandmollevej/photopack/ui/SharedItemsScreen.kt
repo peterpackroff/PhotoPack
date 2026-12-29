@@ -206,10 +206,10 @@ private fun SharedPhotos(services: AppServices, share: Share) {
 
 @Composable
 private fun SharedPicture(services: AppServices, shareId: String, photoId: String, size: ThumbSize, onClick: () -> Unit) {
-    val image by produceState<ImageBitmap?>(initialValue = null, shareId, photoId, size) {
-        value = services.api.shareThumbnail(shareId, photoId, size)?.let { bytes -> runCatching { decodeImage(bytes) }.getOrNull() }
+    val picture by rememberPicture(shareId, photoId, size) {
+        services.api.shareThumbnail(shareId, photoId, size)?.let { bytes -> runCatching { decodeImage(bytes) }.getOrNull() }
     }
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(PhotoPackColors.Edge).clickable(onClick = onClick)) {
-        image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(PhotoPackColors.Edge).loadingGradient(picture.loading).clickable(onClick = onClick)) {
+        picture.image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
 }

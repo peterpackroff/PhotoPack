@@ -80,7 +80,6 @@ import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.back
-import io.github.vandmollevej.photopack.resources.library_loading
 import io.github.vandmollevej.photopack.resources.photo_not_shown
 import io.github.vandmollevej.photopack.resources.viewer_add_person
 import io.github.vandmollevej.photopack.resources.viewer_crop
@@ -333,21 +332,20 @@ private fun PillIcon(icon: ImageVector, label: String, selected: Boolean = false
 
 @Composable
 private fun StripThumb(photo: Photo, selected: Boolean, services: AppServices, onClick: () -> Unit) {
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
-        value = services.thumbnails.load(photo.id, ThumbSize.Small, ThumbFit.Square, photo.turn)
-    }
+    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Small, ThumbFit.Square, photo.turn) }
     Box(
         Modifier
             .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
             .width(if (selected) CurrentThumbWidth else ThumbWidth)
             .height(if (selected) CurrentThumbHeight else ThumbHeight)
             .background(PhotoPackColors.Edge)
+            .loadingGradient(picture.loading)
             .then(if (selected) Modifier.border(CurrentThumbFrame, PhotoPackColors.RoyalBlue) else Modifier)
             .semantics { this.selected = selected }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val bitmap = image
+        val bitmap = picture.image
         if (bitmap != null) {
             Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else if (photo.kind == MediaKind.Video) {
@@ -368,11 +366,7 @@ private fun Page(
     screenshotTag: Boolean,
 ) {
     // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
-    var loading by remember(photo.id) { mutableStateOf(true) }
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
-        value = services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
-        loading = false
-    }
+    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn) }
     val video = photo.kind == MediaKind.Video
     val live = photo.kind == MediaKind.Live
     var started by remember(photo.id) { mutableStateOf(false) } // the play button or a tap on LIVE
@@ -419,7 +413,7 @@ private fun Page(
                         val event = awaitPointerEvent()
                         val fingers = event.changes.count { it.pressed }
                         // Only a picture can be zoomed: the text shown while it loads keeps its size.
-                        if ((image != null || video) && (fingers >= 2 || scale > 1f)) {
+                        if ((picture.image != null || video) && (fingers >= 2 || scale > 1f)) {
                             val pan = event.calculatePan()
                             moved += pan
                             // A finger that rests on a zoomed picture is left to the hold that plays it.
@@ -442,7 +436,7 @@ private fun Page(
                     },
                     onLongPress = { if (video || live) held = true },
                     onDoubleTap = {
-                        if (image != null || video) {
+                        if (picture.image != null || video) {
                             scale = if (scale > 1f) 1f else 2f
                             offset = Offset.Zero
                         }
@@ -483,7 +477,7 @@ private fun Page(
                 }
             }
             // The box has the shape of the picture, so that the place and the LIVE button sit right on its edges.
-            val bitmap = image
+            val bitmap = picture.image
             val ratio = when {
                 photo.width > 0 && photo.height > 0 -> photo.width.toFloat() / photo.height
                 bitmap != null && bitmap.height > 0 -> bitmap.width.toFloat() / bitmap.height
@@ -498,13 +492,14 @@ private fun Page(
                         scaleY = scale
                         translationX = offset.x
                         translationY = offset.y
-                    },
+                    }
+                    .loadingGradient(picture.loading),
                 contentAlignment = Alignment.Center,
             ) {
                 if (bitmap != null) {
                     Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                } else if (!video) {
-                    Note(stringResource(if (loading) Res.string.library_loading else Res.string.photo_not_shown))
+                } else if (!video && !picture.loading) {
+                    Note(stringResource(Res.string.photo_not_shown))
                 }
                 val from = source
                 if (wantsVideo && from != null && !failed) {

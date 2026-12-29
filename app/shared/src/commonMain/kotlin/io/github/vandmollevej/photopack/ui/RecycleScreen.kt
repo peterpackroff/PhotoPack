@@ -148,7 +148,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
             message?.let { Text(it, color = PhotoPackColors.Brown) }
             val list = remember(deleted, order) { deleted?.let(order::sorted) }
             when {
-                list == null -> if (failure == null) ShowLoading()
+                list == null -> if (failure == null) SkeletonGrid(if (asList) 1 else 3, Modifier.weight(1f))
                 list.isEmpty() -> Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
                 else -> {
                     LazyVerticalGrid(
@@ -305,17 +305,18 @@ private data class RecycleOrder(val by: RecycleBy, val ascending: Boolean) {
 
 @Composable
 private fun RecycledCell(services: AppServices, item: Recycled, marked: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val image by produceState<ImageBitmap?>(initialValue = null, item) {
-        value = services.api.recycledThumbnail(item)?.let { withContext(Dispatchers.Default) { runCatching { decodeImage(it) }.getOrNull() } }
+    val picture by rememberPicture(item) {
+        services.api.recycledThumbnail(item)?.let { withContext(Dispatchers.Default) { runCatching { decodeImage(it) }.getOrNull() } }
     }
     Box(
         modifier
             .aspectRatio(1f)
             .background(PhotoPackColors.Edge)
+            .loadingGradient(picture.loading)
             .then(if (marked) Modifier.border(3.dp, PhotoPackColors.RoyalBlue) else Modifier)
             .clickable(onClick = onClick),
     ) {
-        image?.let { Image(bitmap = it, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        picture.image?.let { Image(bitmap = it, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         if (marked) {
             Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(24.dp).background(PhotoPackColors.RoyalBlue, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))

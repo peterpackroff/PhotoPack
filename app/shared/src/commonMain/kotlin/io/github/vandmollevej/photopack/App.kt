@@ -1,6 +1,5 @@
 package io.github.vandmollevej.photopack
 
-import io.github.vandmollevej.photopack.ui.LoadFrame
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -136,7 +135,7 @@ fun App(secureStore: SecureStore) {
             val locked = remember { mutableStateOf(!typed) }
             Translated(choice) {
                 FaceGate(sync, locked, onOtherAccount = logOut) {
-                    LoadFrame { AppShell(services = services, startRoute = reopen, onLogout = logOut) }
+                    AppShell(services = services, startRoute = reopen, onLogout = logOut)
                 }
             }
         } else {
