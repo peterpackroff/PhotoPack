@@ -1180,6 +1180,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // The sync's questions cover the photos, but not a screen that is open.
         val syncSettings by services.sync.settings.collectAsState()
         if (syncSettings.setupSeen) SyncPrompts(services)
+        // Told again at every start, also for a setup from before the server kept it.
+        LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
 
         // Last, so that it covers everything, the footer included.
         route?.let {

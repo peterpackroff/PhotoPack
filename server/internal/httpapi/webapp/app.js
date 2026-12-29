@@ -460,6 +460,8 @@ const state = {
 
 async function openLibrary() {
   lib.folders = await api('GET', 'folders');
+  // The setup of the first login, if it was not done here or in the app.
+  if (me && !me.setup_done) { sessionStorage.removeItem('pp.settings'); showWelcome(); return; }
   state.tab = 'photos'; state.marked.clear();
   render();
   loadPhotos();
@@ -2043,10 +2045,54 @@ function pickUpload(album) {
   input.onchange = act(() => upload([...input.files], album));
   input.click();
 }
-function takesDrops(main, album) {
-  main.ondragover = (e) => { e.preventDefault(); main.classList.add('over'); };
-  main.ondragleave = () => main.classList.remove('over');
-  main.ondrop = act((e) => { e.preventDefault(); main.classList.remove('over'); return upload([...e.dataTransfer.files], album()); });
+// Files and whole folders are dropped anywhere on the page. They go where the view on top would upload them.
+let drops = [];
+function takesDrops(main, album) { drops = [...drops.filter((d) => d.main.isConnected), { main, album }]; }
+let dropMark = null;
+const dropTarget = () => drops.filter((d) => d.main.isConnected).pop();
+const unmarkDrop = () => { dropMark?.remove(); dropMark = null; };
+addEventListener('dragover', (e) => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  // A file that is dropped where nothing takes it is not opened by the browser either.
+  e.preventDefault();
+  if (dropTarget() && !dropMark) { dropMark = h('div.dropping.over'); document.body.append(dropMark); }
+});
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) unmarkDrop(); });
+addEventListener('drop', act(async (e) => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  unmarkDrop();
+  const target = dropTarget();
+  if (!target) return;
+  const files = await droppedFiles(e.dataTransfer);
+  if (files.length) await upload(files, target.album());
+}));
+const MEDIA = /\.(jpe?g|png|gif|webp|bmp|tiff?|heic|heif|dng|raw|cr2|cr3|nef|arw|orf|rw2|mp4|mov|m4v|avi|mkv|webm|3gp|mts|m2ts)$/i;
+// The dropped files. A folder is read with all below it, and each file keeps the folders it lay in, which become albums.
+async function droppedFiles(data) {
+  // The entries must be taken before the first wait; the list is emptied after it.
+  const dropped = [...data.items].filter((i) => i.kind === 'file').map((i) => ({ entry: i.webkitGetAsEntry?.(), file: i.getAsFile() }));
+  const found = [];
+  const walk = async (entry, into) => {
+    if (entry.isFile) {
+      const file = await new Promise((done, fail) => entry.file(done, fail));
+      // Only photos and videos are taken out of a folder.
+      if (MEDIA.test(file.name)) found.push({ file, into });
+      return;
+    }
+    const reader = entry.createReader(), below = into ? into + '/' + entry.name : entry.name;
+    // A folder is handed out a part at a time, until nothing is left.
+    for (;;) {
+      const part = await new Promise((done, fail) => reader.readEntries(done, fail));
+      if (!part.length) return;
+      for (const one of part) if (!one.name.startsWith('.')) await walk(one, below);
+    }
+  };
+  for (const { entry, file } of dropped) {
+    if (entry?.isDirectory) await walk(entry, '');
+    else if (file) found.push({ file, into: '' });
+  }
+  return found;
 }
 const SHOT_PREFIX = 'Screenshot - ';
 // Gives the screenshots that are on the server already the prefix; the server keeps the ending of the file.
@@ -2059,19 +2105,22 @@ async function renameScreenshots() {
   say(t('Screenshots renamed: {0}', renamed));
   await loadPhotos();
 }
+// Each of the files is a File, or { file, into } with the folders it was dropped in.
 async function upload(files, album) {
   const settings = store.get('upload', {});
   const folders = lib.folders.filter((f) => f.rights.upload);
   const folder = album ? album.folder_id : (folders.find((f) => f.id === settings.folder) || ownFolder(folders) || folders[0])?.id;
   if (!folder) throw new Error(t('You may not upload to any folder yet.'));
   let ok = 0, failed = 0;
-  for (const [i, file] of files.entries()) {
+  for (const [i, one] of files.entries()) {
+    const file = one.file || one;
     say(t('Uploading, left: {0}', files.length - i));
     const taken = new Date(file.lastModified);
     const shot = /screenshot|screen shot/i.test(file.name);
     // The chosen folder may lie deep below the attached one; screenshots go to their own folder below it.
     const chosen = folder === settings.folder ? settings.path || '' : '';
-    const into = album ? album.path : settings.screenshots && shot ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
+    const base = album ? album.path : settings.screenshots && shot && !one.into ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
+    const into = [base, one.into].filter(Boolean).join('/');
     let name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
     if (shot && settings.screenshotPrefix && !name.startsWith(SHOT_PREFIX)) name = SHOT_PREFIX + name;
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
@@ -2220,9 +2269,8 @@ function folderTree(saved, changed) {
   closed();
   return rows;
 }
-function showSettings() {
-  closeLayer();
-  state.tab = 'settings';
+// The questions of the upload, in the settings and in the guide of the first login.
+function uploadControls() {
   const saved = store.get('upload', {});
   const tree = folderTree(saved, () => save());
   const shots = check(t('Place screenshots in their own folder'), saved.screenshots);
@@ -2240,30 +2288,43 @@ function showSettings() {
   [shots.box, shotFolder, dated.box, form].forEach((e) => { e.onchange = save; });
   prefixed.box.onchange = () => { renamed.hidden = !prefixed.box.checked; save(); };
   renamed.box.onchange = act(async () => { save(); if (renamed.box.checked) await renameScreenshots(); });
-  const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
-  cache.onchange = () => store.set('cache', Number(cache.value));
+  return [h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed];
+}
+function cacheControls() {
   const room = h('select.field', null, [250, 500, 1024, 2048, 5120, 10240, 20480, 51200].map((n) => h('option', { value: n, selected: n === store.get('jpgroom', 10240) }, n < 1024 ? n + ' MB' : n / 1024 + ' GB')));
   room.onchange = () => store.set('jpgroom', Number(room.value));
-  // The page is loaded anew in the chosen language, and comes back here.
-  const language = dropdown(LANGUAGES.map(([code, name]) => ({ value: code, make: () => [flag(code), h('span', null, name)] })), LANG, (code) => {
-    store.set('lang', code);
-    sessionStorage.setItem('pp.settings', '1');
-    location.reload();
-  });
+  const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
+  cache.onchange = () => store.set('cache', Number(cache.value));
+  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, h('span.cmd', null, t('Maximum cache size')), convertsHeic ? room : null, cache];
+}
+function peopleControls() {
   const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }).then((p) => identify(p.min_photos)));
   const leastText = h('span');
   const identify = (n) => { leastText.textContent = t('Identify {0} similar faces before suggesting person', n); };
   const front = check(t('Only suggest faces seen from the front'), false);
   front.box.onchange = act(async () => { await api('PUT', 'people/preferences', { front_only: front.box.checked }); });
   api('GET', 'people/preferences').then((p) => { least.set(p.min_photos); identify(p.min_photos); front.box.checked = p.front_only; }).catch(() => {});
+  return [leastText, least, front];
+}
+function languageControl() {
+  // The page is loaded anew in the chosen language, and comes back here.
+  const language = dropdown(LANGUAGES.map(([code, name]) => ({ value: code, make: () => [flag(code), h('span', null, name)] })), LANG, (code) => {
+    store.set('lang', code);
+    sessionStorage.setItem('pp.settings', '1');
+    location.reload();
+  });
+  return language;
+}
+function showSettings() {
+  closeLayer();
+  state.tab = 'settings';
   const recycle = recycleRulesCard();
   box(t('Settings'), leaveOver, [], h('main', null,
-    h('div.card', null, h('h3', null, t('Language')), language),
-    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
-    h('br'), h('div.card', null, h('h3', null, t('Cache')), convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, h('span.cmd', null, t('Maximum cache size')), convertsHeic ? room : null, cache,
-      h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))),
+    h('div.card', null, h('h3', null, t('Language')), languageControl()),
+    h('br'), h('div.card', null, h('h3', null, t('Upload')), uploadControls()),
+    h('br'), h('div.card', null, h('h3', null, t('Cache')), cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))),
     h('br'), recycle,
-    h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
+    h('br'), h('div.card', null, h('h3', null, t('People')), peopleControls()),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
       btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
@@ -2293,6 +2354,29 @@ function recycleRulesCard() {
   api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
   return h('div.card', null, h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
     choices.map(([, label], i) => h('div.choice', null, h('span.cmd', null, label), selects[i])), warning, buttons);
+}
+
+// ---- the setup of the first login, as in the app ----
+// The language is chosen first, and then the one square button.
+function showWelcome() {
+  screen(h('h3', null, t('Welcome to PhotoPack')),
+    h('p', null, t('PhotoPack is a gallery and media organiser, which helps you free up space on your device.')),
+    h('p', null, t('All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.')),
+    languageControl(),
+    h('button.square', { onclick: act(() => showGuide(0)) }, t('Get started →')));
+}
+function showGuide(at) {
+  const pages = [
+    ['Set up PhotoPack', () => uploadControls()],
+    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls()]],
+    ['Recycle bin', () => recycleRulesCard()],
+  ];
+  const [title, make] = pages[at], last = at === pages.length - 1;
+  const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };
+  closeOver(); closeLayer();
+  page.replaceChildren(
+    h('main.guide', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), make()),
+    h('div.bar.guidebar', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1)))));
 }
 
 async function showRecycle() {

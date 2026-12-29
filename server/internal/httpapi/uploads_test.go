@@ -392,3 +392,29 @@ func TestRecycleRules(t *testing.T) {
 		t.Fatal("an old file was not removed")
 	}
 }
+
+// The setup of the first login is kept per user, so that the web page does not ask again after the app.
+func TestSetupDone(t *testing.T) {
+	f := newAttach(t)
+	call := func(method, path, user string) (int, userJSON) {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("X-Test-User", user)
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, req)
+		var me userJSON
+		_ = json.Unmarshal(w.Body.Bytes(), &me)
+		return w.Code, me
+	}
+	if _, me := call(http.MethodGet, "/api/v1/me", "parent"); me.SetupDone {
+		t.Fatal("done before it was done")
+	}
+	if code, _ := call(http.MethodPut, "/api/v1/me/setup", "parent"); code != http.StatusNoContent {
+		t.Fatalf("setup: %d", code)
+	}
+	if _, me := call(http.MethodGet, "/api/v1/me", "parent"); !me.SetupDone {
+		t.Fatal("not kept")
+	}
+	if _, me := call(http.MethodGet, "/api/v1/me", "admin"); me.SetupDone {
+		t.Fatal("another user's setup counted")
+	}
+}
