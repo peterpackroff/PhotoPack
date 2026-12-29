@@ -443,7 +443,7 @@ func TestNotAPersonNeverComesBack(t *testing.T) {
 		}
 	}
 	e.record("open", "g", at(0, 10, 0.95))
-	if items, _ := e.svc.Training(ctx, open, 5); len(items) != 0 {
+	if items, _ := e.svc.Training(ctx, open, 5, 1); len(items) != 0 {
 		t.Errorf("not a person must not be asked about again: %+v", items)
 	}
 }
