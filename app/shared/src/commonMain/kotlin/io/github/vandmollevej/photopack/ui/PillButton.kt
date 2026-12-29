@@ -70,12 +70,14 @@ internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Mo
         SavingPill(kind, modifier)
         return
     }
+    val opening = triggering(onClick) { place, close -> PillButton(label, close, place) }
     Box(
         modifier
+            .then(opening.place)
             .height(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click)
             .padding(horizontal = TextInset),
         contentAlignment = Alignment.Center,
     ) {
@@ -135,12 +137,14 @@ private fun FillPill(text: StringResource, ink: Color, fraction: Float, modifier
 @Composable
 internal fun IconPill(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val said = stringResource(label)
+    val opening = triggering(onClick) { place, close -> IconPill(icon, label, close, place) }
     Box(
         modifier
+            .then(opening.place)
             .height(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = opening.click)
             .semantics { contentDescription = said }
             .padding(horizontal = 32.dp),
         contentAlignment = Alignment.Center,

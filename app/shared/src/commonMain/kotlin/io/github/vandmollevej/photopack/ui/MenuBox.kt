@@ -1,5 +1,12 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -189,7 +196,9 @@ internal fun BoxOverlay(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val close = stringResource(Res.string.menu_close)
-    Box(Modifier.fillMaxSize()) {
+    val trigger = OverlayTrigger.hold()?.shown()
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -201,6 +210,15 @@ internal fun BoxOverlay(
                     onClick = onDismiss,
                 ),
         )
+        // The button that opened the box, where it stands, over the blur: sharp and blue (the owner, 2026-12-29).
+        if (trigger != null) {
+            val place = with(LocalDensity.current) {
+                Modifier
+                    .offset { IntOffset((trigger.at.left - origin.x).roundToInt(), (trigger.at.top - origin.y).roundToInt()) }
+                    .size(trigger.at.width.toDp(), trigger.at.height.toDp())
+            }
+            trigger.blue(place, onDismiss)
+        }
         val box: @Composable () -> Unit = if (bleed) {
             {
                 Box(

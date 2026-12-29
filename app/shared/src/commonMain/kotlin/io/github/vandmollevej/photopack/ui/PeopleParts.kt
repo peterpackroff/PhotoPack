@@ -101,12 +101,14 @@ internal fun FaceCircle(faceId: String?, loader: FaceImageLoader<ImageBitmap>, m
 /** The pill of the footer buttons (blue, cream text) with a text that is not a fixed one, such as a name. */
 @Composable
 internal fun TextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = PillHeight) {
+    val opening = triggering(onClick) { place, close -> TextPill(text, close, place, height = height) }
     Box(
         modifier
+            .then(opening.place)
             .height(height)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = PhotoPackColors.Cream, maxLines = 1)
@@ -116,13 +118,15 @@ internal fun TextPill(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 /** The pill of a footer button that is not selected (cream, a frame in the edge colour, brown text). */
 @Composable
 internal fun QuietPill(label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val opening = triggering(onClick) { place, close -> PillButton(label, close, place) }
     Box(
         modifier
+            .then(opening.place)
             .height(PillHeight)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click),
         contentAlignment = Alignment.Center,
     ) {
         Text(stringResource(label), color = PhotoPackColors.Brown)
@@ -132,13 +136,15 @@ internal fun QuietPill(label: StringResource, onClick: () -> Unit, modifier: Mod
 /** [QuietPill] with a text that is not a fixed one, such as the name of a folder. */
 @Composable
 internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = PillHeight) {
+    val opening = triggering(onClick) { place, close -> TextPill(text, close, place, height = height) }
     Box(
         modifier
+            .then(opening.place)
             .height(height)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click)
             .padding(horizontal = TextInset),
         contentAlignment = Alignment.Center,
     ) {

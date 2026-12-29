@@ -24,6 +24,30 @@ const layer = document.getElementById('layer');
 const note = document.getElementById('note');
 const overlay = document.getElementById('over');
 
+// The button that opened the box on the screen stays sharp and blue: a copy of it lies over the blur, where the button is,
+// and a touch on it closes the box (the owner, 2026-12-29). A box that takes the place of another keeps the same button.
+let pressedButton = null, triggerCopy = null;
+const press = (e) => {
+  const button = e.target.closest?.('button:not(.ph)');
+  pressedButton = button && !layer.contains(button) ? { button, at: button.getBoundingClientRect() } : null;
+};
+addEventListener('pointerdown', press, true);
+addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') press(e); }, true);
+new MutationObserver(() => {
+  const veil = layer.querySelector(':scope > .veil');
+  if (!veil) { triggerCopy = null; return; }
+  if (!triggerCopy) {
+    const { button, at } = pressedButton || {};
+    // The sort and filter icons under their box already lie over the blur.
+    if (!button || !at.width || button.classList.contains('over')) return;
+    triggerCopy = button.cloneNode(true);
+    triggerCopy.classList.add('trigger');
+    triggerCopy.onclick = closeLayer;
+    Object.assign(triggerCopy.style, { left: at.left + 'px', top: at.top + 'px', width: at.width + 'px', height: at.height + 'px' });
+  }
+  if (!triggerCopy.isConnected) veil.after(triggerCopy);
+}).observe(layer, { childList: true });
+
 // ---- small helpers ----
 const svg = (name, size) => {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

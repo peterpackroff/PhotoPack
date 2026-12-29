@@ -321,16 +321,21 @@ internal fun FooterStack(
                 val row = if (shown) rowOf(item, next) else rowOf(item, footer)
                 val y by animateIntAsState((row * pitch).roundToInt())
                 val scale by animateFloatAsState(if (item.key == replaced) ReplacedScale else 1f)
+                // A box that the shortcut opens shows it again, over its blur, as the chosen one.
+                val opening = triggering({ onClick(item) }) { place, close ->
+                    FooterFace(item, true, thumbnails, place.clip(CircleShape).clickable(role = Role.Button, onClick = close))
+                }
                 val act = if (editing) {
                     Modifier.draggedAs(item, drag, afterHold = false, onDrop)
                 } else {
-                    Modifier.combinedClickable(role = Role.Button, onClick = { onClick(item) }, onLongClick = onHold)
+                    Modifier.combinedClickable(role = Role.Button, onClick = opening.click, onLongClick = onHold)
                 }
                 // The dragged button keeps its place in the layout, unseen, so that the finger is not lost.
                 val hidden = item.key == dragged?.key || !shown
                 Box(
                     Modifier
                         .offset { IntOffset(0, y) }
+                        .then(opening.place)
                         .size(size)
                         .graphicsLayer {
                             alpha = if (hidden) 0f else 1f

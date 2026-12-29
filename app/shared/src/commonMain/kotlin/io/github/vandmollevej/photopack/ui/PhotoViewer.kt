@@ -336,15 +336,19 @@ private fun PillIcon(
     iconSize: Dp = TopIconSize,
     onClick: () -> Unit,
 ) {
+    val opening = triggering(onClick) { place, close ->
+        CircleButton(icon, label, close, place, selected = true, size = CircleSize, iconSize = iconSize)
+    }
     Box(
         modifier
+            .then(opening.place)
             .size(CircleSize)
             .clip(CircleShape)
             .semantics {
                 contentDescription = label
                 this.selected = selected
             }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = opening.click),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

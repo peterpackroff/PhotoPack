@@ -1,5 +1,12 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,6 +106,58 @@ internal fun TopFade(state: HazeState, statusTop: Dp, modifier: Modifier = Modif
 internal const val ButtonAlpha = 0.75f
 
 /**
+ * The button that opened the overlay on the screen. The overlay draws it again behind its box, over the blur, so that it
+ * stays sharp and blue: it is the chosen one (the owner, 2026-12-29).
+ */
+internal object OverlayTrigger {
+    class Button(val at: Rect, val gone: State<Boolean>, val blue: @Composable (Modifier, () -> Unit) -> Unit) {
+        /** The button of the box that this one lies in: it is shown again when this one has left the screen. */
+        var under: Button? = null
+
+        fun shown(): Button? = if (gone.value) under?.shown() else this
+    }
+
+    var pressed: Button? = null
+    private var held: Button? = null
+    private var open = 0
+
+    /** A new touch: what was pressed before it did not open what may come now. */
+    fun forget() {
+        pressed = null
+    }
+
+    /** For an overlay as it appears. A box that takes the place of another keeps the button of the first. */
+    @Composable
+    fun hold(): Button? {
+        val mine = remember { pressed?.also { if (it !== held) it.under = held } ?: held }
+        DisposableEffect(Unit) {
+            open++
+            held = mine
+            onDispose { if (--open == 0) held = null }
+        }
+        return mine
+    }
+}
+
+/** What a button that can open an overlay is given: [place] on the button, and [click] instead of its own. */
+internal class Triggering(val place: Modifier, val click: () -> Unit)
+
+/** [blue] draws the button as the chosen one; its second argument closes the overlay, as a touch on it does. */
+@Composable
+internal fun triggering(onClick: () -> Unit, blue: @Composable (Modifier, () -> Unit) -> Unit): Triggering {
+    val at = remember { arrayOf(Rect.Zero) }
+    val gone = remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        gone.value = false
+        onDispose { gone.value = true }
+    }
+    return Triggering(Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }) {
+        OverlayTrigger.pressed = OverlayTrigger.Button(at[0], gone, blue)
+        onClick()
+    }
+}
+
+/**
  * A round button with only an icon, as the burger button and the footer buttons are (requirements R38 and R65). [selected]
  * is the blue circle with a cream icon; otherwise it is a ring in the edge colour with a brown icon. Nothing is written on
  * the button: [label] is only what a screen reader says.
@@ -121,8 +180,12 @@ internal fun CircleButton(
     } else {
         Modifier.glass(PhotoPackColors.Cream).border(1.dp, PhotoPackColors.Edge, CircleShape)
     }
+    val opening = triggering(onClick) { place, close ->
+        CircleButton(icon, label, close, place, selected = true, size = size, iconSize = iconSize, mark = mark, gap = gap)
+    }
     Box(
         modifier
+            .then(opening.place)
             .size(size)
             .clip(CircleShape)
             .then(look)
@@ -130,7 +193,7 @@ internal fun CircleButton(
                 contentDescription = label
                 this.selected = selected
             }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = opening.click),
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (selected) PhotoPackColors.Cream else PhotoPackColors.Brown

@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack
 
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import io.github.vandmollevej.photopack.ui.OverlayTrigger
 import io.github.vandmollevej.photopack.ui.veiled
 import io.github.vandmollevej.photopack.ui.WindowVeil
 import androidx.compose.ui.Modifier
@@ -157,7 +161,16 @@ fun App(secureStore: SecureStore) {
             Translated(choice) {
                 FaceGate(sync, locked, onOtherAccount = logOut) {
                     // Blurred behind a window of its own; the boxes inside the app blur what is behind them themselves.
-                    Box(Modifier.fillMaxSize().veiled(WindowVeil.open > 0)) {
+                    Box(
+                        Modifier.fillMaxSize().veiled(WindowVeil.open > 0).pointerInput(Unit) {
+                            // Every new touch, before any button has it: see OverlayTrigger.
+                            awaitPointerEventScope {
+                                while (true) {
+                                    if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) OverlayTrigger.forget()
+                                }
+                            }
+                        },
+                    ) {
                         AppShell(services = services, startRoute = reopen, onLogout = logOut)
                     }
                 }

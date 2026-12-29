@@ -104,6 +104,7 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
                 stringResource(Res.string.plus),
                 onDismiss,
                 Modifier.align(Alignment.TopEnd).padding(horizontal = EdgePadding, vertical = EdgePadding / 2),
+                selected = true,
             )
         }
     }
