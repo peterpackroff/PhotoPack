@@ -188,7 +188,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
                 Box(shape.loadingGradient(true))
             }
         }
-        message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+        message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
         Column(
             Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding / 2),
             verticalArrangement = Arrangement.spacedBy(EdgePadding / 2),
@@ -249,7 +249,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
     }
     if (asking) {
         BoxOverlay({ asking = false }) {
-            Text(stringResource(Res.string.edit_overwrite_warning), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.edit_overwrite_warning), color = PhotoPackColors.Brown, modifier = TextSides)
             PillButton(Res.string.edit_copy, { save(overwrite = false) }, Modifier.fillMaxWidth())
             QuietPill(Res.string.edit_overwrite, { save(overwrite = true) }, Modifier.fillMaxWidth())
         }

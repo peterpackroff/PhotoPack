@@ -169,7 +169,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
             }
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
-            Text(message ?: stringResource(Res.string.people_on_photo_hint), color = PhotoPackColors.Brown)
+            Text(message ?: stringResource(Res.string.people_on_photo_hint), color = PhotoPackColors.Brown, modifier = TextSides)
             // Those who are on the photo already; a tap takes one off again.
             val named = tags.filter { it.name != null }
             if (named.isNotEmpty()) {

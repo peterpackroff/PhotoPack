@@ -216,10 +216,10 @@ internal fun NewPlaceBox(
                 Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = 12.dp),
             )
             state.ownProblem?.let {
-                Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
+                Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset))
             }
             cameraMessage?.let {
-                Text(stringResource(it), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
+                Text(stringResource(it), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset))
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 StreetMap(
@@ -341,7 +341,7 @@ private fun OwnPhotoPicker(services: AppServices, onPick: (ByteArray?) -> Unit, 
     LaunchedEffect(Unit) { next() }
     BigBox(title = stringResource(Res.string.places_own_photos), onClose = onClose) {
         Column(Modifier.fillMaxSize()) {
-        problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+        problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
         if (loading && photos.isEmpty()) {
             SkeletonGrid(3, Modifier.weight(1f), padding = PaddingValues(horizontal = EdgePadding))
         } else {

@@ -130,7 +130,7 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
                             groups.create(name) { openGroup = it }
                         }
                     }
-                    groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown) }
+                    groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
                 }
             }
         }
@@ -195,12 +195,12 @@ private fun PeopleGrid(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.phase == PeoplePhase.Failed) {
-                    Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown)
+                    Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
                     PillButton(Res.string.library_retry, onRetry, Modifier.fillMaxWidth())
                 }
                 if (status != null && status.state == "working") {
-                    Text(stringResource(Res.string.people_working), color = PhotoPackColors.Brown)
-                    Text(stringResource(Res.string.people_progress, status.photosDone, status.photosTotal), color = PhotoPackColors.Brown)
+                    Text(stringResource(Res.string.people_working), color = PhotoPackColors.Brown, modifier = TextSides)
+                    Text(stringResource(Res.string.people_progress, status.photosDone, status.photosTotal), color = PhotoPackColors.Brown, modifier = TextSides)
                 }
                 if (state.phase == PeoplePhase.Ready) groupsHeader()
             }
@@ -218,6 +218,7 @@ private fun PeopleGrid(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
+                    modifier = TextSides,
                 )
             }
         }

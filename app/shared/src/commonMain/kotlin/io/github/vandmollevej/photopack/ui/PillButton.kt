@@ -75,7 +75,7 @@ internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Mo
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = TextInset),
         contentAlignment = Alignment.Center,
     ) {
         Text(stringResource(label), color = PhotoPackColors.Cream)
@@ -112,7 +112,7 @@ private fun FillPill(text: StringResource, ink: Color, fraction: Float, modifier
             .border(1.dp, PhotoPackColors.RoyalBlue, CircleShape),
     ) {
         // This text gives the pill its width where the caller gives none.
-        Text(stringResource(text), color = ink, modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp))
+        Text(stringResource(text), color = ink, modifier = Modifier.align(Alignment.Center).padding(horizontal = TextInset))
         Box(
             Modifier.matchParentSize()
                 .drawWithContent { clipRect(right = size.width * fraction) { this@drawWithContent.drawContent() } }

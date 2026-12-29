@@ -195,7 +195,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
                 }
             }
         }
-        Text(stringResource(Res.string.people_photos_count, item.photos), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.people_photos_count, item.photos), color = PhotoPackColors.Brown, modifier = TextSides)
 
         // The people that this group looks like: a tap on the name says yes, the cross says no.
         if (item.suggestions.isNotEmpty()) {
