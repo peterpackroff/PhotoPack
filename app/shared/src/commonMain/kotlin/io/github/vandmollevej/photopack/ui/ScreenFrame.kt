@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -53,7 +54,7 @@ internal fun ScreenFrame(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack)
-            Text(name ?: stringResource(title), color = PhotoPackColors.Brown)
+            Text(name ?: stringResource(title), color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
             if (action != null) {
                 Spacer(Modifier.weight(1f))
                 action()

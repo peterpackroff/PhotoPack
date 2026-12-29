@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.sp
 import io.github.vandmollevej.photopack.net.NameSuggestion
@@ -107,7 +106,7 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
                 Alignment.CenterHorizontally,
             ) {
                 when (state.phase) {
-                    TrainingPhase.Loading -> ShowLoading()
+                    TrainingPhase.Loading -> SkeletonCell(round = true, name = true, modifier = Modifier.widthIn(max = 192.dp))
                     TrainingPhase.Asking -> Text(stringResource(Res.string.people_loading), color = PhotoPackColors.Brown)
                     TrainingPhase.Finished -> Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.Off -> Text(stringResource(Res.string.people_off), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)

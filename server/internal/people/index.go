@@ -9,14 +9,14 @@ import (
 )
 
 // How alike two faces must be (the cosine of their descriptions: 1 is the same, about 0 is unrelated). They are first
-// guesses, made from the numbers that the makers of the model give (OpenCV's demo says 0.363 for "the same person"), and
+// guesses, made from the numbers that the makers of the model give (OpenCV's demo says 0.363 for "the same person"; suggesting a name is stricter, as 0.36 gave wrong names), and
 // from the wish to rather leave two groups apart than to put two people in one: the user joins groups in Face training
 // with one tap, but has to find the wrong face in a group to take it out. They must be tuned on real photos.
 const (
 	// joinThreshold is how alike a new face and the profile of a person must be for the face to be placed in that person.
 	joinThreshold = 0.50
 	// suggestThreshold is how alike a group and a named person must be for Face training to ask "is this ...?".
-	suggestThreshold = 0.36
+	suggestThreshold = 0.45
 	// mergeThreshold is how alike two groups must be to become one without asking.
 	mergeThreshold = 0.62
 	// maxExemplars is how many confirmed faces of a person are kept in memory to compare with.

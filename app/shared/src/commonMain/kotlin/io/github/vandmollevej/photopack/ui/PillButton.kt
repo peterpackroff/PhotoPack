@@ -2,9 +2,19 @@ package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import io.github.vandmollevej.photopack.resources.saving
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -18,28 +28,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import io.github.vandmollevej.photopack.resources.Res
-import io.github.vandmollevej.photopack.resources.loading_content
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
@@ -97,71 +92,6 @@ internal fun SavingPill(modifier: Modifier = Modifier) {
 private const val SavingStop = 0.9f
 private const val SavingMillis = 1700
 
-/** The blue pill with only an icon, for Delete and Share. [label] is only what a screen reader says. */
-@Composable
-internal fun IconPill(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val said = stringResource(label)
-    Box(
-        modifier
-            .height(PillHeight)
-            .clip(CircleShape)
-            .background(PhotoPackColors.RoyalBlue)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = said }
-            .padding(horizontal = 32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize))
-    }
-}
-
-/** What is being fetched right now: one entry per part of the app that waits, with how far it is when that is known. */
-private val LocalLoads = staticCompositionLocalOf<MutableMap<Any, Float?>> { mutableMapOf() }
-
-/** Shows the load bar for as long as this is on the screen. [fraction] is how far it has come, or null when not known. */
-@Composable
-internal fun ShowLoading(fraction: Float? = null) {
-    val loads = LocalLoads.current
-    val key = remember { Any() }
-    SideEffect { loads[key] = fraction }
-    DisposableEffect(key) { onDispose { loads.remove(key) } }
-}
-
-/**
- * The app, with the load bar in the middle of the screen while something is fetched, just under the middle so that the
- * text written there stays free. The screen under it does not move.
- */
-@Composable
-internal fun LoadFrame(content: @Composable () -> Unit) {
-    val loads = remember { mutableStateMapOf<Any, Float?>() }
-    CompositionLocalProvider(LocalLoads provides loads) {
-        Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream)) {
-            content()
-            if (loads.isNotEmpty()) {
-                LoadBar(
-                    loads.values.firstNotNullOfOrNull { it },
-                    Modifier
-                        .align(Alignment.Center)
-                        // Under the middle of the screen, where "Loading photos…" is written.
-                        .offset(y = CircleSize)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .padding(horizontal = BottomPadding + CircleSize + EdgePadding),
-                )
-            }
-        }
-    }
-}
-
-/**
- * A thin round bar in a blue frame with "Loading content" across it. It fills with blue from the left as far as [fraction],
- * once, and never runs on its own: with no fraction it stays empty until what is fetched is here. The text is blue on cream
- * and cream on blue.
- */
-@Composable
-private fun LoadBar(fraction: Float?, modifier: Modifier) {
-    FillPill(Res.string.loading_content, PhotoPackColors.RoyalBlue, fraction ?: 0f, modifier.fillMaxWidth().height(LoadBarHeight))
-}
-
 /** A pill in a blue frame, filled with blue as far as [fraction]; [text] is in [ink] on cream and cream on the blue. */
 @Composable
 private fun FillPill(text: StringResource, ink: Color, fraction: Float, modifier: Modifier) {
@@ -181,6 +111,70 @@ private fun FillPill(text: StringResource, ink: Color, fraction: Float, modifier
         }
     }
 }
+
+/** The blue pill with only an icon, for Delete and Share. [label] is only what a screen reader says. */
+@Composable
+internal fun IconPill(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val said = stringResource(label)
+    Box(
+        modifier
+            .height(PillHeight)
+            .clip(CircleShape)
+            .background(PhotoPackColors.RoyalBlue)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = said }
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize))
+    }
+}
+
+/**
+ * The empty fields that stand where the content comes, with the gradient over them, while a list is fetched (the owner's
+ * choice, 2026-12-29: no load bar). [round] is a face, [name] adds the line of a name under the field.
+ */
+@Composable
+internal fun SkeletonGrid(
+    columns: Int,
+    modifier: Modifier = Modifier,
+    round: Boolean = false,
+    name: Boolean = false,
+    gap: Dp = 4.dp,
+    padding: PaddingValues = PaddingValues(0.dp),
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = padding,
+        userScrollEnabled = false,
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(gap),
+    ) {
+        // More than the screen holds; only those on it are drawn.
+        items(SkeletonCount) { SkeletonCell(round, name) }
+    }
+}
+
+/** One empty field of a [SkeletonGrid]. */
+@Composable
+internal fun SkeletonCell(round: Boolean = false, name: Boolean = false, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(if (round) CircleShape else RectangleShape).loadingGradient(true))
+        if (name) Box(Modifier.fillMaxWidth(0.7f).height(SkeletonLine).clip(CircleShape).loadingGradient(true))
+    }
+}
+
+/** The empty lines of a list that is fetched. */
+@Composable
+internal fun SkeletonLines(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(8) { Box(Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape).loadingGradient(true)) }
+    }
+}
+
+private const val SkeletonCount = 60
+private val SkeletonLine = 12.dp
 
 /** A picture that is fetched: [loading] until the answer is here, and then [image], or null when there is none. */
 internal class Picture(val image: ImageBitmap?, val loading: Boolean)
@@ -220,6 +214,3 @@ internal fun Modifier.loadingGradient(loading: Boolean): Modifier {
 }
 
 private const val GradientMillis = 1400L
-
-// The owner's choice (2026-12-28), from a sketch.
-private val LoadBarHeight = 26.dp

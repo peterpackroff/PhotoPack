@@ -148,7 +148,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
             message?.let { Text(it, color = PhotoPackColors.Brown) }
             val list = remember(deleted, order) { deleted?.let(order::sorted) }
             when {
-                list == null -> if (failure == null) ShowLoading()
+                list == null -> if (failure == null) SkeletonGrid(if (asList) 1 else 3, Modifier.weight(1f))
                 list.isEmpty() -> Text(stringResource(Res.string.empty_screen), color = PhotoPackColors.Brown)
                 else -> {
                     LazyVerticalGrid(

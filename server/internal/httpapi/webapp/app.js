@@ -186,6 +186,28 @@ const holdPlace = (img, p) => {
   img.onload = () => { URL.revokeObjectURL(img.src); img.onload = null; };
   return waiting(img);
 };
+// Empty fields stand where the content comes, with the gradient over them (the owner's choice, 2026-12-29).
+const skel = (cls) => waiting(h('span.skel' + cls));
+const skeleton = (kind) => {
+  const many = (n, make) => Array.from({ length: n }, make);
+  if (kind === 'faces') return h('div.faces', null, many(18, () => h('span.face', null, skel('.ph'), skel('.name'))));
+  if (kind === 'albums') return h('div.albums', null, many(8, () => h('span.album', null, skel('.ph'), skel('.name'))));
+  if (kind === 'lines') return h('div', null, many(8, () => skel('.row-line')));
+  return h('div.squares', null, many(30, () => skel('.ph')));
+};
+// Shows the fields only when the answer is not here at once; a screen that was closed meanwhile is not opened again.
+async function fetching(show, kind, work) {
+  let main = null;
+  const timer = setTimeout(() => { main = h('main', null, skeleton(kind)); show(main); }, 150);
+  try {
+    const answer = await work;
+    if (main && !main.isConnected) return new Promise(() => {});
+    return answer;
+  } catch (e) {
+    main?.replaceChildren();
+    throw e;
+  } finally { clearTimeout(timer); }
+}
 const lazy = (path) => { const img = waiting(h('img', { alt: '' })); img.dataset.src = path; seen.observe(img); return img; };
 
 // ---- login ----
@@ -421,7 +443,8 @@ function content() {
   const main = h('main');
   currentMain = main;
   takesDrops(main, () => null);
-  if (!list.length) { main.append(h('p', null, t(lib.loading ? 'Loading photos…' : lib.folders.length ? 'There are no photos in your folders yet.' : 'PhotoPack has no folders that you may see yet.'))); return main; }
+  if (!list.length && lib.loading) { main.append(skeleton('squares')); return main; }
+  if (!list.length) { main.append(h('p', null, t(lib.folders.length ? 'There are no photos in your folders yet.' : 'PhotoPack has no folders that you may see yet.'))); return main; }
   if (state.period !== 'All') return periods(main, list);
   grid(main, list, state.view);
   setTimeout(() => addScrub(main), 0);
@@ -1053,7 +1076,7 @@ async function addLocation(ids) {
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
   closeLayer();
-  const [data, own, icons] = await Promise.all([allPlaces(), ownPlaces(), symbols()]);
+  const [data, own, icons] = await fetching((main) => box(t('Geotags'), leaveOver, [], main), 'lines', Promise.all([allPlaces(), ownPlaces(), symbols()]));
   const search = field(t('Search'));
   const rows = h('div');
   const folded = {};
@@ -1093,7 +1116,7 @@ async function showPlace(country, place, from, to) {
   let query = PLACE_PARAMS(country, place);
   if (from) query += '&from=' + from + 'T00:00:00Z';
   if (to) query += '&to=' + to + 'T23:59:59Z';
-  const data = await api('GET', 'photos?limit=500&' + query);
+  const data = await fetching((main) => box(t('Geotags'), showPlaces, [], main), 'squares', api('GET', 'photos?limit=500&' + query));
   const again = () => { redraw = () => refresh(); return showPlace(country, place, from, to); };
   const period = () => {
     const a = field(t('From'), from, 'date'), b = field(t('To'), to, 'date');
@@ -1520,7 +1543,7 @@ function streetMap(map, draft) {
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
 async function showPeople() {
   closeLayer();
-  const [status, people] = await Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]);
+  const [status, people] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]));
   state.tab = 'people';
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
   // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
@@ -1529,7 +1552,7 @@ async function showPeople() {
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
 }
 async function showPerson(person) {
-  const data = await api('GET', 'people/' + person.id + '/photos?limit=500');
+  const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
   const rename = () => {
     const name = field(t('Name'), person.name);
     dialog(t('Rename'), name, saveBtn(async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
@@ -1549,7 +1572,7 @@ const checkFaces = async (person) => (await api('GET', 'people/' + person.id + '
 const answerFace = (person, id, yes) => api('POST', 'faces/' + id + '/answer', { person_id: person.id, yes });
 // One face at a time: swipe right for yes, left for no. Every swipe is sent at once.
 async function showSwipe(person) {
-  let queue = await checkFaces(person);
+  let queue = await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', checkFaces(person));
   const answered = new Set();
   let order = Promise.resolve();
   const stage = h('div.stage');
@@ -1609,13 +1632,13 @@ async function showCheckGrid(person) {
       return cell;
     }) : [h('p', null, t('Nothing is left to ask about.'))]));
   };
-  await load();
+  await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', load());
   box(t('People'), async () => { await send(); await showPerson(person); }, [round('refresh', t('Reload'), async () => { await confirm(); await send(); await load(); })],
     h('main', null, checkHead(person), grid));
 }
 async function showTraining() {
   closeLayer();
-  const data = await api('GET', 'people/training/next?limit=1');
+  const data = await fetching((main) => box(t('Face training'), leaveOver, [], main), 'faces', api('GET', 'people/training/next?limit=1'));
   state.tab = 'training';
   const item = data.items[0];
   const show = (content) => box(t('Face training'), leaveOver, [], content);
@@ -1647,7 +1670,7 @@ let albumSort = 'created';
 let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
 async function showAlbums() {
   closeLayer();
-  const data = await api('GET', 'albums');
+  const data = await fetching((main) => frame(main), 'albums', api('GET', 'albums'));
   const list = data.items || data;
   state.tab = 'albums';
   const cards = h('div.albums', null, albumCards(list, ''));
@@ -1694,7 +1717,7 @@ function albumFilterBox(list) {
 }
 async function showAlbum(a) {
   closeLayer();
-  const data = await api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path));
+  const data = await fetching((main) => frame(main), 'squares', api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path)));
   showSet(albumTitle(a), data.items, showAlbums,
     a.writable ? btn(t('Upload'), () => pickUpload(a)) : null,
     round('share', t('Share'), () => { if (!data.items.length) throw new Error(t('There are no photos in this album.')); shareBox((state.marked.size ? [...state.marked] : data.items.map((p) => p.id))); }));
@@ -1929,7 +1952,7 @@ function showSettings() {
 }
 async function showRecycle() {
   closeLayer();
-  const data = await api('GET', 'recycle');
+  const data = await fetching((main) => box(t('Recycle bin'), leaveOver, [], main), 'squares', api('GET', 'recycle'));
   state.tab = 'recycle';
   state.marked.clear();
   // Only what the user deleted is here, and only that can be put back or deleted for good.

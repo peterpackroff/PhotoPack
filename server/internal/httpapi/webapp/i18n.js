@@ -83,7 +83,6 @@ const TEXTS = {
   'Sort': ['Sorter', 'Trier', 'Ordenar', 'Sortieren'],
   'Filter': ['Filter', 'Filtrer', 'Filtrar', 'Filter'],
   'Filter:': ['Filter:', 'Filtre :', 'Filtro:', 'Filter:'],
-  'Loading photos…': ['Henter billeder…', 'Chargement des photos…', 'Cargando fotos…', 'Fotos werden geladen…'],
   'There are no photos in your folders yet.': ['Der er endnu ingen billeder i dine mapper.', 'Il n’y a pas encore de photos dans vos dossiers.', 'Todavía no hay fotos en tus carpetas.', 'In Ihren Ordnern sind noch keine Fotos.'],
   'PhotoPack has no folders that you may see yet.': ['PhotoPack har endnu ingen mapper, som du må se.', 'PhotoPack n’a pas encore de dossiers que vous pouvez voir.', 'PhotoPack aún no tiene carpetas que puedas ver.', 'PhotoPack hat noch keine Ordner, die Sie sehen dürfen.'],
   'Years': ['År', 'Années', 'Años', 'Jahre'],
