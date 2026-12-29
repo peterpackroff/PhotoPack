@@ -307,11 +307,11 @@ func TestAFolderThatPhotoPackMayNotReadIsRefusedWithWhatToDo(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 	rec := post(fx.handler, "/api/v1/folders", "admin", attachBody("Family", locked))
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "read access") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "give permission") {
 		t.Fatalf("attaching a folder that may not be read: %d %s", rec.Code, rec.Body)
 	}
 	rec = get(fx.handler, "/api/v1/admin/directories?path="+locked, "admin")
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "read access") {
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "give permission") {
 		t.Fatalf("listing a folder that may not be read: %d %s", rec.Code, rec.Body)
 	}
 	if rec := get(fx.handler, "/api/v1/admin/scans", "admin"); strings.TrimSpace(rec.Body.String()) != "[]" {

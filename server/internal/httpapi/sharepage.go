@@ -36,13 +36,24 @@ var sharePageCSS string
 //go:embed sharepage.html
 var sharePageHTML string
 
+// The page is written in English; this puts the marked texts in the visitor's language. Titles and file names are not
+// marked, so they stay as they are.
+var sharePageJS = i18nJS + `document.documentElement.lang = LANG;
+for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t, e.dataset.n);
+for (const e of document.querySelectorAll('[data-ta]')) {
+  e.placeholder = t(e.dataset.ta);
+  e.setAttribute('aria-label', t(e.dataset.ta));
+}
+`
+
 var sharePage = template.Must(template.New("share").Parse(sharePageHTML))
 
-// sharePolicy allows the page's own style and pictures and nothing else: no scripts at all.
+// sharePolicy allows the page's own style, its pictures and the one script that translates it, and nothing else.
 var sharePolicy = func() string {
 	sum := sha256.Sum256([]byte(sharePageCSS))
+	script := sha256.Sum256([]byte(sharePageJS))
 	return "default-src 'none'; img-src 'self'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) +
-		"'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+		"'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(script[:]) + "'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
 const (
@@ -58,6 +69,7 @@ type pageItem struct {
 
 type pageData struct {
 	CSS        template.CSS
+	JS         template.JS
 	Title      string
 	Message    string // a page that only says something
 	AskFor     bool   // ask for the password
@@ -108,6 +120,7 @@ func tooMany(w http.ResponseWriter, wait time.Duration) {
 
 func (s *Server) renderPage(w http.ResponseWriter, status int, d pageData) {
 	d.CSS = template.CSS(sharePageCSS)
+	d.JS = template.JS(sharePageJS)
 	if d.Title == "" {
 		d.Title = "PhotoPack"
 	}

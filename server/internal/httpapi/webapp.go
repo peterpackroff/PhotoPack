@@ -7,6 +7,7 @@ package httpapi
 import (
 	"embed"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
@@ -15,6 +16,18 @@ import (
 
 //go:embed webapp
 var webApp embed.FS
+
+//go:embed webapp/i18n.js
+var i18nFile string
+
+// i18nJS is put in front of the script of the windows that carry their script in the page. Line endings as the browser
+// reads them, so that the hash of the policy fits.
+var i18nJS = strings.ReplaceAll(i18nFile, "\r\n", "\n")
+
+// inlineScript is the script of such a window, translated before it runs.
+func inlineScript(script string) string {
+	return i18nJS + "translatePage();\n" + strings.ReplaceAll(script, "\r\n", "\n")
+}
 
 // webAppPolicy lets the page load its own script, style and pictures, and talk to this address only.
 const webAppPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; " +
@@ -44,6 +57,7 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	file("/web/app.css", "app.css", "text/css; charset=utf-8")
 	file("/web/app.js", "app.js", "text/javascript; charset=utf-8")
 	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
+	file("/web/i18n.js", "i18n.js", "text/javascript; charset=utf-8")
 	mux.HandleFunc("GET /web/symbols.txt", serveSymbols)
 	mux.HandleFunc("GET /web/world.bin", func(w http.ResponseWriter, _ *http.Request) {
 		data, err := geo.Borders()

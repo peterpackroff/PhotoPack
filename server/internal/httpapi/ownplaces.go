@@ -37,7 +37,7 @@ var permissionsPolicy = func() string {
 		sum := sha256.Sum256([]byte(s))
 		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 	}
-	return "default-src 'none'; connect-src 'self'; style-src " + hash(renamePageCSS) + "; script-src " + hash(permissionsPageJS) +
+	return "default-src 'none'; connect-src 'self'; style-src " + hash(renamePageCSS) + "; script-src " + hash(inlineScript(permissionsPageJS)) +
 		"; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
@@ -52,7 +52,7 @@ func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 			"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>PhotoPack - Permissions</title>\n<style>" +
-			renamePageCSS + "</style>\n</head>\n<body>\n" + permissionsPageHTML + "<script>" + permissionsPageJS + "</script>\n</body>\n</html>\n"))
+			renamePageCSS + "</style>\n</head>\n<body>\n" + permissionsPageHTML + "<script>" + inlineScript(permissionsPageJS) + "</script>\n</body>\n</html>\n"))
 	})
 	admin := func(h userHandler) http.HandlerFunc {
 		return s.withUser(func(w http.ResponseWriter, r *http.Request, u access.User) {

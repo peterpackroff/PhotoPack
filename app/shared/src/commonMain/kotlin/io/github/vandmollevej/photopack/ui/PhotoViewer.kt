@@ -124,8 +124,8 @@ data class ViewerActions(
 
 // The layout is that of the iPhone's own Photos viewer, in the app's colours, with the owner's changes: taller thumbnails
 // at the bottom, the place as plain text with a pin just above the picture, and the LIVE button on the picture itself.
-private val ThumbWidth = CircleSize
-private val ThumbHeight = CircleSize + EdgePadding
+private val ThumbWidth = 48.dp
+private val ThumbHeight = ThumbWidth + EdgePadding
 private val ThumbGap = 2.dp
 private val CurrentThumbGap = EdgePadding / 2
 private val SmallIconSize = 18.dp

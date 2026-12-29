@@ -228,6 +228,8 @@ private fun Welcome(onStart: () -> Unit) {
             Text(stringResource(Res.string.welcome_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
             Text(stringResource(Res.string.welcome_what), color = PhotoPackColors.Brown)
             Text(stringResource(Res.string.welcome_safe), color = PhotoPackColors.Brown)
+            // The first thing to choose.
+            LanguagePicker()
             // The one square button of the app, with more air above it than between the lines.
             Text(
                 stringResource(Res.string.welcome_start),
