@@ -362,6 +362,12 @@ class SyncEngine(
         deleted
     }
 
+    /** Notes photos that the app has downloaded to the phone, so that they are not uploaded as new ones. */
+    suspend fun skip(ids: List<String>) = lock.withLock {
+        ids.forEach { ledger[it] = LedgerEntry("", skipped = true) }
+        ledger.save()
+    }
+
     private fun fail(problem: Problem, message: String?) {
         mutableState.update { it.copy(problem = problem, message = message) }
     }

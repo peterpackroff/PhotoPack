@@ -513,4 +513,16 @@
     <string name="setup_help_convert">Les images au format HEIC d’Apple peuvent paraître floues. Sélectionnez-les, appuyez sur + et choisissez "Convertir en jpg". PhotoPack crée alors une version JPG nette dans le cache. L’image est enregistrée uniquement sur votre téléphone. L’original et le serveur ne changent pas. Vider le cache supprime aussi les versions JPG.</string>
     <string name="close">Fermer</string>
     <string name="filter_persons">Personnes</string>
+    <string name="action_download">Télécharger</string>
+    <string name="download_convert_one">Convertir 1 photo HEIC en JPG ?</string>
+    <string name="download_convert_many">Convertir %1$d photos HEIC en JPG ?</string>
+    <string name="download_convert">Convertir en JPG</string>
+    <string name="download_dont_ask">Ne plus demander</string>
+    <string name="download_live_one">Télécharger aussi la vidéo de 1 Live Photo ?</string>
+    <string name="download_live_many">Télécharger aussi la vidéo de %1$d Live Photos ?</string>
+    <string name="download_photo_only">Photo seule</string>
+    <string name="download_photo_video">Photo et vidéo</string>
+    <string name="downloading">Téléchargement...</string>
+    <string name="download_done">%1$d téléchargées.</string>
+    <string name="download_failed">%1$d téléchargées, %2$d n’ont pas pu l’être.</string>
 </resources>

@@ -227,13 +227,13 @@ const readHeic = (buffer) => new Promise((resolve, reject) => {
   worker.onerror = () => { worker.terminate(); reject(new Error('heic')); };
   worker.postMessage(buffer, [buffer]);
 });
-// An upright JPEG of the original, at most 4096 on its longest side. One at a time: it takes much memory.
+// An upright JPEG of the original, at most `max` on its longest side. One at a time: it takes much memory.
 let making = Promise.resolve();
-const makeJpg = (p) => {
+const makeJpg = (p, from, max = 4096) => {
   const made = making.then(async () => {
-    const original = await (await request('GET', 'photos/' + encodeURIComponent(p.id) + '/original')).blob();
+    const original = from || await (await request('GET', 'photos/' + encodeURIComponent(p.id) + '/original')).blob();
     const source = await createImageBitmap(original).catch(async () => createImageBitmap(await readHeic(await original.arrayBuffer())));
-    const by = Math.min(1, 4096 / Math.max(source.width, source.height));
+    const by = Math.min(1, max / Math.max(source.width, source.height));
     const w = Math.round(source.width * by), height = Math.round(source.height * by);
     const onItsSide = p.turn === 90 || p.turn === 270;
     const canvas = h('canvas', { width: onItsSide ? height : w, height: onItsSide ? w : height });
@@ -269,6 +269,159 @@ const convertToJpg = async (photos) => {
   }
   say(done === photos.length ? t('{0} converted.', done) : t('{0} converted, {1} could not be converted.', done, photos.length - done));
 };
+// ---- download ----
+// One file is saved as it is; several are put in one zip file. HEIC is made into JPG here, never on the server.
+
+// The date, the place and the camera of a HEIC picture are put into the JPG made of it, which is already upright.
+const withExif = async (from, jpg) => {
+  const b = new Uint8Array(await from.arrayBuffer());
+  const mark = (i, text) => [...text].every((c, k) => b[i + k] === c.charCodeAt(0));
+  for (let i = 0; i < b.length - 10; i++) {
+    if (!mark(i, 'Exif\0\0') || !(mark(i + 6, 'II*\0') || mark(i + 6, 'MM\0*'))) continue;
+    const tiff = b.slice(i + 6, i + 6 + 65000);
+    const view = new DataView(tiff.buffer), little = tiff[0] === 0x49;
+    const first = view.getUint32(4, little);
+    for (let k = 0; first + 2 <= tiff.length && k < view.getUint16(first, little); k++) {
+      const at = first + 2 + 12 * k;
+      if (at + 12 > tiff.length) break;
+      if (view.getUint16(at, little) === 0x0112) view.setUint16(at + 8, 1, little);
+    }
+    const length = tiff.length + 8;
+    const head = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, length >> 8, length & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+    return new Blob([head, tiff, jpg.slice(2)], { type: 'image/jpeg' });
+  }
+  return jpg;
+};
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+// A zip file that only stores: pictures and videos are packed already.
+const zipOf = async (files) => {
+  const parts = [], index = [], used = new Set();
+  let offset = 0;
+  for (const file of files) {
+    let name = file.name;
+    for (let n = 1; used.has(name.toLowerCase()); n++) name = file.name.replace(/(\.[^.]*)?$/, ' (' + n + ')$1');
+    used.add(name.toLowerCase());
+    let crc = 0xffffffff;
+    for (const byte of new Uint8Array(await file.blob.arrayBuffer())) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const text = new TextEncoder().encode(name);
+    const d = file.date;
+    const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const day = (Math.max(0, d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const record = (size, signature, at) => {
+      const view = new DataView(new ArrayBuffer(size));
+      view.setUint32(0, signature, true);
+      // Version needed, names in UTF-8, stored, time, day, check sum, the two sizes and the length of the name.
+      view.setUint16(at, 20, true); view.setUint16(at + 2, 0x0800, true); view.setUint16(at + 6, time, true); view.setUint16(at + 8, day, true);
+      view.setUint32(at + 10, crc, true); view.setUint32(at + 14, file.blob.size, true); view.setUint32(at + 18, file.blob.size, true); view.setUint16(at + 22, text.length, true);
+      return view;
+    };
+    const local = record(30, 0x04034b50, 4);
+    const central = record(46, 0x02014b50, 6);
+    central.setUint16(4, 20, true); central.setUint32(42, offset, true);
+    parts.push(local, text, file.blob);
+    index.push(central, text);
+    offset += 30 + text.length + file.blob.size;
+  }
+  const size = index.reduce((sum, x) => sum + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...index, end], { type: 'application/zip' });
+};
+const saveFile = (name, blob) => {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+// A box with buttons has no X: Cancel closes it.
+const askBox = (...kids) => dialog('', ...kids).firstChild.remove();
+const progressBar = (label) => {
+  const fill = h('span.fill', { ariaHidden: 'true' }, label);
+  const bar = h('div.btn.saving.progress', null, h('span', null, label), fill);
+  bar.to = (fraction) => { fill.style.clipPath = 'inset(0 ' + (100 - Math.round(100 * fraction)) + '% 0 0)'; };
+  bar.to(0);
+  return bar;
+};
+// The original or the video of a Live Photo, with how far it has come.
+const fetchBlob = async (path, part) => {
+  const response = await request('GET', path);
+  const length = Number(response.headers.get('Content-Length'));
+  if (!length || !response.body) return response.blob();
+  const reader = response.body.getReader(), chunks = [];
+  for (let got = 0; ;) {
+    const { done: end, value } = await reader.read();
+    if (end) break;
+    chunks.push(value); got += value.length; part(got / length);
+  }
+  return new Blob(chunks, { type: response.headers.get('Content-Type') || '' });
+};
+const downloadPhotos = (photos) => {
+  const live = photos.filter((p) => p.media === 'live').length;
+  if (!live) return askJpg(photos, false);
+  askBox(h('div', null, live === 1 ? t('Download the video of 1 Live Photo too?') : t('Download the video of {0} Live Photos too?', live)),
+    h('div.foot.pair', null, btn(t('Photo only'), () => { closeLayer(); askJpg(photos, false); }, true), btn(t('Photo and video'), () => { closeLayer(); askJpg(photos, true); })));
+};
+const askJpg = (photos, videos) => {
+  const heic = convertsHeic ? photos.filter(isHeic).length : 0;
+  if (!heic || store.get('dljpg', false)) { runDownload(photos, videos, heic > 0); return; }
+  const always = check(t("Don't ask again"), false);
+  askBox(h('div', null, heic === 1 ? t('Convert 1 HEIC photo to JPG?') : t('Convert {0} HEIC photos to JPG?', heic)), always,
+    h('div.foot.pair', null, cancel(), btn(t('Convert to JPG'), () => { if (always.box.checked) store.set('dljpg', true); closeLayer(); runDownload(photos, videos, true); })));
+};
+const runDownload = async (photos, videos, convert) => {
+  const total = photos.length + (videos ? photos.filter((p) => p.media === 'live').length : 0);
+  const zipped = total > 1;
+  let stopped = false, automatic = true;
+  const bar = progressBar(zipped ? t('Generating zip file...') : t('Downloading...'));
+  const stop = () => btn(t('Cancel'), () => { stopped = true; closeLayer(); }, true);
+  const foot = h('div.foot', null, stop());
+  const auto = check(t('Download automatically when the file is packed and ready'), true);
+  const close = btn(t('Close'), closeLayer, true);
+  close.classList.add('brown');
+  auto.box.onchange = () => { automatic = auto.box.checked; close.hidden = !automatic; foot.hidden = automatic; };
+  foot.hidden = zipped;
+  const box = h('div.dlg', null, bar, ...(zipped ? [auto, close] : []), foot);
+  layer.replaceChildren(h('div.veil.dim'), box);
+  const files = [];
+  let done = 0, failed = 0;
+  const add = (name, blob, p) => files.push({ name, blob, date: new Date(p.taken_at.slice(0, 19)) });
+  for (const p of photos) {
+    if (stopped) return;
+    const path = 'photos/' + encodeURIComponent(p.id);
+    const base = (p.name || p.id).replace(/\.[^.]*$/, '');
+    try {
+      let blob = await fetchBlob(path + '/original', (part) => bar.to((done + part) / total));
+      let name = p.name || p.id + '.jpg';
+      if (convert && isHeic(p)) { blob = await withExif(blob, await makeJpg(p, blob, 8192)); name = base + '.jpg'; }
+      add(name, blob, p);
+      bar.to(++done / total);
+      if (videos && p.media === 'live') { add(base + '.mov', await fetchBlob(path + '/live', (part) => bar.to((done + part) / total)), p); bar.to(++done / total); }
+    } catch (e) { failed++; }
+  }
+  if (stopped) return;
+  const fail = () => say(t('{0} downloaded, {1} could not be.', photos.length - failed, failed));
+  if (!files.length) { if (box.isConnected) closeLayer(); fail(); return; }
+  const name = zipped ? 'PhotoPack.zip' : files[0].name;
+  const file = zipped ? await zipOf(files) : files[0].blob;
+  if (stopped) return;
+  const hand = () => {
+    saveFile(name, file);
+    state.marked.clear(); redraw();
+    if (failed) fail();
+  };
+  if (!automatic) {
+    askBox(h('div', null, t('The file is ready.')), h('div.foot.pair', null, cancel(), btn(t('Download'), () => { closeLayer(); hand(); })));
+    return;
+  }
+  hand();
+  if (!box.isConnected) return;
+  const last = progressBar(t('Downloading...'));
+  box.replaceChildren(last);
+  requestAnimationFrame(() => last.to(1));
+  setTimeout(() => { if (box.isConnected) closeLayer(); }, 1200);
+};
+
 // Shown above the photos until it is closed. The first + is drawn as a plus in a circle.
 const heicNote = () => {
   const text = t('Apple HEIC-images may occur blurred in preview. You can click + on selected images to choose "Convert to jpg".');
@@ -686,7 +839,7 @@ function cell(p, list, main) {
   const img = lazy(thumb(p.id));
   const mark = h('span.mark', null, svg('check', 18));
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
-    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.kind', null, 'LIVE') : null);
+    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.livemark', null, svg('motion_photos_on', 16)) : null);
   e.dataset.id = p.id;
   e.pick = {
     has: () => state.marked.has(p.id),
@@ -1062,6 +1215,7 @@ function photoMenu(photos, afterDelete) {
     h('div.tops', null, one ? top('person', t('Person'), () => peopleOnPhoto(one)) : null, top('location_on', t('Location'), () => addLocation(ids)), top('sell', t('Tags'), () => tagBox(ids))),
     h('hr'), line('folder', t('Move to album'), () => addToAlbum(ids)),
     h('hr'), line('share', t('Share'), () => shareBox(ids)),
+    line('download', t('Download'), () => downloadPhotos(photos)),
     line('favorite', t(favorite ? 'Unfavourite' : 'Favourite'), () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
     convertsHeic && photos.some(isHeic) ? line('', t('Convert to jpg'), () => convertToJpg(photos.filter(isHeic))) : null,
     h('hr'), more, adjust,

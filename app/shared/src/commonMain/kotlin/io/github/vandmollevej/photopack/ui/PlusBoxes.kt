@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.domain.Photo
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
@@ -71,6 +73,7 @@ internal class PhotoActionList(
     val onCopy: (() -> Unit)?,
     val onDuplicate: () -> Unit,
     val onShare: () -> Unit,
+    val onDownload: () -> Unit,
     val favorite: Boolean,
     val onFavorite: () -> Unit,
     val onAlbum: () -> Unit,
@@ -102,7 +105,8 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
             )
         }
     }
-    BoxOverlay(onDismiss, corner = dots) {
+    // No cross: the plus closes it, and so does a touch outside (the owner, 2026-12-29).
+    BoxOverlay(onDismiss, cross = false, corner = dots) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth()) {
                 actions.onPerson?.let { TopAction(Symbols.Person, stringResource(Res.string.action_person), Modifier.weight(1f), it) }
@@ -113,6 +117,7 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
             MenuRow(stringResource(Res.string.action_move_album), icon = Symbols.Folder, onClick = actions.onAlbum)
             BoxDivider()
             MenuRow(stringResource(Res.string.action_share), icon = Symbols.Share, onClick = actions.onShare)
+            MenuRow(stringResource(Res.string.action_download), icon = Symbols.Download, onClick = actions.onDownload)
             MenuRow(
                 stringResource(if (actions.favorite) Res.string.action_unfavourite else Res.string.action_favourite),
                 icon = SearchSymbols.Favorite,
@@ -140,6 +145,69 @@ private fun TopAction(icon: ImageVector, title: String, modifier: Modifier, onCl
     Column(modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown)
         Text(title, color = PhotoPackColors.Brown)
+    }
+}
+
+/** What a download asks about, and how far it is. */
+internal sealed interface DownloadStep {
+    /** There are Live Photos among the chosen: with their videos or without? */
+    class AskLive(val photos: List<Photo>, val live: Int) : DownloadStep
+
+    /** On Android: HEIC photos, to be saved as JPG? */
+    class AskJpg(val photos: List<Photo>, val videos: Boolean, val heic: Int) : DownloadStep
+
+    class Running(val done: Int, val total: Int) : DownloadStep
+}
+
+/** Where it is remembered that HEIC photos are converted without asking. */
+internal const val DownloadAlwaysJpg = "download.jpg.always"
+
+@Composable
+internal fun LiveDownloadBox(count: Int, onDismiss: () -> Unit, onChoose: (videos: Boolean) -> Unit) {
+    BoxOverlay(
+        onDismiss,
+        cross = false,
+        bar = {
+            QuietPill(Res.string.download_photo_only, { onChoose(false) }, Modifier.weight(1f))
+            PillButton(Res.string.download_photo_video, { onChoose(true) }, Modifier.weight(1f))
+        },
+    ) {
+        val question = if (count == 1) stringResource(Res.string.download_live_one) else stringResource(Res.string.download_live_many, count)
+        Text(question, color = PhotoPackColors.Brown, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+internal fun JpgDownloadBox(count: Int, onDismiss: () -> Unit, onConvert: (doNotAsk: Boolean) -> Unit) {
+    var doNotAsk by remember { mutableStateOf(false) }
+    BoxOverlay(
+        onDismiss,
+        cross = false,
+        bar = {
+            QuietPill(Res.string.action_cancel, onDismiss, Modifier.weight(1f))
+            PillButton(Res.string.download_convert, { onConvert(doNotAsk) }, Modifier.weight(1f))
+        },
+    ) {
+        val question = if (count == 1) stringResource(Res.string.download_convert_one) else stringResource(Res.string.download_convert_many, count)
+        Text(question, color = PhotoPackColors.Brown, modifier = Modifier.fillMaxWidth())
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = PillHeight)
+                .toggleable(value = doNotAsk, role = Role.Checkbox) { doNotAsk = it },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TickBox(doNotAsk)
+            Text(stringResource(Res.string.download_dont_ask), color = PhotoPackColors.Brown)
+        }
+    }
+}
+
+/** The download bar. A touch outside does nothing: Cancel stops it. */
+@Composable
+internal fun DownloadingBox(done: Int, total: Int, onCancel: () -> Unit) {
+    SystemBack(onCancel)
+    BoxOverlay({}, cross = false, bar = { QuietPill(Res.string.action_cancel, onCancel, Modifier.width(96.dp)) }) {
+        ProgressPill(Res.string.downloading, if (total == 0) 0f else done.toFloat() / total, Modifier.fillMaxWidth())
     }
 }
 

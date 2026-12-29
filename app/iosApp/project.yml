@@ -39,6 +39,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSFaceIDUsageDescription: PhotoPack asks for Face ID before it shows your photos.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: PhotoPack saves the photos you download.
         INFOPLIST_KEY_NSCameraUsageDescription: PhotoPack uses the camera to take photos.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: PhotoPack uploads your photos, and removes them from the phone only if you choose that.
         # An iPhone app. (An app that also runs on iPad must support every iPad orientation, or App Store Connect refuses the upload.)

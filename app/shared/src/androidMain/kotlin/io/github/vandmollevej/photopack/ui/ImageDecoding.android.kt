@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -50,7 +51,31 @@ actual fun squareJpeg(bytes: ByteArray, side: Int): ByteArray? {
     return out.toByteArray()
 }
 
-actual val convertsHeic: Boolean = true
+// Android reads HEIC from version 9 on.
+actual val convertsHeic: Boolean = Build.VERSION.SDK_INT >= 28
+
+private val KeptExif = listOf(
+    "DateTime", "DateTimeOriginal", "DateTimeDigitized", "OffsetTime", "OffsetTimeOriginal", "Make", "Model", "LensModel",
+    "FNumber", "ExposureTime", "ISOSpeedRatings", "FocalLength", "GPSLatitude", "GPSLatitudeRef", "GPSLongitude",
+    "GPSLongitudeRef", "GPSAltitude", "GPSAltitudeRef", "GPSDateStamp", "GPSTimeStamp",
+)
+
+actual fun keepExif(from: ByteArray, jpeg: ByteArray): ByteArray {
+    var file: File? = null
+    return try {
+        val source = ExifInterface(ByteArrayInputStream(from))
+        val made = File.createTempFile("exif", ".jpg").also { file = it }
+        made.writeBytes(jpeg)
+        val target = ExifInterface(made.absolutePath)
+        KeptExif.forEach { tag -> source.getAttribute(tag)?.let { target.setAttribute(tag, it) } }
+        target.saveAttributes()
+        made.readBytes()
+    } catch (e: Exception) {
+        jpeg
+    } finally {
+        file?.delete()
+    }
+}
 
 actual fun uprightJpeg(bytes: ByteArray, turn: Int, maxSide: Int): ByteArray? = try {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

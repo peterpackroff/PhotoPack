@@ -13,6 +13,19 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Download the video of 1 Live Photo too?': ['Download også videoen til 1 Live Photo?', 'Télécharger aussi la vidéo de 1 Live Photo ?', '¿Descargar también el vídeo de 1 Live Photo?', 'Auch das Video von 1 Live Photo laden?'],
+  'Download the video of {0} Live Photos too?': ['Download også videoen til {0} Live Photos?', 'Télécharger aussi la vidéo de {0} Live Photos ?', '¿Descargar también el vídeo de {0} Live Photos?', 'Auch die Videos von {0} Live Photos laden?'],
+  'Photo only': ['Kun billede', 'Photo seule', 'Solo foto', 'Nur Foto'],
+  'Photo and video': ['Billede og video', 'Photo et vidéo', 'Foto y vídeo', 'Foto und Video'],
+  'Don\'t ask again': ['Spørg ikke igen', 'Ne plus demander', 'No volver a preguntar', 'Nicht mehr fragen'],
+  'Convert 1 HEIC photo to JPG?': ['Konvertér 1 HEIC-billede til JPG?', 'Convertir 1 photo HEIC en JPG ?', '¿Convertir 1 foto HEIC a JPG?', '1 HEIC-Foto in JPG umwandeln?'],
+  'Convert {0} HEIC photos to JPG?': ['Konvertér {0} HEIC-billeder til JPG?', 'Convertir {0} photos HEIC en JPG ?', '¿Convertir {0} fotos HEIC a JPG?', '{0} HEIC-Fotos in JPG umwandeln?'],
+  'Convert to JPG': ['Konvertér til JPG', 'Convertir en JPG', 'Convertir a JPG', 'In JPG umwandeln'],
+  'Generating zip file...': ['Pakker zip-fil...', 'Création du fichier zip...', 'Generando archivo zip...', 'Zip-Datei wird erstellt...'],
+  'Downloading...': ['Downloader...', 'Téléchargement...', 'Descargando...', 'Wird geladen...'],
+  'Download automatically when the file is packed and ready': ['Download automatisk når filen er pakket og klar', 'Télécharger automatiquement quand le fichier est prêt', 'Descargar automáticamente cuando el archivo esté listo', 'Automatisch laden, sobald die Datei gepackt und bereit ist'],
+  'The file is ready.': ['Filen er klar.', 'Le fichier est prêt.', 'El archivo está listo.', 'Die Datei ist bereit.'],
+  '{0} downloaded, {1} could not be.': ['{0} downloadet, {1} kunne ikke downloades.', '{0} téléchargées, {1} n’ont pas pu l’être.', '{0} descargadas, {1} no se pudieron descargar.', '{0} geladen, {1} konnten nicht geladen werden.'],
   'Convert to jpg': ['Convert to jpg', 'Convertir en jpg', 'Convertir a jpg', 'In jpg umwandeln'],
   '{0} converted.': ['{0} konverteret.', '{0} converties.', '{0} convertidas.', '{0} umgewandelt.'],
   '{0} converted, {1} could not be converted.': ['{0} konverteret, {1} kunne ikke konverteres.', '{0} converties, {1} n’ont pas pu être converties.', '{0} convertidas, {1} no se pudieron convertir.', '{0} umgewandelt, {1} konnten nicht umgewandelt werden.'],

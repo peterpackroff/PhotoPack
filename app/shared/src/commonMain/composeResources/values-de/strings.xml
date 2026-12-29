@@ -513,4 +513,16 @@
     <string name="setup_help_convert">Bilder in Apples HEIC-Format können unscharf aussehen. Wähle sie aus, tippe auf + und wähle "In jpg umwandeln". PhotoPack erstellt dann eine scharfe JPG-Version im Cache. Das Bild wird nur auf deinem Telefon gespeichert. Original und Server werden nicht geändert. Beim Leeren des Caches werden auch die JPG-Versionen entfernt.</string>
     <string name="close">Schließen</string>
     <string name="filter_persons">Personen</string>
+    <string name="action_download">Laden</string>
+    <string name="download_convert_one">1 HEIC-Foto in JPG umwandeln?</string>
+    <string name="download_convert_many">%1$d HEIC-Fotos in JPG umwandeln?</string>
+    <string name="download_convert">In JPG umwandeln</string>
+    <string name="download_dont_ask">Nicht mehr fragen</string>
+    <string name="download_live_one">Auch das Video von 1 Live Photo laden?</string>
+    <string name="download_live_many">Auch die Videos von %1$d Live Photos laden?</string>
+    <string name="download_photo_only">Nur Foto</string>
+    <string name="download_photo_video">Foto und Video</string>
+    <string name="downloading">Wird geladen...</string>
+    <string name="download_done">%1$d geladen.</string>
+    <string name="download_failed">%1$d geladen, %2$d konnten nicht geladen werden.</string>
 </resources>
