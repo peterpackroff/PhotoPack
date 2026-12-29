@@ -536,7 +536,7 @@ internal fun AlbumSearchBox(
 internal fun AlbumFilterRows(services: AppServices, kind: SearchKind?, onKind: (SearchKind?) -> Unit, onPerson: (Person) -> Unit) {
     PersonChoices(services, null) { if (it != null) onPerson(it) }
     SearchKind.entries.filter { it != SearchKind.People }.forEach {
-        MenuRow(stringResource(it.title), filled = it == kind) { onKind(it.takeIf { k -> k != kind }) }
+        MenuRow(stringResource(it.title), filter = it == kind) { onKind(it.takeIf { k -> k != kind }) }
     }
 }
 
