@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.vandmollevej.photopack.i18n.LocalLanguage
 import io.github.vandmollevej.photopack.net.NotifyChoices
 import io.github.vandmollevej.photopack.net.notifications
 import io.github.vandmollevej.photopack.net.setNotificationSettings
