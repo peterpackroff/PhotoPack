@@ -1255,7 +1255,7 @@ function accountMenu() {
 // ---- search ----
 let searchKind = '';
 async function searchBox() {
-  const hint = t({ people: 'Search people', places: 'Search places', albums: 'Search albums', tags: 'Search tags' }[searchKind] || 'Search your library');
+  const hint = t({ people: 'Search people', places: 'Search places', albums: 'Search albums', tags: 'Search tags' }[searchKind] || 'Search...');
   const { el, input } = searchField(hint, (close) => [
     personChoices(state.person, choosePerson),
     ...[['location_on', 'Places', 'places'], ['folder', 'Albums', 'albums'], ['sell', 'Tags', 'tags']].map(([icon, label, value]) => pickRow(icon, t(label), searchKind === value, () => { searchKind = searchKind === value ? '' : value; close(); return searchBox(); })),

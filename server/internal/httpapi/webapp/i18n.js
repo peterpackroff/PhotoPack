@@ -197,7 +197,7 @@ const TEXTS = {
   'Search places': ['Søg steder', 'Rechercher des lieux', 'Buscar lugares', 'Orte suchen'],
   'Search albums': ['Søg album', 'Rechercher des albums', 'Buscar álbumes', 'Alben suchen'],
   'Search tags': ['Søg tags', 'Rechercher des tags', 'Buscar etiquetas', 'Tags suchen'],
-  'Search your library': ['Søg i dit bibliotek', 'Rechercher dans votre photothèque', 'Buscar en tu fototeca', 'Mediathek durchsuchen'],
+  'Search...': ['Søg...', 'Rechercher...', 'Buscar...', 'Suchen...'],
   'Recents': ['Seneste', 'Récents', 'Recientes', 'Zuletzt'],
   'Recently Viewed': ['Set for nylig', 'Vus récemment', 'Vistas hace poco', 'Zuletzt angesehen'],
   'Recently Shared': ['Delt for nylig', 'Partagés récemment', 'Compartidas hace poco', 'Zuletzt geteilt'],
