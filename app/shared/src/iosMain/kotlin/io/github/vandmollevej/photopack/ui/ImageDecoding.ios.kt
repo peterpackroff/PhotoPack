@@ -2,6 +2,23 @@ package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.useContents
+import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.NSData
+import platform.Foundation.NSFileManager
+import platform.Foundation.create
+import platform.UIKit.UIGraphicsBeginImageContextWithOptions
+import platform.UIKit.UIGraphicsEndImageContext
+import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
+import platform.UIKit.UIImage
+import platform.UIKit.UIImageJPEGRepresentation
+import platform.UIKit.drawInRect
 import org.jetbrains.skia.Image
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
@@ -33,4 +50,32 @@ actual fun decodeImage(bytes: ByteArray): ImageBitmap? = try {
     }
 } catch (e: Exception) {
     null // not a picture
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun takeSquareJpeg(path: String, side: Int): ByteArray? {
+    val made = UIImage.imageWithContentsOfFile(path)?.let { square(it, side) }
+    NSFileManager.defaultManager.removeItemAtPath(path, error = null)
+    return made
+}
+
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+actual fun squareJpeg(bytes: ByteArray, side: Int): ByteArray? {
+    if (bytes.isEmpty()) return null
+    val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+    return UIImage.imageWithData(data)?.let { square(it, side) }
+}
+
+/** The middle of [picture], drawn into a square: drawing follows the way up that the picture says. */
+@OptIn(ExperimentalForeignApi::class)
+private fun square(picture: UIImage, side: Int): ByteArray? {
+    val (width, height) = picture.size.useContents { width to height }
+    if (width <= 0 || height <= 0) return null
+    val scale = side / minOf(width, height)
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(side.toDouble(), side.toDouble()), true, 1.0)
+    picture.drawInRect(CGRectMake((side - width * scale) / 2, (side - height * scale) / 2, width * scale, height * scale))
+    val made = UIGraphicsGetImageFromCurrentImageContext()
+    UIGraphicsEndImageContext()
+    val jpeg = made?.let { UIImageJPEGRepresentation(it, 0.8) } ?: return null
+    return jpeg.bytes?.readBytes(jpeg.length.toInt())
 }

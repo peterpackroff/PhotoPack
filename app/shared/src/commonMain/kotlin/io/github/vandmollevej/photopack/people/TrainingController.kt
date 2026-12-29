@@ -44,6 +44,8 @@ data class TrainingState(
     val waiting: Int = 0,
     /** An answer is on its way to the server. */
     val busy: Boolean = false,
+    /** The answer on its way is a name from the Save button. */
+    val saving: Boolean = false,
     val problem: Problem? = null,
     /** What the server said was wrong with the last answer, in its own words. */
     val message: String? = null,
@@ -132,11 +134,11 @@ class TrainingController(
      * group may be gone, joined with another by the answer of somebody else), unless the server could not be reached at
      * all: then the group stays, and the problem is said.
      */
-    private fun answer(send: suspend (TrainingItem) -> PeopleResult<*>) {
+    private fun answer(saving: Boolean = false, send: suspend (TrainingItem) -> PeopleResult<*>) {
         val current = mutableState.value
         val item = current.item ?: return
         if (current.busy || current.phase != TrainingPhase.Asking) return
-        mutableState.update { it.copy(busy = true, message = null, problem = null) }
+        mutableState.update { it.copy(busy = true, saving = saving, message = null, problem = null) }
         scope.launch {
             when (val result = send(item)) {
                 is PeopleResult.Ok -> reload()
@@ -157,7 +159,7 @@ class TrainingController(
     fun name(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        answer { item ->
+        answer(saving = true) { item ->
             val result = source.name(item.personId, clean)
             if (result is PeopleResult.Ok) {
                 // Naming it something else than what was suggested says that it is not those people.

@@ -18,6 +18,9 @@
     <string name="places_search_icon">Search</string>
     <string name="places_all">All</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Gallery</string>
+    <string name="places_device_photos">Photos on this device</string>
+    <string name="places_own_photos">Photos in PhotoPack</string>
     <string name="places_fold">Fold</string>
     <string name="places_unfold">Unfold</string>
     <string name="geotags_map">Map</string>
@@ -65,6 +68,7 @@
     <string name="people_photos_count">Photos: %1$d</string>
     <string name="people_who_is_this">Who is this?</string>
     <string name="training_name_hint">Name</string>
+    <string name="saving">Saving...</string>
     <string name="training_save">Save</string>
     <string name="training_skip">Skip</string>
     <string name="training_ignore_person">Ignore person forever</string>

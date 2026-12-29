@@ -244,7 +244,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
             Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, top = EdgePadding, bottom = EdgePadding),
             horizontalArrangement = Arrangement.End,
         ) {
-            PillButton(Res.string.edit_save, { asking = true }, Modifier.width(EditPillWidth), enabled = !busy && !video && !change.isNothing)
+            PillButton(Res.string.edit_save, { asking = true }, Modifier.width(EditPillWidth), enabled = !busy && !video && !change.isNothing, saving = busy)
         }
     }
     if (asking) {

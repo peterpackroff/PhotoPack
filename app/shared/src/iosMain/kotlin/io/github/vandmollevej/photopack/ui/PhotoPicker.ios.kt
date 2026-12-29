@@ -17,6 +17,7 @@ import platform.Foundation.NSUUID
 import platform.Foundation.timeIntervalSince1970
 import platform.PhotosUI.PHPickerConfiguration
 import platform.PhotosUI.PHPickerConfigurationAssetRepresentationModeCurrent
+import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
 import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
@@ -35,12 +36,20 @@ actual fun rememberPhotoPicker(onPicked: (List<PickedPhoto>) -> Unit): () -> Uni
     return remember { { openPicker(keep) { latest(it) } } }
 }
 
-private fun openPicker(keep: Array<Any?>, done: (List<PickedPhoto>) -> Unit) {
+@Composable
+actual fun rememberImagePicker(onPicked: (path: String) -> Unit): () -> Unit {
+    val latest by rememberUpdatedState(onPicked)
+    val keep = remember { arrayOfNulls<Any>(1) }
+    return remember { { openPicker(keep, oneImage = true) { latest(it.first().path) } } }
+}
+
+private fun openPicker(keep: Array<Any?>, oneImage: Boolean = false, done: (List<PickedPhoto>) -> Unit) {
     var top: UIViewController? = UIApplication.sharedApplication.keyWindow?.rootViewController
     while (top?.presentedViewController != null) top = top.presentedViewController
     if (top == null) return
     val configuration = PHPickerConfiguration()
-    configuration.selectionLimit = 0 // no limit
+    configuration.selectionLimit = if (oneImage) 1 else 0 // 0: no limit
+    if (oneImage) configuration.filter = PHPickerFilter.imagesFilter
     configuration.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent
     val picker = PHPickerViewController(configuration = configuration)
     val delegate = object : NSObject(), PHPickerViewControllerDelegateProtocol {

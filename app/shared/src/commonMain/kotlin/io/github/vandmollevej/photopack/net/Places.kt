@@ -210,6 +210,8 @@ data class OwnPlace(
     val count: Int,
     val first: String,
     val last: String,
+    /** A square JPEG in base64 that is shown instead of the icon; empty when there is none. */
+    val picture: String = "",
 )
 
 /** An address with where it is. [country] is known only for the last used ones. */
@@ -240,6 +242,7 @@ internal fun parseOwnPlace(element: JsonElement): OwnPlace? {
         count = o["count"].asInt() ?: 0,
         first = o["first"].asText().orEmpty(),
         last = o["last"].asText().orEmpty(),
+        picture = o["picture"].asText().orEmpty(),
     )
 }
 

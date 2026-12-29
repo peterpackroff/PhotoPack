@@ -50,6 +50,15 @@ const h = (tag, props, ...kids) => {
   return e;
 };
 const btn = (text, run, plain) => h('button.btn' + (plain ? '.o' : ''), { onclick: act(run) }, text);
+// A Save button shows "Saving..." and fills with blue while the save is on its way, and cannot be pressed again.
+const whileSaving = async (button, run) => {
+  if (button.classList.contains('saving')) return;
+  const label = button.textContent;
+  button.classList.add('saving');
+  button.replaceChildren(h('span', null, t('Saving...')), h('span.fill', { ariaHidden: 'true' }, t('Saving...')));
+  try { await run(); } finally { button.classList.remove('saving'); button.replaceChildren(label); }
+};
+const saveBtn = (run) => { const b = h('button.btn', { onclick: act(() => whileSaving(b, run)) }, t('Save')); return b; };
 // Delete and Share are always shown as their icons, never as the words alone.
 const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
@@ -57,6 +66,10 @@ const field = (placeholder, value, type) => h('input.field', { placeholder, valu
 // The mark of a choice: a square with a thin line, blue with a cream tick when chosen. Lines that are not a choice have none.
 const tick = (on) => h('i.tick' + (on ? '.on' : ''), null, on ? svg('check', 16) : null);
 const check = (label, on) => { const box = h('input', { type: 'checkbox', checked: !!on }); const l = h('label', null, box, label); l.box = box; return l; };
+// A line of an order: the name, and on the chosen one an arrow for the way it goes (up undefined on the others).
+const arrowRow = (label, up, run) => h('button.r.arrow', { onclick: act(run) }, h('span', null, label), h('b', null, up === undefined ? '' : svg(up ? 'arrow_upward' : 'arrow_downward', 24)));
+// Up for A–Z and oldest first, down for Z–A and newest first. A tap on the chosen order turns it round.
+const chose = (order, by) => ({ by, up: order.by === by ? !order.up : by === 'name' });
 const row = (icon, label, run, ticked, end) => h('button.r', { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
 const say = (text) => { note.textContent = text; note.hidden = !text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 6000); };
@@ -277,7 +290,7 @@ async function showStart() {
     const state = await (await fetch(base + 'api/v1/web/passkey', { headers })).json();
     // After a change of language: straight back in, if the passkey still holds.
     if (state.registered && sessionStorage.getItem('pp.settings') && (await fetch(base + 'api/v1/folders', { headers })).ok) { await openLibrary(); return; }
-    if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), btn(t('Log out'), logOut, true)); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
+    if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory'))); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
     if (state.registered && state.verified && !faceEvery()) await openLibrary();
     else if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
     else {
@@ -862,7 +875,7 @@ function deleteBox(ids, after) {
 function dateBox(ids) {
   const first = lib.photos.find((p) => p.id === ids[0]);
   const input = field(t('Date'), first ? first.taken_at.slice(0, 16) : '', 'datetime-local');
-  dialog(t('Date'), input, atEnd(btn(t('Save'), () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
+  dialog(t('Date'), input, atEnd(saveBtn(() => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
 }
 
 // ---- the menu of the three dots ----
@@ -937,7 +950,7 @@ async function tagBox(ids) {
     const name = field(t('New tag'), draft.name);
     name.oninput = () => { draft.name = name.value; };
     const add = h('button.addicon.link', { onclick: act(() => { closeLayer(); return pickIcon(draft.icon, (icon) => { draft.icon = icon; newTag(draft); }, () => newTag(draft)); }) }, t('+ Add icon'));
-    dialog(t('New tag'), name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(btn(t('Save'), () => {
+    dialog(t('New tag'), name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(saveBtn(() => {
       const tag = draft.name.trim();
       if (!tag) return;
       chosen.add(tag);
@@ -1071,7 +1084,7 @@ async function showPlaces() {
   const search = field(t('Search'));
   const rows = h('div');
   const folded = {};
-  let byDate = true;
+  let geoOrder = { by: 'date', up: false };
   const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
@@ -1083,10 +1096,10 @@ async function showPlaces() {
   const draw = () => {
     const wanted = search.value.trim().toLowerCase();
     const hit = (t) => String(t).toLowerCase().includes(wanted);
-    const countries = [...data.countries].sort((a, b) => (byDate ? String(b.last).localeCompare(String(a.last)) : a.name.localeCompare(b.name)))
+    const countries = [...data.countries].sort((a, b) => (geoOrder.up ? 1 : -1) * (geoOrder.by === 'date' ? String(a.last).localeCompare(String(b.last)) : a.name.localeCompare(b.name)))
       .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
     rows.replaceChildren(
-      ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), icons.icon(p.icon, 24))),
+      ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), placeMark(p, icons, 24))),
       ...countries.flatMap((c, i) => {
         const addresses = own.addresses.filter((x) => String(x.country).toUpperCase() === c.code.toUpperCase());
         // The top country is open to begin with.
@@ -1100,7 +1113,7 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), t('New place')) : null;
-  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); menu(sort(t('Date'), true), sort(t('A–Z'), false)); }),
+  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, by) => arrowRow(label, geoOrder.by === by ? geoOrder.up : undefined, () => { geoOrder = chose(geoOrder, by); closeLayer(); draw(); }); menu(sort(t('Date'), 'date'), sort(t('A–Z'), 'name')); layer.lastChild.classList.add('sorts'); }),
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), t('Map')), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
@@ -1247,7 +1260,7 @@ async function showMap() {
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
   await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showPlaceSet(mainPlace(data.items), data.items, showMap); },
-    own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
+    own.places.map((p) => ({ ...p, icon: placeMark(p, icons, 44), open: () => showOwnPlace(p, showMap) })));
 }
 
 // ---- own places ----
@@ -1256,6 +1269,48 @@ async function showOwnPlace(place, back) {
   const data = await api('GET', 'photos?limit=500&own_place=' + encodeURIComponent(place.id));
   closeLayer();
   showPlaceSet(place.name, data.items, back);
+}
+// What stands for a place: its picture, cut round, or else its icon.
+function placeMark(p, icons, size) {
+  if (!p.picture) return icons.icon(p.icon, size);
+  const img = h('img.placepic', { alt: '', src: 'data:image/jpeg;base64,' + p.picture });
+  img.style.width = img.style.height = size + 'px';
+  return img;
+}
+// The middle of a picture as a square JPEG of 256 pixels, in base64.
+async function squareJpeg(url) {
+  const img = await loadImage(url);
+  const side = 256, small = Math.min(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = side;
+  canvas.getContext('2d').drawImage(img, (img.naturalWidth - small) / 2, (img.naturalHeight - small) / 2, small, small, 0, 0, side, side);
+  return canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+}
+// A picture taken now (capture) or chosen among the files of the device.
+function devicePicture(capture, chosen) {
+  const input = h('input', { type: 'file', accept: 'image/*' });
+  if (capture) input.setAttribute('capture', 'environment');
+  input.onchange = act(async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    try { await chosen(await squareJpeg(url)); } finally { URL.revokeObjectURL(url); }
+  });
+  input.click();
+}
+// The photos of PhotoPack, the newest first: a click on one makes it the picture of the place.
+async function pickOwnPhoto(chosen, back) {
+  const grid = h('div.squares');
+  const more = btn(t('More'), () => next(), true);
+  let cursor = '';
+  const next = async () => {
+    const data = await api('GET', 'photos?limit=60' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+    grid.append(...data.items.map((p) => h('button.ph', { title: p.name, onclick: act(async () => chosen(await squareJpeg(await picture(thumb(p.id) + '&fit=square')))) }, lazy(thumb(p.id) + '&fit=square'))));
+    cursor = data.next_cursor || '';
+    more.hidden = !cursor;
+  };
+  await next();
+  box(t('Photos in PhotoPack'), back, [], h('main', null, grid, more));
 }
 // A thin arrow: down when folded, up when open.
 function foldArrow(open) {
@@ -1288,21 +1343,35 @@ async function newPlace(kept) {
     // The map begins where the most photos are.
     const points = await api('GET', 'places/map').catch(() => []);
     const most = points.reduce((m, p) => (!m || p.count > m.count ? p : m), null);
-    draft = { name: '', icon: '', query: '', address: '', lat: most ? most.latitude : 56, lon: most ? most.longitude : 10.5, zoom: most ? 16 : 6, radius: 150 };
+    draft = { name: '', icon: '', picture: '', query: '', address: '', lat: most ? most.latitude : 56, lon: most ? most.longitude : 10.5, zoom: most ? 16 : 6, radius: 150 };
   }
   state.tab = 'geotags';
   const name = field(t('Name, e.g. Home'), draft.name);
   const address = field(t('Search address'), draft.query);
   const found = h('div.found');
   const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: t('Radius'), ariaLabel: t('Radius') }), h('span.metres'), h('div.over-map', null, address, found));
-  const save = btn(t('Save'), async () => {
-    await api('POST', 'myplaces', { name: draft.name.trim(), icon: draft.icon, latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address });
+  const save = saveBtn(async () => {
+    const place = { name: draft.name.trim(), icon: draft.icon || 'image', latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address };
+    // Only sent when there is one. The icon goes with it: an app from before shows that.
+    if (draft.picture) place.picture = draft.picture;
+    await api('POST', 'myplaces', place);
     await showPlaces();
   });
-  const ready = () => { save.disabled = !draft.name.trim() || !draft.icon; };
+  const ready = () => { save.disabled = !draft.name.trim() || !(draft.icon || draft.picture); };
   name.oninput = () => { draft.name = name.value; ready(); };
-  const choose = h('button.c.small', { title: t('Icon'), ariaLabel: t('Icon'), onclick: act(() => pickIcon(draft.icon, (icon) => { draft.icon = icon; return newPlace(draft); }, () => newPlace(draft))) }, icons.icon(draft.icon || 'image', 24));
-  box(t('New place'), showPlaces, [save], h('div.fields', null, name, choose), map);
+  // What stands for the place: an icon, a photo taken now, or one from a gallery.
+  const use = (jpeg) => { draft.picture = jpeg; return newPlace(draft); };
+  const circle = (label, mark, run, on) => h('span', null, h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, mark), label);
+  const gallery = () => {
+    const from = (label, run) => row('', label, () => { closeLayer(); return run(); });
+    menu(from(t('Photos on this device'), () => devicePicture(false, use)), from(t('Photos in PhotoPack'), () => pickOwnPhoto(use, () => newPlace(draft))));
+  };
+  const marks = h('div.marks', null,
+    circle(t('Icon'), draft.picture ? placeMark(draft, icons, 58) : icons.icon(draft.icon || 'image', 26),
+      () => pickIcon(draft.icon, (icon) => { draft.icon = icon; draft.picture = ''; return newPlace(draft); }, () => newPlace(draft)), !draft.picture && !!draft.icon),
+    circle(t('Camera'), icons.icon('photo_camera', 26), () => devicePicture(true, use)),
+    circle(t('Gallery'), icons.icon('photo_library', 26), gallery));
+  box(t('New place'), showPlaces, [save], h('div.fields', null, name), map, marks);
   ready();
   const street = streetMap(map, draft);
   // The address search is sent with Enter: the service does not allow a search for every letter.
@@ -1607,7 +1676,7 @@ async function showPerson(person) {
   const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
   const rename = () => {
     const name = field(t('Name'), person.name);
-    dialog(t('Rename'), name, btn(t('Save'), async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
+    dialog(t('Rename'), name, saveBtn(async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
   };
   const faces = async () => {
     const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
@@ -1706,7 +1775,7 @@ async function showTraining() {
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
       h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
     name,
-    h('div.tools', null, btn(t('Save'), () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
+    h('div.tools', null, saveBtn(() => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
     h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
@@ -1718,7 +1787,7 @@ const monthName = (month) => cap(new Date(Date.UTC(2000, month - 1, 1)).toLocale
 const albumMonth = (a) => /^(0[1-9]|1[0-2])$/.test(a.name) && /^\d\d$|(^|\/)\d{4}\/\d\d$/.test(a.path || a.name) ? Number(a.name) : 0;
 const albumTitle = (a) => albumMonth(a) ? monthName(albumMonth(a)) : a.name;
 const albumOrder = (a) => albumMonth(a) ? a.name : a.name.toLowerCase();
-let albumSort = 'created';
+let albumSort = { by: 'created', up: false };
 let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
 async function showAlbums() {
   closeLayer();
@@ -1731,7 +1800,8 @@ async function showAlbums() {
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, cards));
 }
 function albumCards(list, q) {
-  const sorted = [...list].sort((a, b) => (albumSort === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
+  const made = (a) => String(a.created || a.day || '');
+  const sorted = [...list].sort((a, b) => (albumSort.up ? 1 : -1) * (albumSort.by === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : made(a).localeCompare(made(b))));
   return sorted.filter((a) => albumTitle(a).toLowerCase().includes(q)).map((a) => h('button.album', { onclick: act(() => { closeLayer(); return showAlbum(a); }) },
     h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, albumTitle(a)), h('small', null, t('Photos: {0}', a.count))));
 }
@@ -1758,12 +1828,12 @@ async function albumSearchBox(list) {
 }
 // What is searched among, and at the bottom, on its own, how the albums are ordered. A tap on the chosen kind takes it away.
 function albumFilterBox(list) {
-  const kind = (icon, label, value) => row(icon, label, () => {
+  const kind = (icon, label, value) => h('button.r.kind' + (albumKind === value ? '.on' : ''), { onclick: act(() => {
     albumKind = albumKind === value ? '' : value;
     closeLayer();
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
-  }, albumKind === value);
-  const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
+  }) }, h('b', null, svg(icon, 22)), h('span', null, label));
+  const sort = (label, by) => arrowRow(label, albumSort.by === by ? albumSort.up : undefined, () => { albumSort = chose(albumSort, by); closeLayer(); return showAlbums(); });
   drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
 }
@@ -1884,7 +1954,7 @@ async function showShares(scope) {
     const password = field(t('New password'), '', 'password');
     const patch = async (body) => { await api('PATCH', 'shares/' + s.id, body); closeLayer(); await showShares(scope); };
     dialog(s.title || t('Change'), days, s.kind === 'link' ? password : null,
-      btn(t('Save'), () => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
+      saveBtn(() => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
       s.password_protected ? btn(t('Remove password'), () => patch({ password: '' }), true) : null, cancel());
   };
   const open = async (s) => {
@@ -2031,10 +2101,10 @@ async function showRecycle() {
   const main = h('main.recycle');
   const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
   const sort = round('swap_vert', t('Sort'), () => {
-    const line = (by, label) => h('button.r', { onclick: act(() => {
-      order = { by, up: order.by === by ? !order.up : by === 'name' };
+    const line = (by, label) => arrowRow(t(label), order.by === by ? order.up : undefined, () => {
+      order = chose(order, by);
       store.set('recycleSort', order); closeLayer(); draw();
-    }) }, h('span', null, t(label)), h('b', null, order.by === by ? svg(order.up ? 'arrow_upward' : 'arrow_downward', 24) : ''));
+    });
     menu(line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
     layer.lastChild.classList.add('sorts');
   });
@@ -2222,18 +2292,21 @@ async function editPicture(p, saved) {
     const color = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
     const c = s.crop, cropped = c.x > 0.001 || c.y > 0.001 || c.w < 0.999 || c.h < 0.999;
     if (!s.rotate && !s.flip && !s.angle && !cropped && !color) return;
-    const send = async (mode) => {
+    const send = (mode) => {
       closeLayer();
-      await api('POST', 'photos/' + encodeURIComponent(p.id) + '/edit', { mode, rotate: s.rotate, flip: s.flip, angle: s.angle, crop: cropped ? c : undefined, color: color || undefined });
-      close();
-      if (mode === 'overwrite') await forgetPictures(p.id);
-      say(t('Saved.'));
-      await saved();
+      return whileSaving(saveButton, async () => {
+        await api('POST', 'photos/' + encodeURIComponent(p.id) + '/edit', { mode, rotate: s.rotate, flip: s.flip, angle: s.angle, crop: cropped ? c : undefined, color: color || undefined });
+        close();
+        if (mode === 'overwrite') await forgetPictures(p.id);
+        say(t('Saved.'));
+        await saved();
+      });
     };
     dialog(t('Overwriting cannot be undone.'), btn(t('Save as a copy'), () => send('copy')), btn(t('Overwrite the original'), () => send('overwrite'), true));
   };
+  const saveButton = h('button.btn', { onclick: act(() => save()) }, t('Save'));
   controls(); paint();
-  close = panel(t('Edit'), btn(t('Save'), save), h('main.tagger', null, stage, tools));
+  close = panel(t('Edit'), saveButton, h('main.tagger', null, stage, tools));
 }
 // The file has changed: its pictures are fetched anew, past what the browser has kept.
 async function forgetPictures(id) {
@@ -2295,11 +2368,12 @@ function detailsList(p, symbolsRead, redrawn, edits) {
     redrawn();
     loadPhotos();
   });
-  const saveBar = h('div.savebar', null, h('button.btn', { onclick: save }, t('Save')));
+  const saveButton = saveBtn(save);
+  const saveBar = h('div.savebar', null, saveButton);
   const changed = () => { saveBar.hidden = newName(edits) === null && newCaption(edits) === null; };
   caption.oninput = () => { edits.caption = caption.value; changed(); };
   name.oninput = () => { edits.name = name.value; changed(); };
-  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') save(); };
+  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
   changed();
   const taken = new Date(p.taken_at);
   const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);

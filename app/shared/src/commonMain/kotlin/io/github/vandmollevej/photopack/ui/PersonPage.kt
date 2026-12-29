@@ -141,6 +141,14 @@ internal fun PersonPage(
         null -> Unit
     }
 
+    // True from a press on Save until the server has answered.
+    var saving by remember(person.id) { mutableStateOf(false) }
+    LaunchedEffect(faceState.busy) { if (!faceState.busy) saving = false }
+    val rename = {
+        saving = typed.isNotBlank()
+        faceList.rename(typed)
+    }
+
     val buttons: (@Composable () -> Unit)? = if (person.name == null) null else {
         {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -170,14 +178,15 @@ internal fun PersonPage(
                         onValueChange = { typed = it },
                         label = Res.string.training_name_hint,
                         enabled = !faceState.busy,
-                        onDone = { faceList.rename(typed) },
+                        onDone = { rename() },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         PillButton(
                             Res.string.training_save,
-                            { faceList.rename(typed) },
+                            { rename() },
                             Modifier.weight(1f),
                             enabled = typed.isNotBlank() && !faceState.busy,
+                            saving = saving,
                         )
                         QuietPill(Res.string.people_cancel, { renaming = false }, Modifier.weight(1f))
                     }

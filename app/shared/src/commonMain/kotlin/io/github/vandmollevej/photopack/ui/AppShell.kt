@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.ui
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.vandmollevej.photopack.domain.AlbumOrder
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.FoundKind
 import io.github.vandmollevej.photopack.domain.inside
@@ -170,7 +171,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newShare by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(ViewMode.Filled) }
-    var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Date) }
+    var albumSort by remember { mutableStateOf(AlbumOrder.of(services.store.read(AlbumSortKey))) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var tagging by remember { mutableStateOf<Photo?>(null) }
@@ -290,8 +291,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         albums.open(album.folderId, album.path)
     }
     fun sortAlbums(next: AlbumSort) {
-        albumSort = next
-        services.store.write(AlbumSortKey, next.name)
+        albumSort = albumSort.chose(next)
+        services.store.write(AlbumSortKey, albumSort.stored)
     }
     // Back goes one folder up, and from a folder at the top to the list of albums.
     fun closeAlbum(album: FooterItem.Pinned) {
@@ -691,11 +692,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
         if (albumSortOpen) {
-            SortBox(
-                listOf(
-                    stringResource(Res.string.sort_date) to (albumSort == AlbumSort.Date),
-                    stringResource(Res.string.sort_name) to (albumSort == AlbumSort.Name),
-                ),
+            ArrowSortBox(
+                listOf(stringResource(Res.string.sort_date), stringResource(Res.string.sort_name)),
+                chosen = if (albumSort.by == AlbumSort.Date) 0 else 1,
+                ascending = albumSort.ascending,
                 onChoose = {
                     sortAlbums(if (it == 0) AlbumSort.Date else AlbumSort.Name)
                     albumSortOpen = false

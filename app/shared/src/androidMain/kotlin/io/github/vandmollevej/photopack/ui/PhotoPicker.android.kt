@@ -38,6 +38,23 @@ actual fun rememberPhotoPicker(onPicked: (List<PickedPhoto>) -> Unit): () -> Uni
     }
 }
 
+@Composable
+actual fun rememberImagePicker(onPicked: (path: String) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val latest by rememberUpdatedState(onPicked)
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                withContext(Dispatchers.IO) { copy(context, uri) }?.let { latest(it.path) }
+            }
+        }
+    }
+    return remember(pick) {
+        { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    }
+}
+
 /** A copy of the chosen file in the cache, or null when it cannot be read. */
 private fun copy(context: Context, uri: Uri): PickedPhoto? = runCatching {
     var name: String? = null
