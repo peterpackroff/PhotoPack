@@ -68,7 +68,7 @@ func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
 // permission returns what the user may do: an administrator may do everything.
 func (s *Server) permission(ctx context.Context, u access.User) (store.Permission, error) {
 	if u.Admin {
-		return store.Permission{CreatePlaces: true, EditShared: true, CreateTags: true}, nil
+		return store.Permission{CreatePlaces: true, EditShared: true, CreateTags: true, ManageTags: true}, nil
 	}
 	return s.deps.Store.PermissionOf(ctx, u.ID)
 }

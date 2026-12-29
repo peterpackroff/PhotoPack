@@ -155,6 +155,7 @@ func Open(path string) (*Store, error) {
 		func() error { _, err := db.Exec(passkeySchema); return err },
 		func() error { _, err := db.Exec(geoView); return err },
 		func() error { _, err := db.Exec(ownPlaceSchema); return err },
+		func() error { return migratePermission(db) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
