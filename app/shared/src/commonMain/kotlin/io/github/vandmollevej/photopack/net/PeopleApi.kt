@@ -367,3 +367,48 @@ suspend fun PhotoPackApi.retryFaceModels(): PeopleResult<FaceSettings> =
         "/admin/people",
         body = buildJsonObject { put("enabled", JsonPrimitive(true)) },
     ) { e -> parseSettings(e) }
+
+/**
+ * A group of named people that a user has made ("Family"). Only its owner changes it ([mine]); others see it, with the
+ * people of it that are on shared photos, and [ownerName] says whose it is.
+ */
+data class PeopleGroup(val id: String, val name: String, val mine: Boolean, val ownerName: String, val people: List<Person>)
+
+/** The groups of people that the user sees, by name. */
+suspend fun PhotoPackApi.peopleGroups(): PeopleResult<List<PeopleGroup>> =
+    peopleCall(HttpMethod.Get, "/people-groups") { e ->
+        ((e as? JsonObject)?.get("items") as? JsonArray)?.mapNotNull { item ->
+            val o = item as? JsonObject ?: return@mapNotNull null
+            PeopleGroup(
+                id = o["id"].asText() ?: return@mapNotNull null,
+                name = o["name"].asText().orEmpty(),
+                mine = o["mine"].asBool() == true,
+                ownerName = o["owner_name"].asText().orEmpty(),
+                people = (o["people"] as? JsonArray).orEmpty().mapNotNull(::parsePerson),
+            )
+        }
+    }
+
+/** Makes a new, empty group and returns its id. */
+suspend fun PhotoPackApi.createPeopleGroup(name: String): PeopleResult<String> =
+    peopleCall(HttpMethod.Post, "/people-groups", body = buildJsonObject { put("name", JsonPrimitive(name)) }) { e ->
+        (e as? JsonObject)?.get("id").asText()
+    }
+
+suspend fun PhotoPackApi.renamePeopleGroup(groupId: String, name: String): PeopleResult<Unit> =
+    peopleCall(
+        HttpMethod.Post,
+        "/people-groups/${groupId.encodeURLPathPart()}/name",
+        body = buildJsonObject { put("name", JsonPrimitive(name)) },
+    ) { }
+
+/** Removes a group. The people and the photos stay. */
+suspend fun PhotoPackApi.deletePeopleGroup(groupId: String): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Delete, "/people-groups/${groupId.encodeURLPathPart()}") { }
+
+/** Puts a person into a group, or takes the person out of it. */
+suspend fun PhotoPackApi.setGroupMember(groupId: String, personId: String, member: Boolean): PeopleResult<Unit> =
+    peopleCall(
+        if (member) HttpMethod.Put else HttpMethod.Delete,
+        "/people-groups/${groupId.encodeURLPathPart()}/people/${personId.encodeURLPathPart()}",
+    ) { }

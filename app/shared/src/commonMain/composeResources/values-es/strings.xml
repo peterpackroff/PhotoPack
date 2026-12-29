@@ -470,4 +470,12 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vídeo</string>
+    <string name="people_groups">Grupos</string>
+    <string name="people_group_new">+ Nuevo grupo</string>
+    <string name="people_group_name">Nombre del grupo</string>
+    <string name="people_group_add">+ Añadir personas</string>
+    <string name="people_group_from">De %1$s</string>
+    <string name="people_group_delete">Eliminar grupo</string>
+    <string name="people_group_delete_ask">¿Eliminar el grupo “%1$s”? Las personas y las fotos se conservan.</string>
+    <string name="people_group_remove">Quitar del grupo</string>
 </resources>

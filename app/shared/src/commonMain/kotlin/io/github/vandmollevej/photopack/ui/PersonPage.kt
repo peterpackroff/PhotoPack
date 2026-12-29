@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.people.GroupsController
+import io.github.vandmollevej.photopack.resources.people_groups
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -116,6 +118,10 @@ internal fun PersonPage(
     var renaming by remember(person.id) { mutableStateOf(false) }
     var typed by remember(person.id) { mutableStateOf(person.name.orEmpty()) }
     var selected by remember(person.id) { mutableStateOf<String?>(null) }
+    val groups = remember(person.id) { GroupsController(source, scope) }
+    val groupState by groups.state.collectAsState()
+    var showGroups by remember(person.id) { mutableStateOf(false) }
+    LaunchedEffect(person.id) { groups.load() }
     val name = person.name ?: stringResource(Res.string.people_unnamed)
 
     LaunchedEffect(faceState.renamed) {
@@ -152,6 +158,9 @@ internal fun PersonPage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (person.name != null) {
+                    QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.width(RenameWidth))
+                }
                 QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.width(RenameWidth))
             }
             if (renaming) {
@@ -176,6 +185,11 @@ internal fun PersonPage(
             }
             ResetPerson(services, person, onBack)
             faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+            if (showGroups) {
+                groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+                PersonGroups(person.id, groupState.groups, groups)
+                return@Column
+            }
             // The two views: the photos of the person, and the faces of the person.
             Row(Modifier.padding(horizontal = EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (showFaces) {
