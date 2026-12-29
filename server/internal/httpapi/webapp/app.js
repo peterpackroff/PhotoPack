@@ -1478,11 +1478,72 @@ function streetMap(map, draft) {
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
 async function showPeople() {
   closeLayer();
-  const [status, people] = await Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]);
+  const [status, people, groups] = await Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500'), peopleGroups()]);
   state.tab = 'people';
+  const name = nameField(t('Group name'), '', async (value) => { const r = await api('POST', 'people-groups', { name: value }); await showGroup(r.id); });
+  name.hidden = true;
+  const groupRow = h('div.tools', null, groups.map((g) => btn(g.name, () => showGroup(g.id), true)), btn(t('+ New group'), () => { name.hidden = !name.hidden; name.focus(); }, true));
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : !people.items.length ? t('No faces have been found yet.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
-  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], h('main', null, text ? h('p', null, text) : null,
+  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], h('main', null, text ? h('p', null, text) : null, groupRow, name,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
+}
+// Groups of people: every change is saved at once. A server without them has none.
+const peopleGroups = async () => (await api('GET', 'people-groups').catch(() => ({}))).items || [];
+const setMember = (group, person, member) => api(member ? 'PUT' : 'DELETE', 'people-groups/' + group + '/people/' + person);
+// A field that is saved with Enter (Done on a phone's keyboard), and when it is left.
+function nameField(placeholder, value, save) {
+  const input = field(placeholder, value);
+  let saved = value;
+  const done = act(async () => { const v = input.value.trim(); if (v && v !== saved) { saved = v; await save(v); } });
+  input.onkeydown = (e) => { if (e.key === 'Enter') done(e); };
+  input.onblur = done;
+  return input;
+}
+const faceButton = (p, run) => h('button.face', { onclick: act(run) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')));
+async function showGroup(id) {
+  closeLayer();
+  const group = (await peopleGroups()).find((g) => g.id === id);
+  if (!group) return showPeople();
+  const name = nameField(t('Group name'), group.name, async (value) => { await api('POST', 'people-groups/' + id + '/name', { name: value }); await showGroup(id); });
+  name.hidden = true;
+  const remove = () => dialog(t('Delete the group “{0}”? The people and photos stay.', group.name),
+    iconBtn('delete', t('Delete group'), async () => { await api('DELETE', 'people-groups/' + id); await showPeople(); }), cancel());
+  const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton(p, () => showPerson(p)),
+    group.mine ? round('delete', t('Remove from group'), async () => { await setMember(id, p.id, false); await showGroup(id); }) : null)));
+  box(group.name, showPeople, group.mine ? [iconBtn('delete', t('Delete group'), remove)] : [], h('main', null,
+    group.mine ? h('div.tools', null, btn(t('Rename'), () => { name.hidden = !name.hidden; name.focus(); }, true), btn(t('+ Add people'), () => addToGroup(group))) : h('p', null, t('From {0}', group.owner_name)),
+    name, faces));
+}
+async function addToGroup(group) {
+  const people = ((await api('GET', 'people?limit=500&filter=named')).items || []);
+  const chosen = new Set(group.people.map((p) => p.id));
+  let order = Promise.resolve();
+  const cells = people.map((p) => {
+    const mark = h('i.pick' + (chosen.has(p.id) ? '.on' : ''), null, svg('check', 16));
+    const button = faceButton(p, () => {
+      const member = !chosen.has(p.id);
+      if (member) chosen.add(p.id); else chosen.delete(p.id);
+      mark.classList.toggle('on', member);
+      order = order.then(() => setMember(group.id, p.id, member)).catch((e) => say(e.message));
+    });
+    button.append(mark);
+    return button;
+  });
+  box(group.name, async () => { await order; await showGroup(group.id); }, [], h('main', null, h('div.faces', null, cells)));
+}
+async function showPersonGroups(person) {
+  closeLayer();
+  const mine = (await peopleGroups()).filter((g) => g.mine);
+  const lines = mine.map((g) => {
+    const member = g.people.some((p) => p.id === person.id);
+    return row('', g.name, async () => { await setMember(g.id, person.id, !member); await showPersonGroups(person); }, member);
+  });
+  const name = nameField(t('+ New group'), '', async (value) => {
+    const r = await api('POST', 'people-groups', { name: value });
+    await setMember(r.id, person.id, true);
+    await showPersonGroups(person);
+  });
+  box(person.name, () => showPerson(person), [], h('main', null, lines, name));
 }
 async function showPerson(person) {
   const data = await api('GET', 'people/' + person.id + '/photos?limit=500');
@@ -1497,7 +1558,7 @@ async function showPerson(person) {
   // The two ways to check who is in the person stand at the top, opposite the X.
   const checks = person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
   const reset = h('button.plain', { onclick: act(() => dialog(t('Only the choices you made yourself are reset.'), btn(t('Reset'), async () => { await api('DELETE', 'people/' + person.id + '/choices'); closeLayer(); say(t('Saved')); await showPeople(); }), cancel())) }, t('Reset face-recognition for this person'));
-  showSet(person.name || t('Unnamed'), data.items, showPeople, btn(t('Rename'), rename, true), btn(t('Faces'), faces, true), checks, reset);
+  showSet(person.name || t('Unnamed'), data.items, showPeople, person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null, btn(t('Rename'), rename, true), btn(t('Faces'), faces, true), checks, reset);
 }
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));

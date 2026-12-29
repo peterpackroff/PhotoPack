@@ -108,6 +108,7 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .sfield button{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;color:inherit}.sfield button.on{color:#0255C9}
 .drop.search{bottom:24px;max-height:none}.drop.search h2{margin:0}.drop .albums{grid-template-columns:1fr 1fr}.drop .album .ph{height:auto;aspect-ratio:1}
 .faces{display:flex;flex-wrap:wrap;gap:16px;padding-top:8px}
+.face{position:relative}.pick{position:absolute;top:0;left:0;width:24px;height:24px;border-radius:50%;border:2px solid #F9F2E6;color:#F9F2E6;display:flex;align-items:center;justify-content:center}.pick svg{visibility:hidden}.pick.on{background:#0255C9;border-color:#0255C9}.pick.on svg{visibility:visible}
 .face{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .face .ph{width:160px;height:160px;border-radius:50%}
 .share{flex-direction:row;align-items:center;gap:16px;margin-bottom:12px;flex-wrap:wrap}.share .ph{width:64px;height:64px;border-radius:12px}.share .tools{margin-left:auto}
