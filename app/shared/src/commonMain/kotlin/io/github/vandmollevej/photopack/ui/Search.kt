@@ -425,7 +425,8 @@ internal fun MenuRow(
 ) {
     val ink = PhotoPackColors.Brown
     Row(
-        Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+        // Cut with the corners of the tick box: a round pill would cut off the box at the left end.
+        Modifier.fillMaxWidth().height(PillHeight).clip(RoundedCornerShape(2.dp))
             .clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true || filter == true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

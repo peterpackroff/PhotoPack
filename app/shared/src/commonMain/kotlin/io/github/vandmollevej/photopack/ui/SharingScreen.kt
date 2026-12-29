@@ -367,7 +367,7 @@ fun SharingScreen(
                 MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group") { kind = "group" }
                 if (kind == "group") {
                     Column(Modifier.padding(start = 32.dp)) {
-                        library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g) { group = g } }
+                        library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g) { group = g.takeIf { it != group } } }
                     }
                 }
                 if (photos) {

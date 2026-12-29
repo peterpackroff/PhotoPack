@@ -2550,7 +2550,7 @@ function shareBox(ids, album) {
     // One ticked row for each choice, as in the other boxes; the groups stand in under their choice.
     const choose = (value, label) => row('', label, () => { kind = value; draw(); }, kind === value);
     const kinds = [choose('group', t('Share with group')),
-      kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = g; draw(); }, group === g))) : null,
+      kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = group === g ? '' : g; draw(); }, group === g))) : null,
       canSend ? choose('others', t('Share with others')) : null, choose('link', t('Share link')),
       row('', t('Shared album'), () => teamShareBox(album ? { source_folder_id: album.folder_id, source_album: album.path } : { photo_ids: ids.slice(0, 500) }, album ? albumTitle(album) : ''))];
     const times = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, label]) => row('', t(label), () => { hours = v; draw(); }, hours === v));
@@ -2586,7 +2586,7 @@ function shareBox(ids, album) {
     // As large as the other large boxes.
     if (kind === 'others') { dialog(...heading, files ? primary(iconBtn('share', t('Share'), send)) : primary(btn(t('Fetch photos'), fetchFiles))).classList.add('big'); return; }
     dialog(...heading, ...(kind === 'link' ? [h('hr'), password, download, once, invited] : []), h('hr'), h('small', null, t('Expires after')), ...times,
-      primary(iconBtn('share', t('Share'), create))).classList.add('big');
+      kind === 'group' && !group ? null : primary(iconBtn('share', t('Share'), create))).classList.add('big');
   };
   draw();
 }
