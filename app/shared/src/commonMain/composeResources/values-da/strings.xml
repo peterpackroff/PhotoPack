@@ -18,6 +18,9 @@
     <string name="places_search_icon">Søg</string>
     <string name="places_all">Alle</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Galleri</string>
+    <string name="places_device_photos">Billeder på denne enhed</string>
+    <string name="places_own_photos">Billeder i PhotoPack</string>
     <string name="places_fold">Fold sammen</string>
     <string name="places_unfold">Fold ud</string>
     <string name="geotags_map">Kort</string>
@@ -469,6 +472,14 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="recycle_rules_note">Billeder, du sletter i PhotoPack, flyttes til papirkurven. Vælg, hvordan den tømmes. Billeder, som disse regler fjerner, slettes permanent.</string>
+    <string name="recycle_rules_older">Slet, når de er ældre end</string>
+    <string name="recycle_rules_size">Slet de ældste, når de fylder mere end</string>
+    <string name="recycle_rules_count">Slet de ældste, når der er flere end</string>
+    <string name="recycle_rules_days">%1$d dage</string>
+    <string name="recycle_rules_photos">%1$d billeder</string>
+    <string name="recycle_rules_warning">Billeder, der rammes af disse regler, slettes permanent. Det kan ikke fortrydes.</string>
+    <string name="recycle_rules_not_saved">Valgene kunne ikke gemmes.</string>
     <string name="face_heading">Face ID</string>
     <string name="face_every">Brug Face ID hver gang du åbner PhotoPack</string>
     <string name="face_once">Du bliver kun spurgt én gang på denne enhed, når du er logget ind.</string>

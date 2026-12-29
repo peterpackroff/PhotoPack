@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.unit.Dp
+import io.github.vandmollevej.photopack.domain.AlbumOrder
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.FoundKind
 import io.github.vandmollevej.photopack.domain.sortedFor
@@ -388,7 +389,7 @@ internal fun FooterEditor(
     thumbnails: ThumbnailLoader<ImageBitmap>,
     found: Searchable,
     faces: FaceImageLoader<ImageBitmap>,
-    sort: AlbumSort,
+    sort: AlbumOrder,
     onSort: (AlbumSort) -> Unit,
     drag: FooterDrag,
     onAdd: (FooterItem) -> Unit,
@@ -548,7 +549,7 @@ internal fun ShortcutGrid(
     found: Searchable,
     thumbnails: ThumbnailLoader<ImageBitmap>,
     faces: FaceImageLoader<ImageBitmap>,
-    sort: AlbumSort,
+    sort: AlbumOrder,
     modifier: Modifier,
     shortcut: @Composable (FooterItem) -> Modifier,
 ) {

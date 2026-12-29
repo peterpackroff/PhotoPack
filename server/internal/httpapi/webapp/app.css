@@ -206,9 +206,13 @@ main.pages .icons>*{scroll-snap-align:start}
 .cell.gone::after{content:"\00d7";position:absolute;inset:0;border-radius:50%;background:rgba(2,85,201,.75);color:#F9F2E6;font-size:80px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .cell.gone .c{z-index:1}
 button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;text-decoration:underline;text-align:left}
+/* The words over a field are a little heavier than body text, close to their field and well apart from the one before. */
+.cmd{font-weight:600}.choice{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.pair{display:flex;gap:12px}.pair>.btn{flex:1}.pair[hidden]{display:none}
+.marks{display:flex;gap:24px;padding:12px 24px 0;flex:none}.marks>span{display:flex;flex-direction:column;align-items:center;gap:4px}.placepic{border-radius:50%;object-fit:cover;flex:none;display:block}.marks .c{overflow:hidden}
 .recycle .purge{display:block;margin:24px 0 0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 .squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
-.drop.sorts{width:max-content}.sorts .r{gap:12px}.sorts .r b{width:24px}
+.drop.sorts{width:max-content}.r.arrow b{width:24px}.r.kind.on{color:#0255C9}
 /* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
 #page{position:relative}
 #page>header:not(.sel):has(+.me+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
@@ -221,4 +225,4 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .btn.saving .fill{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0255C9;color:#F9F2E6;clip-path:inset(0 10% 0 0);animation:saving 1.7s ease-in-out}
 @keyframes saving{from{clip-path:inset(0 100% 0 0)}}
 .sfield{position:relative}.sfield button[hidden]{display:none}.fdrop{position:absolute;top:48px;right:0;width:max-content;max-height:420px;overflow:auto;background:#F9F2E6;border:1px solid #0255C9;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:6px;z-index:30}
-.r.pick{height:44px;border-radius:22px;padding:0 8px;cursor:pointer}.r.pick.on{background:#0255C9;color:#F9F2E6}.r.pick .ph{width:32px;height:32px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center}.r.pick .ph>*{width:100%;height:100%;object-fit:cover}.persons{display:flex;flex-direction:column;flex:none}
+.r.pick{height:44px;border-radius:22px;padding:0 8px;cursor:pointer}.r.pick.on{color:#0255C9}.r.pick .ph{width:32px;height:32px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center}.r.pick .ph>*{width:100%;height:100%;object-fit:cover}.persons{display:flex;flex-direction:column;flex:none}

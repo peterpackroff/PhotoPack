@@ -18,6 +18,9 @@
     <string name="places_search_icon">Search</string>
     <string name="places_all">All</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Gallery</string>
+    <string name="places_device_photos">Photos on this device</string>
+    <string name="places_own_photos">Photos in PhotoPack</string>
     <string name="places_fold">Fold</string>
     <string name="places_unfold">Unfold</string>
     <string name="geotags_map">Map</string>
@@ -476,6 +479,14 @@
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="recycle_rules_note">Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.</string>
+    <string name="recycle_rules_older">Delete when older than</string>
+    <string name="recycle_rules_size">Delete the oldest when they take up more than</string>
+    <string name="recycle_rules_count">Delete the oldest when there are more than</string>
+    <string name="recycle_rules_days">%1$d days</string>
+    <string name="recycle_rules_photos">%1$d photos</string>
+    <string name="recycle_rules_warning">Photos that match these rules will be deleted permanently. This cannot be undone.</string>
+    <string name="recycle_rules_not_saved">The choices could not be saved.</string>
     <string name="recycle_empty">Empty recycle bin</string>
     <string name="recycle_delete_selected">Delete selected</string>
     <string name="recycle_warning">Warning</string>

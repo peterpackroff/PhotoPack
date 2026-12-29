@@ -144,6 +144,12 @@ CREATE TABLE IF NOT EXISTS recycled(
   taken_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(folder_id, rel_path)
 );
+CREATE TABLE IF NOT EXISTS recycle_rules(
+  user_id TEXT PRIMARY KEY,
+  max_days INTEGER NOT NULL,
+  max_gigabytes INTEGER NOT NULL,
+  max_photos INTEGER NOT NULL
+);
 `
 
 // Open opens (and creates) the database file at path. It uses a write-ahead log, so that listing photos does not wait
@@ -170,6 +176,7 @@ func Open(path string) (*Store, error) {
 		func() error { _, err := db.Exec(geoView); return err },
 		func() error { _, err := db.Exec(ownPlaceSchema); return err },
 		func() error { return migratePermission(db) },
+		func() error { return migrateOwnPlacePicture(db) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -886,6 +893,58 @@ WHERE user_id = ? ORDER BY deleted_at DESC, rel_path`, userID)
 		}
 		r.DeletedAt = time.Unix(at, 0)
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// RecycleRules are what a user has chosen for the emptying of what that user deleted. 0 is off; a user without a row has
+// chosen nothing.
+type RecycleRules struct {
+	Days      int `json:"older_than_days"`
+	Gigabytes int `json:"max_gigabytes"`
+	Photos    int `json:"max_photos"`
+}
+
+// On says whether any rule is on.
+func (r RecycleRules) On() bool { return r.Days > 0 || r.Gigabytes > 0 || r.Photos > 0 }
+
+// RecycleRulesOf returns the rules of the user.
+func (s *Store) RecycleRulesOf(ctx context.Context, userID string) (RecycleRules, error) {
+	var r RecycleRules
+	err := s.db.QueryRowContext(ctx, `SELECT max_days, max_gigabytes, max_photos FROM recycle_rules WHERE user_id = ?`, userID).
+		Scan(&r.Days, &r.Gigabytes, &r.Photos)
+	if errors.Is(err, sql.ErrNoRows) {
+		return RecycleRules{}, nil
+	}
+	return r, err
+}
+
+// SaveRecycleRules keeps the rules of the user; with every rule off nothing is kept.
+func (s *Store) SaveRecycleRules(ctx context.Context, userID string, r RecycleRules) error {
+	if !r.On() {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM recycle_rules WHERE user_id = ?`, userID)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO recycle_rules(user_id, max_days, max_gigabytes, max_photos) VALUES(?, ?, ?, ?)`,
+		userID, r.Days, r.Gigabytes, r.Photos)
+	return err
+}
+
+// AllRecycleRules returns the rules of every user who has turned one on.
+func (s *Store) AllRecycleRules(ctx context.Context) (map[string]RecycleRules, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, max_days, max_gigabytes, max_photos FROM recycle_rules`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]RecycleRules{}
+	for rows.Next() {
+		var id string
+		var r RecycleRules
+		if err := rows.Scan(&id, &r.Days, &r.Gigabytes, &r.Photos); err != nil {
+			return nil, err
+		}
+		out[id] = r
 	}
 	return out, rows.Err()
 }

@@ -22,4 +22,8 @@ enum class CameraResult {
  * when it is closed again. Each platform does it in its own file.
  */
 @Composable
-expect fun rememberCameraLauncher(onResult: (CameraResult) -> Unit): () -> Unit
+expect fun rememberCameraLauncher(
+    /** When given, the photo is not kept: it is handed over as a file for the caller to use and remove. */
+    onPhoto: ((path: String) -> Unit)? = null,
+    onResult: (CameraResult) -> Unit,
+): () -> Unit

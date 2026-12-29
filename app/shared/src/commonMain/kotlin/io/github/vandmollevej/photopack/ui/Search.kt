@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.text.input.VisualTransformation
+import io.github.vandmollevej.photopack.domain.AlbumOrder
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.sort_date
@@ -368,14 +369,13 @@ internal fun MenuRow(
     icon: ImageVector? = null,
     more: Boolean = false,
     open: Boolean = false,
-    /** A chosen filter: the line is blue with cream on it, without a tick. */
+    /** A chosen filter: the line is written in blue, without a tick. */
     filled: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val ink = if (filled) PhotoPackColors.Cream else PhotoPackColors.Brown
+    val ink = if (filled) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown
     Row(
         Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
-            .then(if (filled) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
             .clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true || filled },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -574,7 +574,6 @@ internal fun PersonChoices(services: AppServices, chosen: String?, onChoose: (Pe
         val filled = person.id == chosen
         Row(
             Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
-                .then(if (filled) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
                 .clickable(role = Role.Button) { onChoose(person.takeIf { !filled }) }
                 .semantics { selected = filled }
                 .padding(horizontal = 8.dp),
@@ -582,7 +581,7 @@ internal fun PersonChoices(services: AppServices, chosen: String?, onChoose: (Pe
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FaceCircle(person.coverFaceId, faces, Modifier.size(32.dp))
-            Text(person.name.orEmpty(), color = if (filled) PhotoPackColors.Cream else PhotoPackColors.Brown, maxLines = 1)
+            Text(person.name.orEmpty(), color = if (filled) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown, maxLines = 1)
         }
     }
 }
@@ -616,7 +615,7 @@ internal fun viewLabel(mode: ViewMode): StringResource = when (mode) {
 @Composable
 internal fun FilterBox(
     chosen: SearchKind?,
-    sort: AlbumSort,
+    sort: AlbumOrder,
     onSort: (AlbumSort) -> Unit,
     onDismiss: () -> Unit,
     services: AppServices,
@@ -624,34 +623,32 @@ internal fun FilterBox(
     onChoose: (SearchKind?) -> Unit,
 ) {
     BoxOverlay(onDismiss, cross = false) {
-        Column(Modifier.fillMaxWidth()) { PersonChoices(services, null) { if (it != null) onPerson(it) } }
-        SearchKind.entries.filter { it != SearchKind.People }.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { kind ->
-                    val icon = when (kind) {
-                        SearchKind.People -> Symbols.Person
-                        SearchKind.Places -> Symbols.LocationOn
-                        SearchKind.Albums -> Symbols.Folder
-                        SearchKind.Tags -> SearchSymbols.Tag
-                    }
-                    IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }
+        Column(Modifier.fillMaxWidth()) {
+            PersonChoices(services, null) { if (it != null) onPerson(it) }
+            SearchKind.entries.filter { it != SearchKind.People }.forEach { kind ->
+                val icon = when (kind) {
+                    SearchKind.People -> Symbols.Person
+                    SearchKind.Places -> Symbols.LocationOn
+                    SearchKind.Albums -> Symbols.Folder
+                    SearchKind.Tags -> SearchSymbols.Tag
+                }
+                val tint = if (kind == chosen) PhotoPackColors.RoyalBlue else PhotoPackColors.Brown
+                Row(
+                    Modifier.fillMaxWidth().height(PillHeight)
+                        .clickable(role = Role.Button) { onChoose(kind.takeIf { it != chosen }) }
+                        .semantics { selected = kind == chosen },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(TopIconSize))
+                    Text(stringResource(kind.title), color = tint)
                 }
             }
         }
         BoxDivider(0.dp)
         Column(Modifier.fillMaxWidth()) {
-            MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
-            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
-        }
-    }
-}
-
-/** The box of the sort icon: no cross (the owner, 2026-12-28), one line for each order, the chosen one ticked. */
-@Composable
-internal fun SortBox(orders: List<Pair<String, Boolean>>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
-    BoxOverlay(onDismiss, cross = false) {
-        Column(Modifier.fillMaxWidth()) {
-            orders.forEachIndexed { index, (name, chosen) -> MenuRow(name, chosen = chosen) { onChoose(index) } }
+            ArrowRow(stringResource(Res.string.sort_date), sort.ascending.takeIf { sort.by == AlbumSort.Date }) { onSort(AlbumSort.Date) }
+            ArrowRow(stringResource(Res.string.sort_name), sort.ascending.takeIf { sort.by == AlbumSort.Name }) { onSort(AlbumSort.Name) }
         }
     }
 }
@@ -675,18 +672,22 @@ internal fun ArrowSortBox(orders: List<String>, chosen: Int, ascending: Boolean,
                 .border(1.dp, PhotoPackColors.Edge, BoxShape)
                 .padding(EdgePadding),
         ) {
-            orders.forEachIndexed { index, name ->
-                Row(
-                    Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button) { onChoose(index) }.semantics { selected = index == chosen },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(name, color = PhotoPackColors.Brown, maxLines = 1, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(TopIconSize)) {
-                        if (index == chosen) Icon(if (ascending) SearchSymbols.ArrowUp else SearchSymbols.ArrowDown, contentDescription = null, tint = PhotoPackColors.Brown)
-                    }
-                }
-            }
+            orders.forEachIndexed { index, name -> ArrowRow(name, ascending.takeIf { index == chosen }) { onChoose(index) } }
+        }
+    }
+}
+
+/** A line of an order: the name, and on the chosen one an arrow for the way it goes ([ascending] null on the others). */
+@Composable
+private fun ArrowRow(name: String, ascending: Boolean?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = ascending != null },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(name, color = PhotoPackColors.Brown, maxLines = 1, modifier = Modifier.weight(1f))
+        Box(Modifier.size(TopIconSize)) {
+            if (ascending != null) Icon(if (ascending) SearchSymbols.ArrowUp else SearchSymbols.ArrowDown, contentDescription = null, tint = PhotoPackColors.Brown)
         }
     }
 }

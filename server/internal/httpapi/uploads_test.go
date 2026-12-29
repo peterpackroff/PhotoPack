@@ -10,9 +10,39 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
+
+func TestOverRules(t *testing.T) {
+	now := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	file := func(name string, daysAgo int, bytes int64) binned {
+		return binned{item: store.Recycled{RelPath: name, DeletedAt: now.AddDate(0, 0, -daysAgo)}, bytes: bytes}
+	}
+	files := []binned{file("a", 1, 1<<29), file("b", 40, 1<<29), file("c", 100, 1<<29)}
+	for _, c := range []struct {
+		rules store.RecycleRules
+		want  string
+	}{
+		{store.RecycleRules{}, ""},
+		{store.RecycleRules{Days: 30}, "bc"},
+		{store.RecycleRules{Days: 365}, ""},
+		{store.RecycleRules{Gigabytes: 1}, "c"},
+		{store.RecycleRules{Photos: 1}, "bc"},
+		{store.RecycleRules{Days: 90, Photos: 2}, "c"},
+		{store.RecycleRules{Days: 30, Gigabytes: 5}, "bc"},
+	} {
+		got := ""
+		for _, f := range overRules(files, c.rules, now) {
+			got += f.item.RelPath
+		}
+		if got != c.want {
+			t.Errorf("%+v removes %q, want %q", c.rules, got, c.want)
+		}
+	}
+}
 
 // binTrash stands for File Station: it moves the files into #recycle next to them.
 type binTrash struct{ moved []string }
@@ -289,5 +319,76 @@ func TestFavoriteHideDateAndDuplicate(t *testing.T) {
 	}
 	if after["a.jpg"].AddedAt != a.AddedAt {
 		t.Fatalf("added_at changed: %s %s", a.AddedAt, after["a.jpg"].AddedAt)
+	}
+}
+
+func TestRecycleRules(t *testing.T) {
+	f := newAttach(t)
+	f.server.deps.Trash = &binTrash{}
+	rec := post(f.handler, "/api/v1/folders", "admin", `{"name":"Photos","path":"`+filepath.ToSlash(filepath.Join(f.root, "photo"))+`"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("attach: %d %s", rec.Code, rec.Body)
+	}
+	var folder folderJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &folder); err != nil {
+		t.Fatal(err)
+	}
+	f.grants["parent"][access.FolderID(folder.ID)] = access.Rights{Read: true, Upload: true, Delete: true}
+	f.scanner.Wait()
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/folders/"+folder.ID+"/files?name=old.jpg", strings.NewReader("one"))
+	req.Header.Set("X-Test-User", "parent")
+	up := httptest.NewRecorder()
+	f.handler.ServeHTTP(up, req)
+	var photo uploadedJSON
+	_ = json.Unmarshal(up.Body.Bytes(), &photo)
+	post(f.handler, "/api/v1/photos/delete", "parent", `{"photo_ids":["`+photo.PhotoID+`"]}`)
+	binned := filepath.Join(f.root, "photo", "#recycle", "old.jpg")
+	there := func() bool { _, err := os.Stat(binned); return err == nil }
+	if !there() {
+		t.Fatalf("not in the recycle bin: %d %s", up.Code, up.Body)
+	}
+
+	put := func(user, body string) int {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/recycle/rules", strings.NewReader(body))
+		req.Header.Set("X-Test-User", user)
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, req)
+		return w.Code
+	}
+	empty := func() {
+		if err := f.server.emptyByRules(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := f.server.now
+	later := func() time.Time { return now().AddDate(0, 0, 31) }
+	f.server.now = later
+
+	if got := get(f.handler, "/api/v1/recycle/rules", "parent").Body.String(); !strings.Contains(got, `"older_than_days":0`) || !strings.Contains(got, `"max_photos":0`) {
+		t.Fatalf("a rule is on from the start: %s", got)
+	}
+	if empty(); !there() {
+		t.Fatal("removed although no rule is on")
+	}
+	if code := put("parent", `{"older_than_days":1,"max_gigabytes":0,"max_photos":0}`); code != http.StatusBadRequest {
+		t.Fatalf("a choice that is not there: %d", code)
+	}
+	if code := put("guest", `{"older_than_days":30,"max_gigabytes":0,"max_photos":0}`); code != http.StatusOK {
+		t.Fatalf("save: %d", code)
+	}
+	if empty(); !there() {
+		t.Fatal("the rule of another user removed the file")
+	}
+	if code := put("parent", `{"older_than_days":30,"max_gigabytes":0,"max_photos":0}`); code != http.StatusOK {
+		t.Fatalf("save: %d", code)
+	}
+	f.server.now = now
+	if empty(); !there() {
+		t.Fatal("removed before it was old enough")
+	}
+	f.server.now = later
+	if empty(); there() {
+		t.Fatal("an old file was not removed")
 	}
 }

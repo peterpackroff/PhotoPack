@@ -160,17 +160,26 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     suspend fun ownPlaces(): ApiResult<OwnPlaces> = getJson("/myplaces") { parseOwnPlaces(it) }
 
     /** Makes a place: a circle of [radius] metres round [position]. [address] is the one searched for, if any. */
-    suspend fun addOwnPlace(name: String, icon: String, position: PlacePosition, radius: Double, address: String?): ApiResult<OwnPlace> = postJson(
+    suspend fun addOwnPlace(
+        name: String,
+        icon: String,
+        position: PlacePosition,
+        radius: Double,
+        address: String?,
+        picture: String = "",
+    ): ApiResult<OwnPlace> = postJson(
         "/myplaces",
         JsonObject(
-            mapOf(
+            listOfNotNull(
                 "name" to JsonPrimitive(name),
                 "icon" to JsonPrimitive(icon),
                 "latitude" to JsonPrimitive(position.latitude),
                 "longitude" to JsonPrimitive(position.longitude),
                 "radius" to JsonPrimitive(radius),
                 "address" to JsonPrimitive(address.orEmpty()),
-            ),
+                // Only sent when there is one: a server from before does not know the field.
+                if (picture.isEmpty()) null else "picture" to JsonPrimitive(picture),
+            ).toMap(),
         ).toString(),
     ) { parseOwnPlace(it) }
 
