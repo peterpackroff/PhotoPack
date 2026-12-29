@@ -55,6 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -167,7 +169,7 @@ internal fun NameField(
 
 /**
  * People as round faces with their names, three in a row. [ticked] marks the chosen ones (as marked photos are marked), and
- * [remove] puts a trash button at the top right of each face. [header] stands above them.
+ * [remove] puts a cross at the top right of each face. [header] stands above them.
  */
 @Composable
 internal fun PeopleFaces(
@@ -208,11 +210,11 @@ internal fun PeopleFaces(
                         }
                     }
                     if (remove != null) {
-                        CircleButton(
-                            SearchSymbols.Delete,
-                            stringResource(Res.string.people_group_remove),
-                            { remove(person) },
-                            Modifier.align(Alignment.TopEnd),
+                        val label = stringResource(Res.string.people_group_remove)
+                        FaceCross(
+                            Modifier.align(Alignment.TopEnd)
+                                .semantics { contentDescription = label }
+                                .clickable(role = Role.Button) { remove(person) },
                         )
                     }
                 }
@@ -226,6 +228,21 @@ internal fun PeopleFaces(
                 )
             }
         }
+    }
+}
+
+/** The small cross at the corner of a face: it takes the face, or the person, out. */
+@Composable
+internal fun FaceCross(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(PhotoPackColors.Cream)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(12.dp))
     }
 }
 

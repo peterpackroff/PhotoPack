@@ -2028,7 +2028,7 @@ async function showGroup(id) {
   const remove = () => dialog(t('Delete the group “{0}”? The people and photos stay.', group.name),
     iconBtn('delete', t('Delete group'), async () => { await api('DELETE', 'people-groups/' + id); await showPeople(); }), cancel());
   const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton(p, () => showPerson(p)),
-    group.mine ? round('delete', t('Remove from group'), async () => { await setMember(id, p.id, false); await showGroup(id); }) : null)));
+    group.mine ? h('button.x', { title: t('Remove from group'), ariaLabel: t('Remove from group'), onclick: act(async () => { await setMember(id, p.id, false); await showGroup(id); }) }, svg('close', 12)) : null)));
   box(group.name, showPeople, group.mine ? [iconBtn('delete', t('Delete group'), remove)] : [], h('main', null,
     group.mine ? h('div.tools', null, btn(t('Rename'), () => { name.hidden = !name.hidden; name.focus(); }, true), btn(t('+ Add people'), () => addToGroup(group))) : h('p', null, t('From {0}', group.owner_name)),
     name, faces));
