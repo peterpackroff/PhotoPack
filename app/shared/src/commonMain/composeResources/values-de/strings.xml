@@ -86,7 +86,7 @@
     <string name="people_rename">Umbenennen</string>
     <string name="people_cancel">Abbrechen</string>
     <string name="people_show_photos">Fotos</string>
-    <string name="people_show_faces">Gesichter</string>
+    <string name="people_show_faces">Erkannt</string>
     <string name="people_faces_hint">Tippe auf ein Gesicht, das nicht zu dieser Person gehört.</string>
     <string name="training_take_out">Nicht dieselbe Person: Gesicht entfernen</string>
     <string name="menu_settings">Einstellungen</string>

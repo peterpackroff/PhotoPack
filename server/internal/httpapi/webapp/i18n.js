@@ -403,7 +403,7 @@ const TEXTS = {
   'Delete the group “{0}”? The people and photos stay.': ['Slet gruppen “{0}”? Personer og billeder bliver.', 'Supprimer le groupe “{0}” ? Les personnes et les photos restent.', '¿Eliminar el grupo “{0}”? Las personas y las fotos se conservan.', 'Die Gruppe “{0}” löschen? Personen und Fotos bleiben.'],
   'Remove from group': ['Fjern fra gruppen', 'Retirer du groupe', 'Quitar del grupo', 'Aus der Gruppe entfernen'],
   'Rename': ['Omdøb', 'Renommer', 'Cambiar nombre', 'Umbenennen'],
-  'Faces': ['Ansigter', 'Visages', 'Caras', 'Gesichter'],
+  'Recognised': ['Genkendte', 'Reconnus', 'Reconocidos', 'Erkannt'],
   'Tap a face that is not this person.': ['Tryk på et ansigt, der ikke er denne person.', 'Touchez un visage qui n’est pas cette personne.', 'Toca una cara que no sea de esta persona.', 'Tippen Sie auf ein Gesicht, das nicht zu dieser Person gehört.'],
   'Check faces': ['Tjek ansigter', 'Vérifier les visages', 'Revisar caras', 'Gesichter prüfen'],
   'Swipe faces': ['Swipe ansigter', 'Balayer les visages', 'Deslizar caras', 'Gesichter wischen'],

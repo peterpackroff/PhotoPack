@@ -86,7 +86,7 @@
     <string name="people_rename">Omdøb</string>
     <string name="people_cancel">Annuller</string>
     <string name="people_show_photos">Fotos</string>
-    <string name="people_show_faces">Ansigter</string>
+    <string name="people_show_faces">Genkendte</string>
     <string name="people_faces_hint">Tryk på et ansigt, der ikke er denne person.</string>
     <string name="training_take_out">Ikke samme person: tag dette ansigt ud</string>
     <string name="menu_settings">Indstillinger</string>
