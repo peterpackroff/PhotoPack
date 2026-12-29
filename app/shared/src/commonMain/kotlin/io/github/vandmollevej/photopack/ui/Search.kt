@@ -515,7 +515,7 @@ internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort)
                     val icon = when (kind) {
                         SearchKind.People -> Symbols.Person
                         SearchKind.Places -> Symbols.LocationOn
-                        SearchKind.Albums -> Symbols.PhotoAlbum
+                        SearchKind.Albums -> Symbols.Folder
                         SearchKind.Tags -> SearchSymbols.Tag
                     }
                     IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }

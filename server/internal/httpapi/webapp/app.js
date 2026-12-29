@@ -720,7 +720,7 @@ function filterBox(part) {
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
   const kind = (icon, label, value) => row(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
-  const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('photo_album', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
+  const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
   if (part === 'order') menu(...order, h('hr'), view);
   else if (part === 'filter') menu(...kinds, ...filters);
   else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
@@ -844,7 +844,7 @@ function photoMenu(photos, afterDelete) {
   const more = row('info', t('Adjust Info'), () => { adjust.hidden = !adjust.hidden; more.classList.toggle('open', !adjust.hidden); }, undefined, true);
   dialog('',
     h('div.tops', null, one ? top('person', t('Person'), () => peopleOnPhoto(one)) : null, top('location_on', t('Location'), () => addLocation(ids)), top('sell', t('Tags'), () => tagBox(ids))),
-    h('hr'), line('photo_album', t('Move to album'), () => addToAlbum(ids)),
+    h('hr'), line('folder', t('Move to album'), () => addToAlbum(ids)),
     h('hr'), line('share', t('Share'), () => shareBox(ids)),
     line('favorite', t(favorite ? 'Unfavourite' : 'Favourite'), () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
     h('hr'), more, adjust,
@@ -936,7 +936,7 @@ async function addToAlbum(ids) {
     say((r.failed || []).length ? t('Photos that could not be moved: {0}', r.failed.length) : t('Photos moved: {0}', r.moved));
     done();
   };
-  const draw = () => rows.replaceChildren(...list.filter((a) => albumTitle(a).toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', albumTitle(a), () => move(a.folder_id, a.path, false))));
+  const draw = () => rows.replaceChildren(...list.filter((a) => albumTitle(a).toLowerCase().includes(search.value.toLowerCase())).map((a) => row('folder', albumTitle(a), () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
   dialog(t('Move to album'), search, rows, atEnd(btn(t('+ New album'), () => newAlbum((folder, name) => move(folder, name, true)))));
 }
@@ -1666,7 +1666,7 @@ function albumFilterBox(list) {
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
   }, albumKind === value);
   const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
-  drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('photo_album', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
+  drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
 }
 async function showAlbum(a) {
@@ -2205,7 +2205,7 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const taken = new Date(p.taken_at);
   const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
   return [h('div.details', null,
-    card(() => addToAlbum([p.id]), svg('photo_album', 26), link(t('Move to album'))),
+    card(() => addToAlbum([p.id]), svg('folder', 26), link(t('Move to album'))),
     card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, t('+ Add person'))),
     card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link(t('+ Add a location'))),
     card(() => tagBox([p.id]), svg('sell', 26), tags, link(t('+ Add tags'))),

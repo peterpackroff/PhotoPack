@@ -157,7 +157,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DetailCard({ actions.onAlbum(photo) }) {
-                CardIcon(Symbols.PhotoAlbum)
+                CardIcon(Symbols.Folder)
                 Link(stringResource(Res.string.action_move_album))
             }
             DetailCard({ actions.onAddPerson(photo) }) {

@@ -99,7 +99,7 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
                 TopAction(SearchSymbols.Tag, stringResource(Res.string.search_group_tags), Modifier.weight(1f), actions.onTags)
             }
             BoxDivider()
-            MenuRow(stringResource(Res.string.action_move_album), icon = Symbols.PhotoAlbum, onClick = actions.onAlbum)
+            MenuRow(stringResource(Res.string.action_move_album), icon = Symbols.Folder, onClick = actions.onAlbum)
             BoxDivider()
             MenuRow(stringResource(Res.string.action_share), icon = Symbols.Share, onClick = actions.onShare)
             MenuRow(
