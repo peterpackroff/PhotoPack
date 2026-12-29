@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -191,7 +192,6 @@ internal fun PersonPage(
                     }
                 }
             }
-            ResetPerson(services, person, onBack)
             faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
             if (showGroups) {
                 groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
@@ -209,7 +209,7 @@ internal fun PersonPage(
                 }
             }
             if (showFaces) {
-                FacesView(name, faceState, faces, selected, { selected = it }, faceList)
+                FacesView(name, faceState, faces, selected, { selected = it }, faceList) { ResetPerson(services, person, onBack) }
             } else {
                 PhotosView(services, person, photoState, photos)
             }
@@ -223,7 +223,7 @@ private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Un
     val scope = rememberCoroutineScope()
     var asking by remember(person.id) { mutableStateOf(false) }
     var problem by remember(person.id) { mutableStateOf<Problem?>(null) }
-    Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!asking) {
             Text(
                 stringResource(Res.string.people_reset_person),
@@ -291,6 +291,8 @@ private fun ColumnScope.FacesView(
     selected: String?,
     onSelect: (String?) -> Unit,
     controller: PersonFacesController,
+    // Stands alone under the last face.
+    last: @Composable () -> Unit,
 ) {
     if (state.problem != null) {
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -344,6 +346,7 @@ private fun ColumnScope.FacesView(
                 Modifier.fillMaxWidth().then(frame).clickable(role = Role.Button) { onSelect(face.id) },
             )
         }
+        item(span = { GridItemSpan(maxLineSpan) }) { last() }
     }
 }
 
