@@ -583,4 +583,10 @@
     <string name="setup_after_allowed">You have permission to rename, merge and delete tags. You find this under Settings, at the bottom under Tags.</string>
     <string name="setup_after_change">Everything you have chosen here can be changed later under Settings.</string>
     <string name="setup_after_more">Under Settings you can also clear the cache and see how many photos are uploaded.</string>
+    <string name="my_folder_title">Your PhotoPack folder</string>
+    <string name="my_folder_intro">PhotoPack makes a folder of its own for your photos.</string>
+    <string name="my_folder_in">Make the folder in</string>
+    <string name="my_folder_goes">Your photos go to %1$s.</string>
+    <string name="my_folder_refused">PhotoPack may not use this place. Choose another.</string>
+    <string name="my_folder_home">Home</string>
 </resources>

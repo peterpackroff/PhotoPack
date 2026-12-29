@@ -26,6 +26,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -121,6 +122,26 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     suspend fun setupDone() {
         send(HttpMethod.Put, "/me/setup")
     }
+
+    /** Whether the user is to be asked where the PhotoPack folder shall be. */
+    suspend fun myFolder(): ApiResult<MyFolderQuestion> = getJson("/myfolder") { element ->
+        val o = element as? JsonObject ?: return@getJson null
+        MyFolderQuestion(o["ask"].asBool() == true, o["can_choose"].asBool() == true)
+    }
+
+    /** The folders the PhotoPack folder can be made in: those inside [path], the shared folders when it is "". */
+    suspend fun myFolderPlaces(path: String): ApiResult<List<Place>> = getJson("/myfolder/places", query = listOf("path" to path)) { element ->
+        (element as? JsonArray)?.mapNotNull {
+            val o = it as? JsonObject ?: return@mapNotNull null
+            Place(o["path"].asText() ?: return@mapNotNull null, o["name"].asText() ?: return@mapNotNull null)
+        }
+    }
+
+    /** Makes the PhotoPack folder in [parent] and gives its id. */
+    suspend fun makeMyFolder(parent: String): ApiResult<String> =
+        postJson("/myfolder", buildJsonObject { put("parent", JsonPrimitive(parent)) }.toString()) { element ->
+            (element as? JsonObject)?.get("id").asText()
+        }
 
     /** The folders the user may see, with what the user may do in each. */
     suspend fun folders(): ApiResult<List<LibraryFolder>> = getJson("/folders") { element ->
@@ -541,3 +562,8 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         heic = o["name"].asText().orEmpty().lowercase().let { it.endsWith(".heic") || it.endsWith(".heif") },
     )
 }
+
+data class MyFolderQuestion(val ask: Boolean, val canChoose: Boolean)
+
+/** A folder on the server that the PhotoPack folder can be made in. */
+data class Place(val path: String, val name: String)

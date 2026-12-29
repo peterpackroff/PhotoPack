@@ -691,6 +691,8 @@ CREATE TABLE IF NOT EXISTS photo_date(photo_id TEXT PRIMARY KEY, taken_at INTEGE
 CREATE TABLE IF NOT EXISTS photo_edited(photo_id TEXT PRIMARY KEY);
 -- The text that a person wrote for a photo (the file is not touched).
 CREATE TABLE IF NOT EXISTS photo_caption(photo_id TEXT PRIMARY KEY, caption TEXT NOT NULL);
+-- The PhotoPack folder that a user chose the place of.
+CREATE TABLE IF NOT EXISTS user_folder(user_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL);
 `
 
 // stateTables are the tables of stateSchema, and photo_added.
@@ -954,5 +956,21 @@ func (s *Store) AllRecycleRules(ctx context.Context) (map[string]RecycleRules, e
 // ForgetRecycled drops the memory of a deletion, when the file is out of the recycle bin again.
 func (s *Store) ForgetRecycled(ctx context.Context, folderID, relPath string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM recycled WHERE folder_id = ? AND rel_path = ?`, folderID, relPath)
+	return err
+}
+
+// UserFolder is the id of the folder that the user chose, "" when the user has not chosen one.
+func (s *Store) UserFolder(ctx context.Context, userID string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT folder_id FROM user_folder WHERE user_id = ?`, userID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+// SetUserFolder remembers the folder that the user chose.
+func (s *Store) SetUserFolder(ctx context.Context, userID, folderID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO user_folder(user_id, folder_id) VALUES(?, ?)`, userID, folderID)
 	return err
 }

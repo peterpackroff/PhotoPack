@@ -7,12 +7,14 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"path"
 	"regexp"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/dsm"
 	"github.com/Vandmollevej/PhotoPack/server/internal/folders"
 	"github.com/Vandmollevej/PhotoPack/server/internal/scan"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
@@ -266,6 +268,15 @@ func (s *Server) attachPrivate(ctx context.Context, u access.User) {
 	if s.deps.Private == nil {
 		return
 	}
+	// Who has chosen a place has a folder. Who can choose, and has none in the home, is asked first.
+	if id, err := s.deps.Store.UserFolder(ctx, u.ID); err != nil || id != "" {
+		return
+	}
+	if c, ok := s.deps.Private.(FolderChooser); ok && c.ExistingFolder(u) == "" {
+		if _, err := c.Places(ctx, u, ""); err == nil {
+			return
+		}
+	}
 	dir, err := s.deps.Private.PrivateFolder(ctx, u)
 	if err != nil {
 		log.Printf("private folder: %v", err)
@@ -298,4 +309,122 @@ func (s *Server) attachPrivate(ctx context.Context, u access.User) {
 	if s.deps.Scanner != nil {
 		s.deps.Scanner.Queue(f.ID)
 	}
+}
+
+// FolderChooser lets a user who may use File Station say where the PhotoPack folder is to be. dsm.FileStation is one.
+type FolderChooser interface {
+	ExistingFolder(u access.User) string
+	Places(ctx context.Context, u access.User, parent string) ([]dsm.Place, error)
+	MakeFolder(ctx context.Context, u access.User, parent string) (string, bool, error)
+	RemoveFolder(ctx context.Context, u access.User, parent string) error
+}
+
+const unusablePlace = "PhotoPack may not use this place. Choose another."
+
+// cleanPlace accepts "" (the shared folders) or a folder path as File Station knows it.
+func cleanPlace(p string) (string, bool) {
+	if p == "" {
+		return "", true
+	}
+	return p, strings.HasPrefix(p, "/") && path.Clean(p) == p && p != "/"
+}
+
+// myFolder says whether the user is to be asked where the PhotoPack folder shall be.
+func (s *Server) myFolder(w http.ResponseWriter, r *http.Request, u access.User) {
+	answer := map[string]bool{"ask": false, "can_choose": false}
+	c, ok := s.deps.Private.(FolderChooser)
+	if !ok {
+		writeJSON(w, http.StatusOK, answer)
+		return
+	}
+	id, err := s.deps.Store.UserFolder(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the folder")
+		return
+	}
+	_, err = c.Places(r.Context(), u, "")
+	answer["can_choose"] = err == nil
+	// Without File Station there is nothing to choose, but the user is still told where the photos go.
+	answer["ask"] = id == "" && answer["can_choose"] == (c.ExistingFolder(u) == "")
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func (s *Server) myFolderPlaces(w http.ResponseWriter, r *http.Request, u access.User) {
+	c, ok := s.deps.Private.(FolderChooser)
+	parent, clean := cleanPlace(r.URL.Query().Get("path"))
+	if !ok || !clean {
+		writeError(w, http.StatusBadRequest, "there is no such folder")
+		return
+	}
+	places, err := c.Places(r.Context(), u, parent)
+	if err != nil {
+		writeError(w, http.StatusForbidden, "this folder cannot be listed")
+		return
+	}
+	writeJSON(w, http.StatusOK, places)
+}
+
+// makeMyFolder makes the PhotoPack folder where the user chose, attaches it and remembers that it is the user's.
+func (s *Server) makeMyFolder(w http.ResponseWriter, r *http.Request, u access.User) {
+	var in struct {
+		Parent string `json:"parent"`
+	}
+	c, ok := s.deps.Private.(FolderChooser)
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&in); err != nil || !ok {
+		writeError(w, http.StatusBadRequest, "there is no such folder")
+		return
+	}
+	parent, clean := cleanPlace(in.Parent)
+	if !clean || parent == "" {
+		writeError(w, http.StatusBadRequest, "there is no such folder")
+		return
+	}
+	var dir string
+	var created bool
+	var err error
+	if parent == "/home" && c.ExistingFolder(u) != "" {
+		dir = c.ExistingFolder(u)
+	} else if dir, created, err = c.MakeFolder(r.Context(), u, parent); err != nil {
+		log.Printf("private folder: %v", err)
+		writeError(w, http.StatusBadRequest, unusablePlace)
+		return
+	}
+	real, err := folders.Resolve(dir, s.cfg.AllowedRoots, s.cfg.DataDir)
+	if err != nil {
+		log.Printf("private folder: %v", err)
+		if created {
+			if err := c.RemoveFolder(r.Context(), u, parent); err != nil {
+				log.Printf("private folder: %v", err)
+			}
+		}
+		writeError(w, http.StatusBadRequest, unusablePlace)
+		return
+	}
+	all, err := s.deps.Store.Folders(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the folders")
+		return
+	}
+	id := ""
+	for _, f := range all {
+		if f.RootPath == real {
+			id = f.ID
+		}
+	}
+	if id == "" {
+		f := store.Folder{ID: store.NewID(), Name: "PhotoPack", RootPath: real}
+		if err := s.deps.Store.AddFolder(r.Context(), f); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not attach the folder")
+			return
+		}
+		id = f.ID
+		if s.deps.Scanner != nil {
+			s.deps.Scanner.Queue(id)
+		}
+	}
+	if err := s.deps.Store.SetUserFolder(r.Context(), u.ID, id); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not attach the folder")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"id": id})
 }

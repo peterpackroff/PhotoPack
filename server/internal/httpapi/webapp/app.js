@@ -2802,7 +2802,42 @@ function showWelcome() {
     h('p', null, t('PhotoPack is a gallery and media organiser, which helps you free up space on your device.')),
     h('p', null, t('All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.')),
     languageControl(),
-    h('button.square', { onclick: act(async () => { await loadTeam(); showGuide(0); }) }, t('Get started →')));
+    h('button.square', { onclick: act(async () => { await loadTeam(); await chooseFolder(() => showGuide(0)); }) }, t('Get started →')));
+}
+// Where the user's own PhotoPack folder shall be: asked once, before the setup, as in the app.
+async function chooseFolder(next) {
+  const mine = await api('GET', 'myfolder').catch(() => ({ ask: false }));
+  if (!mine.ask) return next();
+  let chosen = '/home';
+  const open = new Set(), under = new Map();
+  const rows = h('div'), where = h('p'), problem = h('p');
+  const named = (p) => p.split('/').slice(1).map((part, i) => (!i && part === 'home' ? t('Home') : part)).concat('PhotoPack').join(' / ');
+  const load = async (path) => under.set(path, await api('GET', 'myfolder/places?path=' + encodeURIComponent(path)));
+  const line = (place, depth) => {
+    const isOpen = open.has(place.path);
+    const unfold = async () => { if (isOpen) open.delete(place.path); else { if (!under.has(place.path)) await load(place.path); open.add(place.path); } draw(); };
+    const choose = () => { chosen = place.path; problem.textContent = ''; draw(); };
+    // As in the list of upload folders: the line unfolds, and the mark chooses.
+    const el = row('folder', !depth && place.name === 'home' ? t('Home') : place.name, unfold, chosen === place.path, isOpen ? 'open' : 'fold');
+    el.children[0].style.marginLeft = depth * 34 + 'px';
+    el.firstChild.onclick = act(choose);
+    return [el, ...(isOpen ? under.get(place.path).flatMap((p) => line(p, depth + 1)) : [])];
+  };
+  const draw = () => {
+    where.textContent = t('Your photos go to {0}.', named(chosen));
+    if (mine.can_choose) rows.replaceChildren(...under.get('').slice().sort((a, b) => (b.name === 'home') - (a.name === 'home')).flatMap((p) => line(p, 0)));
+  };
+  if (mine.can_choose) await load('');
+  draw();
+  const make = (parent) => api('POST', 'myfolder', { parent });
+  const done = async () => { lib.folders = await api('GET', 'folders'); await next(); };
+  closeOver(); closeLayer();
+  page.replaceChildren(
+    h('main.guide', null, h('b', null, t('Your PhotoPack folder')), h('span', null, t('PhotoPack makes a folder of its own for your photos.')),
+      mine.can_choose ? h('span.cmd', null, t('Make the folder in')) : null, rows, where, problem),
+    h('div.bar.guidebar', null,
+      h('button.later', { onclick: act(async () => { await make('/home').catch(() => {}); await done(); }) }, t('Set up later')),
+      btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); })));
 }
 function showGuide(at) {
   const pages = [
