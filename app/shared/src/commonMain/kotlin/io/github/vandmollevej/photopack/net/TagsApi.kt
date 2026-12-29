@@ -11,6 +11,15 @@ data class TagCount(val name: String, val count: Int, val icon: String? = null)
 /** What giving tags did: [tagged] files got them, and [failed] did not, with the server's word for why. */
 data class TagChange(val tagged: Int, val failed: Int, val reason: String? = null)
 
+/** One change to the tags of all photos, as the log has it. [to] is empty when the tags were deleted. */
+data class TagRun(val id: String, val user: String, val date: String, val from: List<String>, val to: String, val state: String, val total: Int, val changed: Int, val failed: Int) {
+    val working: Boolean get() = state == "running" || state == "undoing"
+    val canUndo: Boolean get() = !working && state != "undone" && (changed > 0 || state == "stopped")
+}
+
+/** What those who may manage tags see: the tags, the log, and whether the server may write into the files. */
+data class TagAdmin(val tags: List<TagCount>, val runs: List<TagRun>, val writable: Boolean)
+
 /** The most photos the server tags in one request. */
 private const val TAG_CHUNK = 500
 
@@ -57,3 +66,38 @@ private suspend fun PhotoPackApi.changeTags(path: String, photoIds: List<String>
     }
     return ApiResult.Ok(total)
 }
+
+suspend fun PhotoPackApi.tagAdmin(): ApiResult<TagAdmin> = getJson("/admin/tags") { element ->
+    val o = element as? JsonObject ?: return@getJson null
+    val tags = (o["tags"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val t = e as? JsonObject ?: return@mapNotNull null
+        TagCount(t["name"].asText() ?: return@mapNotNull null, t["count"].asInt() ?: 0)
+    }
+    val runs = (o["runs"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val r = e as? JsonObject ?: return@mapNotNull null
+        TagRun(
+            id = r["id"].asText() ?: return@mapNotNull null,
+            user = r["user"].asText().orEmpty(),
+            date = r["created_at"].asText().orEmpty().take(10),
+            from = (r["from"] as? JsonArray).orEmpty().mapNotNull { it.asText() },
+            to = r["to"].asText().orEmpty(),
+            state = r["state"].asText().orEmpty(),
+            total = r["total"].asInt() ?: 0,
+            changed = r["changed"].asInt() ?: 0,
+            failed = r["failed"].asInt() ?: 0,
+        )
+    }
+    TagAdmin(tags, runs, o["write_files"].asBool() == true)
+}
+
+/** Renames [from] to [to], merges several into [to], or deletes them when [to] is empty; the server's sentence when it could not. */
+suspend fun PhotoPackApi.changeAllTags(from: List<String>, to: String): String? = change(
+    "/admin/tags/change",
+    buildJsonObject {
+        put("from", JsonArray(from.map { JsonPrimitive(it) }))
+        put("to", JsonPrimitive(to))
+    },
+)
+
+/** Gives the photos of a change the tags they had before. */
+suspend fun PhotoPackApi.undoTagRun(id: String): String? = change("/admin/tags/runs/$id/undo", buildJsonObject {})

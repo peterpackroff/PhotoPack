@@ -81,6 +81,12 @@ import io.github.vandmollevej.photopack.resources.setup_title_upload
 import io.github.vandmollevej.photopack.resources.setup_title_screenshots
 import io.github.vandmollevej.photopack.resources.setup_title_files
 import io.github.vandmollevej.photopack.resources.setup_title_space
+import io.github.vandmollevej.photopack.resources.setup_title_after
+import io.github.vandmollevej.photopack.resources.setup_after_admin
+import io.github.vandmollevej.photopack.resources.setup_after_allowed
+import io.github.vandmollevej.photopack.resources.setup_after_change
+import io.github.vandmollevej.photopack.resources.setup_after_more
+import io.github.vandmollevej.photopack.net.Me
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -91,13 +97,15 @@ import androidx.compose.ui.draw.clip
 // The layout is the owner's (see docs/DESIGN.md): a box like the other boxes, with the page number, the bold intro and a
 // couple of questions, all at the left. Under the box a fixed line with "Set up later" (plain text) and Next.
 
-private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face }
+private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, After }
 
 private val Pages = listOf(
     listOf(Step.Folder, Step.Upload),
     listOf(Step.Screenshots, Step.Network),
     listOf(Step.Live, Step.Video, Step.Name, Step.Conflicts),
     listOf(Step.Remove, Step.Face),
+    // Nothing to choose: what can be done later, under Settings.
+    listOf(Step.After),
 )
 
 private val Titles = listOf(
@@ -105,6 +113,7 @@ private val Titles = listOf(
     Res.string.setup_title_screenshots,
     Res.string.setup_title_files,
     Res.string.setup_title_space,
+    Res.string.setup_title_after,
 )
 
 /** The setup at the first login (requirement R69): every answer is kept at once, so that it goes on where it was left. */
@@ -179,6 +188,7 @@ internal fun SetupScreen(services: AppServices) {
                                 SectionHeading(Res.string.settings_section_notifications)
                                 NotificationChoice(services)
                             }
+                            Step.After -> AfterSetup(library.me)
                             Step.Remove -> {
                                 RemoveChoice(sync.library, settings, sync::choose)
                                 CacheChoice(services.cache)
@@ -194,7 +204,7 @@ internal fun SetupScreen(services: AppServices) {
                 }
             }
             // Right under the box, at the right: the longer explanation of the questions on the first and the last page.
-            if (at == 0 || at == pages.lastIndex) {
+            if (at == 0 || Step.Remove in pages[at]) {
                 Row(
                     Modifier.align(Alignment.End).clickable(role = Role.Button) { help = true }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -221,7 +231,17 @@ internal fun SetupScreen(services: AppServices) {
         }
     }
 
-    if (help) SetupHelp(space = at == pages.lastIndex) { help = false }
+    if (help) SetupHelp(space = Step.Remove in pages[at]) { help = false }
+}
+
+/** The last page: what this user may do besides, and what is only found under Settings. */
+@Composable
+private fun AfterSetup(me: Me?) {
+    if (me?.manageTags == true) {
+        Text(stringResource(if (me.isAdmin) Res.string.setup_after_admin else Res.string.setup_after_allowed), color = PhotoPackColors.Brown)
+    }
+    Text(stringResource(Res.string.setup_after_change), color = PhotoPackColors.Brown)
+    Text(stringResource(Res.string.setup_after_more), color = PhotoPackColors.Brown)
 }
 
 /** What PhotoPack is, without a box, in the middle of the screen. */
