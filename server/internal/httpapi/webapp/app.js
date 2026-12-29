@@ -277,7 +277,7 @@ async function showStart() {
     const state = await (await fetch(base + 'api/v1/web/passkey', { headers })).json();
     // After a change of language: straight back in, if the passkey still holds.
     if (state.registered && sessionStorage.getItem('pp.settings') && (await fetch(base + 'api/v1/folders', { headers })).ok) { await openLibrary(); return; }
-    if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), btn(t('Log out'), logOut, true)); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
+    if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory'))); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
     if (state.registered && state.verified && !faceEvery()) await openLibrary();
     else if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
     else {
