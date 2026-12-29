@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Signs the app inside an unsigned .xcarchive "ad hoc": with no certificate and no provisioning profile.
 #
-#   adhoc-sign.sh <path to PhotoPack.xcarchive>
+#   adhoc-sign.sh <path to PhotoPack.xcarchive> [entitlements of the app]
+#
+# The export keeps what the app asks for (notifications) only when the signature says so.
 #
 # Why: the TestFlight build archives without signing. An archive made with automatic signing asks Apple for a
 # development profile, and a team with no registered iPhone cannot get one ("Your team has no devices from which to
@@ -13,7 +15,8 @@
 set -euo pipefail
 export LC_ALL=C
 
-archive=${1:?usage: adhoc-sign.sh <xcarchive>}
+archive=${1:?usage: adhoc-sign.sh <xcarchive> [entitlements]}
+entitlements=${2:-}
 codesign_cmd=${CODESIGN:-codesign}
 
 fail() {
@@ -41,7 +44,12 @@ while IFS= read -r -d '' item; do
   sign "$item"
   nested=$((nested + 1))
 done < <(find "$app" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name '*.xpc' \) -print0)
-sign "$app"
+if [ -n "$entitlements" ]; then
+  [ -f "$entitlements" ] || fail "The entitlements file $entitlements does not exist."
+  "$codesign_cmd" --force --sign - --timestamp=none --entitlements "$entitlements" "$app" || fail "codesign could not sign $app"
+else
+  sign "$app"
+fi
 
 "$codesign_cmd" --verify --deep --strict "$app" || fail "The signature of the app does not verify."
 

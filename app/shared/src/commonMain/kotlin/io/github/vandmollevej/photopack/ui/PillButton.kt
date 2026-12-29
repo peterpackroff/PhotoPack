@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
@@ -54,6 +55,10 @@ import org.jetbrains.compose.resources.stringResource
 // UNSPECIFIED: no look has been given for buttons yet (see docs/DESIGN.md). This is the pill of the footer buttons.
 internal val PillHeight = 44.dp
 
+/** Text and squares outside a pill start where the straight line of a pill begins, at both sides (the owner, 2026-12-29). */
+internal val TextInset = 22.dp
+internal val TextSides = Modifier.padding(horizontal = TextInset)
+
 /** Tags and names, so that they are never taken for a button or a field. */
 internal val NameHeight = 40.dp
 
@@ -87,6 +92,13 @@ internal fun SavingPill(modifier: Modifier = Modifier) {
     val fill = remember { Animatable(0f) }
     LaunchedEffect(Unit) { fill.animateTo(SavingStop, tween(SavingMillis)) }
     FillPill(Res.string.saving, PhotoPackColors.Brown, fill.value, modifier.height(PillHeight))
+}
+
+/** The bar of a download: the same pill as [SavingPill], filled as far as [fraction] of the work is done. */
+@Composable
+internal fun ProgressPill(label: StringResource, fraction: Float, modifier: Modifier = Modifier) {
+    val fill by animateFloatAsState(fraction.coerceIn(0f, 1f))
+    FillPill(label, PhotoPackColors.Brown, fill, modifier.height(PillHeight))
 }
 
 private const val SavingStop = 0.9f

@@ -10,7 +10,7 @@ import java.io.File
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val context = applicationContext
-        syncOnce(AndroidSecureStore(context), AndroidPhotoLibrary(context), dataFolderOf(context))
+        syncOnce(AndroidSecureStore(context), AndroidPhotoLibrary(context), dataFolderOf(context)) { notice, text -> showNotice(context, notice, text) }
         return Result.success()
     }
 }

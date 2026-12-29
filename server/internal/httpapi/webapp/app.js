@@ -90,7 +90,8 @@ const chose = (order, by) => ({ by, up: order.by === by ? !order.up : by === 'na
 // The mark of a filter: an empty square, with a brown tick as heavy as the icons in the chosen one.
 const filterTick = (on) => h('i.tick.filter', null, on ? svg('check', 22) : null);
 const filterRow = (icon, label, run, on, end) => h('button.r', { onclick: act(run), ariaPressed: String(!!on) }, h('b', null, filterTick(on)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
-const row = (icon, label, run, ticked, end) => h('button.r', { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
+// A folder with folders in it has the thin arrow right after its name: end is 'fold' when folded, 'open' when open.
+const row = (icon, label, run, ticked, end) => h('button.r' + (end === 'fold' || end === 'open' ? '.after' : ''), { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end === 'fold' || end === 'open' ? foldArrow(end === 'open') : end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
 const say = (text) => { note.textContent = text; note.hidden = !text; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note.hidden = true; }, 6000); };
 // Every action says what went wrong in one place.
@@ -230,13 +231,13 @@ const readHeic = (buffer) => new Promise((resolve, reject) => {
   worker.onerror = () => { worker.terminate(); reject(new Error('heic')); };
   worker.postMessage(buffer, [buffer]);
 });
-// An upright JPEG of the original, at most 4096 on its longest side. One at a time: it takes much memory.
+// An upright JPEG of the original, at most `max` on its longest side. One at a time: it takes much memory.
 let making = Promise.resolve();
-const makeJpg = (p) => {
+const makeJpg = (p, from, max = 4096) => {
   const made = making.then(async () => {
-    const original = await (await request('GET', 'photos/' + encodeURIComponent(p.id) + '/original')).blob();
+    const original = from || await (await request('GET', 'photos/' + encodeURIComponent(p.id) + '/original')).blob();
     const source = await createImageBitmap(original).catch(async () => createImageBitmap(await readHeic(await original.arrayBuffer())));
-    const by = Math.min(1, 4096 / Math.max(source.width, source.height));
+    const by = Math.min(1, max / Math.max(source.width, source.height));
     const w = Math.round(source.width * by), height = Math.round(source.height * by);
     const onItsSide = p.turn === 90 || p.turn === 270;
     const canvas = h('canvas', { width: onItsSide ? height : w, height: onItsSide ? w : height });
@@ -272,6 +273,159 @@ const convertToJpg = async (photos) => {
   }
   say(done === photos.length ? t('{0} converted.', done) : t('{0} converted, {1} could not be converted.', done, photos.length - done));
 };
+// ---- download ----
+// One file is saved as it is; several are put in one zip file. HEIC is made into JPG here, never on the server.
+
+// The date, the place and the camera of a HEIC picture are put into the JPG made of it, which is already upright.
+const withExif = async (from, jpg) => {
+  const b = new Uint8Array(await from.arrayBuffer());
+  const mark = (i, text) => [...text].every((c, k) => b[i + k] === c.charCodeAt(0));
+  for (let i = 0; i < b.length - 10; i++) {
+    if (!mark(i, 'Exif\0\0') || !(mark(i + 6, 'II*\0') || mark(i + 6, 'MM\0*'))) continue;
+    const tiff = b.slice(i + 6, i + 6 + 65000);
+    const view = new DataView(tiff.buffer), little = tiff[0] === 0x49;
+    const first = view.getUint32(4, little);
+    for (let k = 0; first + 2 <= tiff.length && k < view.getUint16(first, little); k++) {
+      const at = first + 2 + 12 * k;
+      if (at + 12 > tiff.length) break;
+      if (view.getUint16(at, little) === 0x0112) view.setUint16(at + 8, 1, little);
+    }
+    const length = tiff.length + 8;
+    const head = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, length >> 8, length & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+    return new Blob([head, tiff, jpg.slice(2)], { type: 'image/jpeg' });
+  }
+  return jpg;
+};
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+// A zip file that only stores: pictures and videos are packed already.
+const zipOf = async (files) => {
+  const parts = [], index = [], used = new Set();
+  let offset = 0;
+  for (const file of files) {
+    let name = file.name;
+    for (let n = 1; used.has(name.toLowerCase()); n++) name = file.name.replace(/(\.[^.]*)?$/, ' (' + n + ')$1');
+    used.add(name.toLowerCase());
+    let crc = 0xffffffff;
+    for (const byte of new Uint8Array(await file.blob.arrayBuffer())) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const text = new TextEncoder().encode(name);
+    const d = file.date;
+    const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const day = (Math.max(0, d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const record = (size, signature, at) => {
+      const view = new DataView(new ArrayBuffer(size));
+      view.setUint32(0, signature, true);
+      // Version needed, names in UTF-8, stored, time, day, check sum, the two sizes and the length of the name.
+      view.setUint16(at, 20, true); view.setUint16(at + 2, 0x0800, true); view.setUint16(at + 6, time, true); view.setUint16(at + 8, day, true);
+      view.setUint32(at + 10, crc, true); view.setUint32(at + 14, file.blob.size, true); view.setUint32(at + 18, file.blob.size, true); view.setUint16(at + 22, text.length, true);
+      return view;
+    };
+    const local = record(30, 0x04034b50, 4);
+    const central = record(46, 0x02014b50, 6);
+    central.setUint16(4, 20, true); central.setUint32(42, offset, true);
+    parts.push(local, text, file.blob);
+    index.push(central, text);
+    offset += 30 + text.length + file.blob.size;
+  }
+  const size = index.reduce((sum, x) => sum + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...index, end], { type: 'application/zip' });
+};
+const saveFile = (name, blob) => {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+// A box with buttons has no X: Cancel closes it.
+const askBox = (...kids) => dialog('', ...kids).firstChild.remove();
+const progressBar = (label) => {
+  const fill = h('span.fill', { ariaHidden: 'true' }, label);
+  const bar = h('div.btn.saving.progress', null, h('span', null, label), fill);
+  bar.to = (fraction) => { fill.style.clipPath = 'inset(0 ' + (100 - Math.round(100 * fraction)) + '% 0 0)'; };
+  bar.to(0);
+  return bar;
+};
+// The original or the video of a Live Photo, with how far it has come.
+const fetchBlob = async (path, part) => {
+  const response = await request('GET', path);
+  const length = Number(response.headers.get('Content-Length'));
+  if (!length || !response.body) return response.blob();
+  const reader = response.body.getReader(), chunks = [];
+  for (let got = 0; ;) {
+    const { done: end, value } = await reader.read();
+    if (end) break;
+    chunks.push(value); got += value.length; part(got / length);
+  }
+  return new Blob(chunks, { type: response.headers.get('Content-Type') || '' });
+};
+const downloadPhotos = (photos) => {
+  const live = photos.filter((p) => p.media === 'live').length;
+  if (!live) return askJpg(photos, false);
+  askBox(h('div', null, live === 1 ? t('Download the video of 1 Live Photo too?') : t('Download the video of {0} Live Photos too?', live)),
+    h('div.foot.pair', null, btn(t('Photo only'), () => { closeLayer(); askJpg(photos, false); }, true), btn(t('Photo and video'), () => { closeLayer(); askJpg(photos, true); })));
+};
+const askJpg = (photos, videos) => {
+  const heic = convertsHeic ? photos.filter(isHeic).length : 0;
+  if (!heic || store.get('dljpg', false)) { runDownload(photos, videos, heic > 0); return; }
+  const always = check(t("Don't ask again"), false);
+  askBox(h('div', null, heic === 1 ? t('Convert 1 HEIC photo to JPG?') : t('Convert {0} HEIC photos to JPG?', heic)), always,
+    h('div.foot.pair', null, cancel(), btn(t('Convert to JPG'), () => { if (always.box.checked) store.set('dljpg', true); closeLayer(); runDownload(photos, videos, true); })));
+};
+const runDownload = async (photos, videos, convert) => {
+  const total = photos.length + (videos ? photos.filter((p) => p.media === 'live').length : 0);
+  const zipped = total > 1;
+  let stopped = false, automatic = true;
+  const bar = progressBar(zipped ? t('Generating zip file...') : t('Downloading...'));
+  const stop = () => btn(t('Cancel'), () => { stopped = true; closeLayer(); }, true);
+  const foot = h('div.foot', null, stop());
+  const auto = check(t('Download automatically when the file is packed and ready'), true);
+  const close = btn(t('Close'), closeLayer, true);
+  close.classList.add('brown');
+  auto.box.onchange = () => { automatic = auto.box.checked; close.hidden = !automatic; foot.hidden = automatic; };
+  foot.hidden = zipped;
+  const box = h('div.dlg', null, bar, ...(zipped ? [auto, close] : []), foot);
+  layer.replaceChildren(h('div.veil.dim'), box);
+  const files = [];
+  let done = 0, failed = 0;
+  const add = (name, blob, p) => files.push({ name, blob, date: new Date(p.taken_at.slice(0, 19)) });
+  for (const p of photos) {
+    if (stopped) return;
+    const path = 'photos/' + encodeURIComponent(p.id);
+    const base = (p.name || p.id).replace(/\.[^.]*$/, '');
+    try {
+      let blob = await fetchBlob(path + '/original', (part) => bar.to((done + part) / total));
+      let name = p.name || p.id + '.jpg';
+      if (convert && isHeic(p)) { blob = await withExif(blob, await makeJpg(p, blob, 8192)); name = base + '.jpg'; }
+      add(name, blob, p);
+      bar.to(++done / total);
+      if (videos && p.media === 'live') { add(base + '.mov', await fetchBlob(path + '/live', (part) => bar.to((done + part) / total)), p); bar.to(++done / total); }
+    } catch (e) { failed++; }
+  }
+  if (stopped) return;
+  const fail = () => say(t('{0} downloaded, {1} could not be.', photos.length - failed, failed));
+  if (!files.length) { if (box.isConnected) closeLayer(); fail(); return; }
+  const name = zipped ? 'PhotoPack.zip' : files[0].name;
+  const file = zipped ? await zipOf(files) : files[0].blob;
+  if (stopped) return;
+  const hand = () => {
+    saveFile(name, file);
+    state.marked.clear(); redraw();
+    if (failed) fail();
+  };
+  if (!automatic) {
+    askBox(h('div', null, t('The file is ready.')), h('div.foot.pair', null, cancel(), btn(t('Download'), () => { closeLayer(); hand(); })));
+    return;
+  }
+  hand();
+  if (!box.isConnected) return;
+  const last = progressBar(t('Downloading...'));
+  box.replaceChildren(last);
+  requestAnimationFrame(() => last.to(1));
+  setTimeout(() => { if (box.isConnected) closeLayer(); }, 1200);
+};
+
 // Shown above the photos until it is closed. The first + is drawn as a plus in a circle.
 const heicNote = () => {
   const text = t('Apple HEIC-images may occur blurred in preview. You can click + on selected images to choose "Convert to jpg".');
@@ -444,6 +598,7 @@ async function unlock() {
   await openLibrary();
 }
 async function logOut() {
+  try { await forgetBrowser(); } catch (e) { /* the server forgets it when the push service does */ }
   try { await dsm({ method: 'logout', _sid: (document.cookie.match(/(?:^|; )id=([^;]*)/) || [])[1] || '' }); } catch (e) { /* the cookie goes all the same */ }
   lib.photos = []; pictures.clear();
   showLogin();
@@ -466,6 +621,8 @@ async function openLibrary() {
   render();
   loadPhotos();
   if (sessionStorage.getItem('pp.settings')) { sessionStorage.removeItem('pp.settings'); showSettings(); }
+  tellThisBrowser(false).catch(() => {});
+  openNotified().catch((e) => say(e.message));
 }
 async function loadPhotos() {
   const run = ++lib.run;
@@ -694,7 +851,7 @@ function cell(p, list, main) {
   const mark = h('span.mark', null, svg('check', 18));
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
     p.shared_in ? h('span.shared', { title: t('Shared to shared album') }, svg('check', 13)) : null,
-    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.kind', null, 'LIVE') : null);
+    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.livemark', null, svg('motion_photos_on', 16)) : null);
   e.dataset.id = p.id;
   e.pick = {
     has: () => state.marked.has(p.id),
@@ -1078,6 +1235,7 @@ function photoMenu(photos, afterDelete) {
     h('hr'), line('folder', t('Move to album'), () => addToAlbum(ids)),
     h('hr'), line('share', t('Share'), () => shareBox(ids)),
     photos.some((p) => p.shared_in) ? line('close', t('Take back sharing'), () => takeBack(ids)) : null,
+    line('download', t('Download'), () => downloadPhotos(photos)),
     line('favorite', t(favorite ? 'Unfavourite' : 'Favourite'), () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
     convertsHeic && photos.some(isHeic) ? line('', t('Convert to jpg'), () => convertToJpg(photos.filter(isHeic))) : null,
     h('hr'), more, adjust,
@@ -2340,6 +2498,109 @@ function showShared(share, items, scope) {
   }) }, lazy(src(p, 'thumbnail?size=medium')))))));
 }
 
+// ---- notifications ----
+// The folder of a message that was tapped is kept while the user logs in.
+const notified = () => { if (/^#folder=/.test(location.hash)) { sessionStorage.setItem('pp.open', location.hash.slice(1)); history.replaceState(null, '', location.pathname + location.search); } };
+notified();
+window.addEventListener('hashchange', () => { notified(); if (me) openNotified().catch((e) => say(e.message)); });
+async function openNotified() {
+  const kept = sessionStorage.getItem('pp.open');
+  if (!kept) return;
+  sessionStorage.removeItem('pp.open');
+  const q = new URLSearchParams(kept), id = q.get('folder'), path = q.get('path');
+  const folder = lib.folders.find((f) => f.id === id);
+  if (!folder) return;
+  if (path) {
+    const album = ((await api('GET', 'albums')).items || []).find((a) => a.folder_id === id && a.path === path);
+    if (album) await showAlbum(album);
+    return;
+  }
+  const data = await fetching((main) => frame(main), 'squares', api('GET', 'photos?limit=500&folder_id=' + id));
+  showSet(folder.name, data.items, showAlbums);
+}
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushSubscription = async () => {
+  const worker = canPush() && await navigator.serviceWorker.getRegistration(base + 'web/');
+  return worker ? worker.pushManager.getSubscription() : null;
+};
+// Gives the server the address of this browser, when the user has chosen folders. Asking for the permission is only
+// possible while the user clicks.
+async function tellThisBrowser(ask) {
+  if (!canPush()) return;
+  if (ask && Notification.permission === 'default') await Notification.requestPermission();
+  if (Notification.permission !== 'granted') return;
+  const info = await api('GET', 'notifications');
+  if (!info.web_key || !info.folders.length) return;
+  const worker = await navigator.serviceWorker.register(base + 'web/sw.js');
+  // The page lies outside the scope of the worker, so it waits for the worker itself and not for "ready".
+  const starting = worker.installing || worker.waiting;
+  if (!worker.active && starting) await new Promise((done) => starting.addEventListener('statechange', () => { if (starting.state === 'activated') done(); }));
+  const sub = await worker.pushManager.getSubscription() || await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(info.web_key) });
+  const keys = sub.toJSON().keys;
+  await api('PUT', 'notifications/device', { kind: 'web', token: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, lang: LANG });
+}
+async function forgetBrowser() {
+  const sub = await pushSubscription();
+  if (sub) await api('DELETE', 'notifications/device', { token: sub.endpoint });
+}
+// The folders to be told about: any number, and a ticked folder takes what is below it with it.
+function notifyTree() {
+  const rows = h('div');
+  const note = h('span');
+  note.hidden = true;
+  const open = new Set(), chosen = new Set();
+  let albums = [];
+  const key = (id, path) => id + '/' + path;
+  const covered = (id, path) => {
+    const parts = path ? path.split('/') : [];
+    return parts.some((_, i) => chosen.has(key(id, parts.slice(0, i).join('/'))));
+  };
+  const inside = (id, path) => albums.filter((a) => a.folder_id === id && a.path.split('/').slice(0, -1).join('/') === path)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const explain = () => {
+    let text = '';
+    if (chosen.size && !canPush()) text = t('Add PhotoPack to the home screen to get notifications.');
+    else if (chosen.size && Notification.permission === 'denied') text = t('Allow notifications for PhotoPack in your browser.');
+    note.textContent = text; note.hidden = !text;
+  };
+  const save = async () => {
+    const folders = [...chosen].map((k) => ({ folder_id: k.slice(0, k.indexOf('/')), path: k.slice(k.indexOf('/') + 1) }));
+    if (chosen.size && canPush() && Notification.permission === 'default') await Notification.requestPermission();
+    await api('PUT', 'notifications', { folders });
+    await tellThisBrowser(false);
+    explain();
+  };
+  const line = (id, path, name, depth) => {
+    const k = key(id, path), under = inside(id, path), isOpen = open.has(k), above = covered(id, path);
+    const unfold = () => { if (isOpen) open.delete(k); else open.add(k); draw(); };
+    const choose = async () => {
+      if (above) return;
+      if (chosen.has(k)) chosen.delete(k);
+      else {
+        for (const other of [...chosen]) if (other.startsWith(id + '/') && (path === '' || other.startsWith(k + '/'))) chosen.delete(other);
+        chosen.add(k);
+      }
+      draw();
+      await save();
+    };
+    const el = row('folder', name, under.length ? unfold : choose, above || chosen.has(k), under.length > 0 && (isOpen ? 'open' : 'fold'));
+    el.children[0].style.marginLeft = depth * 34 + 'px';
+    if (under.length) { el.firstChild.onclick = act(choose); }
+    return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1)) : [])];
+  };
+  const draw = () => rows.replaceChildren(...lib.folders.flatMap((f) => line(f.id, '', f.name, 0)));
+  Promise.all([api('GET', 'notifications'), api('GET', 'albums')]).then(([info, list]) => {
+    albums = list.items || [];
+    for (const f of info.folders) {
+      chosen.add(key(f.folder_id, f.path));
+      const parts = f.path ? f.path.split('/') : [];
+      parts.forEach((_, i) => open.add(key(f.folder_id, parts.slice(0, i).join('/'))));
+    }
+    draw(); explain();
+  }).catch((e) => say(e.message));
+  return h('div', null, rows, note);
+}
+
 // ---- settings and recycle bin ----
 // The forms of a name with the date, as in the app: the date first, with the time, or the date last.
 const NAME_FORMATS = ['DateFirst', 'DateTimeFirst', 'DateLast'];
@@ -2370,9 +2631,9 @@ function folderTree(saved, changed) {
     const unfold = () => { if (isOpen) open.delete(key); else open.add(key); draw(); };
     const choose = () => { saved.folder = id; saved.path = path; changed(); draw(); };
     // The whole line unfolds a folder with folders in it, and then the mark chooses it.
-    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0);
+    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0 && (isOpen ? 'open' : 'fold'));
     el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { if (may) el.firstChild.onclick = act(choose); el.classList.toggle('open', isOpen); }
+    if (under.length) { if (may) el.firstChild.onclick = act(choose); }
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
   };
   const draw = () => rows.replaceChildren(...folders.flatMap((f) => line(f.id, '', f.name, 0, true)));
@@ -2383,7 +2644,7 @@ function folderTree(saved, changed) {
       const parts = saved.path ? saved.path.split('/') : [];
       parts.forEach((_, i) => open.add(saved.folder + '/' + parts.slice(0, i).join('/')));
       draw();
-    }, true, true));
+    }, true, 'fold'));
   };
   closed();
   return rows;
@@ -2442,12 +2703,70 @@ function showSettings() {
     h('div.card', null, h('h3', null, t('Language')), languageControl()),
     h('br'), sharingCard(),
     h('br'), h('div.card', null, h('h3', null, t('Upload')), uploadControls()),
+    h('br'), h('div.card', null, h('h3', null, t('Notifications')), h('span.cmd', null, t('Notify me when there are new photos in')), notifyTree()),
     h('br'), h('div.card', null, h('h3', null, t('Cache')), cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))),
     h('br'), recycle,
     h('br'), h('div.card', null, h('h3', null, t('People')), peopleControls()),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
-      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
+      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)),
+    // Only for those the administrator has given "Manage tags" (and the administrators themselves).
+    me.manage_tags ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Tags')), btn(t('Manage tags'), () => showTags(), true))) : null));
+}
+// Every tag with its number of photos: mark one to rename it, several to merge them, or delete; with the log and undo.
+async function showTags() {
+  closeLayer();
+  const main = h('main');
+  const marked = new Set();
+  const name = field(t('New name'));
+  name.maxLength = 64;
+  const problem = h('p');
+  let data, timer = 0;
+  const ask = (question, run) => dialog('', h('span', null, question), atEnd(btn(t('Yes'), async () => {
+    closeLayer();
+    problem.textContent = '';
+    try { await run(); marked.clear(); name.value = ''; } catch (e) { problem.textContent = e.message; }
+    await load();
+  })));
+  const draw = () => {
+    const busy = data.runs.some((r) => r.state === 'running' || r.state === 'undoing');
+    const may = data.write_files && !busy;
+    const from = [...marked];
+    const change = btn(t(from.length > 1 ? 'Merge' : 'Rename'), () => {
+      const to = name.value.trim();
+      ask(t(from.length > 1 ? 'Merge {0} into {1}?' : 'Rename {0} to {1}?', from.join(', '), to), () => api('POST', 'admin/tags/change', { from, to }));
+    });
+    const remove = btn(t('Delete'), () => ask(t('Delete {0} from all photos? The photos stay.', from.join(', ')), () => api('POST', 'admin/tags/change', { from, to: '' })), true);
+    const able = () => { change.disabled = !may || !from.length || !name.value.trim(); remove.disabled = !may || !from.length; };
+    name.oninput = able;
+    const lines = data.tags.map((tag) => row(null, tag.name + '  ' + t(tag.count === 1 ? '{0} photo' : '{0} photos', tag.count), () => {
+      if (marked.has(tag.name)) marked.delete(tag.name); else marked.add(tag.name);
+      // The first marked tag is the name to begin from.
+      if (marked.size === 1 && marked.has(tag.name)) name.value = tag.name;
+      if (!marked.size) name.value = '';
+      draw();
+    }, marked.has(tag.name)));
+    const log = data.runs.map((r) => h('div.card', null,
+      h('b', null, day(r.created_at) + '  ' + r.user),
+      h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
+      h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
+      may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
+    able();
+    main.replaceChildren(problem,
+      data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
+      h('p', null, t(data.tags.length ? 'Mark one tag to rename it, or several to merge them. The change is written into the photo files. Videos stay as they are.' : 'No photo has a tag yet.')),
+      ...(data.tags.length ? [...lines, name, change, remove] : []),
+      ...(log.length ? [h('h3', null, t('Log')), ...log] : []));
+  };
+  const load = async () => {
+    clearTimeout(timer);
+    data = await api('GET', 'admin/tags');
+    for (const n of [...marked]) if (!data.tags.some((x) => x.name === n)) marked.delete(n);
+    draw();
+    if (data.runs.some((r) => r.state === 'running' || r.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
+  };
+  await load();
+  box(t('Tags'), showSettings, [], main);
 }
 // The rules that empty the recycle bin, as in the app: every one is off until chosen, and nothing is sent before Save.
 function recycleRulesCard() {
@@ -2488,10 +2807,15 @@ function showWelcome() {
 function showGuide(at) {
   const pages = [
     ['Set up PhotoPack', () => uploadControls()],
-    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls()]],
+    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Notifications')), h('span.cmd', null, t('Notify me when there are new photos in')), notifyTree()]],
     ['Recycle bin', () => recycleRulesCard()],
     // Only for someone who has a shared album.
     ...(team.albums.length ? [['Sharing', () => sharingCard()]] : []),
+    // Nothing to choose: what can be done later, under Settings.
+    ['Good to know', () => [
+      me.manage_tags ? h('span', null, t(me.is_admin ? 'As an administrator you can rename, merge and delete tags. You find this under Settings, at the bottom under Tags.' : 'You have permission to rename, merge and delete tags. You find this under Settings, at the bottom under Tags.')) : null,
+      h('span', null, t('Everything you have chosen here can be changed later under Settings.')),
+      h('span', null, t('Under Settings you can also add or remove a Face ID device and clear the cache.'))]],
   ];
   const [title, make] = pages[at], last = at === pages.length - 1;
   const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };

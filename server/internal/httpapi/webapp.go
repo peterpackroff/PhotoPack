@@ -31,7 +31,7 @@ func inlineScript(script string) string {
 
 // webAppPolicy lets the page load its own script, style and pictures, and talk to this address only.
 const webAppPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; " +
-	"connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+	"connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 
 func (s *Server) webRoutes(mux *http.ServeMux) {
 	file := func(route, name, contentType string) {
@@ -65,6 +65,8 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	file("/web/heif/libheif.wasm", "heif/libheif.wasm", "application/wasm")
 	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
 	file("/web/i18n.js", "i18n.js", "text/javascript; charset=utf-8")
+	file("/web/sw.js", "sw.js", "text/javascript; charset=utf-8")
+	file("/web/manifest.webmanifest", "manifest.webmanifest", "application/manifest+json")
 	mux.HandleFunc("GET /web/symbols.txt", serveSymbols)
 	mux.HandleFunc("GET /web/world.bin", func(w http.ResponseWriter, _ *http.Request) {
 		data, err := geo.Borders()

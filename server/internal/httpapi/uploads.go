@@ -317,6 +317,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 			log.Printf("upload: could not note who uploaded a file: %v", err)
 		}
 		s.afterUpload(ctx, r, u, folder, id)
+		s.notifyUpload(ctx, folderID, id)
 	}
 	status := http.StatusCreated
 	if existing {

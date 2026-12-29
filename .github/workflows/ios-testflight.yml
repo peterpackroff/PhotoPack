@@ -119,7 +119,7 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ github.run_number }}"
 
       - name: Sign the app ad hoc
-        run: bash scripts/ci/adhoc-sign.sh "$RUNNER_TEMP/PhotoPack.xcarchive"
+        run: bash scripts/ci/adhoc-sign.sh "$RUNNER_TEMP/PhotoPack.xcarchive" app/iosApp/PhotoPack.entitlements
 
       - name: Check the archive
         run: bash scripts/ci/check-archive.sh "$RUNNER_TEMP/PhotoPack.xcarchive" "$BUNDLE_ID"

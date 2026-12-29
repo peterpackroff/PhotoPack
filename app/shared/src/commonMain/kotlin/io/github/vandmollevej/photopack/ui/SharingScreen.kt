@@ -88,7 +88,7 @@ internal val Lifetimes: List<Pair<Int, StringResource>> = listOf(
 @Composable
 internal fun Choice(label: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(PillHeight).selectable(selected = chosen, role = Role.RadioButton, onClick = onClick),
+        modifier.height(PillHeight).selectable(selected = chosen, role = Role.RadioButton, onClick = onClick).padding(horizontal = TextInset),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -116,7 +116,7 @@ internal fun ShareField(value: String, onValueChange: (String) -> Unit, label: S
 }
 
 @Composable
-internal fun Line(text: String) = Text(text, color = PhotoPackColors.Brown)
+internal fun Line(text: String) = Text(text, color = PhotoPackColors.Brown, modifier = TextSides)
 
 /** What went wrong: the server's own sentence when it gave one. */
 @Composable

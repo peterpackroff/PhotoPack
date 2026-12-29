@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.menu_sharing
+import io.github.vandmollevej.photopack.resources.settings_section_notifications
 import io.github.vandmollevej.photopack.resources.setup_done
 import io.github.vandmollevej.photopack.resources.setup_later
 import io.github.vandmollevej.photopack.resources.setup_next
@@ -81,6 +82,12 @@ import io.github.vandmollevej.photopack.resources.setup_title_upload
 import io.github.vandmollevej.photopack.resources.setup_title_screenshots
 import io.github.vandmollevej.photopack.resources.setup_title_files
 import io.github.vandmollevej.photopack.resources.setup_title_space
+import io.github.vandmollevej.photopack.resources.setup_title_after
+import io.github.vandmollevej.photopack.resources.setup_after_admin
+import io.github.vandmollevej.photopack.resources.setup_after_allowed
+import io.github.vandmollevej.photopack.resources.setup_after_change
+import io.github.vandmollevej.photopack.resources.setup_after_more
+import io.github.vandmollevej.photopack.net.Me
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -91,13 +98,15 @@ import androidx.compose.ui.draw.clip
 // The layout is the owner's (see docs/DESIGN.md): a box like the other boxes, with the page number, the bold intro and a
 // couple of questions, all at the left. Under the box a fixed line with "Set up later" (plain text) and Next.
 
-private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, Sharing }
+private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, Sharing, After }
 
 private val Pages = listOf(
     listOf(Step.Folder, Step.Upload),
     listOf(Step.Screenshots, Step.Network),
     listOf(Step.Live, Step.Video, Step.Name, Step.Conflicts),
     listOf(Step.Remove, Step.Face),
+    // Nothing to choose: what can be done later, under Settings.
+    listOf(Step.After),
 )
 
 private val Titles = listOf(
@@ -105,6 +114,7 @@ private val Titles = listOf(
     Res.string.setup_title_screenshots,
     Res.string.setup_title_files,
     Res.string.setup_title_space,
+    Res.string.setup_title_after,
 )
 
 /** The setup at the first login (requirement R69): every answer is kept at once, so that it goes on where it was left. */
@@ -116,9 +126,10 @@ internal fun SetupScreen(services: AppServices) {
     val photos = rememberPhotoAccess(sync.library)
     val albums by services.albums.state.collectAsState()
     LaunchedEffect(services.albums) { services.albums.refresh() }
-    // A page of its own at the end, only for a user who has shared albums.
+    // A page of its own before the last one, only for a user who has shared albums.
     val sharing = if (albums.team.albums.isEmpty()) emptyList() else listOf(listOf(Step.Sharing))
-    val pages = Pages.map { page -> page.filter { it != Step.Live || sync.library.hasLivePhotos } } + sharing
+    val asked = Pages.map { page -> page.filter { it != Step.Live || sync.library.hasLivePhotos } }
+    val pages = asked.dropLast(1) + sharing + asked.takeLast(1)
     val at = settings.setupStep.coerceIn(0, pages.lastIndex)
 
     // The user's own PhotoPack folder to begin with (requirement R62), else the one called photo, else the first one.
@@ -164,7 +175,12 @@ internal fun SetupScreen(services: AppServices) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text("${at + 1}/${pages.size}", color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
-                    Text(stringResource(Titles.getOrElse(at) { Res.string.menu_sharing }), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+                    val title = when {
+                        Step.Sharing in pages[at] -> Res.string.menu_sharing
+                        Step.After in pages[at] -> Titles.last()
+                        else -> Titles[at]
+                    }
+                    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
                     pages[at].forEach { step ->
                         when (step) {
                             Step.Folder -> FolderChoice(library.folders, albums.albums, settings, sync::choose)
@@ -175,8 +191,13 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Live -> LiveChoice(settings, sync::choose)
                             Step.Video -> VideoChoice(settings, sync::choose)
                             Step.Conflicts -> ConflictRows(settings, sync::choose)
-                            Step.Face -> FaceChoice(settings, sync::choose)
+                            Step.Face -> {
+                                FaceChoice(settings, sync::choose)
+                                SectionHeading(Res.string.settings_section_notifications)
+                                NotificationChoice(services)
+                            }
                             Step.Sharing -> TeamAutoChoice(services)
+                            Step.After -> AfterSetup(library.me)
                             Step.Remove -> {
                                 RemoveChoice(sync.library, settings, sync::choose)
                                 CacheChoice(services.cache)
@@ -220,6 +241,16 @@ internal fun SetupScreen(services: AppServices) {
     }
 
     if (help) SetupHelp(space = Step.Remove in pages[at]) { help = false }
+}
+
+/** The last page: what this user may do besides, and what is only found under Settings. */
+@Composable
+private fun AfterSetup(me: Me?) {
+    if (me?.manageTags == true) {
+        Text(stringResource(if (me.isAdmin) Res.string.setup_after_admin else Res.string.setup_after_allowed), color = PhotoPackColors.Brown)
+    }
+    Text(stringResource(Res.string.setup_after_change), color = PhotoPackColors.Brown)
+    Text(stringResource(Res.string.setup_after_more), color = PhotoPackColors.Brown)
 }
 
 /** What PhotoPack is, without a box, in the middle of the screen. */

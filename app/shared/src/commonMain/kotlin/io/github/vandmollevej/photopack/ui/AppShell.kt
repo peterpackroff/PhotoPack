@@ -1,6 +1,14 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.domain.MediaKind
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import io.ktor.http.HttpMethod
+import io.ktor.http.encodeURLPathPart
 import androidx.compose.foundation.layout.ColumnScope
+import io.github.vandmollevej.photopack.net.PushOpen
+import io.github.vandmollevej.photopack.net.notifications
 import androidx.compose.ui.geometry.Rect
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
@@ -208,6 +216,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
     val copyImage = rememberImageCopier()
+    val saver = rememberMediaSaver()
+    var download by remember { mutableStateOf<DownloadStep?>(null) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
     var sortPart by remember { mutableStateOf(SortPart.All) }
     // What was last looked at and last shared, for the cards of the search page.
@@ -330,6 +341,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     // Back goes one folder up, and from the top of a shared album to the list of albums.
     fun closeShared(album: TeamAlbum, sub: String) {
         if (sub.isEmpty()) show(FooterTool.Albums) else openSharedAlbum(album, sub.substringBeforeLast('/', ""))
+    }
+    // The address of the phone can change, so it is given again at every start when folders are chosen.
+    val tellPhone = rememberTellPhone(services)
+    LaunchedEffect(services) {
+        val saved = services.api.notifications()
+        if (saved != null && saved.folders.isNotEmpty()) tellPhone(saved.android) {}
+    }
+    // A tap on a notification opens its folder.
+    val wanted by PushOpen.wanted.collectAsState()
+    LaunchedEffect(wanted) {
+        val folder = wanted ?: return@LaunchedEffect
+        PushOpen.wanted.value = null
+        route = null
+        if (folder.path.isEmpty()) show(FooterTool.Photos)
+        else openPinned(FooterItem.Pinned(folder.folderId, folder.path, folder.path.substringAfterLast('/'), null))
     }
     fun sortAlbums(next: AlbumSort) {
         albumSort = albumSort.chose(next)
@@ -1118,6 +1144,51 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
         }
 
+        // Fetches the chosen files and puts them in the gallery of the phone.
+        fun fetchAll(photos: List<Photo>, videos: Boolean, convert: Boolean) {
+            download = DownloadStep.Running(0, photos.size)
+            downloadJob = scope.launch {
+                var saved = 0
+                if (saver.allowed()) {
+                    photos.forEachIndexed { at, photo ->
+                        val ids = saveToPhone(services, saver, photo, videos, convert)
+                        if (ids != null) {
+                            services.sync.engine.skip(ids)
+                            saved++
+                        }
+                        download = DownloadStep.Running(at + 1, photos.size)
+                    }
+                }
+                download = null
+                actionMessage = if (saved == photos.size) {
+                    getString(Res.string.download_done, saved)
+                } else {
+                    getString(Res.string.download_failed, saved, photos.size - saved)
+                }
+            }
+        }
+        fun askJpg(photos: List<Photo>, videos: Boolean) {
+            val heic = if (convertsHeic) photos.count { it.heic } else 0
+            val always = services.store.read(DownloadAlwaysJpg) == "true"
+            if (heic > 0 && !always) {
+                download = DownloadStep.AskJpg(photos, videos, heic)
+            } else {
+                fetchAll(photos, videos, heic > 0)
+            }
+        }
+        when (val step = download) {
+            is DownloadStep.AskLive -> LiveDownloadBox(step.live, onDismiss = { download = null }) { askJpg(step.photos, it) }
+            is DownloadStep.AskJpg -> JpgDownloadBox(step.heic, onDismiss = { download = null }) { doNotAsk ->
+                if (doNotAsk) services.store.write(DownloadAlwaysJpg, "true")
+                fetchAll(step.photos, step.videos, true)
+            }
+            is DownloadStep.Running -> DownloadingBox(step.done, step.total) {
+                downloadJob?.cancel()
+                download = null
+            }
+            null -> {}
+        }
+
         when (plusBox) {
             PlusBox.Actions -> {
                 val favorite = targets.isNotEmpty() && targets.all { it.favorite }
@@ -1165,6 +1236,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             selection = Selection()
                             plusBox = null
                             route = Route.Sharing
+                        },
+                        onDownload = {
+                            val photos = targets
+                            plusBox = null
+                            selection = Selection()
+                            val live = photos.count { it.kind == MediaKind.Live }
+                            if (live > 0) download = DownloadStep.AskLive(photos, live) else askJpg(photos, false)
                         },
                         favorite = favorite,
                         onFavorite = { act { services.api.setFavorite(it, !favorite) } },
@@ -1261,6 +1339,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // The sync's questions cover the photos, but not a screen that is open.
         val syncSettings by services.sync.settings.collectAsState()
         if (syncSettings.setupSeen) SyncPrompts(services)
+        val askNotices = rememberAskNotices()
+        LaunchedEffect(syncSettings.setupSeen) {
+            if (syncSettings.setupSeen && services.store.read("notices.asked") == null) {
+                services.store.write("notices.asked", "1")
+                askNotices()
+            }
+        }
         // Told again at every start, also for a setup from before the server kept it.
         LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
 
@@ -1407,3 +1492,29 @@ private fun CameraButton(modifier: Modifier, onClick: () -> Unit) {
         )
     }
 }
+
+/** Saves one photo to the phone; gives the ids it got there, or null when it could not. */
+private suspend fun saveToPhone(services: AppServices, saver: MediaSaver, photo: Photo, videos: Boolean, convert: Boolean): List<String>? {
+    val original = services.api.original(photo.id) ?: return null
+    val base = original.name.substringBeforeLast('.')
+    var name = original.name
+    var bytes = original.bytes
+    if (convert && photo.heic) {
+        val jpeg = withContext(Dispatchers.Default) {
+            uprightJpeg(original.bytes, photo.turn, DownloadMaxSide)?.let { keepExif(original.bytes, it) }
+        } ?: return null
+        name = "$base.jpg"
+        bytes = jpeg
+    }
+    val live = if (videos && photo.kind == MediaKind.Live) {
+        val reply = services.api.send(HttpMethod.Get, "/photos/${photo.id.encodeURLPathPart()}/live", slow = true)
+        if (reply == null || reply.first != 200) return null
+        "$base.mov" to reply.second
+    } else {
+        null
+    }
+    return saver.save(name, bytes, photo.kind == MediaKind.Video, live)
+}
+
+/** The longest side of a converted download: the whole of any picture a phone takes. */
+private const val DownloadMaxSide = 8192

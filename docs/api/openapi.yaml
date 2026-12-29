@@ -1516,6 +1516,44 @@ paths:
       description: POST /web/passkey/challenge, /register and /verify are the WebAuthn steps. A request from a browser (with Sec-Fetch-Site) needs the cookie that they give.
       responses:
         "200": { description: "{registered, verified}" }
+  /notifications:
+    get:
+      tags: [photos]
+      summary: The folders that the user is told about when new photos come, and what the server can send to
+      responses:
+        "200": { description: "folders [{folder_id, path}], web_key (for browsers), android (Firebase values, when set up), iphone (true when set up)" }
+    put:
+      tags: [photos]
+      summary: Replace the folders (path "" is the attached folder; a folder takes what is below it with it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { folders: { type: array, items: { type: object, properties: { folder_id: { type: string }, path: { type: string } } } } } }
+      responses:
+        "200": { description: "folders, without those the user may not read" }
+  /notifications/device:
+    put:
+      tags: [photos]
+      summary: Add a phone or a browser of the user (kind web, apns or fcm)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { kind: { type: string }, token: { type: string }, p256dh: { type: string }, auth: { type: string }, sandbox: { type: boolean }, lang: { type: string } } }
+      responses:
+        "204": { description: Added }
+    delete:
+      tags: [photos]
+      summary: Remove a phone or a browser of the user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { token: { type: string } } }
+      responses:
+        "204": { description: Removed }
+
 components:
   securitySchemes:
     dsmSession:

@@ -42,15 +42,16 @@ type Deps struct {
 	Auth    Authenticator
 	Scanner Scanner // may be nil: attaching a folder then does not start a scan
 	// Shares may be nil: nothing can then be shared.
-	Shares    *shares.Service
-	Directory Directory
-	Now       func() time.Time // the clock of sharing (default time.Now)
-	People    *people.Service  // may be nil: the faces of the photos are then not available (503)
-	Faces     FaceJob          // the background job that reads the photos for faces; may be nil
-	Models    ModelFetcher     // gets the face models when face recognition is switched on; may be nil (the models are then taken to be there)
-	Rename    *rename.Service  // may be nil: files cannot then be renamed (503)
-	Trash     Trash            // may be nil: nothing can then be deleted
-	Private   PrivateFolders   // may be nil: users then get no folder of their own
+	Shares        *shares.Service
+	Directory     Directory
+	Now           func() time.Time // the clock of sharing (default time.Now)
+	People        *people.Service  // may be nil: the faces of the photos are then not available (503)
+	Faces         FaceJob          // the background job that reads the photos for faces; may be nil
+	Models        ModelFetcher     // gets the face models when face recognition is switched on; may be nil (the models are then taken to be there)
+	Rename        *rename.Service  // may be nil: files cannot then be renamed (503)
+	Trash         Trash            // may be nil: nothing can then be deleted
+	Private       PrivateFolders   // may be nil: users then get no folder of their own
+	Notifications *Notifications   // may be nil: nobody is then told of new photos
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -135,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	s.tagRoutes(mux)
 	s.duplicateRoutes(mux)
 	s.uploadRoutes(mux)
+	s.notificationRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
 	s.renameRoutes(mux)
@@ -409,6 +411,8 @@ type userJSON struct {
 	Groups  []string `json:"groups"`
 	// SetupDone says that the setup of the first login is done, in the app or on the web.
 	SetupDone bool `json:"setup_done"`
+	// ManageTags says whether the app offers to rename, merge and delete tags under Settings.
+	ManageTags bool `json:"manage_tags"`
 }
 
 // me tells the app who is logged in, and so whether to show the setup of PhotoPack. It never hands back the session.
@@ -426,7 +430,12 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u access.User) {
 		v, err := s.deps.Store.Meta(r.Context(), setupDoneKey(u))
 		done = err == nil && v != ""
 	}
-	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, SetupDone: done})
+	manage := u.Admin
+	if !manage && s.deps.Store != nil {
+		p, err := s.permission(r.Context(), u)
+		manage = err == nil && p.ManageTags // a failure to read it only hides the choice
+	}
+	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, SetupDone: done, ManageTags: manage})
 }
 
 func setupDoneKey(u access.User) string { return "setup_done:" + u.ID }

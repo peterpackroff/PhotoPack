@@ -346,6 +346,15 @@ private fun PhotoCell(
             if (photo.sharedIn.isNotEmpty()) SharedMark(Modifier.align(Alignment.BottomStart).padding(8.dp))
             // While marking, each photo has a round circle at the top left: a cream ring, or blue with a cream tick when marked.
             if (selecting) MarkCircle(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
+            // A Live Photo has its mark at the bottom right, as big as the mark of a shared one.
+            if (photo.kind == MediaKind.Live) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(8.dp).size(20.dp).background(PhotoPackColors.RoyalBlue, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(ViewerSymbols.Live, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
+                }
+            }
         }
         if (mode == ViewMode.Detail) {
             val kind = when (photo.kind) {
