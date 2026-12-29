@@ -10,6 +10,10 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+// The upload key for Google Play comes from the environment (GitHub secrets in android-play.yml); it is never in
+// the repository. Without it a release build is simply unsigned, and the debug build is as before.
+val uploadKeystore: String? = System.getenv("PHOTOPACK_KEYSTORE_FILE")
+
 android {
     namespace = "io.github.vandmollevej.photopack.android"
     compileSdk = 36
@@ -17,8 +21,23 @@ android {
         applicationId = "io.github.vandmollevej.photopack"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // Google Play wants a higher number for every upload.
+        versionCode = System.getenv("PHOTOPACK_VERSION_CODE")?.toInt() ?: 1
         versionName = "0.1.0"
+    }
+    if (uploadKeystore != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(uploadKeystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("PHOTOPACK_KEYSTORE_PASSWORD")
+                keyAlias = "upload"
+                keyPassword = System.getenv("PHOTOPACK_KEYSTORE_PASSWORD")
+            }
+        }
+        buildTypes {
+            getByName("release") { signingConfig = signingConfigs.getByName("release") }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

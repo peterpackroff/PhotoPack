@@ -170,6 +170,7 @@ internal fun RecycleRulesChoice(services: AppServices) {
     var chosen by remember { mutableStateOf(RecycleRules()) }
     var problem by remember { mutableStateOf<Problem?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(services.api) {
         when (val result = services.api.recycleRules()) {
             is ApiResult.Ok -> {
@@ -210,12 +211,15 @@ internal fun RecycleRulesChoice(services: AppServices) {
                 Res.string.places_save,
                 {
                     val wanted = chosen
+                    saving = true
                     scope.launch {
                         failed = !services.api.saveRecycleRules(wanted)
                         if (!failed) saved = wanted
+                        saving = false
                     }
                 },
                 Modifier.weight(1f),
+                saving = saving,
             )
         }
     }

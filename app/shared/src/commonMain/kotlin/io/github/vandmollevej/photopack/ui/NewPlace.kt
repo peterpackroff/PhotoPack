@@ -134,7 +134,7 @@ internal fun NewPlaceBox(
     BigBox(
         title = stringResource(Res.string.places_new),
         onClose = onClose,
-        action = { ActionPill(stringResource(Res.string.places_save), onSave, enabled = ready) },
+        action = { ActionPill(stringResource(Res.string.places_save), onSave, enabled = ready, saving = state.working) },
     ) {
         Column(Modifier.fillMaxSize()) {
             Row(

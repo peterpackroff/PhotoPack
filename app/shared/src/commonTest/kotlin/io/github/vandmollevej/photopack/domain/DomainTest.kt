@@ -14,7 +14,7 @@ class DomainTest {
         assertEquals("May", album("05").title)
         assertEquals("04", album("Holiday/04").title)
         assertEquals("13", album("2026/13").title)
-        val months = listOf(album("2026/05"), album("2026/04")).sortedFor(AlbumSort.Name)
+        val months = listOf(album("2026/05"), album("2026/04")).sortedFor(AlbumOrder(AlbumSort.Name))
         assertEquals(listOf("April", "May"), months.map { it.title })
     }
 

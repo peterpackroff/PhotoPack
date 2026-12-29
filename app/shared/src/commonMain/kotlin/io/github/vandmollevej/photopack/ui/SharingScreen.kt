@@ -421,14 +421,18 @@ private fun WhoMayShare(services: AppServices) {
             is SharingResult.Failed -> failure = result
         }
     }
-    fun save(request: suspend () -> SharingResult<Unit>) {
+    // Which of the Save buttons is waiting for the server: "address" or the id of the folder.
+    var saving by remember { mutableStateOf<Any?>(null) }
+    fun save(button: Any, request: suspend () -> SharingResult<Unit>) {
         saved = false
         failure = null
+        saving = button
         scope.launch {
             when (val result = request()) {
                 is SharingResult.Ok -> saved = true
                 is SharingResult.Failed -> failure = result
             }
+            saving = null
         }
     }
 
@@ -437,7 +441,7 @@ private fun WhoMayShare(services: AppServices) {
         if (saved) Line(stringResource(Res.string.share_saved))
         Line(stringResource(Res.string.share_address))
         ShareField(address, { address = it }, Res.string.share_address)
-        PillButton(Res.string.share_save, { save { services.api.setPublicUrl(address.trim()) } }, Modifier.fillMaxWidth())
+        PillButton(Res.string.share_save, { save("address") { services.api.setPublicUrl(address.trim()) } }, Modifier.fillMaxWidth(), saving = saving == "address")
         Line(stringResource(Res.string.share_who_hint))
         folders.forEach { folder ->
             var users by remember(folder) { mutableStateOf(folder.users.joinToString(", ")) }
@@ -447,8 +451,9 @@ private fun WhoMayShare(services: AppServices) {
             ShareField(groups, { groups = it }, Res.string.share_groups)
             PillButton(
                 Res.string.share_save,
-                { save { services.api.setFolderGrant(folder.folderId, splitNames(users), splitNames(groups)) } },
+                { save(folder.folderId) { services.api.setFolderGrant(folder.folderId, splitNames(users), splitNames(groups)) } },
                 Modifier.fillMaxWidth(),
+                saving = saving == folder.folderId,
             )
         }
     }
