@@ -2242,9 +2242,19 @@ async function showAlbum(a) {
   closeLayer();
   const data = await fetching((main) => frame(main), 'squares', api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path)));
   showSet(albumTitle(a), data.items, showAlbums,
-    a.writable ? btn(t('Upload'), () => pickUpload(a)) : null,
-    round('share', t('Share'), () => { if (!data.items.length) throw new Error(t('There are no photos in this album.')); shareBox((state.marked.size ? [...state.marked] : data.items.map((p) => p.id)), state.marked.size ? null : a); }));
+    round('add', t('Add'), () => albumAddMenu(a, data.items)));
   takesDrops(currentMain, () => a);
+}
+
+// The plus of an open album: Upload, when it may be written to, and Share of the marked photos, or else the whole album.
+function albumAddMenu(a, items) {
+  const line = (label, run) => row('', label, () => { closeLayer(); return run(); });
+  dialog('',
+    a.writable ? line(t('Upload'), () => pickUpload(a)) : null,
+    line(t('Share'), () => {
+      if (!items.length) throw new Error(t('There are no photos in this album.'));
+      shareBox(state.marked.size ? [...state.marked] : items.map((p) => p.id), state.marked.size ? null : a);
+    }));
 }
 
 // ---- upload ----

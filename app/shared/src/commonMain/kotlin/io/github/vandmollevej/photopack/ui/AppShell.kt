@@ -275,7 +275,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         state.photos.filter { it.folderId in shared }
     }
     val albumsState by albums.state.collectAsState()
-    // The plus of an open album: the Upload button beside it, and where the plus is, so that the button can be put there.
+    // The plus of an open album: its buttons beside it, and where the plus is, so that they can be put there.
     var uploadOpen by remember { mutableStateOf(false) }
     var plusAt by remember { mutableStateOf(Offset.Zero) }
     var shellAt by remember { mutableStateOf(Offset.Zero) }
@@ -420,9 +420,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // A shared album has its own "New folder" at the top.
         tab == FooterTool.Albums && openShared != null -> null
         tab == FooterTool.Albums && openAlbum == null -> Res.string.album_new to PlusBox.NewAlbum
-        // In an open album that may be written to, the plus offers Upload beside it.
-        tab == FooterTool.Albums && albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable } ->
-            Res.string.plus to null
+        // In an open album the plus offers Upload, when it may be written to, and Share beside it.
+        tab == FooterTool.Albums -> Res.string.plus to null
         else -> null
     }
     // A pinned album shows the first photo it has now: photos get new ids when they are moved.
@@ -572,18 +571,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                 albumSortOpen = true
                             }
                         }
-                        // Shares the marked photos, or else the whole album.
-                        val noPhotos = stringResource(Res.string.team_album_no_photos)
-                        CircleButton(Symbols.Share, stringResource(Res.string.action_share), onClick = {
-                            if (albumsState.photos.isEmpty()) {
-                                actionMessage = noPhotos
-                            } else {
-                                sharingAlbum = if (selection.isSelecting) null else albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }
-                                sharing = if (selection.isSelecting) selection.ids else albumsState.photos.map { it.id }.toSet()
-                                selection = Selection()
-                                route = Route.Sharing
-                            }
-                        })
                         ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
@@ -878,8 +865,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
         }
 
-        // The plus of an open album: an invisible layer over everything, the plus included, so that any touch outside the
-        // Upload button only closes it.
+        // The plus of an open album: an invisible layer over everything, the plus included, so that any touch outside its
+        // buttons only closes it.
         val uploadAlbum = openAlbum
         if (uploadOpen && uploadAlbum != null) {
             Box(
@@ -889,17 +876,40 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     onClick = { uploadOpen = false },
                 ),
             )
-            PillButton(
-                Res.string.album_upload,
-                onClick = {
-                    uploadOpen = false
-                    uploadTo = uploadAlbum
-                    openPicker()
-                },
-                modifier = Modifier
+            val noPhotos = stringResource(Res.string.team_album_no_photos)
+            Column(
+                Modifier
                     .offset { IntOffset((plusAt.x - shellAt.x + (CircleSize + 12.dp).toPx()).roundToInt(), (plusAt.y - shellAt.y).roundToInt()) }
                     .width(ButtonWidth),
-            )
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable }) {
+                    PillButton(
+                        Res.string.album_upload,
+                        onClick = {
+                            uploadOpen = false
+                            uploadTo = uploadAlbum
+                            openPicker()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                // Shares the whole album; marked photos are shared from the plus box.
+                PillButton(
+                    Res.string.action_share,
+                    onClick = {
+                        uploadOpen = false
+                        if (albumsState.photos.isEmpty()) {
+                            actionMessage = noPhotos
+                        } else {
+                            sharingAlbum = albumsState.albums.firstOrNull { it.folderId == uploadAlbum.folderId && it.path == uploadAlbum.path }
+                            sharing = albumsState.photos.map { it.id }.toSet()
+                            route = Route.Sharing
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         if (!sortOpen) sortPart = SortPart.All
