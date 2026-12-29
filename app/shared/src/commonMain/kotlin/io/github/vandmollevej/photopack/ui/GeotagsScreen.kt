@@ -102,6 +102,7 @@ import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.places_fold
 import io.github.vandmollevej.photopack.resources.places_new
 import io.github.vandmollevej.photopack.resources.places_unfold
+import io.github.vandmollevej.photopack.resources.search_filter
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.StringResource
@@ -186,6 +187,16 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                     icon = if (onMap) SearchSymbols.ListBulleted else Symbols.LocationOn,
                 )
             }
+        } else if (state.open != null && !picking && !pickingPeriod) {
+            // The period of the photos of a place is chosen with the filter at the top.
+            {
+                CircleButton(
+                    SearchSymbols.FilterList,
+                    stringResource(Res.string.search_filter),
+                    onClick = { pickingPeriod = true },
+                    selected = state.period != null,
+                )
+            }
         } else {
             null
         },
@@ -247,7 +258,6 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 services = services,
                 selection = selection,
                 onSelectionChange = { selection = it },
-                onPickPeriod = { pickingPeriod = true },
                 onChoosePlace = { place ->
                     controller.choosePlace(place)
                     selection = Selection() // as with the period: only what is shown can be marked
@@ -524,7 +534,6 @@ private fun PlaceOfPhotos(
     services: AppServices,
     selection: Selection,
     onSelectionChange: (Selection) -> Unit,
-    onPickPeriod: () -> Unit,
     onChoosePlace: (String?) -> Unit,
     onSetPlace: () -> Unit,
     onClear: () -> Unit,
@@ -546,14 +555,11 @@ private fun PlaceOfPhotos(
                     color = PhotoPackColors.Brown,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextPill(state.period?.text ?: stringResource(Res.string.geotags_all_time), onClick = onPickPeriod)
-                if (cities.isNotEmpty()) {
-                    TextPill(
-                        open.place ?: stringResource(Res.string.geotags_all_places),
-                        onClick = { onChoosePlace(next(cities, open.place)) },
-                    )
-                }
+            if (cities.isNotEmpty()) {
+                TextPill(
+                    open.place ?: stringResource(Res.string.geotags_all_places),
+                    onClick = { onChoosePlace(next(cities, open.place)) },
+                )
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {

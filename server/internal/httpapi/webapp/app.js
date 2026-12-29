@@ -121,10 +121,10 @@ function forget() {
   cookie('', '; Max-Age=0');
 }
 // The bottom of every screen is kept for buttons, on a bar, always at the same place. The buttons of the row at the top
-// are moved down to it; Back, Close, the search fields and the choice of tabs stay where they are.
+// are moved down to it; Back, Close, the search fields, the choice of tabs and a button marked 'top' stay where they are.
 function dock(root) {
   const bar = h('div.bar');
-  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== 'Back' && b.title !== 'Close') bar.append(b); });
+  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== 'Back' && b.title !== 'Close' && !b.classList.contains('top')) bar.append(b); });
   root.querySelectorAll(':scope > .sub').forEach((s) => { if (!s.querySelector('button, input, h2')) s.remove(); });
   root.append(bar);
   const head = root.querySelector(':scope > .sel, :scope > .selhost > .sel');
@@ -892,8 +892,10 @@ async function showPlace(country, place, from, to) {
   const nextCity = () => { const i = cities.findIndex((c) => c.name === place); return showPlace(country, i + 1 < cities.length ? cities[i + 1].name : undefined, from, to); };
   // These come with the marking, as in the app.
   const picked = (b) => { b.classList.add('selonly'); return b; };
+  const filter = round('filter_list', 'Filter', period, !!(from || to));
+  filter.classList.add('top');
   showSet(country ? country.name : 'No place', data.items, showPlaces,
-    btn(from || to ? (from || '') + ' – ' + (to || '') : 'All time', period, true), cities.length ? btn(place || 'All places', nextCity, true) : null,
+    filter, cities.length ? btn(place || 'All places', nextCity, true) : null,
     picked(btn('Select all', () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true)), picked(btn('Set place', () => placeBox(marked(), again))),
     picked(btn('Remove place', () => change('clear'), true)), picked(btn('Reset place', () => change('reset'), true)));
 }
