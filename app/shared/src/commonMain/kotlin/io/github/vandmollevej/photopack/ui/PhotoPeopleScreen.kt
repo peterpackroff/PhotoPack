@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -42,6 +46,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.max
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.Person
@@ -120,8 +127,13 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
         }
     }
 
-    BoxOverlay(onBack, title = stringResource(Res.string.viewer_add_person)) {
-        Box(Modifier.fillMaxWidth().height(PictureHeight), contentAlignment = Alignment.Center) {
+    // The window in its full height: the large picture, the names in a list that rolls, the name field at the bottom
+    // (the owner chose this from the sketches, 2026-12-29).
+    BoxOverlay(onBack, title = stringResource(Res.string.viewer_add_person), scrolls = false, tall = true) {
+      BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val pictureHeight = minOf(PictureHeight, maxHeight * 0.6f)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(pictureHeight).clipToBounds(), contentAlignment = Alignment.Center) {
             if (picture.loading) {
                 val shape = if (photo.width > 0 && photo.height > 0) Modifier.aspectRatio(photo.width.toFloat() / photo.height) else Modifier.fillMaxSize()
                 Box(shape.loadingGradient(true))
@@ -129,8 +141,13 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
             picture.image?.let { bitmap ->
                 // Two fingers pinch and move the picture, a double tap zooms in and out again; one finger still taps a face
                 // or drags a frame, also while zoomed in.
-                var zoom by remember { mutableStateOf(1f) }
-                var shift by remember { mutableStateOf(Offset.Zero) }
+                // The picture whole inside its place; it starts zoomed so far that it fills the place.
+                val ratio = bitmap.width.toFloat() / bitmap.height
+                val whole = if (ratio > maxWidth / maxHeight) DpSize(maxWidth, maxWidth / ratio) else DpSize(maxHeight * ratio, maxHeight)
+                val fill = max(maxWidth / whole.width, maxHeight / whole.height).coerceIn(1f, MaxZoom)
+                val wholePx = with(LocalDensity.current) { Size(whole.width.toPx(), whole.height.toPx()) }
+                var zoom by remember(fill) { mutableStateOf(fill) }
+                var shift by remember(fill) { mutableStateOf(Offset.Zero) }
                 var sharp by remember { mutableStateOf<ImageBitmap?>(null) }
                 LaunchedEffect(zoom > 1f) {
                     if (zoom > 1f && sharp == null) sharp = services.thumbnails.sharp(photo.id, photo.turn, photo.heic)
@@ -138,20 +155,19 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                 val faceTags by rememberUpdatedState(tags)
                 Box(
                     Modifier
-                        .aspectRatio(bitmap.width.toFloat() / bitmap.height)
-                        .clipToBounds()
-                        .pointerInput(Unit) {
+                        .fillMaxSize()
+                        .pointerInput(wholePx, fill) {
                             val middle = Offset(size.width / 2f, size.height / 2f)
                             // Where a touch is on the picture itself, in shares of it.
                             fun spot(at: Offset): Offset {
-                                val local = (at - middle - shift) / zoom + middle
-                                return Offset((local.x / size.width).coerceIn(0f, 1f), (local.y / size.height).coerceIn(0f, 1f))
+                                val local = (at - middle - shift) / zoom
+                                return Offset((local.x / wholePx.width + 0.5f).coerceIn(0f, 1f), (local.y / wholePx.height + 0.5f).coerceIn(0f, 1f))
                             }
-                            // The picture always covers its place.
+                            // A picture larger than its place always covers it.
                             fun show(to: Float, moved: Offset) {
                                 zoom = to
-                                val x = size.width * (to - 1f) / 2f
-                                val y = size.height * (to - 1f) / 2f
+                                val x = max(0f, (wholePx.width * to - size.width) / 2f)
+                                val y = max(0f, (wholePx.height * to - size.height) / 2f)
                                 shift = Offset(moved.x.coerceIn(-x, x), moved.y.coerceIn(-y, y))
                             }
                             // Zooms so that what is under [at] stays there.
@@ -197,7 +213,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                                 if (two || dragged) return@awaitEachGesture
                                 if (time - lastTap < viewConfiguration.doubleTapTimeoutMillis && (from - lastAt).getDistance() < viewConfiguration.touchSlop * 3) {
                                     lastTap = 0L
-                                    if (zoom > 1f) show(1f, Offset.Zero) else zoomAt(from, DoubleTapZoom, Offset.Zero)
+                                    if (zoom > 1f) show(1f, Offset.Zero) else zoomAt(from, (fill * DoubleTapZoom).coerceAtMost(MaxZoom), Offset.Zero)
                                 } else {
                                     lastTap = time
                                     lastAt = from
@@ -210,9 +226,10 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                                 }
                             }
                         },
+                    contentAlignment = Alignment.Center,
                 ) {
                   Box(
-                      Modifier.fillMaxSize().graphicsLayer {
+                      Modifier.requiredSize(whole).graphicsLayer {
                           scaleX = zoom
                           scaleY = zoom
                           translationX = shift.x
@@ -235,8 +252,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                 }
             }
         }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
-            Text(message ?: stringResource(Res.string.people_on_photo_hint), color = PhotoPackColors.Brown, modifier = TextSides)
+            message?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
             // Those who are on the photo already; a tap takes one off again.
             val named = tags.filter { it.name != null }
             if (named.isNotEmpty()) {
@@ -261,16 +277,12 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
             }
             // The suggestions are the names that hold what is typed.
             val matching = known.filter { it.name.orEmpty().contains(name.trim(), ignoreCase = true) }
-            if (matching.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2),
-                    verticalArrangement = Arrangement.spacedBy(EdgePadding / 2),
-                ) {
-                    matching.forEach { person ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
-                            FaceCircle(person.coverFaceId, faces, Modifier.size(NameHeight))
-                            QuietTextPill(person.name.orEmpty(), { add(person.name.orEmpty()) }, Modifier.widthIn(min = PersonPillWidth), enabled = !busy, height = NameHeight)
-                        }
+            // One name on each line; the list alone rolls.
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
+                items(matching, key = { it.id }) { person ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
+                        FaceCircle(person.coverFaceId, faces, Modifier.size(NameHeight))
+                        QuietTextPill(person.name.orEmpty(), { add(person.name.orEmpty()) }, Modifier.weight(1f), enabled = !busy, height = NameHeight)
                     }
                 }
             }
@@ -282,11 +294,12 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                 TextPill(stringResource(Res.string.people_on_photo_add), { add(name) }, Modifier.widthIn(min = PersonPillWidth), enabled = !busy)
             }
         }
+      }
     }
 }
 
 private val PersonPillWidth = 120.dp
-private val PictureHeight = 260.dp
+private val PictureHeight = 360.dp
 
 /** The same limits as the large view of a photo. */
 private const val MaxZoom = 5f

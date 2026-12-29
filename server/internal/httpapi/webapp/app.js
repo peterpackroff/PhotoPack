@@ -3205,7 +3205,7 @@ async function peopleOnPhoto(p, added) {
   const marks = h('div.marks');
   const zoomed = h('div.zoom', null, img, marks);
   const stage = h('div.marking-pic.zoomable', null, zoomed);
-  const names = h('div.chips'), known = h('div.chips');
+  const names = h('div.chips'), known = h('div.people-list');
   const name = field(t('Name'));
   const show = () => {
     const boxes = tags.filter((t) => t.box.w > 0).map((t) => { const d = h('div.frame' + (t.face_id === face ? '.on' : ''), { title: t.name || '' }); place(d, t.box); return d; });
@@ -3223,13 +3223,13 @@ async function peopleOnPhoto(p, added) {
   };
   // Zoom: a pinch or the wheel, a double tap in and out again, and two fingers (or the right button) move the zoomed
   // picture; one finger or the left button still taps a face or drags a frame.
-  let zoom = 1, x = 0, y = 0, sharp = false, from = null, tapped = null, panned = null;
+  let zoom = 1, x = 0, y = 0, filled = 1, started = false, sharp = false, from = null, tapped = null, panned = null;
   const fingers = new Map();
   const zoomTo = (to, cx, cy, dx = 0, dy = 0) => {
     // What is under (cx, cy) stays there, and the picture always covers its place.
     const r = stage.getBoundingClientRect(), mx = cx - r.left - r.width / 2, my = cy - r.top - r.height / 2;
     to = clamp(to, 1, 5);
-    const w = r.width * (to - 1) / 2, ht = r.height * (to - 1) / 2;
+    const w = Math.max(0, (img.clientWidth * to - r.width) / 2), ht = Math.max(0, (img.clientHeight * to - r.height) / 2);
     x = clamp(mx - (mx - x) * to / zoom + dx, -w, w);
     y = clamp(my - (my - y) * to / zoom + dy, -ht, ht);
     zoom = to;
@@ -3240,6 +3240,14 @@ async function peopleOnPhoto(p, added) {
     sharp = true;
     sharpUrl(p).then((u) => { const next = new Image(); next.src = u; return next.decode().then(() => { if (img.isConnected) img.src = u; }); }).catch(() => {});
   };
+  // The picture starts zoomed so far that it fills its place.
+  new ResizeObserver(() => {
+    if (started || !img.clientWidth || !stage.clientWidth) return;
+    started = true;
+    filled = clamp(Math.max(stage.clientWidth / img.clientWidth, stage.clientHeight / img.clientHeight), 1, 5);
+    const r = stage.getBoundingClientRect();
+    zoomTo(filled, r.left + r.width / 2, r.top + r.height / 2);
+  }).observe(img);
   stage.onwheel = (e) => { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / (e.ctrlKey ? 100 : 500)), e.clientX, e.clientY); };
   stage.oncontextmenu = (e) => e.preventDefault();
   const pair = () => { const [m, n] = [...fingers.values()]; return { d: Math.hypot(m.x - n.x, m.y - n.y), x: (m.x + n.x) / 2, y: (m.y + n.y) / 2 }; };
@@ -3273,7 +3281,7 @@ async function peopleOnPhoto(p, added) {
     if (dragged) return;
     if (tapped && e.timeStamp - tapped.at < 300 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30) {
       tapped = null;
-      zoomTo(zoom > 1 ? 1 : 2, e.clientX, e.clientY);
+      zoomTo(zoom > 1 ? 1 : filled * 2, e.clientX, e.clientY);
       return;
     }
     tapped = { at: e.timeStamp, x: e.clientX, y: e.clientY };
@@ -3289,10 +3297,11 @@ async function peopleOnPhoto(p, added) {
   picture(thumb(p.id, 'large')).then((u) => { img.onload = null; img.src = u; img.classList.remove('wait'); }).catch((e) => say(e.message));
   await load();
   const people = await api('GET', 'people?limit=500');
-  known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip.person', { onclick: act(() => add(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), x.name)));
+  known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.person-row', { onclick: act(() => add(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), h('span.chip', null, x.name))));
   match();
-  dialog(t('Add person'), h('div.tagger', null, stage, h('p', null, t('Tap a face or drag a frame, then choose a name.')), names, known,
-    h('div.tools', null, name, btn(t('+ Add'), () => add(name.value)))));
+  // The window in its full height: the large picture, the names in a list that rolls, the name field at the bottom.
+  dialog(t('Add person'), h('div.tagger', null, stage, names, known,
+    h('div.tools', null, name, btn(t('+ Add'), () => add(name.value))))).classList.add('full', 'add-person');
 }
 
 const FILTERS = [['Original', 1, 1, 1], ['B&W', 1, 1, 1, true], ['Warm', 1.1, 1, 0.9], ['Cool', 0.9, 1, 1.1]];
