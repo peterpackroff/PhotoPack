@@ -126,8 +126,8 @@ internal class FooterDrag {
         val dragged = item ?: return null
         val inColumn = at.x <= column.right + reach && at.y >= column.top - reach && at.y <= column.bottom + reach
         if (!inColumn) return null
-        // The places for functions come first; the empty ones of them are above the buttons. The albums are below.
-        val first = if (dragged is FooterItem.Tool) toolRows(footer) - footer.tools.size else toolRows(footer)
+        // The functions stand at the top and the albums right below them; the free places are under them all.
+        val first = if (dragged is FooterItem.Tool) 0 else footer.tools.size
         return footer.spot(dragged, (at.y - column.top + gap / 2) / pitch - first)
     }
 
@@ -139,6 +139,13 @@ internal class FooterDrag {
         if (spot != null) return footer.drop(dragged, spot)
         return if (footer.items.any { it.key == dragged.key }) footer.remove(dragged.key) else footer
     }
+}
+
+/** The row of [item] in [column]: the functions from the top, then the albums with no room between. */
+private fun rowOf(item: FooterItem, column: Footer): Int = if (item is FooterItem.Tool) {
+    column.tools.indexOfFirst { it.key == item.key }
+} else {
+    column.tools.size + column.albums.indexOfFirst { it.key == item.key }
 }
 
 /** The places for functions while the column is edited: those in use and, while there is room, a free one. */
@@ -239,8 +246,8 @@ private fun Modifier.dashedCircle(color: Color): Modifier = drawBehind {
 
 /**
  * The buttons of the left column below the burger button. A tap chooses one, holding it starts editing the column. While it
- * is edited the buttons shake and have a cross that takes them away, the free places are dashed circles (so the column
- * moves up by the places for the albums), and a dragged button shows where it lands: between two buttons they move apart
+ * is edited the buttons shake and have a cross that takes them away, the free places are dashed circles below the
+ * buttons (so the column moves up by the free places), and a dragged button shows where it lands: between two buttons they move apart
  * round a blue dashed circle; on top of one, that one shrinks inside a blue dashed circle.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -259,10 +266,7 @@ internal fun FooterStack(
     onRemove: (String) -> Unit,
     onDrop: () -> Unit,
 ) {
-    val tools = footer.tools.size
-    val albums = footer.albums.size
-    val functionRows = if (editing) toolRows(footer) else tools
-    val rows = functionRows + if (editing) MAX_ALBUMS else albums
+    val rows = if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
 
     val dragged = if (editing) drag.item else null
     val spot = if (dragged == null) null else drag.spot(footer, reach)
@@ -272,11 +276,6 @@ internal fun FooterStack(
         footer.group(dragged).getOrNull(spot.index)?.key?.takeIf { it != dragged.key }
     } else {
         null
-    }
-    fun rowOf(item: FooterItem, column: Footer): Int = if (item is FooterItem.Tool) {
-        functionRows - column.tools.size + column.tools.indexOfFirst { it.key == item.key }
-    } else {
-        functionRows + column.albums.indexOfFirst { it.key == item.key }
     }
     // The row of the blue circle: the room made for the dragged button, or the button it replaces.
     val target = when {
@@ -392,6 +391,8 @@ internal fun FooterEditor(
     onAdd: (FooterItem) -> Unit,
     onDrop: () -> Unit,
     onDone: () -> Unit,
+    /** What stands where the albums would, while there are none to show. */
+    noAlbums: (@Composable (Modifier) -> Unit)? = null,
 ) {
     var search by remember { mutableStateOf("") }
     // What the filter has chosen to list: the albums to begin with.
@@ -451,15 +452,23 @@ internal fun FooterEditor(
             // A shortcut that can be tapped into the column, or held and dragged to a place in it.
             @Composable
             fun Modifier.shortcut(item: FooterItem) = draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) }
-            ShortcutGrid(listed, "", albums, found, thumbnails, faces, sort, Modifier.weight(1f)) { Modifier.shortcut(it) }
+            if (listed == SearchKind.Albums && noAlbums != null) {
+                noAlbums(Modifier.weight(1f).fillMaxWidth())
+            } else {
+                ShortcutGrid(listed, "", albums, found, thumbnails, faces, sort, Modifier.weight(1f)) { Modifier.shortcut(it) }
+            }
             PillButton(Res.string.footer_done, onDone, Modifier.fillMaxWidth())
         }
         if (searchOpen && !filterOpen) {
             // Beside the left column, which stays in use: what is found can be dragged into it.
             Box(Modifier.padding(start = EdgePadding + CircleSize)) {
                 AlbumSearchBox(search, { search = it }, kind, onFilter = { filterOpen = true }, onClose = closeSearch) { modifier ->
-                    ShortcutGrid(kind ?: SearchKind.Albums, search, albums, found, thumbnails, faces, sort, modifier) { item ->
-                        Modifier.draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) }
+                    if ((kind ?: SearchKind.Albums) == SearchKind.Albums && noAlbums != null) {
+                        noAlbums(modifier)
+                    } else {
+                        ShortcutGrid(kind ?: SearchKind.Albums, search, albums, found, thumbnails, faces, sort, modifier) { item ->
+                            Modifier.draggedAs(item, drag, afterHold = true, onDrop).clickable(role = Role.Button) { onAdd(item) }
+                        }
                     }
                 }
             }

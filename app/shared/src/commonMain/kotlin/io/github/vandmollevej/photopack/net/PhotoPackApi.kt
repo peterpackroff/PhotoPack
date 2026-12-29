@@ -367,9 +367,17 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         path: String,
         query: List<Pair<String, String>> = emptyList(),
         body: String? = null,
+        /** For an answer the server is long in making. */
+        slow: Boolean = false,
     ): Pair<Int, ByteArray>? = try {
         val response = http.request(base + path) {
             this.method = method
+            if (slow) {
+                timeout {
+                    requestTimeoutMillis = SLOW_MILLIS
+                    socketTimeoutMillis = SLOW_MILLIS
+                }
+            }
             header(HttpHeaders.Cookie, "id=${session.sid}")
             session.synoToken?.let { header("X-SYNO-TOKEN", it) }
             query.forEach { (name, value) -> parameter(name, value) }
@@ -410,6 +418,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     companion object {
         /** The most the server gives in one page. */
         const val PAGE_SIZE = 500
+        private const val SLOW_MILLIS = 180_000L
 
         /** How long an upload may stand still before it is given up. */
         private const val UPLOAD_SILENCE_MILLIS = 120_000L

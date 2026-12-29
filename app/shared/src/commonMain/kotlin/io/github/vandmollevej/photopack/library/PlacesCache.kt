@@ -1,7 +1,9 @@
 package io.github.vandmollevej.photopack.library
 
+import io.github.vandmollevej.photopack.domain.Album
 import io.github.vandmollevej.photopack.net.MapPoint
 import io.github.vandmollevej.photopack.net.PlacesSummary
+import io.github.vandmollevej.photopack.net.parseAlbums
 import io.github.vandmollevej.photopack.net.parseMapPoint
 import io.github.vandmollevej.photopack.net.parsePlaces
 import kotlinx.serialization.json.Json
@@ -20,6 +22,13 @@ class PlacesCache(private val files: FileStore, private val owner: String) {
         runCatching { (Json.parseToJsonElement(text) as JsonArray).mapNotNull(::parseMapPoint) }.getOrNull()
     }
 
+    /** The list of albums is kept the same way, for the Albums tab and the editor of the left column. */
+    fun albums(): List<Album>? = read(ALBUMS)?.let { text ->
+        runCatching { parseAlbums(Json.parseToJsonElement(text)) }.getOrNull()
+    }
+
+    fun keepAlbums(text: String) = write(ALBUMS, text)
+
     fun keepSummary(text: String) = write(SUMMARY, text)
 
     fun keepPoints(text: String) = write(POINTS, text)
@@ -27,6 +36,7 @@ class PlacesCache(private val files: FileStore, private val owner: String) {
     fun clear() {
         files.delete(SUMMARY)
         files.delete(POINTS)
+        files.delete(ALBUMS)
     }
 
     private fun read(name: String): String? {
@@ -41,5 +51,6 @@ class PlacesCache(private val files: FileStore, private val owner: String) {
     private companion object {
         const val SUMMARY = "places.json"
         const val POINTS = "places-map.json"
+        const val ALBUMS = "albums.json"
     }
 }
