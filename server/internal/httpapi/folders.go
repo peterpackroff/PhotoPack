@@ -275,7 +275,9 @@ func (s *Server) attachPrivate(ctx context.Context, u access.User) {
 	if id, err := s.deps.Store.UserFolder(ctx, u.ID); err != nil || id != "" {
 		return
 	}
-	if c, ok := s.deps.Private.(FolderChooser); ok && c.ExistingFolder(u) == "" && c.CanChoose(ctx, u) {
+	// A user who has been through the setup will not be asked again, and gets the folder in PhotoPack's own share.
+	done, _ := s.deps.Store.Meta(ctx, setupDoneKey(u))
+	if c, ok := s.deps.Private.(FolderChooser); ok && done == "" && c.ExistingFolder(u) == "" && c.CanChoose(ctx, u) {
 		return
 	}
 	dir, err := s.deps.Private.PrivateFolder(ctx, u)
