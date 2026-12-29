@@ -34,9 +34,11 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .center .field,.center>.btn{width:320px;max-width:100%}
 .center p{margin:0;max-width:420px;text-align:center}
 .center .end{margin-top:auto;width:320px;max-width:100%;display:flex;flex-direction:column}
+.center label.remember{width:320px;max-width:100%;margin-bottom:16px}
 .row{display:flex;gap:4px;margin-bottom:4px}
 .squares{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell,170px),1fr));gap:4px;margin-bottom:4px}
 .squares.tight{gap:0;margin:0}
+h4.ruled{display:flex;align-items:center;gap:12px;margin:16px 0 12px;font-weight:400}h4.ruled::before{content:'';flex:1;border-top:1px solid #E0D0C0}h4.ruled::after{content:'';width:16px;border-top:1px solid #E0D0C0}
 .periods h2{text-align:right;font-weight:400;margin:16px 0 12px}
 .per{display:flex;flex-direction:row-reverse;flex-wrap:wrap;gap:4px}
 .per .ph{flex:0 0 calc((100% - (var(--n) - 1) * 4px) / var(--n));aspect-ratio:1}
@@ -88,8 +90,8 @@ hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
 .card{border:1px solid #E0D0C0;border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:none;text-align:left;font-size:16px;flex:none}
 .link{color:#0255C9}
-.strip{display:flex;gap:2px;justify-content:center;padding:8px 0 12px;flex:none;overflow:hidden}
-.strip .ph{width:36px;height:56px;flex:none}.strip .ph.cur{width:48px;margin:0 8px}.strip .mark{display:none}
+.strip{display:flex;gap:2px;justify-content:center;align-items:center;padding:0 0 16px;flex:none;overflow:hidden}
+.strip .ph{width:48px;height:64px;flex:none}.strip .ph.cur{width:60px;height:80px;border:3px solid #0255C9;margin:0 8px}.strip .mark{display:none}
 .vbar{display:flex;justify-content:center;gap:16px;padding:0 0 16px;flex:none}
 .vbar svg{width:28px;height:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -194,3 +196,13 @@ main.pages .icons>*{scroll-snap-align:start}
 .cell.gone .c{z-index:1}
 button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;text-decoration:underline;text-align:left}
 .marks{display:flex;gap:24px;padding:12px 24px 0;flex:none}.marks>span{display:flex;flex-direction:column;align-items:center;gap:4px}.placepic{border-radius:50%;object-fit:cover;flex:none;display:block}.marks .c{overflow:hidden}
+.recycle .purge{display:block;margin:24px 0 0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.drop.sorts{width:max-content}.sorts .r{gap:12px}.sorts .r b{width:24px}
+/* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
+#page{position:relative}
+#page>header:not(.sel):has(+.me+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
+#page>header:not(.sel):has(+.me+main)::before,#page>header:not(.sel):has(+.me+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:96px;z-index:-1;pointer-events:none}
+#page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(#000 54px,transparent);-webkit-mask-image:linear-gradient(#000 54px,transparent)}
+#page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C66 54px,#62200C00)}
+#page>header:not(.sel)+.me+main{padding-top:72px;scroll-padding-top:72px}

@@ -28,10 +28,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +73,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.MonthNames
 import io.github.vandmollevej.photopack.domain.Photo
@@ -111,6 +115,10 @@ fun PhotoOverview(
     onJumped: () -> Unit = {},
     /** Full lines that stand above the photos and scroll with them, such as the albums inside an album. */
     top: List<@Composable () -> Unit> = emptyList(),
+    /** Each title stands in a dividing line, as in the photos of a place. */
+    ruledTitles: Boolean = false,
+    /** Room above the first photo, for a list that goes on under the status bar and the top buttons. */
+    topPadding: Dp = 0.dp,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
@@ -125,7 +133,7 @@ fun PhotoOverview(
         }
     }
     val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
-    val padding = PaddingValues(start = 8.dp, end = 8.dp, bottom = bottomPadding)
+    val padding = PaddingValues(start = 8.dp, top = topPadding, end = 8.dp, bottom = bottomPadding)
     val drag = remember { DragMarking<String>() }
     val ordered = remember(sections) { sections.flatMap { section -> section.photos.map { it.id } } }
     val cell: @Composable (Photo) -> Unit = { photo ->
@@ -181,7 +189,7 @@ fun PhotoOverview(
                     }
                     sections.forEach { section ->
                         if (section.key != OneRun) {
-                            item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key) }
+                            item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key, ruledTitles) }
                         }
                         items(section.photos, key = { it.id }) { cell(it) }
                     }
@@ -203,7 +211,7 @@ fun PhotoOverview(
                     }
                     sections.forEach { section ->
                         if (section.key != OneRun) {
-                            item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key) }
+                            item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key, ruledTitles) }
                         }
                         gridItems(section.photos, key = { it.id }) { cell(it) }
                     }
@@ -213,7 +221,7 @@ fun PhotoOverview(
         }
         // A list that begins with albums has their scroll bar.
         if (top.isNotEmpty() && mode != ViewMode.ActualSize && mode != ViewMode.Adapted) {
-            ScrollBar(gridState, Modifier.matchParentSize().padding(bottom = bottomPadding))
+            ScrollBar(gridState, Modifier.matchParentSize().padding(top = topPadding, bottom = bottomPadding))
         }
     }
 }
@@ -245,7 +253,34 @@ private fun sectionTitle(key: String): String =
     if (key.length == 7) "${MonthNames[key.substring(5).toInt() - 1]} ${key.take(4)}" else key
 
 @Composable
-private fun DayTitle(day: String) {
+private fun DayTitle(day: String, ruled: Boolean = false) {
+    if (ruled) {
+        // The grid runs from the right; the line is drawn from the left, with the title near its right end.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.weight(1f).height(1.dp).background(PhotoPackColors.Edge))
+                Text(sectionTitle(day), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodyLarge)
+                Box(Modifier.size(width = 16.dp, height = 1.dp).background(PhotoPackColors.Edge))
+            }
+        }
+        return
+    }
+    // The title of a year or a month (keys of 4 and 7 characters) stands at the left, with air above it and close to its
+    // own pictures. The 4 dp between the items of the grid is part of both distances.
+    if (day.length < 10) {
+        Text(
+            sectionTitle(day),
+            color = PhotoPackColors.Brown,
+            textAlign = TextAlign.Left,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+            modifier = Modifier.fillMaxWidth().absolutePadding(left = 8.dp, top = 20.dp),
+        )
+        return
+    }
     Text(
         sectionTitle(day),
         color = PhotoPackColors.Brown,

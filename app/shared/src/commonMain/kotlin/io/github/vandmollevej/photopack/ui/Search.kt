@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.text.input.VisualTransformation
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.resources.sort_name
@@ -144,7 +147,8 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 @Composable
 internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding - (CircleSize - TopButtonSize) / 2),
+        // Right under the status bar, as the iPhone's own buttons stand (the owner, 2026-12-29).
+        modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
@@ -532,6 +536,41 @@ internal fun SortBox(orders: List<Pair<String, Boolean>>, onChoose: (Int) -> Uni
     BoxOverlay(onDismiss, cross = false) {
         Column(Modifier.fillMaxWidth()) {
             orders.forEachIndexed { index, (name, chosen) -> MenuRow(name, chosen = chosen) { onChoose(index) } }
+        }
+    }
+}
+
+/**
+ * The box of the sort icon, only as wide as its words and under the button, with no cross and no ticks: an arrow stands
+ * at the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
+ */
+@Composable
+internal fun ArrowSortBox(orders: List<String>, chosen: Int, ascending: Boolean, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
+        Column(
+            Modifier
+                .align(Alignment.TopEnd)
+                .safeDrawingPadding()
+                .padding(top = EdgePadding * 2 + TopButtonSize, end = EdgePadding)
+                .width(IntrinsicSize.Max)
+                .clip(BoxShape)
+                .background(PhotoPackColors.Cream)
+                .border(1.dp, PhotoPackColors.Edge, BoxShape)
+                .padding(EdgePadding),
+        ) {
+            orders.forEachIndexed { index, name ->
+                Row(
+                    Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button) { onChoose(index) }.semantics { selected = index == chosen },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(name, color = PhotoPackColors.Brown, maxLines = 1, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(TopIconSize)) {
+                        if (index == chosen) Icon(if (ascending) SearchSymbols.ArrowUp else SearchSymbols.ArrowDown, contentDescription = null, tint = PhotoPackColors.Brown)
+                    }
+                }
+            }
         }
     }
 }
