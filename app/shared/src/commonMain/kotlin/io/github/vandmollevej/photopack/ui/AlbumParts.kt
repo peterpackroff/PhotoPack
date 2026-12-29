@@ -130,9 +130,26 @@ internal fun AlbumGrid(
     }
 }
 
+/** The albums of [AlbumGrid] as rows of two, for a list that goes on with photos under them. */
+internal fun albumRows(albums: List<Album>, thumbnails: ThumbnailLoader<ImageBitmap>, onOpen: (Album) -> Unit): List<@Composable () -> Unit> =
+    albums.chunked(2).map { pair ->
+        @Composable {
+            // The grid of photos keeps 8 dp to each side and 4 dp between rows; the albums keep what [AlbumGrid] has.
+            Row(
+                Modifier.fillMaxWidth().padding(start = EdgePadding - 8.dp, end = EdgePadding - 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                pair.forEach { album ->
+                    AlbumTile(album, thumbnails, Modifier.weight(1f).clickable(role = Role.Button) { onOpen(album) })
+                }
+                if (pair.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+    }
+
 /** A thumb at the right edge that shows how far down the list is, and can be dragged to move fast through it. */
 @Composable
-private fun ScrollBar(state: LazyGridState, modifier: Modifier) {
+internal fun ScrollBar(state: LazyGridState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopEnd) {
         val total = state.layoutInfo.totalItemsCount
