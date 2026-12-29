@@ -67,9 +67,7 @@
     <string name="training_name_hint">Navn</string>
     <string name="training_save">Gem</string>
     <string name="training_skip">Spring over</string>
-    <string name="training_ignore_person">Ignorer person</string>
-    <string name="training_ignore_note">Vær opmærksom på, at denne person ignoreres for altid og ikke bliver foreslået igen.</string>
-    <string name="training_ignore_question">Ignorer denne person?</string>
+    <string name="training_ignore_person">Ignorer person for altid</string>
     <string name="check_is_this">Er det %1$s?</string>
     <string name="check_faces">Tjek ansigter</string>
     <string name="check_swipe">Swipe ansigter</string>

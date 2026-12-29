@@ -47,7 +47,7 @@ data class PeopleStatus(
 )
 
 /** A named person that a group of faces looks like. */
-data class NameSuggestion(val personId: String, val name: String, val similarity: Double)
+data class NameSuggestion(val personId: String, val name: String, val similarity: Double, val coverFaceId: String? = null)
 
 /** A group of faces that nobody has named, to ask the user about: up to five of its faces, and who it may be. */
 data class TrainingItem(
@@ -135,6 +135,7 @@ private fun parseTraining(e: JsonElement): TrainingItem? {
             personId = so["person_id"].asText() ?: return@mapNotNull null,
             name = so["name"].asText().orEmpty(),
             similarity = (so["similarity"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+            coverFaceId = so["cover_face_id"].asText()?.ifEmpty { null },
         )
     }
     return TrainingItem(

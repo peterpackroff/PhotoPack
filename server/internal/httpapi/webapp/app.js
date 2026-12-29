@@ -1583,12 +1583,14 @@ async function showTraining() {
       // The first face opens the whole photo, to point at or draw around the right face; the others are taken out.
       ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: item.photo_id, name: '' }, async (tag) => { if (tag.face_id !== id) await api('POST', 'faces/' + id + '/unassign'); await showTraining(); })) }
       : { title: t('Not the same person: take this face out'), onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
+    item.suggestions.length ? h('div.sugs', null, item.suggestions.map((s) => h('div.sug', null,
+      h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
+      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
     name,
     h('div.tools', null, btn(t('Save'), () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
-    h('div.tools', null, item.suggestions.map((s) => h('div.tools', null, btn(s.name, () => save(s.name), true), btn(t('Not {0}', s.name), async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }, true)))),
-    // Alone at the bottom, away from Skip, and it asks first.
-    h('div.end', null, btn(t('Ignore person'), () => dialog(t('Ignore this person?'), h('span', null, t('Be aware that this person will be forever ignored and will not be suggested again.')), btn(t('Ignore person'), async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }), cancel()), true))));
+    // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
+    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
 }
 
 // ---- albums ----

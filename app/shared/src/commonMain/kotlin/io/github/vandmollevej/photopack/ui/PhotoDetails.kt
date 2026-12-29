@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -168,11 +169,12 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     people.forEach { name ->
-                        Text(
-                            name,
-                            color = PhotoPackColors.Cream,
-                            modifier = Modifier.background(PhotoPackColors.RoyalBlue, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+                        Box(
+                            Modifier.height(NameHeight).background(PhotoPackColors.RoyalBlue, CircleShape).padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(name, color = PhotoPackColors.Cream, maxLines = 1)
+                        }
                     }
                 }
                 Text(stringResource(Res.string.details_add_person), color = PhotoPackColors.RoyalBlue)
@@ -199,7 +201,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
                         }
                         val icon = tag.icon?.let { symbols?.icon(it) }
                         val ink = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown
-                        val shape = if (icon != null) Modifier.size(TopButtonSize) else Modifier.height(TopButtonSize)
+                        val shape = if (icon != null) Modifier.size(NameHeight) else Modifier.height(NameHeight)
                         IconRing(shape.clip(CircleShape).clickable(role = Role.Button, onClick = add), on) {
                             if (icon != null) {
                                 Icon(icon, contentDescription = tag.name, tint = ink)

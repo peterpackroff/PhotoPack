@@ -67,9 +67,7 @@
     <string name="training_name_hint">Name</string>
     <string name="training_save">Save</string>
     <string name="training_skip">Skip</string>
-    <string name="training_ignore_person">Ignore person</string>
-    <string name="training_ignore_note">Be aware that this person will be forever ignored and will not be suggested again.</string>
-    <string name="training_ignore_question">Ignore this person?</string>
+    <string name="training_ignore_person">Ignore person forever</string>
     <string name="check_is_this">Is this %1$s?</string>
     <string name="check_faces">Check faces</string>
     <string name="check_swipe">Swipe faces</string>

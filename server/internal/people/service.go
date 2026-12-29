@@ -701,6 +701,7 @@ type Suggestion struct {
 	PersonID   string
 	Name       string
 	Similarity float32
+	CoverFace  string // the face shown beside the name
 }
 
 // TrainingItem is a group of faces that nobody has named, to be asked about.
@@ -818,7 +819,15 @@ GROUP BY p.id HAVING COUNT(DISTINCT f.photo_id) >= ? ORDER BY COUNT(*) DESC, MAX
 			if err := s.db.db.QueryRowContext(ctx, `SELECT COALESCE(name, '') FROM people WHERE id = ?`, m.ID).Scan(&name); err != nil {
 				return nil, err
 			}
-			it.Suggest = append(it.Suggest, Suggestion{PersonID: m.ID, Name: name, Similarity: m.Score})
+			cover, err := s.sampleOf(ctx, readable, m.ID, 1, false)
+			if err != nil {
+				return nil, err
+			}
+			sg := Suggestion{PersonID: m.ID, Name: name, Similarity: m.Score}
+			if len(cover) > 0 {
+				sg.CoverFace = cover[0]
+			}
+			it.Suggest = append(it.Suggest, sg)
 		}
 	}
 	return items, nil

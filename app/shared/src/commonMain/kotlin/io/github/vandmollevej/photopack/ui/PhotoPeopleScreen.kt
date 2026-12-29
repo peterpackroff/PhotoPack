@@ -182,6 +182,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                                 }
                             },
                             modifier = Modifier.width(PersonPillWidth),
+                            height = NameHeight,
                         )
                     }
                 }
@@ -192,8 +193,8 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
                     items(matching, key = { it.id }) { person ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
-                            FaceCircle(person.coverFaceId, faces, Modifier.size(PillHeight))
-                            QuietTextPill(person.name.orEmpty(), { add(person.name.orEmpty()) }, Modifier.width(PersonPillWidth), enabled = !busy)
+                            FaceCircle(person.coverFaceId, faces, Modifier.size(NameHeight))
+                            QuietTextPill(person.name.orEmpty(), { add(person.name.orEmpty()) }, Modifier.width(PersonPillWidth), enabled = !busy, height = NameHeight)
                         }
                     }
                 }

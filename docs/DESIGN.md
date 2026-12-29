@@ -209,3 +209,9 @@ Approved by the owner as an HTML sketch; this replaces the earlier look of the G
 - Permissions are set in DSM ("PhotoPack Permissions", `/photopack/permissions`), not in the app.
 
 The web page has own places as described above for the app: the same list, New place with the street map, the circle and the icons.
+
+## Tags and names (the owner, 2026-12-29)
+
+- Everywhere, in the app and on the web, tags and names are 40 high. Buttons and fields are never that height, so the two are not taken for each other.
+- Face training: the names a group looks like stand to the right, two side by side, with the first name only. The person's face (50, white frame) stands out of the blue pill, more above than below; the cross in a cream ring is inside the pill.
+- "Ignore person forever" is an underlined text at the bottom and does not ask first.
