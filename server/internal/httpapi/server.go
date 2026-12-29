@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /api/v1/info", s.info)
 	mux.HandleFunc("GET /api/v1/me", s.withUser(s.me))
+	mux.HandleFunc("PUT /api/v1/me/setup", s.withUser(s.setupDone))
 	mux.HandleFunc("GET /api/v1/folders", s.withUser(s.folders))
 	mux.HandleFunc("POST /api/v1/folders", s.withUser(s.attachFolder))
 	mux.HandleFunc("POST /api/v1/folders/{id}/scan", s.withUser(s.scanFolder))
@@ -405,6 +406,10 @@ type userJSON struct {
 	Name    string   `json:"name"`
 	IsAdmin bool     `json:"is_admin"`
 	Groups  []string `json:"groups"`
+	// SetupDone says that the setup of the first login is done, in the app or on the web.
+	SetupDone bool `json:"setup_done"`
+	// ManageTags says whether the app offers to rename, merge and delete tags under Settings.
+	ManageTags bool `json:"manage_tags"`
 }
 
 // me tells the app who is logged in, and so whether to show the setup of PhotoPack. It never hands back the session.
@@ -417,7 +422,32 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u access.User) {
 	if s.deps.Store != nil {
 		_ = s.deps.Store.SeeUser(r.Context(), u.ID, u.Name)
 	}
-	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups})
+	done := false
+	if s.deps.Store != nil {
+		v, err := s.deps.Store.Meta(r.Context(), setupDoneKey(u))
+		done = err == nil && v != ""
+	}
+	manage := u.Admin
+	if !manage && s.deps.Store != nil {
+		p, err := s.permission(r.Context(), u)
+		manage = err == nil && p.ManageTags // a failure to read it only hides the choice
+	}
+	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, SetupDone: done, ManageTags: manage})
+}
+
+func setupDoneKey(u access.User) string { return "setup_done:" + u.ID }
+
+// setupDone notes that the user has been through the setup of the first login, or put it off.
+func (s *Server) setupDone(w http.ResponseWriter, r *http.Request, u access.User) {
+	if s.deps.Store == nil {
+		writeError(w, http.StatusServiceUnavailable, "PhotoPack cannot keep settings yet")
+		return
+	}
+	if err := s.deps.Store.SetMeta(r.Context(), setupDoneKey(u), "1"); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not be saved")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // visibleFolders returns the attached folders the user may read, with the user's rights.

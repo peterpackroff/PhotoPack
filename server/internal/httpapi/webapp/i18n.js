@@ -13,6 +13,25 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Download the video of 1 Live Photo too?': ['Download også videoen til 1 Live Photo?', 'Télécharger aussi la vidéo de 1 Live Photo ?', '¿Descargar también el vídeo de 1 Live Photo?', 'Auch das Video von 1 Live Photo laden?'],
+  'Download the video of {0} Live Photos too?': ['Download også videoen til {0} Live Photos?', 'Télécharger aussi la vidéo de {0} Live Photos ?', '¿Descargar también el vídeo de {0} Live Photos?', 'Auch die Videos von {0} Live Photos laden?'],
+  'Photo only': ['Kun billede', 'Photo seule', 'Solo foto', 'Nur Foto'],
+  'Photo and video': ['Billede og video', 'Photo et vidéo', 'Foto y vídeo', 'Foto und Video'],
+  'Don\'t ask again': ['Spørg ikke igen', 'Ne plus demander', 'No volver a preguntar', 'Nicht mehr fragen'],
+  'Convert 1 HEIC photo to JPG?': ['Konvertér 1 HEIC-billede til JPG?', 'Convertir 1 photo HEIC en JPG ?', '¿Convertir 1 foto HEIC a JPG?', '1 HEIC-Foto in JPG umwandeln?'],
+  'Convert {0} HEIC photos to JPG?': ['Konvertér {0} HEIC-billeder til JPG?', 'Convertir {0} photos HEIC en JPG ?', '¿Convertir {0} fotos HEIC a JPG?', '{0} HEIC-Fotos in JPG umwandeln?'],
+  'Convert to JPG': ['Konvertér til JPG', 'Convertir en JPG', 'Convertir a JPG', 'In JPG umwandeln'],
+  'Generating zip file...': ['Pakker zip-fil...', 'Création du fichier zip...', 'Generando archivo zip...', 'Zip-Datei wird erstellt...'],
+  'Downloading...': ['Downloader...', 'Téléchargement...', 'Descargando...', 'Wird geladen...'],
+  'Download automatically when the file is packed and ready': ['Download automatisk når filen er pakket og klar', 'Télécharger automatiquement quand le fichier est prêt', 'Descargar automáticamente cuando el archivo esté listo', 'Automatisch laden, sobald die Datei gepackt und bereit ist'],
+  'The file is ready.': ['Filen er klar.', 'Le fichier est prêt.', 'El archivo está listo.', 'Die Datei ist bereit.'],
+  '{0} downloaded, {1} could not be.': ['{0} downloadet, {1} kunne ikke downloades.', '{0} téléchargées, {1} n’ont pas pu l’être.', '{0} descargadas, {1} no se pudieron descargar.', '{0} geladen, {1} konnten nicht geladen werden.'],
+  "Good to know": ["Godt at vide","Bon à savoir","Conviene saber","Gut zu wissen"],
+  "As an administrator you can rename, merge and delete tags. You find this under Settings, at the bottom under Tags.": ["Som administrator har du tilladelse til at omdøbe, flette og slette tags. Du finder det under Indstillinger, nederst under Tags.","En tant qu’administrateur, vous pouvez renommer, fusionner et supprimer des tags. Vous trouverez cela dans Réglages, tout en bas sous Tags.","Como administrador puedes cambiar el nombre, combinar y eliminar etiquetas. Lo encuentras en Ajustes, abajo del todo en Etiquetas.","Als Administrator kannst du Tags umbenennen, zusammenführen und löschen. Du findest das unter Einstellungen, ganz unten bei Tags."],
+  "You have permission to rename, merge and delete tags. You find this under Settings, at the bottom under Tags.": ["Du har tilladelse til at omdøbe, flette og slette tags. Du finder det under Indstillinger, nederst under Tags.","Vous avez l’autorisation de renommer, fusionner et supprimer des tags. Vous trouverez cela dans Réglages, tout en bas sous Tags.","Tienes permiso para cambiar el nombre, combinar y eliminar etiquetas. Lo encuentras en Ajustes, abajo del todo en Etiquetas.","Du darfst Tags umbenennen, zusammenführen und löschen. Du findest das unter Einstellungen, ganz unten bei Tags."],
+  "Everything you have chosen here can be changed later under Settings.": ["Alt, du har valgt her, kan ændres senere under Indstillinger.","Tout ce que vous avez choisi ici peut être modifié plus tard dans Réglages.","Todo lo que has elegido aquí se puede cambiar más tarde en Ajustes.","Alles, was du hier gewählt hast, kannst du später unter Einstellungen ändern."],
+  "Under Settings you can also add or remove a Face ID device and clear the cache.": ["Under Indstillinger kan du også tilføje eller fjerne en Face ID-enhed og rydde cachen.","Dans Réglages, vous pouvez aussi ajouter ou retirer un appareil Face ID et vider le cache.","En Ajustes también puedes añadir o quitar un dispositivo con Face ID y vaciar la caché.","Unter Einstellungen kannst du auch ein Face-ID-Gerät hinzufügen oder entfernen und den Cache leeren."],
+  "Yes": ["Ja","Oui","Sí","Ja"],
   'Convert to jpg': ['Convert to jpg', 'Convertir en jpg', 'Convertir a jpg', 'In jpg umwandeln'],
   '{0} converted.': ['{0} konverteret.', '{0} converties.', '{0} convertidas.', '{0} umgewandelt.'],
   '{0} converted, {1} could not be converted.': ['{0} konverteret, {1} kunne ikke konverteres.', '{0} converties, {1} n’ont pas pu être converties.', '{0} convertidas, {1} no se pudieron convertir.', '{0} umgewandelt, {1} konnten nicht umgewandelt werden.'],
@@ -557,6 +576,14 @@ const TEXTS = {
   'the folder could not be opened': ['mappen kunne ikke åbnes', 'le dossier n’a pas pu être ouvert', 'no se ha podido abrir la carpeta', 'der Ordner konnte nicht geöffnet werden'],
   'the log could not be written': ['loggen kunne ikke skrives', 'le journal n’a pas pu être écrit', 'no se ha podido escribir el registro', 'das Protokoll konnte nicht geschrieben werden'],
   'PhotoPack was restarted': ['PhotoPack blev genstartet', 'PhotoPack a été redémarré', 'PhotoPack se ha reiniciado', 'PhotoPack wurde neu gestartet'],
+  "Welcome to PhotoPack": ["Velkommen til PhotoPack","Bienvenue dans PhotoPack","Te damos la bienvenida a PhotoPack","Willkommen bei PhotoPack"],
+  "PhotoPack is a gallery and media organiser, which helps you free up space on your device.": ["PhotoPack er et galleri og en mediesamler, der hjælper dig med at frigøre plads på din enhed.","PhotoPack est une galerie et un organisateur de médias qui vous aide à libérer de l’espace sur votre appareil.","PhotoPack es una galería y organizador multimedia que te ayuda a liberar espacio en tu dispositivo.","PhotoPack ist eine Galerie und Medienverwaltung, mit der du Speicher auf deinem Gerät freigibst."],
+  "All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.": ["Alle billeder, der uploades til PhotoPack, gemmes sikkert med sikkerhedskopi og kan trygt fjernes fra din enhed.","Toutes les images envoyées vers PhotoPack sont stockées en sécurité et sauvegardées, et peuvent être supprimées sans risque de votre appareil.","Todas las imágenes subidas a PhotoPack se guardan de forma segura con copia de seguridad, y puedes eliminarlas sin riesgo de tu dispositivo.","Alle in PhotoPack hochgeladenen Bilder werden sicher gespeichert und gesichert und können bedenkenlos von deinem Gerät entfernt werden."],
+  "Get started →": ["Kom i gang →","Commencer →","Empezar →","Los geht’s →"],
+  "Set up later": ["Opsæt senere","Configurer plus tard","Configurar más tarde","Später einrichten"],
+  "Done": ["Færdig","Terminé","Listo","Fertig"],
+  "Set up PhotoPack": ["Opsæt PhotoPack","Configurer PhotoPack","Configurar PhotoPack","PhotoPack einrichten"],
+  "Cache and people": ["Cache og personer","Cache et personnes","Caché y personas","Cache und Personen"],
 };
 const COLUMN = { da: 0, fr: 1, es: 2, de: 3 };
 function t(text, ...args) {

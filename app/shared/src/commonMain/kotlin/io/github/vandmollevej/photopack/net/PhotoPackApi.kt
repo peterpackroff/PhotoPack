@@ -33,7 +33,7 @@ import kotlinx.serialization.json.JsonPrimitive
 data class ServerInfo(val name: String, val version: String, val api: String)
 
 /** The logged-in user as PhotoPack knows it. [isAdmin] decides whether the setup of PhotoPack is shown. */
-data class Me(val id: String, val name: String, val isAdmin: Boolean, val groups: List<String>)
+data class Me(val id: String, val name: String, val isAdmin: Boolean, val groups: List<String>, val manageTags: Boolean = false)
 
 /** What the user may do in a folder, as DSM says. */
 data class FolderRights(val read: Boolean, val upload: Boolean, val delete: Boolean, val share: Boolean)
@@ -113,8 +113,13 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         if (id == null || name == null) {
             null
         } else {
-            Me(id, name, o["is_admin"].asBool() == true, (o["groups"] as? JsonArray).orEmpty().mapNotNull { it.asText() })
+            Me(id, name, o["is_admin"].asBool() == true, (o["groups"] as? JsonArray).orEmpty().mapNotNull { it.asText() }, o["manage_tags"].asBool() == true)
         }
+    }
+
+    /** Tells the server that the setup of the first login is done, so that the web page does not ask again. */
+    suspend fun setupDone() {
+        send(HttpMethod.Put, "/me/setup")
     }
 
     /** The folders the user may see, with what the user may do in each. */

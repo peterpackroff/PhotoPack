@@ -25,10 +25,14 @@ internal fun civilFromEpochMillis(epochMillis: Long, utcOffsetMinutes: Int): Civ
     return CivilDate(year.toInt(), month.toInt(), day.toInt())
 }
 
-/** Groups the photos newest first into sections for the chosen zoom. */
-fun groupTimeline(photos: List<Photo>, zoom: Zoom, utcOffsetMinutes: Int = 0): List<Section> {
+/** Newest first, or the other way round. */
+fun List<Photo>.byTime(oldestFirst: Boolean = false): List<Photo> =
+    if (oldestFirst) sortedBy { it.takenAtEpochMillis } else sortedByDescending { it.takenAtEpochMillis }
+
+/** Groups the photos into sections for the chosen zoom, newest first unless [oldestFirst]. */
+fun groupTimeline(photos: List<Photo>, zoom: Zoom, utcOffsetMinutes: Int = 0, oldestFirst: Boolean = false): List<Section> {
     val sections = LinkedHashMap<String, MutableList<Photo>>()
-    for (photo in photos.sortedByDescending { it.takenAtEpochMillis }) {
+    for (photo in photos.byTime(oldestFirst)) {
         val date = civilFromEpochMillis(photo.takenAtEpochMillis, utcOffsetMinutes)
         val month = date.month.toString().padStart(2, '0')
         val day = date.day.toString().padStart(2, '0')

@@ -87,6 +87,9 @@ const check = (label, on) => { const box = h('input', { type: 'checkbox', checke
 const arrowRow = (label, up, run) => h('button.r.arrow', { onclick: act(run) }, h('span', null, label), h('b', null, up === undefined ? '' : svg(up ? 'north' : 'south', 18)));
 // Up for A–Z and oldest first, down for Z–A and newest first. A tap on the chosen order turns it round.
 const chose = (order, by) => ({ by, up: order.by === by ? !order.up : by === 'name' });
+// The mark of a filter: an empty square, with a brown tick as heavy as the icons in the chosen one.
+const filterTick = (on) => h('i.tick.filter', null, on ? svg('check', 22) : null);
+const filterRow = (icon, label, run, on, end) => h('button.r', { onclick: act(run), ariaPressed: String(!!on) }, h('b', null, filterTick(on)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end ? svg('chevron_right', 30) : null);
 // A folder with folders in it has the thin arrow right after its name: end is 'fold' when folded, 'open' when open.
 const row = (icon, label, run, ticked, end) => h('button.r' + (end === 'fold' || end === 'open' ? '.after' : ''), { onclick: act(run) }, h('b', null, ticked === undefined ? '' : tick(ticked)), h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label), end === 'fold' || end === 'open' ? foldArrow(end === 'open') : end ? svg('chevron_right', 30) : null);
 let noteTimer = 0;
@@ -228,13 +231,13 @@ const readHeic = (buffer) => new Promise((resolve, reject) => {
   worker.onerror = () => { worker.terminate(); reject(new Error('heic')); };
   worker.postMessage(buffer, [buffer]);
 });
-// An upright JPEG of the original, at most 4096 on its longest side. One at a time: it takes much memory.
+// An upright JPEG of the original, at most `max` on its longest side. One at a time: it takes much memory.
 let making = Promise.resolve();
-const makeJpg = (p) => {
+const makeJpg = (p, from, max = 4096) => {
   const made = making.then(async () => {
-    const original = await (await request('GET', 'photos/' + encodeURIComponent(p.id) + '/original')).blob();
+    const original = from || await (await request('GET', 'photos/' + encodeURIComponent(p.id) + '/original')).blob();
     const source = await createImageBitmap(original).catch(async () => createImageBitmap(await readHeic(await original.arrayBuffer())));
-    const by = Math.min(1, 4096 / Math.max(source.width, source.height));
+    const by = Math.min(1, max / Math.max(source.width, source.height));
     const w = Math.round(source.width * by), height = Math.round(source.height * by);
     const onItsSide = p.turn === 90 || p.turn === 270;
     const canvas = h('canvas', { width: onItsSide ? height : w, height: onItsSide ? w : height });
@@ -270,6 +273,159 @@ const convertToJpg = async (photos) => {
   }
   say(done === photos.length ? t('{0} converted.', done) : t('{0} converted, {1} could not be converted.', done, photos.length - done));
 };
+// ---- download ----
+// One file is saved as it is; several are put in one zip file. HEIC is made into JPG here, never on the server.
+
+// The date, the place and the camera of a HEIC picture are put into the JPG made of it, which is already upright.
+const withExif = async (from, jpg) => {
+  const b = new Uint8Array(await from.arrayBuffer());
+  const mark = (i, text) => [...text].every((c, k) => b[i + k] === c.charCodeAt(0));
+  for (let i = 0; i < b.length - 10; i++) {
+    if (!mark(i, 'Exif\0\0') || !(mark(i + 6, 'II*\0') || mark(i + 6, 'MM\0*'))) continue;
+    const tiff = b.slice(i + 6, i + 6 + 65000);
+    const view = new DataView(tiff.buffer), little = tiff[0] === 0x49;
+    const first = view.getUint32(4, little);
+    for (let k = 0; first + 2 <= tiff.length && k < view.getUint16(first, little); k++) {
+      const at = first + 2 + 12 * k;
+      if (at + 12 > tiff.length) break;
+      if (view.getUint16(at, little) === 0x0112) view.setUint16(at + 8, 1, little);
+    }
+    const length = tiff.length + 8;
+    const head = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, length >> 8, length & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+    return new Blob([head, tiff, jpg.slice(2)], { type: 'image/jpeg' });
+  }
+  return jpg;
+};
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+// A zip file that only stores: pictures and videos are packed already.
+const zipOf = async (files) => {
+  const parts = [], index = [], used = new Set();
+  let offset = 0;
+  for (const file of files) {
+    let name = file.name;
+    for (let n = 1; used.has(name.toLowerCase()); n++) name = file.name.replace(/(\.[^.]*)?$/, ' (' + n + ')$1');
+    used.add(name.toLowerCase());
+    let crc = 0xffffffff;
+    for (const byte of new Uint8Array(await file.blob.arrayBuffer())) crc = crcTable[(crc ^ byte) & 255] ^ (crc >>> 8);
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const text = new TextEncoder().encode(name);
+    const d = file.date;
+    const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const day = (Math.max(0, d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const record = (size, signature, at) => {
+      const view = new DataView(new ArrayBuffer(size));
+      view.setUint32(0, signature, true);
+      // Version needed, names in UTF-8, stored, time, day, check sum, the two sizes and the length of the name.
+      view.setUint16(at, 20, true); view.setUint16(at + 2, 0x0800, true); view.setUint16(at + 6, time, true); view.setUint16(at + 8, day, true);
+      view.setUint32(at + 10, crc, true); view.setUint32(at + 14, file.blob.size, true); view.setUint32(at + 18, file.blob.size, true); view.setUint16(at + 22, text.length, true);
+      return view;
+    };
+    const local = record(30, 0x04034b50, 4);
+    const central = record(46, 0x02014b50, 6);
+    central.setUint16(4, 20, true); central.setUint32(42, offset, true);
+    parts.push(local, text, file.blob);
+    index.push(central, text);
+    offset += 30 + text.length + file.blob.size;
+  }
+  const size = index.reduce((sum, x) => sum + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true); end.setUint32(16, offset, true);
+  return new Blob([...parts, ...index, end], { type: 'application/zip' });
+};
+const saveFile = (name, blob) => {
+  const a = h('a', { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+};
+// A box with buttons has no X: Cancel closes it.
+const askBox = (...kids) => dialog('', ...kids).firstChild.remove();
+const progressBar = (label) => {
+  const fill = h('span.fill', { ariaHidden: 'true' }, label);
+  const bar = h('div.btn.saving.progress', null, h('span', null, label), fill);
+  bar.to = (fraction) => { fill.style.clipPath = 'inset(0 ' + (100 - Math.round(100 * fraction)) + '% 0 0)'; };
+  bar.to(0);
+  return bar;
+};
+// The original or the video of a Live Photo, with how far it has come.
+const fetchBlob = async (path, part) => {
+  const response = await request('GET', path);
+  const length = Number(response.headers.get('Content-Length'));
+  if (!length || !response.body) return response.blob();
+  const reader = response.body.getReader(), chunks = [];
+  for (let got = 0; ;) {
+    const { done: end, value } = await reader.read();
+    if (end) break;
+    chunks.push(value); got += value.length; part(got / length);
+  }
+  return new Blob(chunks, { type: response.headers.get('Content-Type') || '' });
+};
+const downloadPhotos = (photos) => {
+  const live = photos.filter((p) => p.media === 'live').length;
+  if (!live) return askJpg(photos, false);
+  askBox(h('div', null, live === 1 ? t('Download the video of 1 Live Photo too?') : t('Download the video of {0} Live Photos too?', live)),
+    h('div.foot.pair', null, btn(t('Photo only'), () => { closeLayer(); askJpg(photos, false); }, true), btn(t('Photo and video'), () => { closeLayer(); askJpg(photos, true); })));
+};
+const askJpg = (photos, videos) => {
+  const heic = convertsHeic ? photos.filter(isHeic).length : 0;
+  if (!heic || store.get('dljpg', false)) { runDownload(photos, videos, heic > 0); return; }
+  const always = check(t("Don't ask again"), false);
+  askBox(h('div', null, heic === 1 ? t('Convert 1 HEIC photo to JPG?') : t('Convert {0} HEIC photos to JPG?', heic)), always,
+    h('div.foot.pair', null, cancel(), btn(t('Convert to JPG'), () => { if (always.box.checked) store.set('dljpg', true); closeLayer(); runDownload(photos, videos, true); })));
+};
+const runDownload = async (photos, videos, convert) => {
+  const total = photos.length + (videos ? photos.filter((p) => p.media === 'live').length : 0);
+  const zipped = total > 1;
+  let stopped = false, automatic = true;
+  const bar = progressBar(zipped ? t('Generating zip file...') : t('Downloading...'));
+  const stop = () => btn(t('Cancel'), () => { stopped = true; closeLayer(); }, true);
+  const foot = h('div.foot', null, stop());
+  const auto = check(t('Download automatically when the file is packed and ready'), true);
+  const close = btn(t('Close'), closeLayer, true);
+  close.classList.add('brown');
+  auto.box.onchange = () => { automatic = auto.box.checked; close.hidden = !automatic; foot.hidden = automatic; };
+  foot.hidden = zipped;
+  const box = h('div.dlg', null, bar, ...(zipped ? [auto, close] : []), foot);
+  layer.replaceChildren(h('div.veil.dim'), box);
+  const files = [];
+  let done = 0, failed = 0;
+  const add = (name, blob, p) => files.push({ name, blob, date: new Date(p.taken_at.slice(0, 19)) });
+  for (const p of photos) {
+    if (stopped) return;
+    const path = 'photos/' + encodeURIComponent(p.id);
+    const base = (p.name || p.id).replace(/\.[^.]*$/, '');
+    try {
+      let blob = await fetchBlob(path + '/original', (part) => bar.to((done + part) / total));
+      let name = p.name || p.id + '.jpg';
+      if (convert && isHeic(p)) { blob = await withExif(blob, await makeJpg(p, blob, 8192)); name = base + '.jpg'; }
+      add(name, blob, p);
+      bar.to(++done / total);
+      if (videos && p.media === 'live') { add(base + '.mov', await fetchBlob(path + '/live', (part) => bar.to((done + part) / total)), p); bar.to(++done / total); }
+    } catch (e) { failed++; }
+  }
+  if (stopped) return;
+  const fail = () => say(t('{0} downloaded, {1} could not be.', photos.length - failed, failed));
+  if (!files.length) { if (box.isConnected) closeLayer(); fail(); return; }
+  const name = zipped ? 'PhotoPack.zip' : files[0].name;
+  const file = zipped ? await zipOf(files) : files[0].blob;
+  if (stopped) return;
+  const hand = () => {
+    saveFile(name, file);
+    state.marked.clear(); redraw();
+    if (failed) fail();
+  };
+  if (!automatic) {
+    askBox(h('div', null, t('The file is ready.')), h('div.foot.pair', null, cancel(), btn(t('Download'), () => { closeLayer(); hand(); })));
+    return;
+  }
+  hand();
+  if (!box.isConnected) return;
+  const last = progressBar(t('Downloading...'));
+  box.replaceChildren(last);
+  requestAnimationFrame(() => last.to(1));
+  setTimeout(() => { if (box.isConnected) closeLayer(); }, 1200);
+};
+
 // Shown above the photos until it is closed. The first + is drawn as a plus in a circle.
 const heicNote = () => {
   const text = t('Apple HEIC-images may occur blurred in preview. You can click + on selected images to choose "Convert to jpg".');
@@ -453,12 +609,14 @@ const VIEWS = ['filled', 'squares', 'actual', 'adapted', 'detail'];
 const VIEW_NAMES = { filled: 'Filled', squares: 'Squares', actual: 'Actual size', adapted: 'Adapted', detail: 'Detail' };
 const lib = { photos: [], folders: [], loading: false, run: 0 };
 const state = {
-  tab: 'photos', period: 'All', sort: 'captured', filter: 'all', media: '', view: store.get('view', 'actual'),
+  tab: 'photos', period: 'All', sort: 'captured', oldestFirst: false, filter: 'all', media: '', view: store.get('view', 'actual'),
   cell: store.get('cell', 170), showScreenshots: true, person: null, personIds: null, marked: new Set(), last: null,
 };
 
 async function openLibrary() {
   lib.folders = await api('GET', 'folders');
+  // The setup of the first login, if it was not done here or in the app.
+  if (me && !me.setup_done) { sessionStorage.removeItem('pp.settings'); showWelcome(); return; }
   state.tab = 'photos'; state.marked.clear();
   render();
   loadPhotos();
@@ -502,7 +660,8 @@ function shown() {
     }
   });
   const key = state.sort === 'added' ? 'added_at' : 'taken_at';
-  return list.sort((a, b) => (a[key] < b[key] ? 1 : a[key] > b[key] ? -1 : 0));
+  const newest = list.sort((a, b) => (a[key] < b[key] ? 1 : a[key] > b[key] ? -1 : 0));
+  return state.oldestFirst ? newest.reverse() : newest;
 }
 
 const initials = () => {
@@ -690,7 +849,7 @@ function cell(p, list, main) {
   const img = lazy(thumb(p.id));
   const mark = h('span.mark', null, svg('check', 18));
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
-    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.kind', null, 'LIVE') : null);
+    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.livemark', null, svg('motion_photos_on', 16)) : null);
   e.dataset.id = p.id;
   e.pick = {
     has: () => state.marked.has(p.id),
@@ -891,8 +1050,8 @@ function searchField(placeholder, menu, filtered, value) {
   }
   return { el, input };
 }
-// A line of a filter: blue while chosen, no tick.
-const pickRow = (icon, label, on, run) => h('button.r.kind' + (on ? '.on' : ''), { onclick: act(run) }, h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label));
+// A line of a filter.
+const pickRow = (icon, label, on, run) => filterRow(icon, label, run, on);
 // "Persons", which opens to everybody with a name, A to Z. A tap on a name narrows to that person; on the chosen one, back.
 function personChoices(chosen, choose) {
   const names = h('div', { hidden: true });
@@ -900,8 +1059,8 @@ function personChoices(chosen, choose) {
     names.hidden = !names.hidden; head.classList.toggle('open', !names.hidden);
     if (names.hidden || names.childElementCount) return;
     const people = ((await api('GET', 'people?limit=500')).items || []).filter((p) => p.name).sort((a, b) => a.name.localeCompare(b.name));
-    names.replaceChildren(...people.map((p) => h('button.r.pick' + (p.id === chosen ? '.on' : ''), { onclick: act(() => choose(p.id === chosen ? null : p)) },
-      h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name))));
+    names.replaceChildren(...people.map((p) => h('button.r.pick', { onclick: act(() => choose(p.id === chosen ? null : p)) },
+      h('b', null, filterTick(p.id === chosen)), h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name))));
   }, undefined, true);
   return h('div.persons', null, head, names);
 }
@@ -925,31 +1084,38 @@ async function choosePerson(person) {
 // The whole box, or only its order or only its filter, as the two buttons of the search have it.
 function filterBox(part) {
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((p) => h('button' + (state.period === p ? '.on' : ''), { onclick: () => { state.period = p; closeLayer(); render(); } }, t(p))));
-  const set = (key, value) => () => { state[key] = value; closeLayer(); render(); };
-  const filter = (icon, label, value) => row(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
-  const order = [h('small', null, t('Sort')), row('schedule', t('Added'), set('sort', 'added'), state.sort === 'added'), row('photo_camera', t('Captured'), set('sort', 'captured'), state.sort === 'captured')];
+  const filter = (icon, label, value) => filterRow(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
+  // A tap on the chosen order turns it round; the other one starts with the newest first.
+  const by = (label, value) => arrowRow(label, state.sort === value ? state.oldestFirst : undefined, () => {
+    state.oldestFirst = state.sort === value && !state.oldestFirst;
+    state.sort = value; closeLayer(); render();
+  });
+  const order = [by(t('Added'), 'added'), by(t('Captured'), 'captured')];
   const filters = [h('small', null, t('Filter:')),
     filter('', t('All Items'), 'all'), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
     filter('share', t('Shared by Me'), 'byme'), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
-    row('photo_library', t('Media Types'), mediaBox, !!state.media, true), personChoices(state.person, choosePerson)];
+    filterRow('photo_library', t('Media Types'), mediaBox, !!state.media, true), personChoices(state.person, choosePerson)];
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
-  const kind = (icon, label, value) => row(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
+  const kind = (icon, label, value) => filterRow(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
   const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
   if (part === 'order') menu(...order, h('hr'), view);
   else if (part === 'filter') menu(...kinds, ...filters);
   else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
+  layer.lastChild.classList.add('sorts');
 }
 function mediaBox() {
-  const media = (icon, label, value) => row(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
+  const media = (icon, label, value) => filterRow(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
   menu(media('photo_library', t('Photos'), 'photo'), media('motion_photos_on', t('Live Photos'), 'live'), media('play_arrow', t('Videos'), 'video'), media('screenshot', t('Screenshots'), 'screenshot'));
+  layer.lastChild.classList.add('sorts');
 }
 function viewBox() {
   const zoom = (by) => () => { state.cell = Math.min(400, Math.max(90, state.cell + by)); store.set('cell', state.cell); refresh(); };
   menu(row('zoom_in', t('Zoom In'), zoom(40)), row('zoom_out', t('Zoom Out'), zoom(-40)),
-    row('aspect_ratio', t('Aspect Ratio Grid'), () => { state.view = state.view === 'actual' ? 'squares' : 'actual'; store.set('view', state.view); closeLayer(); render(); }, state.view === 'actual'),
+    filterRow('aspect_ratio', t('Aspect Ratio Grid'), () => { state.view = state.view === 'actual' ? 'squares' : 'actual'; store.set('view', state.view); closeLayer(); render(); }, state.view === 'actual'),
     h('hr'), h('small', null, t('Show:')),
-    row('screenshot', t('Screenshots'), () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
+    filterRow('screenshot', t('Screenshots'), () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
+  layer.lastChild.classList.add('sorts');
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
@@ -1066,6 +1232,7 @@ function photoMenu(photos, afterDelete) {
     h('div.tops', null, one ? top('person', t('Person'), () => peopleOnPhoto(one)) : null, top('location_on', t('Location'), () => addLocation(ids)), top('sell', t('Tags'), () => tagBox(ids))),
     h('hr'), line('folder', t('Move to album'), () => addToAlbum(ids)),
     h('hr'), line('share', t('Share'), () => shareBox(ids)),
+    line('download', t('Download'), () => downloadPhotos(photos)),
     line('favorite', t(favorite ? 'Unfavourite' : 'Favourite'), () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
     convertsHeic && photos.some(isHeic) ? line('', t('Convert to jpg'), () => convertToJpg(photos.filter(isHeic))) : null,
     h('hr'), more, adjust,
@@ -2005,14 +2172,15 @@ async function albumSearchBox(list) {
 }
 // What is searched among, and at the bottom, on its own, how the albums are ordered. A tap on the chosen kind takes it away.
 function albumFilterBox(list) {
-  const kind = (icon, label, value) => h('button.r.kind' + (albumKind === value ? '.on' : ''), { onclick: act(() => {
+  const kind = (icon, label, value) => filterRow(icon, label, () => {
     albumKind = albumKind === value ? '' : value;
     closeLayer();
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
-  }) }, h('b', null, svg(icon, 22)), h('span', null, label));
+  }, albumKind === value);
   const sort = (label, by) => arrowRow(label, albumSort.by === by ? albumSort.up : undefined, () => { albumSort = chose(albumSort, by); closeLayer(); return showAlbums(); });
   menu(personChoices(null, async (p) => { closeLayer(); if (p) showSet(p.name, await photosOf(p), showAlbums); }), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
+  layer.lastChild.classList.add('sorts');
 }
 // The filter inside the albums' search field.
 function albumFilterRows(list, close) {
@@ -2035,10 +2203,54 @@ function pickUpload(album) {
   input.onchange = act(() => upload([...input.files], album));
   input.click();
 }
-function takesDrops(main, album) {
-  main.ondragover = (e) => { e.preventDefault(); main.classList.add('over'); };
-  main.ondragleave = () => main.classList.remove('over');
-  main.ondrop = act((e) => { e.preventDefault(); main.classList.remove('over'); return upload([...e.dataTransfer.files], album()); });
+// Files and whole folders are dropped anywhere on the page. They go where the view on top would upload them.
+let drops = [];
+function takesDrops(main, album) { drops = [...drops.filter((d) => d.main.isConnected), { main, album }]; }
+let dropMark = null;
+const dropTarget = () => drops.filter((d) => d.main.isConnected).pop();
+const unmarkDrop = () => { dropMark?.remove(); dropMark = null; };
+addEventListener('dragover', (e) => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  // A file that is dropped where nothing takes it is not opened by the browser either.
+  e.preventDefault();
+  if (dropTarget() && !dropMark) { dropMark = h('div.dropping.over'); document.body.append(dropMark); }
+});
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) unmarkDrop(); });
+addEventListener('drop', act(async (e) => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  unmarkDrop();
+  const target = dropTarget();
+  if (!target) return;
+  const files = await droppedFiles(e.dataTransfer);
+  if (files.length) await upload(files, target.album());
+}));
+const MEDIA = /\.(jpe?g|png|gif|webp|bmp|tiff?|heic|heif|dng|raw|cr2|cr3|nef|arw|orf|rw2|mp4|mov|m4v|avi|mkv|webm|3gp|mts|m2ts)$/i;
+// The dropped files. A folder is read with all below it, and each file keeps the folders it lay in, which become albums.
+async function droppedFiles(data) {
+  // The entries must be taken before the first wait; the list is emptied after it.
+  const dropped = [...data.items].filter((i) => i.kind === 'file').map((i) => ({ entry: i.webkitGetAsEntry?.(), file: i.getAsFile() }));
+  const found = [];
+  const walk = async (entry, into) => {
+    if (entry.isFile) {
+      const file = await new Promise((done, fail) => entry.file(done, fail));
+      // Only photos and videos are taken out of a folder.
+      if (MEDIA.test(file.name)) found.push({ file, into });
+      return;
+    }
+    const reader = entry.createReader(), below = into ? into + '/' + entry.name : entry.name;
+    // A folder is handed out a part at a time, until nothing is left.
+    for (;;) {
+      const part = await new Promise((done, fail) => reader.readEntries(done, fail));
+      if (!part.length) return;
+      for (const one of part) if (!one.name.startsWith('.')) await walk(one, below);
+    }
+  };
+  for (const { entry, file } of dropped) {
+    if (entry?.isDirectory) await walk(entry, '');
+    else if (file) found.push({ file, into: '' });
+  }
+  return found;
 }
 const SHOT_PREFIX = 'Screenshot - ';
 // Gives the screenshots that are on the server already the prefix; the server keeps the ending of the file.
@@ -2051,19 +2263,22 @@ async function renameScreenshots() {
   say(t('Screenshots renamed: {0}', renamed));
   await loadPhotos();
 }
+// Each of the files is a File, or { file, into } with the folders it was dropped in.
 async function upload(files, album) {
   const settings = store.get('upload', {});
   const folders = lib.folders.filter((f) => f.rights.upload);
   const folder = album ? album.folder_id : (folders.find((f) => f.id === settings.folder) || ownFolder(folders) || folders[0])?.id;
   if (!folder) throw new Error(t('You may not upload to any folder yet.'));
   let ok = 0, failed = 0;
-  for (const [i, file] of files.entries()) {
+  for (const [i, one] of files.entries()) {
+    const file = one.file || one;
     say(t('Uploading, left: {0}', files.length - i));
     const taken = new Date(file.lastModified);
     const shot = /screenshot|screen shot/i.test(file.name);
     // The chosen folder may lie deep below the attached one; screenshots go to their own folder below it.
     const chosen = folder === settings.folder ? settings.path || '' : '';
-    const into = album ? album.path : settings.screenshots && shot ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
+    const base = album ? album.path : settings.screenshots && shot && !one.into ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
+    const into = [base, one.into].filter(Boolean).join('/');
     let name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
     if (shot && settings.screenshotPrefix && !name.startsWith(SHOT_PREFIX)) name = SHOT_PREFIX + name;
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
@@ -2315,9 +2530,8 @@ function folderTree(saved, changed) {
   closed();
   return rows;
 }
-function showSettings() {
-  closeLayer();
-  state.tab = 'settings';
+// The questions of the upload, in the settings and in the guide of the first login.
+function uploadControls() {
   const saved = store.get('upload', {});
   const tree = folderTree(saved, () => save());
   const shots = check(t('Place screenshots in their own folder'), saved.screenshots);
@@ -2335,34 +2549,104 @@ function showSettings() {
   [shots.box, shotFolder, dated.box, form].forEach((e) => { e.onchange = save; });
   prefixed.box.onchange = () => { renamed.hidden = !prefixed.box.checked; save(); };
   renamed.box.onchange = act(async () => { save(); if (renamed.box.checked) await renameScreenshots(); });
-  const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
-  cache.onchange = () => store.set('cache', Number(cache.value));
+  return [h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed];
+}
+function cacheControls() {
   const room = h('select.field', null, [250, 500, 1024, 2048, 5120, 10240, 20480, 51200].map((n) => h('option', { value: n, selected: n === store.get('jpgroom', 10240) }, n < 1024 ? n + ' MB' : n / 1024 + ' GB')));
   room.onchange = () => store.set('jpgroom', Number(room.value));
-  // The page is loaded anew in the chosen language, and comes back here.
-  const language = dropdown(LANGUAGES.map(([code, name]) => ({ value: code, make: () => [flag(code), h('span', null, name)] })), LANG, (code) => {
-    store.set('lang', code);
-    sessionStorage.setItem('pp.settings', '1');
-    location.reload();
-  });
+  const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
+  cache.onchange = () => store.set('cache', Number(cache.value));
+  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, h('span.cmd', null, t('Maximum cache size')), convertsHeic ? room : null, cache];
+}
+function peopleControls() {
   const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }).then((p) => identify(p.min_photos)));
   const leastText = h('span');
   const identify = (n) => { leastText.textContent = t('Identify {0} similar faces before suggesting person', n); };
   const front = check(t('Only suggest faces seen from the front'), false);
   front.box.onchange = act(async () => { await api('PUT', 'people/preferences', { front_only: front.box.checked }); });
   api('GET', 'people/preferences').then((p) => { least.set(p.min_photos); identify(p.min_photos); front.box.checked = p.front_only; }).catch(() => {});
+  return [leastText, least, front];
+}
+function languageControl() {
+  // The page is loaded anew in the chosen language, and comes back here.
+  const language = dropdown(LANGUAGES.map(([code, name]) => ({ value: code, make: () => [flag(code), h('span', null, name)] })), LANG, (code) => {
+    store.set('lang', code);
+    sessionStorage.setItem('pp.settings', '1');
+    location.reload();
+  });
+  return language;
+}
+function showSettings() {
+  closeLayer();
+  state.tab = 'settings';
   const recycle = recycleRulesCard();
   box(t('Settings'), leaveOver, [], h('main', null,
-    h('div.card', null, h('h3', null, t('Language')), language),
-    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
+    h('div.card', null, h('h3', null, t('Language')), languageControl()),
+    h('br'), h('div.card', null, h('h3', null, t('Upload')), uploadControls()),
     h('br'), h('div.card', null, h('h3', null, t('Notifications')), h('span.cmd', null, t('Notify me when there are new photos in')), notifyTree()),
-    h('br'), h('div.card', null, h('h3', null, t('Cache')), convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, h('span.cmd', null, t('Maximum cache size')), convertsHeic ? room : null, cache,
-      h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))),
+    h('br'), h('div.card', null, h('h3', null, t('Cache')), cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))),
     h('br'), recycle,
-    h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
+    h('br'), h('div.card', null, h('h3', null, t('People')), peopleControls()),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
-      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
+      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)),
+    // Only for those the administrator has given "Manage tags" (and the administrators themselves).
+    me.manage_tags ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Tags')), btn(t('Manage tags'), () => showTags(), true))) : null));
+}
+// Every tag with its number of photos: mark one to rename it, several to merge them, or delete; with the log and undo.
+async function showTags() {
+  closeLayer();
+  const main = h('main');
+  const marked = new Set();
+  const name = field(t('New name'));
+  name.maxLength = 64;
+  const problem = h('p');
+  let data, timer = 0;
+  const ask = (question, run) => dialog('', h('span', null, question), atEnd(btn(t('Yes'), async () => {
+    closeLayer();
+    problem.textContent = '';
+    try { await run(); marked.clear(); name.value = ''; } catch (e) { problem.textContent = e.message; }
+    await load();
+  })));
+  const draw = () => {
+    const busy = data.runs.some((r) => r.state === 'running' || r.state === 'undoing');
+    const may = data.write_files && !busy;
+    const from = [...marked];
+    const change = btn(t(from.length > 1 ? 'Merge' : 'Rename'), () => {
+      const to = name.value.trim();
+      ask(t(from.length > 1 ? 'Merge {0} into {1}?' : 'Rename {0} to {1}?', from.join(', '), to), () => api('POST', 'admin/tags/change', { from, to }));
+    });
+    const remove = btn(t('Delete'), () => ask(t('Delete {0} from all photos? The photos stay.', from.join(', ')), () => api('POST', 'admin/tags/change', { from, to: '' })), true);
+    const able = () => { change.disabled = !may || !from.length || !name.value.trim(); remove.disabled = !may || !from.length; };
+    name.oninput = able;
+    const lines = data.tags.map((tag) => row(null, tag.name + '  ' + t(tag.count === 1 ? '{0} photo' : '{0} photos', tag.count), () => {
+      if (marked.has(tag.name)) marked.delete(tag.name); else marked.add(tag.name);
+      // The first marked tag is the name to begin from.
+      if (marked.size === 1 && marked.has(tag.name)) name.value = tag.name;
+      if (!marked.size) name.value = '';
+      draw();
+    }, marked.has(tag.name)));
+    const log = data.runs.map((r) => h('div.card', null,
+      h('b', null, day(r.created_at) + '  ' + r.user),
+      h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
+      h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
+      may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
+    able();
+    main.replaceChildren(problem,
+      data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
+      h('p', null, t(data.tags.length ? 'Mark one tag to rename it, or several to merge them. The change is written into the photo files. Videos stay as they are.' : 'No photo has a tag yet.')),
+      ...(data.tags.length ? [...lines, name, change, remove] : []),
+      ...(log.length ? [h('h3', null, t('Log')), ...log] : []));
+  };
+  const load = async () => {
+    clearTimeout(timer);
+    data = await api('GET', 'admin/tags');
+    for (const n of [...marked]) if (!data.tags.some((x) => x.name === n)) marked.delete(n);
+    draw();
+    if (data.runs.some((r) => r.state === 'running' || r.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
+  };
+  await load();
+  box(t('Tags'), showSettings, [], main);
 }
 // The rules that empty the recycle bin, as in the app: every one is off until chosen, and nothing is sent before Save.
 function recycleRulesCard() {
@@ -2389,6 +2673,34 @@ function recycleRulesCard() {
   api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
   return h('div.card', null, h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
     choices.map(([, label], i) => h('div.choice', null, h('span.cmd', null, label), selects[i])), warning, buttons);
+}
+
+// ---- the setup of the first login, as in the app ----
+// The language is chosen first, and then the one square button.
+function showWelcome() {
+  screen(h('h3', null, t('Welcome to PhotoPack')),
+    h('p', null, t('PhotoPack is a gallery and media organiser, which helps you free up space on your device.')),
+    h('p', null, t('All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.')),
+    languageControl(),
+    h('button.square', { onclick: act(() => showGuide(0)) }, t('Get started →')));
+}
+function showGuide(at) {
+  const pages = [
+    ['Set up PhotoPack', () => uploadControls()],
+    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Notifications')), h('span.cmd', null, t('Notify me when there are new photos in')), notifyTree()]],
+    ['Recycle bin', () => recycleRulesCard()],
+    // Nothing to choose: what can be done later, under Settings.
+    ['Good to know', () => [
+      me.manage_tags ? h('span', null, t(me.is_admin ? 'As an administrator you can rename, merge and delete tags. You find this under Settings, at the bottom under Tags.' : 'You have permission to rename, merge and delete tags. You find this under Settings, at the bottom under Tags.')) : null,
+      h('span', null, t('Everything you have chosen here can be changed later under Settings.')),
+      h('span', null, t('Under Settings you can also add or remove a Face ID device and clear the cache.'))]],
+  ];
+  const [title, make] = pages[at], last = at === pages.length - 1;
+  const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };
+  closeOver(); closeLayer();
+  page.replaceChildren(
+    h('main.guide', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), make()),
+    h('div.bar.guidebar', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1)))));
 }
 
 async function showRecycle() {

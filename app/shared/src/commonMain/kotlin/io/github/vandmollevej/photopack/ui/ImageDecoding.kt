@@ -28,5 +28,8 @@ expect val convertsHeic: Boolean
  */
 expect fun uprightJpeg(bytes: ByteArray, turn: Int, maxSide: Int = 4096): ByteArray?
 
+/** [jpeg] with the date, the place and the camera of the picture [from] it was made of. */
+expect fun keepExif(from: ByteArray, jpeg: ByteArray): ByteArray
+
 /** What a decoded picture takes in memory (four bytes a pixel), for the budget of the thumbnail cache. */
 fun ImageBitmap.memoryBytes(): Int = (width.toLong() * height.toLong() * 4L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()

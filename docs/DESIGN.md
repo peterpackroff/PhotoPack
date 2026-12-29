@@ -231,3 +231,8 @@ The web page has own places as described above for the app: the same list, New p
 - A marked folder takes the folders below it with it; they show as marked and cannot be unmarked one by one.
 - One message per marked folder: its name, and the number of new photos and videos. It waits until nothing more has come for a minute (at most five). Nobody is told of their own uploads. Files copied in from outside are found at the next reading of the folder (every 15 minutes).
 - Browsers need nothing. iPhones need `push/apns.p8` and `push/apns.json` in the data folder, Android phones `push/firebase.json` and `push/firebase-app.json`.
+
+## Web: the setup of the first login, and dropping folders (2026-12-29)
+
+On the web the welcome (language, then the square "Get started" button) and three pages (upload; cache and people; recycle bin) are shown until the setup is done on the web or in the app (`setup_done` of `/api/v1/me`). The pages are full width, with "Set up later" and Next/Done in the bar.
+Files and whole folders can be dropped anywhere on the web page; folders become albums.
