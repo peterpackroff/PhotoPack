@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
@@ -91,6 +92,13 @@ internal fun SavingPill(modifier: Modifier = Modifier) {
     val fill = remember { Animatable(0f) }
     LaunchedEffect(Unit) { fill.animateTo(SavingStop, tween(SavingMillis)) }
     FillPill(Res.string.saving, PhotoPackColors.Brown, fill.value, modifier.height(PillHeight))
+}
+
+/** The bar of a download: the same pill as [SavingPill], filled as far as [fraction] of the work is done. */
+@Composable
+internal fun ProgressPill(label: StringResource, fraction: Float, modifier: Modifier = Modifier) {
+    val fill by animateFloatAsState(fraction.coerceIn(0f, 1f))
+    FillPill(label, PhotoPackColors.Brown, fill, modifier.height(PillHeight))
 }
 
 private const val SavingStop = 0.9f

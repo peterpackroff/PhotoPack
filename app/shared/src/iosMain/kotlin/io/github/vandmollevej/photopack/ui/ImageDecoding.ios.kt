@@ -86,6 +86,9 @@ private fun square(picture: UIImage, side: Int): ByteArray? {
 
 actual val convertsHeic: Boolean = false
 
+// An iPhone never converts a download: the file is saved as it is.
+actual fun keepExif(from: ByteArray, jpeg: ByteArray): ByteArray = jpeg
+
 // UIKit reads HEIC and turns it as the file says; drawing it anew makes the pixels themselves upright.
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 actual fun uprightJpeg(bytes: ByteArray, turn: Int, maxSide: Int): ByteArray? {

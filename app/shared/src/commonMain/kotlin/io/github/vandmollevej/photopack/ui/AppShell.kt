@@ -1,5 +1,11 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.domain.MediaKind
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import io.ktor.http.HttpMethod
+import io.ktor.http.encodeURLPathPart
 import androidx.compose.foundation.layout.ColumnScope
 import io.github.vandmollevej.photopack.net.PushOpen
 import io.github.vandmollevej.photopack.net.notifications
@@ -198,6 +204,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
     val copyImage = rememberImageCopier()
+    val saver = rememberMediaSaver()
+    var download by remember { mutableStateOf<DownloadStep?>(null) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
     var sortPart by remember { mutableStateOf(SortPart.All) }
     // What was last looked at and last shared, for the cards of the search page.
@@ -1057,6 +1066,51 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
         }
 
+        // Fetches the chosen files and puts them in the gallery of the phone.
+        fun fetchAll(photos: List<Photo>, videos: Boolean, convert: Boolean) {
+            download = DownloadStep.Running(0, photos.size)
+            downloadJob = scope.launch {
+                var saved = 0
+                if (saver.allowed()) {
+                    photos.forEachIndexed { at, photo ->
+                        val ids = saveToPhone(services, saver, photo, videos, convert)
+                        if (ids != null) {
+                            services.sync.engine.skip(ids)
+                            saved++
+                        }
+                        download = DownloadStep.Running(at + 1, photos.size)
+                    }
+                }
+                download = null
+                actionMessage = if (saved == photos.size) {
+                    getString(Res.string.download_done, saved)
+                } else {
+                    getString(Res.string.download_failed, saved, photos.size - saved)
+                }
+            }
+        }
+        fun askJpg(photos: List<Photo>, videos: Boolean) {
+            val heic = if (convertsHeic) photos.count { it.heic } else 0
+            val always = services.store.read(DownloadAlwaysJpg) == "true"
+            if (heic > 0 && !always) {
+                download = DownloadStep.AskJpg(photos, videos, heic)
+            } else {
+                fetchAll(photos, videos, heic > 0)
+            }
+        }
+        when (val step = download) {
+            is DownloadStep.AskLive -> LiveDownloadBox(step.live, onDismiss = { download = null }) { askJpg(step.photos, it) }
+            is DownloadStep.AskJpg -> JpgDownloadBox(step.heic, onDismiss = { download = null }) { doNotAsk ->
+                if (doNotAsk) services.store.write(DownloadAlwaysJpg, "true")
+                fetchAll(step.photos, step.videos, true)
+            }
+            is DownloadStep.Running -> DownloadingBox(step.done, step.total) {
+                downloadJob?.cancel()
+                download = null
+            }
+            null -> {}
+        }
+
         when (plusBox) {
             PlusBox.Actions -> {
                 val favorite = targets.isNotEmpty() && targets.all { it.favorite }
@@ -1103,6 +1157,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             selection = Selection()
                             plusBox = null
                             route = Route.Sharing
+                        },
+                        onDownload = {
+                            val photos = targets
+                            plusBox = null
+                            selection = Selection()
+                            val live = photos.count { it.kind == MediaKind.Live }
+                            if (live > 0) download = DownloadStep.AskLive(photos, live) else askJpg(photos, false)
                         },
                         favorite = favorite,
                         onFavorite = { act { services.api.setFavorite(it, !favorite) } },
@@ -1335,3 +1396,29 @@ private fun CameraButton(modifier: Modifier, onClick: () -> Unit) {
         )
     }
 }
+
+/** Saves one photo to the phone; gives the ids it got there, or null when it could not. */
+private suspend fun saveToPhone(services: AppServices, saver: MediaSaver, photo: Photo, videos: Boolean, convert: Boolean): List<String>? {
+    val original = services.api.original(photo.id) ?: return null
+    val base = original.name.substringBeforeLast('.')
+    var name = original.name
+    var bytes = original.bytes
+    if (convert && photo.heic) {
+        val jpeg = withContext(Dispatchers.Default) {
+            uprightJpeg(original.bytes, photo.turn, DownloadMaxSide)?.let { keepExif(original.bytes, it) }
+        } ?: return null
+        name = "$base.jpg"
+        bytes = jpeg
+    }
+    val live = if (videos && photo.kind == MediaKind.Live) {
+        val reply = services.api.send(HttpMethod.Get, "/photos/${photo.id.encodeURLPathPart()}/live", slow = true)
+        if (reply == null || reply.first != 200) return null
+        "$base.mov" to reply.second
+    } else {
+        null
+    }
+    return saver.save(name, bytes, photo.kind == MediaKind.Video, live)
+}
+
+/** The longest side of a converted download: the whole of any picture a phone takes. */
+private const val DownloadMaxSide = 8192
