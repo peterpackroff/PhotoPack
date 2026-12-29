@@ -1,7 +1,7 @@
 <resources>
     <string name="tab_photos">Photos</string>
     <string name="tab_albums">Albums</string>
-    <string name="tab_shared">Delte</string>
+    <string name="tab_shared">Shared</string>
     <string name="camera">Camera</string>
     <string name="menu">Menu</string>
     <string name="menu_close">Close menu</string>
@@ -75,7 +75,7 @@
     <string name="check_swipe">Swipe faces</string>
     <string name="check_remove">Not this person</string>
     <string name="check_reload">Reload</string>
-    <string name="settings_reset_people">Reset my people choices</string>
+    <string name="people_reset_person">Reset face-recognition for this person</string>
     <string name="settings_reset_people_note">Only the choices you made yourself are reset.</string>
     <string name="settings_reset">Reset</string>
     <string name="training_not_a_face">Not a person</string>
@@ -222,7 +222,7 @@
     <string name="footer_done">Done</string>
     <string name="footer_remove">Remove %1$s</string>
     <string name="footer_search_albums">Search albums</string>
-    <string name="share_big">Del</string>
+    <string name="share_big">Share</string>
     <string name="camera_saved">Photo saved in PhotoPack.</string>
     <string name="camera_denied">PhotoPack is not allowed to use the camera. Allow it in the Settings of the phone.</string>
     <string name="camera_unavailable">The camera could not be opened on this phone.</string>
@@ -471,4 +471,10 @@
         <item>Saturday</item>
         <item>Sunday</item>
     </string-array>
+    <string name="settings_section_language">Language</string>
+    <string name="settings_min_photos">Identify %1$d similar faces before suggesting person</string>
+    <string name="settings_front_only">Only suggest faces seen from the front</string>
+    <string name="kind_photo">Photo</string>
+    <string name="kind_live">Live</string>
+    <string name="kind_video">Video</string>
 </resources>

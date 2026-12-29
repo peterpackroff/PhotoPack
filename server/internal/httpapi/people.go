@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"net/http"
@@ -61,7 +62,10 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/people/{id}/not-a-person", s.withPeople(s.personNotAPerson))
 	mux.HandleFunc("GET /api/v1/people/{id}/check", s.withPeople(s.personCheck))
 	mux.HandleFunc("POST /api/v1/faces/{id}/answer", s.withPeople(s.faceAnswer))
+	mux.HandleFunc("GET /api/v1/people/preferences", s.withPeople(s.preferencesGet))
+	mux.HandleFunc("PUT /api/v1/people/preferences", s.withPeople(s.preferencesPut))
 	mux.HandleFunc("DELETE /api/v1/people/choices", s.withPeople(s.peopleReset))
+	mux.HandleFunc("DELETE /api/v1/people/{id}/choices", s.withPeople(s.personReset))
 	mux.HandleFunc("GET /api/v1/faces/{id}/crop", s.withPeople(s.faceCrop))
 	mux.HandleFunc("POST /api/v1/faces/{id}/unassign", s.withPeople(s.faceUnassign))
 	mux.HandleFunc("POST /api/v1/faces/{id}/ignore", s.withPeople(s.faceIgnore))
@@ -143,7 +147,47 @@ func intParam(w http.ResponseWriter, r *http.Request, name string, def, lo, hi i
 	return n, true
 }
 
-func (s *Server) peopleList(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
+func (s *Server) preferencesGet(w http.ResponseWriter, r *http.Request, u access.User, _ []string) {
+	n, err := s.deps.People.MinPhotos(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the settings")
+		return
+	}
+	front, err := s.deps.People.FrontOnly(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the settings")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"min_photos": n, "front_only": front})
+}
+
+// preferencesPut saves the settings that are sent; the others stay.
+func (s *Server) preferencesPut(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	var body struct {
+		MinPhotos *int  `json:"min_photos"`
+		FrontOnly *bool `json:"front_only"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body); err != nil ||
+		(body.MinPhotos == nil && body.FrontOnly == nil) || (body.MinPhotos != nil && (*body.MinPhotos < 1 || *body.MinPhotos > 100)) {
+		writeError(w, http.StatusBadRequest, "min_photos must be from 1 to 100")
+		return
+	}
+	if body.MinPhotos != nil {
+		if err := s.deps.People.SetMinPhotos(r.Context(), u.ID, *body.MinPhotos); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save the settings")
+			return
+		}
+	}
+	if body.FrontOnly != nil {
+		if err := s.deps.People.SetFrontOnly(r.Context(), u.ID, *body.FrontOnly); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save the settings")
+			return
+		}
+	}
+	s.preferencesGet(w, r, u, readable)
+}
+
+func (s *Server) peopleList(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
 	filter := r.URL.Query().Get("filter")
 	switch filter {
 	case "", "all", "named", "unnamed":
@@ -156,7 +200,12 @@ func (s *Server) peopleList(w http.ResponseWriter, r *http.Request, _ access.Use
 		return
 	}
 	// A group that nobody has named is listed when it holds at least this many photos (fewer are only asked about in Face training).
-	minPhotos, ok := intParam(w, r, "min_photos", 3, 1, 100)
+	chosen, err := s.deps.People.MinPhotos(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	minPhotos, ok := intParam(w, r, "min_photos", chosen, 1, 100)
 	if !ok {
 		return
 	}
@@ -169,12 +218,17 @@ func (s *Server) peopleList(w http.ResponseWriter, r *http.Request, _ access.Use
 		}
 		offset = n
 	}
-	items, err := s.deps.People.People(r.Context(), readable, people.PeopleQuery{Filter: filter, MinPhotos: minPhotos, Limit: limit + 1, Offset: offset})
+	front, err := s.deps.People.FrontOnly(r.Context(), u.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list people")
 		return
 	}
-	total, err := s.deps.People.CountPeople(r.Context(), readable, people.PeopleQuery{Filter: filter, MinPhotos: minPhotos})
+	items, err := s.deps.People.People(r.Context(), readable, people.PeopleQuery{Filter: filter, MinPhotos: minPhotos, FrontOnly: front, Limit: limit + 1, Offset: offset})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	total, err := s.deps.People.CountPeople(r.Context(), readable, people.PeopleQuery{Filter: filter, MinPhotos: minPhotos, FrontOnly: front})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list people")
 		return
@@ -347,12 +401,22 @@ type trainingJSON struct {
 	PhotoID string `json:"photo_id"`
 }
 
-func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
+func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
 	limit, ok := intParam(w, r, "limit", 5, 1, 20)
 	if !ok {
 		return
 	}
-	items, err := s.deps.People.Training(r.Context(), readable, limit)
+	minPhotos, err := s.deps.People.MinPhotos(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not find faces to ask about")
+		return
+	}
+	front, err := s.deps.People.FrontOnly(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not find faces to ask about")
+		return
+	}
+	items, err := s.deps.People.Training(r.Context(), readable, limit, minPhotos, front)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not find faces to ask about")
 		return
@@ -486,6 +550,15 @@ func (s *Server) faceAnswer(w http.ResponseWriter, r *http.Request, u access.Use
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// personReset takes back the choices that the user has made about one person.
+func (s *Server) personReset(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	if err := s.deps.People.ResetPersonChoices(r.Context(), readable, u.ID, r.PathValue("id")); err != nil {
+		peopleError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // peopleReset takes back the choices that the user has made about people.

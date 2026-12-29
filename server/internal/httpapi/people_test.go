@@ -331,6 +331,8 @@ func TestFaceTrainingOverHttp(t *testing.T) {
 			a = p
 		}
 	}
+	// Groups of one photo are asked about too, for this test.
+	peopleCall(env.h, http.MethodPut, "/api/v1/people/preferences", "parent", `{"min_photos":1}`)
 	// The training asks about the biggest group first.
 	rec := peopleCall(env.h, http.MethodGet, "/api/v1/people/training/next?limit=2", "parent", "")
 	var next struct {
@@ -631,5 +633,27 @@ func TestIgnorePersonAndResetChoices(t *testing.T) {
 	ok("DELETE", "/api/v1/people/choices", "")
 	if got := listed(); !strings.Contains(got, person) || strings.Contains(got, "Astrid") {
 		t.Errorf("after reset: %s", got)
+	}
+}
+
+func TestMinPhotosIsTheUsersOwnChoice(t *testing.T) {
+	env := newPeopleLibrary(t)
+	get := func(user string) string {
+		return peopleCall(env.h, "GET", "/api/v1/people/preferences", user, "").Body.String()
+	}
+	if got := get("parent"); !strings.Contains(got, `"min_photos":3`) {
+		t.Fatalf("default: %s", got)
+	}
+	if rec := peopleCall(env.h, "PUT", "/api/v1/people/preferences", "parent", `{"min_photos":100}`); rec.Code != http.StatusOK {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+	if got := get("parent"); !strings.Contains(got, `"min_photos":100`) {
+		t.Errorf("after save: %s", got)
+	}
+	if got := peopleCall(env.h, "GET", "/api/v1/people/training/next", "parent", "").Body.String(); strings.Contains(got, "person_id") {
+		t.Errorf("small groups are still asked about: %s", got)
+	}
+	if rec := peopleCall(env.h, "PUT", "/api/v1/people/preferences", "parent", `{"min_photos":0}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("zero: %d", rec.Code)
 	}
 }

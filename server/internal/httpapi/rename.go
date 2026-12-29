@@ -31,7 +31,7 @@ var renamePolicy = func() string {
 		sum := sha256.Sum256([]byte(s))
 		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 	}
-	return "default-src 'none'; connect-src 'self'; style-src " + hash(renamePageCSS) + "; script-src " + hash(renamePageJS) +
+	return "default-src 'none'; connect-src 'self'; style-src " + hash(renamePageCSS) + "; script-src " + hash(inlineScript(renamePageJS)) +
 		"; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
@@ -45,7 +45,7 @@ func (s *Server) renameRoutes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 			"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>PhotoPack - Batch rename</title>\n<style>" +
-			renamePageCSS + "</style>\n</head>\n<body>\n" + renamePageHTML + "<script>" + renamePageJS + "</script>\n</body>\n</html>\n"))
+			renamePageCSS + "</style>\n</head>\n<body>\n" + renamePageHTML + "<script>" + inlineScript(renamePageJS) + "</script>\n</body>\n</html>\n"))
 	})
 	mux.HandleFunc("GET /api/v1/rename", s.withRename(s.renameState))
 	mux.HandleFunc("POST /api/v1/rename/preview", s.withRename(s.renamePreview))

@@ -91,6 +91,10 @@ CREATE TABLE IF NOT EXISTS rejections(
   person_id TEXT NOT NULL,
   PRIMARY KEY(face_id, person_id)
 );
+CREATE TABLE IF NOT EXISTS preferences(
+  user TEXT PRIMARY KEY,
+  min_photos INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS decisions(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,
@@ -128,6 +132,13 @@ func Open(path string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("update schema: %w", err)
 	}
+	// Faces found before the landmarks were judged have pose 0 (unknown) until their photo is looked at again.
+	for _, column := range []string{`faces ADD COLUMN pose INTEGER NOT NULL DEFAULT 0`, `preferences ADD COLUMN front_only INTEGER NOT NULL DEFAULT 1`} {
+		if _, err := db.Exec(`ALTER TABLE ` + column); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			db.Close()
+			return nil, fmt.Errorf("update schema: %w", err)
+		}
+	}
 	return &DB{db: db}, nil
 }
 
@@ -148,6 +159,7 @@ type Face struct {
 	Emb      [facecv.EmbeddingSize]float32
 	PersonID string // "" when the face is in no group
 	State    string
+	Pose     int // one of the facecv.Pose constants
 }
 
 func encodeEmb(e *[facecv.EmbeddingSize]float32) []byte {
@@ -182,20 +194,20 @@ func insertFace(ctx context.Context, x execer, f Face) error {
 		person = f.PersonID
 	}
 	_, err := x.ExecContext(ctx, `
-INSERT INTO faces(id, photo_id, folder_id, scope, taken_at, x, y, w, h, score, size_px, emb, person_id, state)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		f.ID, f.PhotoID, f.FolderID, f.Scope, f.TakenAt.Unix(), f.X, f.Y, f.W, f.H, f.Score, f.SizePx, encodeEmb(&f.Emb), person, f.State)
+INSERT INTO faces(id, photo_id, folder_id, scope, taken_at, x, y, w, h, score, size_px, emb, person_id, state, pose)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		f.ID, f.PhotoID, f.FolderID, f.Scope, f.TakenAt.Unix(), f.X, f.Y, f.W, f.H, f.Score, f.SizePx, encodeEmb(&f.Emb), person, f.State, f.Pose)
 	return err
 }
 
-const faceColumns = `id, photo_id, folder_id, scope, taken_at, x, y, w, h, score, size_px, emb, person_id, state`
+const faceColumns = `id, photo_id, folder_id, scope, taken_at, x, y, w, h, score, size_px, emb, person_id, state, pose`
 
 func scanFace(sc interface{ Scan(...any) error }) (Face, error) {
 	var f Face
 	var taken int64
 	var emb []byte
 	var person sql.NullString
-	if err := sc.Scan(&f.ID, &f.PhotoID, &f.FolderID, &f.Scope, &taken, &f.X, &f.Y, &f.W, &f.H, &f.Score, &f.SizePx, &emb, &person, &f.State); err != nil {
+	if err := sc.Scan(&f.ID, &f.PhotoID, &f.FolderID, &f.Scope, &taken, &f.X, &f.Y, &f.W, &f.H, &f.Score, &f.SizePx, &emb, &person, &f.State, &f.Pose); err != nil {
 		return Face{}, err
 	}
 	f.TakenAt = time.Unix(taken, 0).UTC()

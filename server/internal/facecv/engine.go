@@ -67,6 +67,7 @@ func (o Options) withDefaults() Options {
 // orientation says), at full size.
 type Face struct {
 	X, Y, W, H float32
+	Pose       int           // one of the Pose constants
 	Landmarks  [5][2]float32 // right eye, left eye, nose tip, right mouth corner, left mouth corner (as the picture shows them)
 	Score      float32       // how sure the detector is, 0 to 1
 	Embedding  [EmbeddingSize]float32
@@ -160,6 +161,14 @@ func (e *Engine) Analyze(img image.Image, orientation int) (*Analysis, error) {
 		if f.Size() < float32(e.opt.MinFace) {
 			continue
 		}
+		var lm [5][2]float32
+		for i, p := range r.pts {
+			lm[i] = [2]float32{p[0] * fx, p[1] * fy}
+		}
+		// What shows no face is not kept: backs of heads and other round things.
+		if f.Pose = pose(lm, f.W, f.H, f.Score); f.Pose == PoseNone {
+			continue
+		}
 		var pts [5][2]float64
 		for i, p := range r.pts {
 			f.Landmarks[i] = [2]float32{p[0] * fx, p[1] * fy}
@@ -174,6 +183,35 @@ func (e *Engine) Analyze(img image.Image, orientation int) (*Analysis, error) {
 		if len(res.Faces) >= e.opt.MaxFaces {
 			break
 		}
+	}
+	return res, nil
+}
+
+// Poses says of every find in a picture where it is and what it shows, also of those that are no face. It does not
+// describe them, so it is much quicker than Analyze; it is for faces that were stored before this was looked at.
+func (e *Engine) Poses(img image.Image, orientation int) (*Analysis, error) {
+	b := img.Bounds()
+	if b.Dx() < 1 || b.Dy() < 1 {
+		return &Analysis{}, nil
+	}
+	if int64(b.Dx())*int64(b.Dy()) > maxPixels {
+		return nil, ErrTooLarge
+	}
+	up := newUpright(img, orientation)
+	res := &Analysis{Width: up.w, Height: up.h}
+	input, dw, dh := detectorInput(up, e.opt.DetectSide)
+	out, err := e.yunet.Run(map[string]*onnx.Tensor{e.yIn: input})
+	if err != nil {
+		return nil, fmt.Errorf("finding faces: %w", err)
+	}
+	fx, fy := float32(up.w)/float32(dw), float32(up.h)/float32(dh)
+	for _, r := range suppress(decodeDetections(out, input.Shape[3], input.Shape[2], e.opt.MinScore), e.opt.Overlap, 0) {
+		f := Face{X: r.x * fx, Y: r.y * fy, W: r.w * fx, H: r.h * fy, Score: r.score}
+		for i, p := range r.pts {
+			f.Landmarks[i] = [2]float32{p[0] * fx, p[1] * fy}
+		}
+		f.Pose = pose(f.Landmarks, f.W, f.H, f.Score)
+		res.Faces = append(res.Faces, f)
 	}
 	return res, nil
 }
