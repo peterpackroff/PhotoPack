@@ -470,6 +470,13 @@
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vidéo</string>
+    <string name="face_heading">Face ID</string>
+    <string name="face_every">Utiliser Face ID à chaque ouverture de PhotoPack</string>
+    <string name="face_once">La demande n’apparaît qu’une fois sur cet appareil, une fois connecté.</string>
+    <string name="face_log_in">Se connecter avec Face ID</string>
+    <string name="face_other">Utiliser un autre compte</string>
+    <string name="sync_screenshot_prefix">Mettre "Screenshot - " au début du nom des captures d’écran</string>
+    <string name="sync_rename_screenshots">Renommer les captures d’écran déjà envoyées</string>
     <string name="recycle_empty">Vider la corbeille</string>
     <string name="recycle_delete_selected">Supprimer la sélection</string>
     <string name="recycle_warning">Attention</string>

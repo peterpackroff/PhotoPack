@@ -470,6 +470,13 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="face_heading">Face ID</string>
+    <string name="face_every">Brug Face ID hver gang du åbner PhotoPack</string>
+    <string name="face_once">Du bliver kun spurgt én gang på denne enhed, når du er logget ind.</string>
+    <string name="face_log_in">Log ind med Face ID</string>
+    <string name="face_other">Brug en anden konto</string>
+    <string name="sync_screenshot_prefix">Sæt "Screenshot - " forrest i navnet på screenshots</string>
+    <string name="sync_rename_screenshots">Omdøb allerede uploadede screenshots</string>
     <string name="recycle_empty">Tøm papirkurv</string>
     <string name="recycle_delete_selected">Slet valgte</string>
     <string name="recycle_warning">Advarsel</string>

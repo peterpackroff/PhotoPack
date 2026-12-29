@@ -125,6 +125,8 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                FaceChoice(chosen, sync::choose, heading = true)
+
                 SectionHeading(Res.string.settings_section_language)
                 LanguagePicker()
 

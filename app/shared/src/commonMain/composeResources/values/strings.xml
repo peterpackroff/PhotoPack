@@ -232,7 +232,14 @@
     <string name="login_account">User name</string>
     <string name="login_password">Password</string>
     <string name="login_code">Verification code</string>
-    <string name="login_button">Log in</string>
+    <string name="login_button">Log-in</string>
+    <string name="face_heading">Face ID</string>
+    <string name="face_every">Use Face ID every time you open PhotoPack</string>
+    <string name="face_once">Will only be prompted once on this device when logged in.</string>
+    <string name="face_log_in">Log in with Face ID</string>
+    <string name="face_other">Use another account</string>
+    <string name="sync_screenshot_prefix">Put "Screenshot - " first in the name of screenshots</string>
+    <string name="sync_rename_screenshots">Rename screenshots already uploaded</string>
     <string name="login_working">Connecting…</string>
     <string name="login_remember">Remember me on this device</string>
 

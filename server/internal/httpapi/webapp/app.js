@@ -208,7 +208,8 @@ function showLogin() {
   const password = field(t('Password'), '', 'password'); password.autocomplete = 'current-password';
   const code = field(t('Verification code')); code.hidden = true; code.autocomplete = 'one-time-code';
   const remember = check(t('Remember me on this device'), true);
-  const go = h('button.btn', { type: 'submit' }, t('Log in'));
+  const go = h('button.btn', { type: 'submit' }, t('Log-in'));
+  remember.className = 'remember';
   const form = h('form.center', null, logo(), account, password, code, remember, go);
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -245,9 +246,21 @@ async function showStart() {
     // After a change of language: straight back in, if the passkey still holds.
     if (state.registered && sessionStorage.getItem('pp.settings') && (await fetch(base + 'api/v1/folders', { headers })).ok) { await openLibrary(); return; }
     if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), btn(t('Log out'), logOut, true)); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
-    if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
-    else screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), btn(t('Set up Face ID'), register), btn(t('Log out'), logOut, true));
+    if (state.registered && state.verified && !faceEvery()) await openLibrary();
+    else if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
+    else {
+      const once = h('p', null, t('Will only be prompted once on this device when logged in.'));
+      once.hidden = faceEvery();
+      screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), faceChoice(() => { once.hidden = faceEvery(); }), btn(t('Set up Face ID'), register), once);
+    }
   } finally { starting = false; }
+}
+// Whether Face ID is asked for every time the page is opened, or only when logging in on this device.
+const faceEvery = () => store.get('faceEvery', true);
+function faceChoice(changed) {
+  const c = check(t('Use Face ID every time you open PhotoPack'), faceEvery());
+  c.box.onchange = () => { store.set('faceEvery', c.box.checked); if (changed) changed(); };
+  return c;
 }
 async function register() {
   const c = await api('POST', 'web/passkey/challenge');
@@ -259,7 +272,7 @@ async function register() {
   } });
   await api('POST', 'web/passkey/register', {
     id: made.id, client_data: b64(made.response.clientDataJSON), auth_data: b64(made.response.getAuthenticatorData()),
-    public_key: b64(made.response.getPublicKey()), algorithm: made.response.getPublicKeyAlgorithm(),
+    public_key: b64(made.response.getPublicKey()), algorithm: made.response.getPublicKeyAlgorithm(), keep: !faceEvery(),
   });
   await openLibrary();
 }
@@ -270,7 +283,7 @@ async function unlock() {
     allowCredentials: c.ids.map((id) => ({ type: 'public-key', id: unb64(id) })),
   } });
   await api('POST', 'web/passkey/verify', {
-    id: got.id, client_data: b64(got.response.clientDataJSON), auth_data: b64(got.response.authenticatorData), signature: b64(got.response.signature),
+    id: got.id, client_data: b64(got.response.clientDataJSON), auth_data: b64(got.response.authenticatorData), signature: b64(got.response.signature), keep: !faceEvery(),
   });
   await openLibrary();
 }
@@ -1676,6 +1689,17 @@ function takesDrops(main, album) {
   main.ondragleave = () => main.classList.remove('over');
   main.ondrop = act((e) => { e.preventDefault(); main.classList.remove('over'); return upload([...e.dataTransfer.files], album()); });
 }
+const SHOT_PREFIX = 'Screenshot - ';
+// Gives the screenshots that are on the server already the prefix; the server keeps the ending of the file.
+async function renameScreenshots() {
+  await loadPhotos();
+  const items = lib.photos.filter((p) => p.screenshot && !p.name.startsWith(SHOT_PREFIX))
+    .map((p) => ({ photo_id: p.id, name: SHOT_PREFIX + p.name.replace(/\.[^.]*$/, '') }));
+  let renamed = 0;
+  for (let i = 0; i < items.length; i += 100) renamed += (await api('POST', 'photos/rename', { items: items.slice(i, i + 100) })).renamed || 0;
+  say(t('Screenshots renamed: {0}', renamed));
+  await loadPhotos();
+}
 async function upload(files, album) {
   const settings = store.get('upload', {});
   const folders = lib.folders.filter((f) => f.rights.upload);
@@ -1689,7 +1713,8 @@ async function upload(files, album) {
     // The chosen folder may lie deep below the attached one; screenshots go to their own folder below it.
     const chosen = folder === settings.folder ? settings.path || '' : '';
     const into = album ? album.path : settings.screenshots && shot ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
-    const name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
+    let name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
+    if (shot && settings.screenshotPrefix && !name.startsWith(SHOT_PREFIX)) name = SHOT_PREFIX + name;
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
     if (into) query.set('album', into);
     try { await request('PUT', 'folders/' + folder + '/files?' + query, file, true); ok++; } catch (e) { if (e instanceof LoggedOut) return; failed++; }
@@ -1844,13 +1869,18 @@ function showSettings() {
   const shots = check(t('Place screenshots in their own folder'), saved.screenshots);
   const shotFolder = field(t('Name of the folder'), saved.screenshotFolder || 'Screenshots');
   const dated = check(t('Rewrite your images...'), saved.dateInName);
+  const prefixed = check(t('Put "Screenshot - " first in the name of screenshots'), saved.screenshotPrefix);
+  const renamed = check(t('Rename screenshots already uploaded'), saved.renameScreenshots);
+  renamed.hidden = !saved.screenshotPrefix;
   const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg');
   const form = h('select.field', null, NAME_FORMATS.map((f) => h('option', { value: f, selected: f === (saved.nameFormat || 'DateFirst') }, example(f))));
   const after = h('span', null, example(saved.nameFormat || 'DateFirst'));
   const names = h('div', null, form, h('b', null, t('Before:')), h('span', null, 'IMG_0042.jpg'), h('br'), h('b', null, t('After:')), after);
   names.hidden = !saved.dateInName;
-  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
+  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, screenshotPrefix: prefixed.box.checked, renameScreenshots: renamed.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
   [shots.box, shotFolder, dated.box, form].forEach((e) => { e.onchange = save; });
+  prefixed.box.onchange = () => { renamed.hidden = !prefixed.box.checked; save(); };
+  renamed.box.onchange = act(async () => { save(); if (renamed.box.checked) await renameScreenshots(); });
   const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
   cache.onchange = () => store.set('cache', Number(cache.value));
   // The page is loaded anew in the chosen language, and comes back here.
@@ -1867,10 +1897,10 @@ function showSettings() {
   api('GET', 'people/preferences').then((p) => { least.set(p.min_photos); identify(p.min_photos); front.box.checked = p.front_only; }).catch(() => {});
   box(t('Settings'), leaveOver, [], h('main', null,
     h('div.card', null, h('h3', null, t('Language')), language),
-    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names),
+    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
     h('br'), h('div.card', null, h('h3', null, t('Cache')), h('span', null, t('Maximum cache size')), cache, btn(t('Clear cache'), () => { pictures.clear(); say(t('Clear cache')); }, true)),
     h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
-    h('br'), h('div.card', null, h('h3', null, 'Face ID'),
+    h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
       btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
 }

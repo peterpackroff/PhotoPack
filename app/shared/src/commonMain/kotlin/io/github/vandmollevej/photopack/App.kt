@@ -17,6 +17,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.vandmollevej.photopack.ui.FaceGate
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
@@ -80,6 +83,9 @@ fun App(secureStore: SecureStore) {
         val dataFolder = rememberDataFolder()
         val ledger = remember(dataFolder) { ledgerIn(dataFolder) }
 
+        // Whoever has just typed the password is not asked for Face ID too.
+        var typed by remember { mutableStateOf(false) }
+        if (state.phase == LoginPhase.Form) typed = true
         val session = state.session
         if (state.phase == LoginPhase.LoggedIn && session != null) {
             // A new login (the first, or after DSM has ended the old one) is a new session, and so a new library.
@@ -119,19 +125,18 @@ fun App(secureStore: SecureStore) {
             val services = remember(api, library, thumbnails, albums, sync) {
                 AppServices(api, library, thumbnails, albums, secureStore, cache, sync, places)
             }
+            val logOut: () -> Unit = {
+                // What one person has seen is not left on the phone for the next.
+                scope.launch { cache.clear() }
+                places.clear()
+                sync.forget()
+                controller.logout()
+            }
+            // Kept outside the language: a change of it must not lock the app.
+            val locked = remember { mutableStateOf(!typed) }
             Translated(choice) {
-                LoadFrame {
-                    AppShell(
-                        services = services,
-                        startRoute = reopen,
-                        onLogout = {
-                            // What one person has seen is not left on the phone for the next.
-                            scope.launch { cache.clear() }
-                            places.clear()
-                            sync.forget()
-                            controller.logout()
-                        },
-                    )
+                FaceGate(sync, locked, onOtherAccount = logOut) {
+                    LoadFrame { AppShell(services = services, startRoute = reopen, onLogout = logOut) }
                 }
             }
         } else {
