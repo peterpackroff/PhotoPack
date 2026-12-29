@@ -461,13 +461,23 @@ function periods(main, list) {
   return main;
 }
 
+const monthAndYear = (month) => cap(new Date(month + '-01T00:00:00Z').toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' }));
+// The photos of a place, as in the app: under their months, with the years of them at the right of the name.
+function showPlaceSet(title, items, back, ...tools) {
+  items.byMonth = true;
+  const years = items.map((p) => p.taken_at.slice(0, 4)).sort();
+  const span = years.length ? h('span', null, years[0] === years[years.length - 1] ? years[0] : years[0] + ' – ' + years[years.length - 1]) : null;
+  showSet(title, items, back, span, ...tools);
+}
+
 // Sections are drawn as they are scrolled to, so that a library of many thousand photos stays quick.
 function grid(main, list, view) {
   const dated = view === 'squares' || view === 'actual';
   const sections = [];
   if (dated) {
     for (const p of list) {
-      const key = day(state.sort === 'added' ? p.added_at : p.taken_at);
+      const taken = state.sort === 'added' ? p.added_at : p.taken_at;
+      const key = list.byMonth ? monthAndYear(taken.slice(0, 7)) : day(taken);
       if (!sections.length || sections[sections.length - 1].title !== key) sections.push({ title: key, month: p.taken_at.slice(0, 7), items: [] });
       sections[sections.length - 1].items.push(p);
     }
@@ -482,7 +492,7 @@ function grid(main, list, view) {
     let count = 0;
     while (next < sections.length && count < atLeast) {
       const s = sections[next++];
-      const box = h('section', null, s.title ? h('h4', null, s.title) : null, rowsOf(s.items, view, list, main));
+      const box = h('section', null, s.title ? h(list.byMonth ? 'h4.ruled' : 'h4', null, list.byMonth ? h('span', null, s.title) : s.title) : null, rowsOf(s.items, view, list, main));
       box.dataset.month = s.month;
       main.insertBefore(box, end);
       count += s.items.length;
@@ -1022,7 +1032,7 @@ async function showPlaces() {
   // The photos taken within about 150 m of an address.
   const atAddress = async (x) => {
     const found = await api('GET', 'photos?limit=500&bbox=' + [x.latitude - 0.0015, x.longitude - 0.0025, x.latitude + 0.0015, x.longitude + 0.0025].join(','));
-    showSet(x.address, found.items, showPlaces);
+    showPlaceSet(x.address, found.items, showPlaces);
   };
   const draw = () => {
     const wanted = search.value.trim().toLowerCase();
@@ -1070,7 +1080,7 @@ async function showPlace(country, place, from, to) {
   const picked = (b) => { b.classList.add('selonly'); return b; };
   const filter = round('filter_list', t('Filter'), period, !!(from || to));
   filter.classList.add('top');
-  showSet(country ? country.name : t('No place'), data.items, showPlaces,
+  showPlaceSet(country ? country.name : t('No place'), data.items, showPlaces,
     filter, cities.length ? btn(place || t('All places'), nextCity, true) : null,
     picked(btn(t('Set place'), () => placeBox(marked(), again))),
     picked(btn(t('Remove place'), () => change('clear'), true)), picked(btn(t('Reset place'), () => change('reset'), true)));
@@ -1190,7 +1200,7 @@ async function showMap() {
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet(mainPlace(data.items), data.items, showMap); },
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showPlaceSet(mainPlace(data.items), data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 
@@ -1199,7 +1209,7 @@ const ownPlaces = () => api('GET', 'myplaces').catch(() => ({ places: [], addres
 async function showOwnPlace(place, back) {
   const data = await api('GET', 'photos?limit=500&own_place=' + encodeURIComponent(place.id));
   closeLayer();
-  showSet(place.name, data.items, back);
+  showPlaceSet(place.name, data.items, back);
 }
 // A thin arrow: down when folded, up when open.
 function foldArrow(open) {

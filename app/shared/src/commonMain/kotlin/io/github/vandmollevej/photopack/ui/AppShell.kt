@@ -889,7 +889,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
         viewing?.let { start ->
-            val list = if (tab == FooterTool.Shared && sharedPhotos.any { it.id == viewing?.id }) sharedPhotos else if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos else view.apply(state.photos).map { s -> state.photos.first { it.id == s.id } }
+            // Kept between redraws: made again at every one of them it freezes the screen while the library comes.
+            val shown = remember(start.id, tab, openAlbum, view, state.photos, sharedPhotos, albumsState.photos) {
+                val list = if (tab == FooterTool.Shared && sharedPhotos.any { it.id == start.id }) sharedPhotos
+                else if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos
+                // Only the filter of the view: the order is by the time taken, and these are the photos themselves.
+                else view.copy(byAdded = false).apply(state.photos)
+                list.sortedByDescending { it.takenAtEpochMillis }
+            }
             val countries = searchable.places?.countries.orEmpty()
             fun open(photo: Photo, box: PlusBox) {
                 actionIds = setOf(photo.id)
@@ -898,7 +905,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             // Blurred while the box for adding a person lies over it.
             Box(Modifier.fillMaxSize().then(if (tagging != null) Modifier.blur(BackgroundBlur) else Modifier)) {
                 PhotoViewer(
-                    photos = list.sortedByDescending { it.takenAtEpochMillis },
+                    photos = shown,
                     start = start,
                     services = services,
                     actions = ViewerActions(
