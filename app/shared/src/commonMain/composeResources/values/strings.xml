@@ -79,7 +79,7 @@
     <string name="settings_reset_people">Reset my people choices</string>
     <string name="settings_reset_people_note">Only the choices you made yourself are reset.</string>
     <string name="settings_reset">Reset</string>
-    <string name="training_not_a_face">Not a face</string>
+    <string name="training_not_a_face">Not a person</string>
     <string name="training_not_this">Not %1$s</string>
     <string name="training_done">Nothing is left to ask about.</string>
     <string name="people_rename">Rename</string>
