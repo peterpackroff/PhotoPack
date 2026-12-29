@@ -39,6 +39,9 @@ private const val DAY = 24L * 60 * 60 * 1000
 private const val GIGABYTE = 1024L * 1024 * 1024
 private const val CHECK_AT_A_TIME = 100
 private const val MOVE_AT_A_TIME = 500
+
+/** Ends the form of a name that has the prefix of screenshots. */
+private const val SHOT = "+shot"
 private const val DELETE_AT_A_TIME = 500
 
 /** One round at a time, in the app and in the background. */
@@ -146,17 +149,28 @@ class SyncEngine(
         }
     }
 
-    /** Gives the photos that are on the server already a name with the date, when the user has chosen that. */
+    /** Gives the photos that are on the server already the name that the user has chosen, when that is wanted. */
     private suspend fun renameUploaded(assets: List<LocalAsset>, chosen: SyncSettings) {
-        if (!chosen.dateInName || !chosen.renameUploaded) return
-        val form = chosen.nameFormat.name
-        val waiting = assets.mapNotNull { a -> ledger[a.id]?.takeIf { it.photoId.isNotEmpty() && it.named != form }?.let { a to it } }
+        val dates = chosen.dateInName && chosen.renameUploaded
+        val shots = chosen.screenshotPrefix && chosen.renameScreenshots
+        if (!dates && !shots) return
+        val waiting = assets.mapNotNull { a ->
+            val e = ledger[a.id]?.takeIf { it.photoId.isNotEmpty() } ?: return@mapNotNull null
+            // What a name has already is never taken away again.
+            val date = if (dates) chosen.nameFormat.name else e.named.removeSuffix(SHOT)
+            val shot = e.named.endsWith(SHOT) || (shots && a.isScreenshot)
+            val form = if (shot) date + SHOT else date
+            if (form == e.named) null else Triple(a, e, form)
+        }
         for (group in waiting.chunked(MOVE_AT_A_TIME)) {
             // The name without its ending: the server keeps the ending that the file has.
-            val names = group.map { (a, e) -> e.photoId to nameFor(a, a.name, chosen).substringBeforeLast('.') }
+            val names = group.map { (a, e, form) ->
+                val date = NameFormat.entries.firstOrNull { it.name == form.removeSuffix(SHOT) }
+                e.photoId to nameWith(a, a.name, date, form.endsWith(SHOT)).substringBeforeLast('.')
+            }
             val result = api.renamePhotos(names) ?: return fail(Problem.Unreachable, null)
             // What could not be written now is tried again at the next round.
-            group.forEach { (a, e) -> if (e.photoId !in result.again) ledger[a.id] = e.copy(named = form) }
+            group.forEach { (a, e, form) -> if (e.photoId !in result.again) ledger[a.id] = e.copy(named = form) }
             ledger.save()
             if (result.renamed > 0) onChanged()
         }
@@ -238,7 +252,7 @@ class SyncEngine(
                     return false
                 }
                 if (asset.isLive && chosen.keepLive && !sendLivePart(asset, result.file.name, chosen)) return false
-                ledger[asset.id] = LedgerEntry(result.file.photoId, apart = isApart(asset, chosen), named = formOf(chosen))
+                ledger[asset.id] = LedgerEntry(result.file.photoId, apart = isApart(asset, chosen), named = formOf(asset, chosen))
             }
             // The name was taken since the check: the user is asked at the next round.
             UploadResult.Conflict -> Unit
@@ -270,10 +284,13 @@ class SyncEngine(
     /** The photo is on the server already, byte for byte: the video of a Live Photo is sent if it is missing. */
     private suspend fun confirm(asset: LocalAsset, photoId: String, name: String, chosen: SyncSettings) {
         if (asset.isLive && chosen.keepLive && !sendLivePart(asset, name, chosen)) return
-        ledger[asset.id] = LedgerEntry(photoId, apart = isApart(asset, chosen), named = formOf(chosen))
+        ledger[asset.id] = LedgerEntry(photoId, apart = isApart(asset, chosen), named = formOf(asset, chosen))
     }
 
-    private fun formOf(chosen: SyncSettings): String = if (chosen.dateInName) chosen.nameFormat.name else ""
+    private fun formOf(asset: LocalAsset, chosen: SyncSettings): String {
+        val date = if (chosen.dateInName) chosen.nameFormat.name else ""
+        return if (asset.isScreenshot && chosen.screenshotPrefix) date + SHOT else date
+    }
 
     private suspend fun resolve(asset: LocalAsset, name: String, server: ExistingFile, choice: ConflictChoice, chosen: SyncSettings): Boolean {
         // The newest of the two stays. Without the date of the one on the server nothing is replaced: both are kept.
@@ -349,9 +366,14 @@ class SyncEngine(
         mutableState.update { it.copy(problem = problem, message = message) }
     }
 
-    private fun nameFor(asset: LocalAsset, name: String, chosen: SyncSettings): String {
+    private fun nameFor(asset: LocalAsset, name: String, chosen: SyncSettings): String =
+        nameWith(asset, name, chosen.nameFormat.takeIf { chosen.dateInName }, asset.isScreenshot && chosen.screenshotPrefix)
+
+    private fun nameWith(asset: LocalAsset, name: String, date: NameFormat?, shot: Boolean): String {
         val clean = name.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("").trimStart('.', '@', '#').trim()
-        return if (chosen.dateInName) chosen.nameFormat.apply(asset.stamp, clean) else clean
+        val dated = date?.apply(asset.stamp, clean) ?: clean
+        val prefix = SyncSettings.SCREENSHOT_PREFIX
+        return if (shot && !dated.startsWith(prefix)) prefix + dated else dated
     }
 }
 

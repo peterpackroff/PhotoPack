@@ -55,6 +55,12 @@ data class SyncSettings(
     val screenshotFolder: String = SCREENSHOTS,
     /** With [screenshotsApart]: the screenshots that are on the server already are moved there too. */
     val moveScreenshots: Boolean = true,
+    /** "Screenshot - " stands first in the names of screenshots. */
+    val screenshotPrefix: Boolean = false,
+    /** With [screenshotPrefix]: the screenshots that are on the server already get it too. */
+    val renameScreenshots: Boolean = false,
+    /** Face ID is asked for every time the app is opened; without this only the login is. */
+    val faceEvery: Boolean = true,
     /** The setup is done, or was put off with "Set up later". */
     val setupSeen: Boolean = false,
     /** The step the setup was left at, so that it goes on from there. */
@@ -99,6 +105,9 @@ data class SyncSettings(
             put("screenshotsApart", screenshotsApart)
             put("screenshotFolder", screenshotFolder)
             put("moveScreenshots", moveScreenshots)
+            put("screenshotPrefix", screenshotPrefix)
+            put("renameScreenshots", renameScreenshots)
+            put("faceEvery", faceEvery)
             put("setupSeen", setupSeen)
             put("setupStep", setupStep)
         }
@@ -107,6 +116,7 @@ data class SyncSettings(
 
     companion object {
         const val SCREENSHOTS = "Screenshots"
+        const val SCREENSHOT_PREFIX = "Screenshot - "
         private const val KEY = "settings.sync"
 
         fun load(store: SecureStore): SyncSettings {
@@ -146,6 +156,10 @@ data class SyncSettings(
                 screenshotsApart = flag("screenshotsApart", !flag("setupSeen", false)),
                 screenshotFolder = (o["screenshotFolder"] as? JsonPrimitive)?.content ?: d.screenshotFolder,
                 moveScreenshots = flag("moveScreenshots", d.moveScreenshots),
+                screenshotPrefix = flag("screenshotPrefix", d.screenshotPrefix),
+                renameScreenshots = flag("renameScreenshots", d.renameScreenshots),
+                // As with the folder for screenshots: nothing changes for somebody who was never asked.
+                faceEvery = flag("faceEvery", !flag("setupSeen", false)),
                 setupSeen = flag("setupSeen", d.setupSeen),
                 setupStep = number("setupStep"),
             )

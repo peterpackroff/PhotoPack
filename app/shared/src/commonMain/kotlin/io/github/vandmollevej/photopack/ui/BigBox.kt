@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -66,7 +67,7 @@ internal fun BigBox(
             ) {
                 CircleButton(PeopleSymbols.Close, close, onClose)
                 // A long title wraps and leaves the buttons at the right their room.
-                Text(title, color = PhotoPackColors.Brown, modifier = if (header != null) Modifier.weight(1f) else Modifier)
+                Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge, modifier = if (header != null) Modifier.weight(1f) else Modifier)
                 header?.invoke()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }

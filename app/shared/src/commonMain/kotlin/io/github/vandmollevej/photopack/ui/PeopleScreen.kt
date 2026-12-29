@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import io.github.vandmollevej.photopack.people.GroupsController
 import io.github.vandmollevej.photopack.resources.people_group_name
 import io.github.vandmollevej.photopack.resources.people_group_new
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,7 +45,7 @@ import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu_face_training
 import io.github.vandmollevej.photopack.resources.menu_people
-import io.github.vandmollevej.photopack.resources.people_none_yet
+import io.github.vandmollevej.photopack.resources.people_none_identified
 import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
 import io.github.vandmollevej.photopack.resources.people_progress
@@ -116,6 +117,7 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
                 faces = faces,
                 onOpen = { open = it },
                 onRetry = controller::retry,
+                onTrain = { training = true },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -146,17 +148,29 @@ private fun PeopleContent(
     faces: FaceImageLoader<ImageBitmap>,
     onOpen: (Person) -> Unit,
     onRetry: () -> Unit,
+    onTrain: () -> Unit,
     groupsHeader: @Composable () -> Unit,
 ) {
     val centred = Modifier.fillMaxSize().padding(EdgePadding)
     when {
-        state.phase == PeoplePhase.Loading -> ShowLoading(state.fraction)
+        state.phase == PeoplePhase.Loading && state.people.isEmpty() ->
+            SkeletonGrid(3, round = true, name = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
         state.phase == PeoplePhase.NotSetUp -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_not_set_up) }
         state.phase == PeoplePhase.Off -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_off) }
         state.phase == PeoplePhase.Failed && state.people.isEmpty() ->
             Column(centred, Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                 PillButton(Res.string.library_retry, onRetry, Modifier.widthIn(max = 420.dp).fillMaxWidth())
+            }
+        state.phase == PeoplePhase.Ready && state.people.isEmpty() ->
+            Column(centred, Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                val status = state.status
+                if (status != null && status.state == "working") {
+                    Message(Res.string.people_working)
+                    Text(stringResource(Res.string.people_progress, status.photosDone, status.photosTotal), color = PhotoPackColors.Brown)
+                }
+                Message(Res.string.people_none_identified)
+                PillButton(Res.string.menu_face_training, onTrain)
             }
         else -> PeopleGrid(state, faces, onOpen, onRetry, groupsHeader)
     }
@@ -174,7 +188,7 @@ private fun PeopleGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(EdgePadding),
+        contentPadding = PaddingValues(EdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -187,9 +201,6 @@ private fun PeopleGrid(
                 if (status != null && status.state == "working") {
                     Text(stringResource(Res.string.people_working), color = PhotoPackColors.Brown)
                     Text(stringResource(Res.string.people_progress, status.photosDone, status.photosTotal), color = PhotoPackColors.Brown)
-                }
-                if (state.people.isEmpty() && state.phase == PeoplePhase.Ready) {
-                    Text(stringResource(Res.string.people_none_yet), color = PhotoPackColors.Brown)
                 }
                 if (state.phase == PeoplePhase.Ready) groupsHeader()
             }
@@ -210,5 +221,7 @@ private fun PeopleGrid(
                 )
             }
         }
+        // More people are on the way: their fields stand after those that have come.
+        if (state.phase == PeoplePhase.Loading) items(3) { SkeletonCell(round = true, name = true) }
     }
 }

@@ -77,16 +77,14 @@ private fun ConflictScreen(services: AppServices, conflict: Conflict) {
     val engine = services.sync.engine
     val scope = rememberCoroutineScope()
     var forAll by remember { mutableStateOf(false) }
-    val local by produceState<ImageBitmap?>(null, conflict.asset.id) {
-        value = services.sync.library.thumbnail(conflict.asset.id)?.let { runCatching { decodeImage(it) }.getOrNull() }
+    val local by rememberPicture(conflict.asset.id) {
+        services.sync.library.thumbnail(conflict.asset.id)?.let { runCatching { decodeImage(it) }.getOrNull() }
     }
     val server = conflict.server
     val position by produceState("", conflict.asset.id) {
         value = services.sync.library.location(conflict.asset.id)?.let { "${it.first}, ${it.second}" }.orEmpty()
     }
-    val remote by produceState<ImageBitmap?>(null, server.photo?.id) {
-        value = server.photo?.let { services.thumbnails.load(it.id, ThumbSize.Medium, ThumbFit.Original) }
-    }
+    val remote by rememberPicture(server.photo?.id) { server.photo?.let { services.thumbnails.load(it.id, ThumbSize.Medium, ThumbFit.Original) } }
     fun answer(choice: ConflictChoice) {
         scope.launch { engine.choose(conflict, choice, forAll) }
     }
@@ -116,11 +114,11 @@ private fun ConflictScreen(services: AppServices, conflict: Conflict) {
 }
 
 @Composable
-private fun RowScope.Side(title: String, image: ImageBitmap?, date: String, place: String) {
+private fun RowScope.Side(title: String, picture: Picture, date: String, place: String) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, color = PhotoPackColors.Brown)
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, PhotoPackColors.Edge)) {
-            image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).loadingGradient(picture.loading).border(1.dp, PhotoPackColors.Edge)) {
+            picture.image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
         }
         Text(date, color = PhotoPackColors.Brown)
         Text(place.ifEmpty { stringResource(Res.string.conflict_no_place) }, color = PhotoPackColors.Brown)

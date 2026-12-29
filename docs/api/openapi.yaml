@@ -1583,6 +1583,7 @@ components:
             required: [person_id, name, similarity]
             properties:
               person_id: { type: string }
+              cover_face_id: { type: string }
               name: { type: string }
               similarity: { type: number, description: "0 to 1, how alike the group and the person are." }
     PeopleStatus:

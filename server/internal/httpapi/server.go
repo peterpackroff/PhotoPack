@@ -240,7 +240,7 @@ type photoJSON struct {
 func toPhotoJSON(p store.Photo) photoJSON {
 	return photoJSON{
 		ID: p.ID, FolderID: p.FolderID, Name: path.Base(p.RelPath),
-		TakenAt: p.TakenAt.UTC().Format(time.RFC3339), Media: p.Media,
+		TakenAt: p.TakenAt.UTC().Format(time.RFC3339), Media: p.Media, Screenshot: p.Screenshot(),
 		Width: p.Width, Height: p.Height, Tags: []string{}, Synced: true,
 	}
 }

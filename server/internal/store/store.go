@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -57,6 +58,17 @@ type Photo struct {
 	// Keywords are the tags in the file, one on each line. KeywordsRead says that the file has been read for them.
 	Keywords     string
 	KeywordsRead bool
+}
+
+// ScreenshotPrefix is what a screenshot's name starts with when the user has asked for that.
+const ScreenshotPrefix = "Screenshot - "
+
+var screenshotMarks = []string{"screenshot", "screen shot", "skærmbillede"}
+
+// Screenshot says whether the file is a screenshot, going by its name and the folders it lies in.
+func (p Photo) Screenshot() bool {
+	lower := strings.ToLower(p.RelPath)
+	return slices.ContainsFunc(screenshotMarks, func(mark string) bool { return strings.Contains(lower, mark) })
 }
 
 // Query selects photos, newest first.

@@ -32,6 +32,8 @@ type Options struct {
 	Digits int `json:"digits,omitempty"`
 	// Subfolder limits the run to one folder (and the folders in it), relative to the attached folder.
 	Subfolder string `json:"subfolder,omitempty"`
+	// ScreenshotPrefix puts "Screenshot - " first in the names of screenshots.
+	ScreenshotPrefix bool `json:"screenshot_prefix,omitempty"`
 }
 
 // DefaultTemplate is the date and time the picture was taken, followed by the name it had.
@@ -117,7 +119,11 @@ func (m *maker) name(p store.Photo, folderName string, number int) string {
 	out := fieldPattern.ReplaceAllStringFunc(m.o.Template, func(f string) string {
 		switch f {
 		case "{name}":
-			return strings.TrimSuffix(old, path.Ext(old))
+			stem := strings.TrimSuffix(old, path.Ext(old))
+			if m.o.ScreenshotPrefix {
+				stem = strings.TrimPrefix(stem, store.ScreenshotPrefix) // it is put first again below
+			}
+			return stem
 		case "{folder}":
 			return parent
 		case "{number}":
@@ -131,7 +137,11 @@ func (m *maker) name(p store.Photo, folderName string, number int) string {
 	case m.o.Find != "":
 		out = strings.ReplaceAll(out, m.o.Find, m.o.Replace)
 	}
-	return strings.TrimSpace(out)
+	out = strings.TrimSpace(out)
+	if m.o.ScreenshotPrefix && out != "" && p.Screenshot() && !strings.HasPrefix(out, store.ScreenshotPrefix) {
+		out = store.ScreenshotPrefix + out
+	}
+	return out
 }
 
 func validName(name, ext string) bool {

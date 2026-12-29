@@ -63,6 +63,7 @@ import io.github.vandmollevej.photopack.people.FaceImageLoader
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
+import androidx.compose.ui.unit.Dp
 import org.jetbrains.compose.resources.stringResource
 
 // UNSPECIFIED: nothing has been given for the look of People and Face training (requirement R47).
@@ -77,14 +78,17 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun FaceCircle(faceId: String?, loader: FaceImageLoader<ImageBitmap>, modifier: Modifier = Modifier) {
     var image by remember(faceId) { mutableStateOf<ImageBitmap?>(null) }
+    var loading by remember(faceId) { mutableStateOf(faceId != null) }
     LaunchedEffect(faceId) {
         image = if (faceId == null) null else loader.load(faceId)
+        loading = false
     }
     Box(
         modifier
             .aspectRatio(1f)
             .clip(CircleShape)
-            .background(PhotoPackColors.Edge),
+            .background(PhotoPackColors.Edge)
+            .loadingGradient(loading),
     ) {
         image?.let {
             Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -94,10 +98,10 @@ internal fun FaceCircle(faceId: String?, loader: FaceImageLoader<ImageBitmap>, m
 
 /** The pill of the footer buttons (blue, cream text) with a text that is not a fixed one, such as a name. */
 @Composable
-internal fun TextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun TextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = PillHeight) {
     Box(
         modifier
-            .height(PillHeight)
+            .height(height)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
@@ -125,10 +129,10 @@ internal fun QuietPill(label: StringResource, onClick: () -> Unit, modifier: Mod
 
 /** [QuietPill] with a text that is not a fixed one, such as the name of a folder. */
 @Composable
-internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = PillHeight) {
     Box(
         modifier
-            .height(PillHeight)
+            .height(height)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
