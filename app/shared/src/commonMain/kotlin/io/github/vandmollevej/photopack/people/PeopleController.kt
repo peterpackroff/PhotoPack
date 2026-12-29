@@ -92,6 +92,9 @@ class PeopleController(
             return null
         }
         val people = mutableListOf<Person>()
+        // What was on the screen before this read. A later read shows each page as it comes, over the old list, so new names
+        // are there at once (the server gives the named people first).
+        val before = mutableState.value.takeIf { it.phase != PeoplePhase.Loading }?.people.orEmpty()
         var cursor: String? = null
         var pages = 0
         do {
@@ -104,6 +107,10 @@ class PeopleController(
             val total = page.total
             if (total != null && total > 0 && page.nextCursor != null) {
                 mutableState.update { it.copy(fraction = (people.size.toFloat() / total).coerceAtMost(1f)) }
+            }
+            if (before.isNotEmpty() && page.nextCursor != null) {
+                val come = people.mapTo(HashSet()) { it.id }
+                mutableState.update { it.copy(people = people + before.filterNot { old -> old.id in come }) }
             }
             val next = page.nextCursor
             // A server that keeps handing out the same cursor must not keep the app asking for ever.
