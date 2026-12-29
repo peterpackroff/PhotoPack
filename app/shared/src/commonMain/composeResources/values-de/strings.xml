@@ -60,6 +60,7 @@
     <string name="people_working">Gesichter werden in den Fotos gesucht. Beim ersten Mal dauert es lange, und Personen erscheinen, sobald sie gefunden werden.</string>
     <string name="people_progress">%1$d von %2$d Fotos gelesen</string>
     <string name="people_none_yet">Noch keine Gesichter gefunden.</string>
+    <string name="people_none_identified">Keine Personen erkannt</string>
     <string name="people_unnamed">Unbenannt</string>
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">Wer ist das?</string>

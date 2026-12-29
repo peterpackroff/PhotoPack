@@ -1536,8 +1536,10 @@ async function showPeople() {
   closeLayer();
   const [status, people] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]));
   state.tab = 'people';
-  const text = !status.enabled ? t('An administrator has switched face recognition off.') : !people.items.length ? t('No faces have been found yet.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
-  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], h('main', null, text ? h('p', null, text) : null,
+  const text = !status.enabled ? t('An administrator has switched face recognition off.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
+  // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
+  const none = status.enabled && !people.items.length;
+  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
 }
 async function showPerson(person) {

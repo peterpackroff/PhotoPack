@@ -308,6 +308,7 @@ const TEXTS = {
   'toggle': ['Kontakter', 'Interrupteurs', 'Interruptores', 'Schalter'],
   // People
   'An administrator has switched face recognition off.': ['En administrator har slået ansigtsgenkendelse fra.', 'Un administrateur a désactivé la reconnaissance faciale.', 'Un administrador ha desactivado el reconocimiento facial.', 'Ein Administrator hat die Gesichtserkennung ausgeschaltet.'],
+  'No people identified': ['Ingen personer identificeret', 'Aucune personne identifiée', 'Ninguna persona identificada', 'Keine Personen erkannt'],
   'No faces have been found yet.': ['Der er endnu ikke fundet nogen ansigter.', 'Aucun visage trouvé pour l’instant.', 'Todavía no se han encontrado caras.', 'Es wurden noch keine Gesichter gefunden.'],
   '{0} of {1} photos read': ['{0} af {1} billeder læst', '{0} photos lues sur {1}', '{0} de {1} fotos leídas', '{0} von {1} Fotos gelesen'],
   'Unnamed': ['Uden navn', 'Sans nom', 'Sin nombre', 'Unbenannt'],
