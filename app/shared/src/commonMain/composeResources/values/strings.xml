@@ -62,6 +62,7 @@
     <string name="people_working">Looking for faces in the photos. The first time takes long, and people appear as they are found.</string>
     <string name="people_progress">%1$d of %2$d photos read</string>
     <string name="people_none_yet">No faces have been found yet.</string>
+    <string name="people_none_identified">No people identified</string>
     <string name="people_unnamed">Unnamed</string>
     <string name="people_photos_count">Photos: %1$d</string>
     <string name="people_who_is_this">Who is this?</string>
