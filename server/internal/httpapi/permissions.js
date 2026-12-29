@@ -41,7 +41,7 @@
     say(text || '');
   }
 
-  const loginErrors = { 400: 'Wrong user name or password.', 401: 'This account is disabled.', 402: 'This account may not log in.', 403: 'Enter the verification code.', 404: 'Wrong verification code.', 407: 'DSM has blocked this address.' };
+  const loginErrors = { 400: 'Wrong user name or password.', 401: 'This account is disabled.', 402: 'This account may not log in.', 403: 'Enter the verification code.', 404: 'Wrong verification code.', 407: 'This address is blocked.' };
 
   async function login() {
     const fields = { method: 'login', account: $('account').value, passwd: $('password').value, format: 'sid', enable_syno_token: 'yes' };
@@ -50,7 +50,7 @@
     if (!answer.success) {
       const code = answer.error && answer.error.code;
       if (code === 403 || code === 404) $('coderow').hidden = false;
-      throw new Error(t(loginErrors[code] || 'DSM did not accept the login.'));
+      throw new Error(t(loginErrors[code] || 'Login failed.'));
     }
     sid = answer.data.sid;
     token = answer.data.synotoken || '';

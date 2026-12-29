@@ -38,7 +38,7 @@ type Trash interface {
 const (
 	maxCheckedNames = 200
 	maxDeleted      = 500
-	noRecycleBin    = "the shared folder has no recycle bin: in DSM, turn on the recycle bin of the shared folder first"
+	noRecycleBin    = "this folder has no recycle bin. Ask the person who set up your server to turn it on first"
 )
 
 func (s *Server) uploadRoutes(mux *http.ServeMux) {

@@ -19,7 +19,7 @@ import (
 )
 
 // unreadableMessage is what an administrator is told when PhotoPack may not read a folder. On a Synology the fix is in DSM.
-const unreadableMessage = "PhotoPack is not allowed to read this folder: in DSM, give the user PhotoPack read access to the shared folder (Control Panel, Shared Folder, Edit, Permissions, System internal user), then try again"
+const unreadableMessage = "PhotoPack is not allowed to read this folder. Ask the person who set up your server to give permission, then try again."
 
 // maxBody keeps a request from using memory without limit. These bodies are a few hundred bytes.
 const maxBody = 1 << 16
