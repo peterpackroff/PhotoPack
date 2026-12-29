@@ -205,3 +205,5 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 #page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(#000 54px,transparent);-webkit-mask-image:linear-gradient(#000 54px,transparent)}
 #page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C66 54px,#62200C00)}
 #page>header:not(.sel)+.me+main{padding-top:72px;scroll-padding-top:72px}
+.sfield{position:relative}.sfield button[hidden]{display:none}.fdrop{position:absolute;top:48px;right:0;width:max-content;max-height:420px;overflow:auto;background:#F9F2E6;border:1px solid #0255C9;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:6px;z-index:30}
+.r.pick{height:44px;border-radius:22px;padding:0 8px;cursor:pointer}.r.pick.on{background:#0255C9;color:#F9F2E6}.r.pick .ph{width:32px;height:32px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center}.r.pick .ph>*{width:100%;height:100%;object-fit:cover}.persons{display:flex;flex-direction:column;flex:none}

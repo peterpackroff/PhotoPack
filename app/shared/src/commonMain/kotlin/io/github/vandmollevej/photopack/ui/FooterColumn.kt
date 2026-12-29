@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.Person
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.CubicBezierEasing
@@ -381,6 +383,7 @@ internal fun FooterStack(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FooterEditor(
+    services: AppServices,
     albums: List<Album>,
     thumbnails: ThumbnailLoader<ImageBitmap>,
     found: Searchable,
@@ -462,7 +465,19 @@ internal fun FooterEditor(
         if (searchOpen && !filterOpen) {
             // Beside the left column, which stays in use: what is found can be dragged into it.
             Box(Modifier.padding(start = EdgePadding + CircleSize)) {
-                AlbumSearchBox(search, { search = it }, kind, onFilter = { filterOpen = true }, onClose = closeSearch) { modifier ->
+                AlbumSearchBox(
+                    search,
+                    { search = it },
+                    kind,
+                    onClose = closeSearch,
+                    menu = { close ->
+                        AlbumFilterRows(services, kind, { kind = it; search = ""; close() }) {
+                            kind = SearchKind.People
+                            search = it.name.orEmpty()
+                            close()
+                        }
+                    },
+                ) { modifier ->
                     if ((kind ?: SearchKind.Albums) == SearchKind.Albums && noAlbums != null) {
                         noAlbums(modifier)
                     } else {
@@ -482,6 +497,13 @@ internal fun FooterEditor(
                     filterOpen = false
                 },
                 onDismiss = { filterOpen = false },
+                services = services,
+                onPerson = {
+                    kind = SearchKind.People
+                    search = it.name.orEmpty()
+                    filterOpen = false
+                    searchOpen = true
+                },
                 onChoose = {
                     kind = it
                     search = ""
@@ -498,13 +520,22 @@ internal fun AlbumSearchBox(
     text: String,
     onText: (String) -> Unit,
     kind: SearchKind?,
-    onFilter: () -> Unit,
+    menu: @Composable ColumnScope.(close: () -> Unit) -> Unit,
     onClose: () -> Unit,
     results: @Composable (Modifier) -> Unit,
 ) {
     BoxOverlay(onClose, scrolls = false) {
-        SearchField(text, onText, kind?.hint ?: Res.string.footer_search_albums, filtered = kind != null, onFilter = onFilter, modifier = Modifier.fillMaxWidth())
+        SearchField(text, onText, kind?.hint ?: Res.string.footer_search_albums, filtered = kind != null, menu = menu, modifier = Modifier.fillMaxWidth())
         results(Modifier.weight(1f, fill = false))
+    }
+}
+
+/** The filter of the albums' search: what to search among, and the persons. */
+@Composable
+internal fun AlbumFilterRows(services: AppServices, kind: SearchKind?, onKind: (SearchKind?) -> Unit, onPerson: (Person) -> Unit) {
+    PersonChoices(services, null) { if (it != null) onPerson(it) }
+    SearchKind.entries.filter { it != SearchKind.People }.forEach {
+        MenuRow(stringResource(it.title), filled = it == kind) { onKind(it.takeIf { k -> k != kind }) }
     }
 }
 

@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 	"github.com/Vandmollevej/PhotoPack/server/internal/modelfetch"
 	"github.com/Vandmollevej/PhotoPack/server/internal/people"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
@@ -253,6 +254,40 @@ func (s *Server) personOne(w http.ResponseWriter, r *http.Request, _ access.User
 		return
 	}
 	writeJSON(w, http.StatusOK, toPersonJSON(p))
+}
+
+// onlyPerson narrows the rest of the request to the photos of the person in "person", when one is asked for. It is
+// called after visibleFolders, and has answered the request itself when it returns false.
+func (s *Server) onlyPerson(w http.ResponseWriter, r *http.Request, visible []folderJSON) bool {
+	id := r.URL.Query().Get("person")
+	if id == "" {
+		return true
+	}
+	if s.deps.People == nil {
+		writeError(w, http.StatusServiceUnavailable, "face recognition is not set up on this server")
+		return false
+	}
+	readable := make([]string, len(visible))
+	for i, f := range visible {
+		readable[i] = f.ID
+	}
+	var photos []string
+	for cursor := ""; ; {
+		refs, next, err := s.deps.People.PersonPhotos(r.Context(), readable, id, cursor, 500)
+		if err != nil {
+			peopleError(w, err)
+			return false
+		}
+		for _, ref := range refs {
+			photos = append(photos, ref.ID)
+		}
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	*r = *r.WithContext(visibility.Only(r.Context(), photos))
+	return true
 }
 
 func (s *Server) personPhotos(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {

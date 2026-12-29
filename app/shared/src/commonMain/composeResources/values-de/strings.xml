@@ -487,4 +487,5 @@
     <string name="sort_deleted">Löschdatum</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Raster</string>
+    <string name="filter_persons">Personen</string>
 </resources>

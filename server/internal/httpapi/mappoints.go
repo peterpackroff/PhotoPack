@@ -28,6 +28,9 @@ func (s *Server) mapPoints(w http.ResponseWriter, r *http.Request, u access.User
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return
 	}
+	if !s.onlyPerson(w, r, visible) {
+		return
+	}
 	ids := make([]string, 0, len(visible))
 	for _, f := range visible {
 		ids = append(ids, f.ID)

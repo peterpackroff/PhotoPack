@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.menu_close
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -99,11 +100,15 @@ internal fun SubmitField(
     onSearch: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
+    val clear = stringResource(Res.string.menu_close)
     PillField(
         text,
         onText,
         hint,
         modifier,
+        leading = if (onSearch == null) null else {
+            { Icon(SearchSymbols.Search, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.padding(end = 8.dp)) }
+        },
         keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Done),
         keyboardActions = KeyboardActions(
             onSearch = {
@@ -112,7 +117,19 @@ internal fun SubmitField(
             },
             onDone = { focus.clearFocus() },
         ),
-        trailing = trailing,
+        // A search has a cross that empties it while something is written.
+        trailing = if (onSearch == null || text.isEmpty()) trailing else {
+            {
+                Box(
+                    Modifier.size(PillHeight).clip(CircleShape).clickable(role = Role.Button) { onText("") }.semantics { contentDescription = clear },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown)
+                }
+                trailing?.invoke()
+                Unit
+            }
+        },
     )
 }
 
@@ -203,10 +220,9 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
     var text by remember { mutableStateOf("") }
     var subject by remember { mutableStateOf<String?>(null) }
     var marked by remember { mutableStateOf(current) }
-    var filtering by remember { mutableStateOf(false) }
     val all = stringResource(Res.string.places_all)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().then(if (filtering) Modifier.blur(BackgroundBlur) else Modifier)) {
+        Box(Modifier.fillMaxSize()) {
             BigBox(
                 title = stringResource(Res.string.places_icon),
                 onClose = onClose,
@@ -222,7 +238,18 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                         onText = { text = it },
                         hint = Res.string.places_search_icon,
                         filtered = subject != null,
-                        onFilter = { filtering = true },
+                        menu = { close ->
+                            MenuRow(all, filled = subject == null) {
+                                subject = null
+                                close()
+                            }
+                            icons?.subjects.orEmpty().forEach { name ->
+                                MenuRow(name, filled = subject == name) {
+                                    subject = name
+                                    close()
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
                     )
                     if (icons == null) {
@@ -260,23 +287,6 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-            }
-        }
-        if (filtering && icons != null) {
-            // The box of the sorting icon of the photos, with the subjects in it.
-            BoxOverlay(onDismiss = { filtering = false }) {
-                Column(Modifier.fillMaxWidth()) {
-                    MenuRow(all, chosen = subject == null) {
-                        subject = null
-                        filtering = false
-                    }
-                    icons.subjects.forEach { name ->
-                        MenuRow(name, chosen = subject == name) {
-                            subject = name
-                            filtering = false
                         }
                     }
                 }
