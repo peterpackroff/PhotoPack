@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import androidx.compose.foundation.layout.Box
 import org.jetbrains.compose.resources.StringResource
@@ -200,6 +201,25 @@ internal class Picture(val image: ImageBitmap?, val loading: Boolean)
 @Composable
 internal fun rememberPicture(vararg keys: Any?, load: suspend () -> ImageBitmap?): State<Picture> =
     produceState(Picture(null, true), *keys) { value = Picture(load(), false) }
+
+/**
+ * [rememberPicture] for the thumbnail of a cell. A request can fail while the server is busy, so it is asked again for as
+ * long as the cell is on the screen: a cell that asked only once stayed blank. A picture that does not exist is remembered
+ * by the loader, and asking for it again costs nothing.
+ */
+@Composable
+internal fun rememberThumbnail(vararg keys: Any?, load: suspend () -> ImageBitmap?): State<Picture> =
+    produceState(Picture(null, true), *keys) {
+        var image = load()
+        value = Picture(image, false)
+        var wait = 2_000L
+        while (image == null) {
+            delay(wait)
+            wait = minOf(wait * 2, 30_000L)
+            image = load()
+            if (image != null) value = Picture(image, false)
+        }
+    }
 
 /**
  * The gradient that runs over the place of a picture while it is fetched: See You Cal's skeleton, in the app's two

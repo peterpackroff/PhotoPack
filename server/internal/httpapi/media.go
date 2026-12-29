@@ -209,6 +209,9 @@ func (s *Server) serveThumb(w http.ResponseWriter, r *http.Request, p store.Phot
 	}
 
 	data, err := s.render(folder, p, []thumbVariant{v})
+	if err != nil {
+		log.Printf("thumbnail of photo %s could not be made: %v", p.ID, err)
+	}
 	switch {
 	case errors.Is(err, thumb.ErrUnsupported):
 		writeError(w, http.StatusUnsupportedMediaType, "there is no thumbnail for this file type yet")
@@ -493,7 +496,11 @@ func (s *Server) warmOne(ctx context.Context, folder store.Folder, p store.Photo
 	}
 	started := time.Now()
 	if _, err := s.render(folder, p, missing); err != nil {
-		s.warmFailed[failedKey] = struct{}{} // a picture that cannot be made into a thumbnail is not tried again until the next start
+		log.Printf("thumbnail of photo %s could not be made ahead of time: %v", p.ID, err)
+		// A picture that cannot be made into a thumbnail is not tried again until the next start; another failure is.
+		if errors.Is(err, thumb.ErrBroken) || errors.Is(err, thumb.ErrUnsupported) {
+			s.warmFailed[failedKey] = struct{}{}
+		}
 		return false
 	}
 	sleepCtx(ctx, time.Duration(float64(time.Since(started))*s.warmPace))
