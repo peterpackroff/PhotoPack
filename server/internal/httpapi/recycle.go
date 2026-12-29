@@ -77,6 +77,7 @@ func (s *Server) recycleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/recycle/thumbnail", s.withUser(s.recycleThumbnail))
 	mux.HandleFunc("POST /api/v1/recycle/restore", s.withUser(s.recycleRestore))
 	mux.HandleFunc("POST /api/v1/recycle/purge", s.withUser(s.recyclePurge))
+	mux.HandleFunc("GET /api/v1/recycle/size", s.withUser(s.recycleSize))
 	mux.HandleFunc("GET /api/v1/recycle/rules", s.withUser(s.recycleRulesGet))
 	mux.HandleFunc("PUT /api/v1/recycle/rules", s.withUser(s.recycleRulesPut))
 }
@@ -115,6 +116,22 @@ func (s *Server) recycleRulesPut(w http.ResponseWriter, r *http.Request, u acces
 	default:
 	}
 	writeJSON(w, http.StatusOK, rules)
+}
+
+// recycleSize says how much room what the user has deleted takes, for the warning of the phone.
+func (s *Server) recycleSize(w http.ResponseWriter, r *http.Request, u access.User) {
+	s.moveMu.Lock()
+	files, _, err := s.binnedOf(r.Context(), u.ID)
+	s.moveMu.Unlock()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the recycle bin")
+		return
+	}
+	var total int64
+	for _, f := range files {
+		total += f.bytes
+	}
+	writeJSON(w, http.StatusOK, map[string]int64{"bytes": total})
 }
 
 // EmptyRecycleBins applies the rules of the users now, every hour and when rules are saved, until ctx ends.
@@ -181,9 +198,26 @@ func (s *Server) emptyFor(ctx context.Context, userID string, rules store.Recycl
 	// A file is not removed while it is being put back.
 	s.moveMu.Lock()
 	defer s.moveMu.Unlock()
-	all, err := s.deps.Store.RecycledBy(ctx, userID)
+	files, folders, err := s.binnedOf(ctx, userID)
 	if err != nil {
 		return err
+	}
+	for _, b := range overRules(files, rules, s.now()) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if why := s.purgeOne(ctx, folders[b.item.FolderID], b.item); why != "" {
+			log.Printf("recycle bin: a file stays: %s", why)
+		}
+	}
+	return nil
+}
+
+// binnedOf lists what of the user still lies in the recycle bins, newest first, and the folders it came from.
+func (s *Server) binnedOf(ctx context.Context, userID string) ([]binned, map[string]store.Folder, error) {
+	all, err := s.deps.Store.RecycledBy(ctx, userID)
+	if err != nil {
+		return nil, nil, err
 	}
 	folders := map[string]store.Folder{}
 	var files []binned
@@ -193,7 +227,7 @@ func (s *Server) emptyFor(ctx context.Context, userID string, rules store.Recycl
 			if f, err = s.deps.Store.Folder(ctx, r.FolderID); errors.Is(err, store.ErrNotFound) {
 				continue
 			} else if err != nil {
-				return err
+				return nil, nil, err
 			}
 			folders[r.FolderID] = f
 		}
@@ -208,15 +242,7 @@ func (s *Server) emptyFor(ctx context.Context, userID string, rules store.Recycl
 		}
 		files = append(files, b)
 	}
-	for _, b := range overRules(files, rules, s.now()) {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if why := s.purgeOne(ctx, folders[b.item.FolderID], b.item); why != "" {
-			log.Printf("recycle bin: a file stays: %s", why)
-		}
-	}
-	return nil
+	return files, folders, nil
 }
 
 // recycleRoot is where the deleted files of an attached folder lie: the recycle bin is at the root of the shared

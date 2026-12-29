@@ -513,6 +513,20 @@
     <string name="setup_help_convert">Billeder i Apples HEIC-format kan se slørede ud. Vælg dem, tryk på + og vælg "Convert to jpg". Så laver PhotoPack en skarp JPG-udgave i cachen. Billedet gemmes kun på din telefon. Originalen og serveren ændres ikke. Tømmer du cachen, fjernes JPG-udgaverne også.</string>
     <string name="close">Luk</string>
     <string name="filter_persons">Personer</string>
+    <string name="settings_section_notifications">Push-beskeder</string>
+    <string name="notify_intro">Giv besked, når der kommer nye billeder i</string>
+    <string name="notify_denied">Tillad notifikationer for PhotoPack i telefonens Indstillinger.</string>
+    <string name="push_remind">Påmind mig om at overføre billeder</string>
+    <string name="push_remind_note">Kun når der er nye billeder, som ikke er sikkerhedskopieret.</string>
+    <string name="push_failed">En overførsel fejler</string>
+    <string name="push_offline">Ingen forbindelse til serveren</string>
+    <string name="push_shared">Nye billeder i et fælles album</string>
+    <string name="push_bin">Papirkurven er næsten fuld</string>
+    <string name="push_bin_limit">Grænse for papirkurven</string>
+    <string name="push_bin_percent">Advar mig ved</string>
+    <string name="push_day">Hver dag</string>
+    <string name="push_days">Hver %1$d. dag</string>
+    <string name="push_month">Hver måned</string>
     <string name="action_download">Download</string>
     <string name="download_convert_one">Konvertér 1 HEIC-billede til JPG?</string>
     <string name="download_convert_many">Konvertér %1$d HEIC-billeder til JPG?</string>
@@ -551,7 +565,4 @@
     <string name="setup_after_allowed">Du har tilladelse til at omdøbe, flette og slette tags. Du finder det under Indstillinger, nederst under Tags.</string>
     <string name="setup_after_change">Alt, du har valgt her, kan ændres senere under Indstillinger.</string>
     <string name="setup_after_more">Under Indstillinger kan du også rydde cachen og se, hvor mange billeder der er uploadet.</string>
-    <string name="settings_section_notifications">Notifikationer</string>
-    <string name="notify_intro">Giv besked, når der kommer nye billeder i</string>
-    <string name="notify_denied">Tillad notifikationer for PhotoPack i telefonens Indstillinger.</string>
 </resources>

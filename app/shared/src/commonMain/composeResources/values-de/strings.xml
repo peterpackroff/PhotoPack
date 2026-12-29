@@ -513,6 +513,20 @@
     <string name="setup_help_convert">Bilder in Apples HEIC-Format können unscharf aussehen. Wähle sie aus, tippe auf + und wähle "In jpg umwandeln". PhotoPack erstellt dann eine scharfe JPG-Version im Cache. Das Bild wird nur auf deinem Telefon gespeichert. Original und Server werden nicht geändert. Beim Leeren des Caches werden auch die JPG-Versionen entfernt.</string>
     <string name="close">Schließen</string>
     <string name="filter_persons">Personen</string>
+    <string name="settings_section_notifications">Push-Mitteilungen</string>
+    <string name="notify_intro">Bei neuen Fotos benachrichtigen in</string>
+    <string name="notify_denied">Erlauben Sie Mitteilungen von PhotoPack in den Einstellungen des Telefons.</string>
+    <string name="push_remind">An das Übertragen von Fotos erinnern</string>
+    <string name="push_remind_note">Nur wenn neue Fotos nicht gesichert sind.</string>
+    <string name="push_failed">Eine Übertragung schlägt fehl</string>
+    <string name="push_offline">Keine Verbindung zum Server</string>
+    <string name="push_shared">Neue Fotos in einem gemeinsamen Album</string>
+    <string name="push_bin">Der Papierkorb ist fast voll</string>
+    <string name="push_bin_limit">Grenze des Papierkorbs</string>
+    <string name="push_bin_percent">Warnen bei</string>
+    <string name="push_day">Jeden Tag</string>
+    <string name="push_days">Alle %1$d Tage</string>
+    <string name="push_month">Jeden Monat</string>
     <string name="action_download">Laden</string>
     <string name="download_convert_one">1 HEIC-Foto in JPG umwandeln?</string>
     <string name="download_convert_many">%1$d HEIC-Fotos in JPG umwandeln?</string>
@@ -551,7 +565,4 @@
     <string name="setup_after_allowed">Du darfst Tags umbenennen, zusammenführen und löschen. Du findest das unter Einstellungen, ganz unten bei Tags.</string>
     <string name="setup_after_change">Alles, was du hier gewählt hast, kannst du später unter Einstellungen ändern.</string>
     <string name="setup_after_more">Unter Einstellungen kannst du auch den Cache leeren und sehen, wie viele Fotos hochgeladen sind.</string>
-    <string name="settings_section_notifications">Mitteilungen</string>
-    <string name="notify_intro">Bei neuen Fotos benachrichtigen in</string>
-    <string name="notify_denied">Erlauben Sie Mitteilungen von PhotoPack in den Einstellungen des Telefons.</string>
 </resources>
