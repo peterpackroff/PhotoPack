@@ -242,8 +242,13 @@ func fetch(ctx context.Context, method, address string, body []byte, header map[
 
 // addresses finds addresses and named places by a text: with Google Places when PHOTOPACK_GOOGLE_PLACES_KEY holds a key,
 // else (or when Google does not answer) with OpenStreetMap's Nominatim, which does not allow a search for every letter:
-// the app asks when the search is sent.
+// the app asks when the search is sent. With lat and lon instead of q it answers with the address at that position
+// (Nominatim), for the pin that is placed on the map: none or one.
 func (s *Server) addresses(w http.ResponseWriter, r *http.Request, _ access.User) {
+	if r.URL.Query().Has("lat") {
+		s.addressAt(w, r)
+		return
+	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len(q) < 2 || len(q) > 120 {
 		writeError(w, http.StatusBadRequest, "q must be 2 to 120 characters")
@@ -264,6 +269,55 @@ func (s *Server) addresses(w http.ResponseWriter, r *http.Request, _ access.User
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) addressAt(w http.ResponseWriter, r *http.Request) {
+	lat, errLat := strconv.ParseFloat(r.URL.Query().Get("lat"), 64)
+	lon, errLon := strconv.ParseFloat(r.URL.Query().Get("lon"), 64)
+	if errLat != nil || errLon != nil || !validPosition(lat, lon) {
+		writeError(w, http.StatusBadRequest, "lat and lon must be a position")
+		return
+	}
+	data := fetch(r.Context(), http.MethodGet, "https://nominatim.openstreetmap.org/reverse?"+url.Values{
+		"lat": {r.URL.Query().Get("lat")}, "lon": {r.URL.Query().Get("lon")}, "format": {"jsonv2"},
+	}.Encode(), nil, nil, 1<<20)
+	if data == nil {
+		writeError(w, http.StatusBadGateway, "the address search did not answer")
+		return
+	}
+	out := []addressJSON{}
+	if text := addressText(data); text != "" {
+		found := addressJSON{Address: text, Latitude: lat, Longitude: lon}
+		if lookup, err := geo.Default(); err == nil {
+			found.Country = lookup.Find(lat, lon).Country
+		}
+		out = append(out, found)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// addressText is the short address of an answer of Nominatim's reverse search ("Street 1, 6200 Town"), its full
+// name when it has no street, and nothing when there is no address there (at sea).
+func addressText(data []byte) string {
+	var answer struct {
+		DisplayName string            `json:"display_name"`
+		Address     map[string]string `json:"address"`
+	}
+	if json.Unmarshal(data, &answer) != nil {
+		return ""
+	}
+	a := answer.Address
+	street := strings.TrimSpace(a["road"] + " " + a["house_number"])
+	town := a["city"]
+	for _, key := range []string{"town", "village", "municipality"} {
+		if town == "" {
+			town = a[key]
+		}
+	}
+	if a["road"] == "" || town == "" {
+		return answer.DisplayName
+	}
+	return street + ", " + strings.TrimSpace(a["postcode"]+" "+town)
 }
 
 func google(ctx context.Context, q string) ([]addressJSON, bool) {
