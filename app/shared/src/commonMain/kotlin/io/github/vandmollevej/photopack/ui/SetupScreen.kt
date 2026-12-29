@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.menu_recycle_bin
+import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.welcome_title
 import io.github.vandmollevej.photopack.resources.welcome_what
 import io.github.vandmollevej.photopack.resources.welcome_safe
@@ -173,6 +175,11 @@ internal fun SetupScreen(services: AppServices) {
                                 RemoveChoice(sync.library, settings, sync::choose)
                                 CacheChoice(services.cache)
                                 ClearUploaded(sync)
+                                SectionHeading(Res.string.menu_recycle_bin)
+                                RecycleRulesChoice(services)
+                                SectionHeading(Res.string.menu_people)
+                                MinPhotos(services)
+                                FrontOnly(services)
                             }
                         }
                     }

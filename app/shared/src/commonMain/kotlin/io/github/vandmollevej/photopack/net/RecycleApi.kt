@@ -53,3 +53,30 @@ suspend fun PhotoPackApi.restore(items: List<Recycled>): Int? {
     }
     return failed
 }
+
+/** The rules that empty the recycle bin of what the user deleted; 0 is off. They are kept by the server, which applies them. */
+data class RecycleRules(val days: Int = 0, val gigabytes: Int = 0, val photos: Int = 0) {
+    val on: Boolean get() = days > 0 || gigabytes > 0 || photos > 0
+}
+
+private fun readRules(o: JsonObject): RecycleRules? {
+    fun number(key: String) = (o[key] as? JsonPrimitive)?.content?.toIntOrNull()
+    return RecycleRules(
+        days = number("older_than_days") ?: return null,
+        gigabytes = number("max_gigabytes") ?: return null,
+        photos = number("max_photos") ?: return null,
+    )
+}
+
+suspend fun PhotoPackApi.recycleRules(): ApiResult<RecycleRules> = getJson("/recycle/rules") { (it as? JsonObject)?.let(::readRules) }
+
+/** Turns the rules on or off. False when the server did not take them. */
+suspend fun PhotoPackApi.saveRecycleRules(rules: RecycleRules): Boolean {
+    val body = buildJsonObject {
+        put("older_than_days", rules.days)
+        put("max_gigabytes", rules.gigabytes)
+        put("max_photos", rules.photos)
+    }
+    val (status, _) = send(HttpMethod.Put, "/recycle/rules", body = body.toString()) ?: return false
+    return status in 200..299
+}

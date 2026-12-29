@@ -193,3 +193,6 @@ main.pages .icons>*{scroll-snap-align:start}
 .cell.gone::after{content:"\00d7";position:absolute;inset:0;border-radius:50%;background:rgba(2,85,201,.75);color:#F9F2E6;font-size:80px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .cell.gone .c{z-index:1}
 button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;text-decoration:underline;text-align:left}
+/* The words over a field are a little heavier than body text, close to their field and well apart from the one before. */
+.cmd{font-weight:600}.choice{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.pair{display:flex;gap:12px}.pair>.btn{flex:1}.pair[hidden]{display:none}

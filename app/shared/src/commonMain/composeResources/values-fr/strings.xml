@@ -470,4 +470,12 @@
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vidéo</string>
+    <string name="recycle_rules_note">Les photos que vous supprimez dans PhotoPack vont dans la corbeille. Choisissez comment elle est vidée. Les photos retirées par ces règles sont supprimées définitivement.</string>
+    <string name="recycle_rules_older">Supprimer au-delà de</string>
+    <string name="recycle_rules_size">Supprimer les plus anciennes quand elles occupent plus de</string>
+    <string name="recycle_rules_count">Supprimer les plus anciennes quand il y en a plus de</string>
+    <string name="recycle_rules_days">%1$d jours</string>
+    <string name="recycle_rules_photos">%1$d photos</string>
+    <string name="recycle_rules_warning">Les photos concernées par ces règles seront supprimées définitivement. Cette action est irréversible.</string>
+    <string name="recycle_rules_not_saved">Les choix n’ont pas pu être enregistrés.</string>
 </resources>

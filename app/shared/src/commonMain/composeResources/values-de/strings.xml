@@ -470,4 +470,12 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="recycle_rules_note">Fotos, die du in PhotoPack löschst, kommen in den Papierkorb. Wähle, wie er geleert wird. Fotos, die durch diese Regeln entfernt werden, werden endgültig gelöscht.</string>
+    <string name="recycle_rules_older">Löschen, wenn älter als</string>
+    <string name="recycle_rules_size">Die ältesten löschen, wenn sie mehr belegen als</string>
+    <string name="recycle_rules_count">Die ältesten löschen, wenn es mehr sind als</string>
+    <string name="recycle_rules_days">%1$d Tage</string>
+    <string name="recycle_rules_photos">%1$d Fotos</string>
+    <string name="recycle_rules_warning">Fotos, auf die diese Regeln zutreffen, werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="recycle_rules_not_saved">Die Auswahl konnte nicht gespeichert werden.</string>
 </resources>
