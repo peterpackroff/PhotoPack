@@ -66,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -126,7 +127,7 @@ fun PhotoOverview(
     /** Room above the first photo, for a list that goes on under the status bar and the top buttons. */
     topPadding: Dp = 0.dp,
     oldestFirst: Boolean = false,
-    /** What else the list is ordered by; when it or [oldestFirst] changes, the list starts at the top again. */
+    /** What else orders or filters the list; when it or [oldestFirst] changes, the list starts at the top again. */
     order: Any? = null,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
@@ -164,9 +165,19 @@ fun PhotoOverview(
         }
     }
     // The newest photo is at the top (the owner's choice, 2026-12-28), and the rows fill from the right, away from the buttons
-    // at the left; each cell is still left to right. A new period or order starts at the top again.
+    // at the left; each cell is still left to right. A new period, order or filter starts at the top again.
     val gridState = remember(period, shownOrder) { LazyGridState() }
     val staggeredState = remember(period, shownOrder) { LazyStaggeredGridState() }
+    // Pages that are still coming can put photos above the first one (by date added, or oldest first). The grid would
+    // follow the photo it showed, away into the middle of the library, so a list that is at the top stays there.
+    remember(sections) {
+        if (jumpTo == null) {
+            Snapshot.withoutReadObservation {
+                if (gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0) gridState.requestScrollToItem(0)
+                if (staggeredState.firstVisibleItemIndex == 0 && staggeredState.firstVisibleItemScrollOffset == 0) staggeredState.requestScrollToItem(0)
+            }
+        }
+    }
     LaunchedEffect(jumpTo, sections) {
         val wanted = jumpTo ?: return@LaunchedEffect
         val index = indexOf(sections, wanted, period) ?: return@LaunchedEffect

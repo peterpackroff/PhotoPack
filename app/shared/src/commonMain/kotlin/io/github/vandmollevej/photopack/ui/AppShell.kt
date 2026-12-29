@@ -494,7 +494,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     PhotoOverview(
                                         photos = shown,
                                         oldestFirst = view.oldestFirst,
-                                        order = view.byAdded,
+                                        order = listOf(view.byAdded, view.filter, view.team, view.person, view.screenshots),
                                         mode = view.mode,
                                         selection = selection,
                                         onSelectionChange = { selection = it },
