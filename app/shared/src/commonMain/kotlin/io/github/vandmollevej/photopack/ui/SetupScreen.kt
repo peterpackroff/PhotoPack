@@ -14,6 +14,7 @@ import io.github.vandmollevej.photopack.resources.about_copyright
 import io.github.vandmollevej.photopack.resources.about_owned
 import io.github.vandmollevej.photopack.resources.about_no_copy
 import io.github.vandmollevej.photopack.resources.about_others
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.sp
@@ -256,7 +257,7 @@ internal fun SetupScreen(services: AppServices) {
             PillButton(
                 if (last) Res.string.setup_done else Res.string.setup_next,
                 onClick = { sync.choose(if (last) settings.copy(setupSeen = true) else settings.copy(setupStep = at + 1)) },
-                modifier = Modifier.width(96.dp),
+                modifier = Modifier.widthIn(min = 96.dp),
             )
         }
     }
@@ -364,7 +365,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
                 modifier = Modifier.clickable { make("/PhotoPack", leave = true) }.padding(vertical = 12.dp),
             )
             Spacer(Modifier.weight(1f))
-            PillButton(Res.string.setup_next, onClick = { make(chosen, leave = false) }, modifier = Modifier.width(96.dp))
+            PillButton(Res.string.setup_next, onClick = { make(chosen, leave = false) }, modifier = Modifier.widthIn(min = 96.dp))
         }
     }
 }

@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,7 +109,7 @@ internal fun SharedAlbumPage(
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = onBack)
             PageTitle(if (sub.isEmpty()) album.name else folderTitle(sub), Modifier.weight(1f))
             if (album.canMkdir) CircleButton(Symbols.Add, stringResource(Res.string.team_new_folder), onClick = { onBox(TeamBox.NewFolder) })
-            if (album.canEdit && sub.isEmpty()) QuietPill(Res.string.people_rename, { onBox(TeamBox.Rename) }, Modifier.width(RenameWidth))
+            if (album.canEdit && sub.isEmpty()) QuietPill(Res.string.people_rename, { onBox(TeamBox.Rename) }, Modifier.widthIn(min = RenameWidth))
             modeButton()
         }
         if (photos.isEmpty() && folders.isEmpty()) {

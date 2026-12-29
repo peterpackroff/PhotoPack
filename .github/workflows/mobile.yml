@@ -33,6 +33,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The global design rule for words in buttons (docs/DESIGN.md); the app's Kotlin tests cannot read the sources.
+      - name: Check the air around the words in buttons
+        run: python3 -m unittest discover -s scripts/ci -p 'test_buttons.py'
+
       - name: Test and build the debug app
         working-directory: app
         run: |

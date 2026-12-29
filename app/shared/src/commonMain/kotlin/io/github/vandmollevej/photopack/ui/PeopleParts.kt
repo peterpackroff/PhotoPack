@@ -108,7 +108,8 @@ internal fun TextPill(text: String, onClick: () -> Unit, modifier: Modifier = Mo
             .height(height)
             .clip(CircleShape)
             .background(PhotoPackColors.RoyalBlue)
-            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click),
+            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click)
+            .padding(horizontal = TextInset),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = PhotoPackColors.Cream, maxLines = 1)
@@ -126,7 +127,8 @@ internal fun QuietPill(label: StringResource, onClick: () -> Unit, modifier: Mod
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click),
+            .clickable(enabled = enabled, role = Role.Button, onClick = opening.click)
+            .padding(horizontal = TextInset),
         contentAlignment = Alignment.Center,
     ) {
         Text(stringResource(label), color = PhotoPackColors.Brown)
@@ -230,7 +232,6 @@ internal fun PeopleFaces(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = TextSides,
                 )
             }
         }

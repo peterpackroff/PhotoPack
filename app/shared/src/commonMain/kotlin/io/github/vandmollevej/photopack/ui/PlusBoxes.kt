@@ -1,6 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
 import io.github.vandmollevej.photopack.domain.Photo
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -210,7 +211,7 @@ internal fun JpgDownloadBox(count: Int, onDismiss: () -> Unit, onConvert: (doNot
 @Composable
 internal fun DownloadingBox(done: Int, total: Int, onCancel: () -> Unit) {
     SystemBack(onCancel)
-    BoxOverlay({}, cross = false, bar = { QuietPill(Res.string.action_cancel, onCancel, Modifier.width(96.dp)) }) {
+    BoxOverlay({}, cross = false, bar = { QuietPill(Res.string.action_cancel, onCancel, Modifier.widthIn(min = 96.dp)) }) {
         ProgressPill(Res.string.downloading, if (total == 0) 0f else done.toFloat() / total, Modifier.fillMaxWidth())
     }
 }

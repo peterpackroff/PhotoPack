@@ -219,7 +219,6 @@ private fun PeopleGrid(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
-                    modifier = TextSides,
                 )
             }
         }

@@ -267,6 +267,12 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 
 - Each thumbnail has the height of the strip (64 dp, the chosen one 80 dp) and the width of its own shape: nothing is cut off, also not by the blue frame of the chosen one. The chosen one stays in the middle.
 
+## Air around words (the owner, 2026-12-29; global rule, app and web)
+
+- The words of a button, pill, chip or box never touch its edge. Every button with text has air at both sides, also when it is only as wide as its words: in the app `.padding(horizontal = TextInset)` (22 dp), on the web the 24 px of `.btn`.
+- A button is never given a fixed width that its words may not fit: use `widthIn(min = …)`.
+- A new composable that draws a button with text is named `…Pill` or `…Button`; `scripts/ci/test_buttons.py` fails when it has no air at the sides.
+
 ## The end of the header (the owner, 2026-12-29; app and web)
 
 - The brown fade and the blur at the top no longer stay full and then stop over 42 dp: they thin out softly, as the header of the iPhone's own Photos app does. Colour, strength (40 %) and blur (20 dp) are unchanged.

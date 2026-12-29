@@ -165,9 +165,9 @@ internal fun PersonPage(
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             ) {
                 if (person.name != null) {
-                    QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.width(RenameWidth))
+                    QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.widthIn(min = RenameWidth))
                 }
-                QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.width(RenameWidth))
+                QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.widthIn(min = RenameWidth))
             }
             if (renaming) {
                 Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {

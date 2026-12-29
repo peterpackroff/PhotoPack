@@ -1,6 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
 import io.github.vandmollevej.photopack.resources.menu_close
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -244,7 +245,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
             Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, top = EdgePadding, bottom = EdgePadding),
             horizontalArrangement = Arrangement.End,
         ) {
-            PillButton(Res.string.edit_save, { asking = true }, Modifier.width(EditPillWidth), enabled = !busy && !video && !change.isNothing, saving = busy, kind = "photo-edit")
+            PillButton(Res.string.edit_save, { asking = true }, Modifier.widthIn(min = EditPillWidth), enabled = !busy && !video && !change.isNothing, saving = busy, kind = "photo-edit")
         }
     }
     if (asking) {

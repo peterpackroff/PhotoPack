@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -183,7 +184,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                                     version++
                                 }
                             },
-                            modifier = Modifier.width(PersonPillWidth),
+                            modifier = Modifier.widthIn(min = PersonPillWidth),
                             height = NameHeight,
                         )
                     }
@@ -196,7 +197,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                     items(matching, key = { it.id }) { person ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4)) {
                             FaceCircle(person.coverFaceId, faces, Modifier.size(NameHeight))
-                            QuietTextPill(person.name.orEmpty(), { add(person.name.orEmpty()) }, Modifier.width(PersonPillWidth), enabled = !busy, height = NameHeight)
+                            QuietTextPill(person.name.orEmpty(), { add(person.name.orEmpty()) }, Modifier.widthIn(min = PersonPillWidth), enabled = !busy, height = NameHeight)
                         }
                     }
                 }
@@ -206,7 +207,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                 horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2),
             ) {
                 NameField(name, { name = it }, Res.string.people_on_photo_name, !busy, { add(name) }, Modifier.weight(1f))
-                TextPill(stringResource(Res.string.people_on_photo_add), { add(name) }, Modifier.width(PersonPillWidth), enabled = !busy)
+                TextPill(stringResource(Res.string.people_on_photo_add), { add(name) }, Modifier.widthIn(min = PersonPillWidth), enabled = !busy)
             }
         }
     }
