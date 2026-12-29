@@ -908,7 +908,7 @@ async function showPlace(country, place, from, to) {
   filter.classList.add('top');
   showSet(country ? country.name : 'No place', data.items, showPlaces,
     filter, cities.length ? btn(place || 'All places', nextCity, true) : null,
-    picked(btn('Select all', () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true)), picked(btn('Set place', () => placeBox(marked(), again))),
+    picked(btn('Set place', () => placeBox(marked(), again))),
     picked(btn('Remove place', () => change('clear'), true)), picked(btn('Reset place', () => change('reset'), true)));
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
@@ -1015,12 +1015,18 @@ function mapGestures(element, move) {
   // The end of a drag or a pinch is no tap.
   element.addEventListener('click', (e) => { if (moving && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
+// The city most of the photos were taken in.
+function mainPlace(items) {
+  const count = new Map();
+  for (const p of items) if (p.place) count.set(p.place, (count.get(p.place) || 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
 async function showMap() {
   const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box('Geotags', leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), 'List')], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('', data.items, showMap); },
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet(mainPlace(data.items), data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 
