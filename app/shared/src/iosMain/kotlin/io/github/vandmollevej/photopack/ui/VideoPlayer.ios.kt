@@ -12,9 +12,11 @@ import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitViewController
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.delay
 import platform.AVFAudio.*
 import platform.AVFoundation.*
 import platform.AVKit.*
+import platform.CoreMedia.CMTimeMake
 import platform.Foundation.*
 import platform.UIKit.*
 
@@ -23,10 +25,14 @@ import platform.UIKit.*
 internal actual fun VideoPlayer(
     source: MediaSource,
     playing: Boolean,
+    loop: Boolean,
+    onStarted: () -> Unit,
     onEnded: () -> Unit,
     onFailed: () -> Unit,
     modifier: Modifier,
 ) {
+    val looping by rememberUpdatedState(loop)
+    val begun by rememberUpdatedState(onStarted)
     val ended by rememberUpdatedState(onEnded)
     val failed by rememberUpdatedState(onFailed)
     key(source) {
@@ -36,6 +42,7 @@ internal actual fun VideoPlayer(
             return@key
         }
         val player = remember { AVPlayer(playerItem = item) }
+        val controller = remember { AVPlayerViewController() }
         DisposableEffect(player) {
             // With sound, also when the switch on the side of the iPhone says silent, as in the Photos app.
             val audio = AVAudioSession.sharedInstance()
@@ -45,7 +52,14 @@ internal actual fun VideoPlayer(
                 name = AVPlayerItemDidPlayToEndTimeNotification,
                 `object` = item,
                 queue = NSOperationQueue.mainQueue,
-            ) { _ -> ended() }
+            ) { _ ->
+                if (looping) {
+                    player.seekToTime(CMTimeMake(value = 0, timescale = 1))
+                    player.play()
+                } else {
+                    ended()
+                }
+            }
             onDispose {
                 player.pause()
                 NSNotificationCenter.defaultCenter.removeObserver(observer)
@@ -54,9 +68,12 @@ internal actual fun VideoPlayer(
         LaunchedEffect(player, playing) {
             if (playing) player.play() else player.pause()
         }
+        LaunchedEffect(controller) {
+            while (!controller.readyForDisplay) delay(16)
+            begun()
+        }
         UIKitViewController(
             factory = {
-                val controller = AVPlayerViewController()
                 controller.player = player
                 controller.showsPlaybackControls = false
                 val cream = PhotoPackColors.Cream

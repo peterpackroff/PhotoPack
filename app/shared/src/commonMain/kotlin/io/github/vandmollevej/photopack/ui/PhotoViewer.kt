@@ -527,16 +527,17 @@ private fun Page(
                     .loadingGradient(picture.loading),
                 contentAlignment = Alignment.Center,
             ) {
-                if (bitmap != null) {
-                    Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                } else if (!video && !picture.loading) {
-                    Note(stringResource(Res.string.photo_not_shown))
-                }
                 val from = source
-                if (wantsVideo && from != null && !failed) {
+                // The still stays on top of the player until the video has a picture of its own, so nothing blinks.
+                var rolling by remember(from) { mutableStateOf(false) }
+                val player = from?.takeIf { wantsVideo && !failed }
+                if (player != null) {
                     VideoPlayer(
-                        source = from,
+                        source = player,
                         playing = playing,
+                        // A Live photo goes round for as long as the finger stays down.
+                        loop = live && held,
+                        onStarted = { rolling = true },
                         onEnded = {
                             started = false
                             paused = false
@@ -544,6 +545,13 @@ private fun Page(
                         onFailed = { failed = true },
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+                if (bitmap != null) {
+                    if (player == null || !rolling) {
+                        Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    }
+                } else if (!video && !picture.loading) {
+                    Note(stringResource(Res.string.photo_not_shown))
                 }
                 if (wantsVideo && failed) Note(stringResource(Res.string.viewer_video_failed))
                 if (video && !held && scale == 1f) {

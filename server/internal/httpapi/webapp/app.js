@@ -3389,17 +3389,25 @@ function openViewer(list, at) {
       .catch(() => { img.remove(); if (p.media !== 'video') pic.append(h('p', null, t('This photo cannot be shown.'))); });
     const play = async (path, loop) => {
       const url = await picture(path);
-      const video = h('video', { src: url, autoplay: true, controls: !loop, playsInline: true });
+      const video = h('video', { src: url, autoplay: true, loop, controls: !loop, playsInline: true });
+      // A Live photo: the still stays alone until the video has a picture of its own, so nothing blinks.
+      if (loop) { video.style.visibility = 'hidden'; video.onplaying = () => { video.style.visibility = ''; }; }
       video.onerror = () => say(t('This video cannot be played.'));
       pic.append(video);
       return video;
     };
     if (p.media === 'video') pic.append(round('play_arrow', t('Play'), () => play('photos/' + p.id + '/original')));
+    // A Live photo plays, round and round, for as long as LIVE or the picture itself is held.
+    let playing = null, holding = 0;
+    const start = () => { playing ||= play('photos/' + p.id + '/live', true); };
+    const stop = () => { clearTimeout(holding); if (playing) { playing.then((v) => v.remove()).catch(() => {}); playing = null; } };
     if (p.media === 'live') {
       const live = h('button.kind', null, 'LIVE');
-      let playing = null;
-      live.onpointerdown = () => { playing = play('photos/' + p.id + '/live', true); };
-      live.onpointerup = live.onpointerleave = () => { if (playing) { playing.then((v) => v.remove()).catch(() => {}); playing = null; } };
+      live.onpointerdown = start;
+      live.onpointerup = live.onpointerleave = live.onpointercancel = stop;
+      // A long touch must not open the browser's own menu.
+      pic.oncontextmenu = (e) => e.preventDefault();
+      pic.style.userSelect = pic.style.webkitUserSelect = pic.style.webkitTouchCallout = 'none';
       pic.append(live);
     }
     // The chosen one in the middle, with a half of the strip on each side. Each has the strip's height and the width
@@ -3452,6 +3460,9 @@ function openViewer(list, at) {
       pic.setPointerCapture(e.pointerId);
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (fingers.size === 1) { from = { x: e.clientX, y: e.clientY }; moved = 0; } else from = null;
+      clearTimeout(holding);
+      // Held still: it plays, and letting go is then neither a tap nor a swipe.
+      if (p.media === 'live' && from) holding = setTimeout(() => { if (from && moved < 10) { from = null; start(); } }, 500);
     };
     pic.onpointermove = (e) => {
       const was = fingers.get(e.pointerId);
@@ -3460,10 +3471,12 @@ function openViewer(list, at) {
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const dx = e.clientX - was.x, dy = e.clientY - was.y;
       moved += Math.hypot(dx, dy);
+      if (moved >= 10) clearTimeout(holding);
       if (before) { x += dx / 2; y += dy / 2; zoomTo(zoom * apart() / before); }
       else if (zoom > 1) { x += dx; y += dy; place(); }
     };
     pic.onpointerup = (e) => {
+      stop();
       if (!fingers.delete(e.pointerId) || !from) return;
       const dx = e.clientX - from.x, dy = e.clientY - from.y;
       from = null;
@@ -3476,7 +3489,7 @@ function openViewer(list, at) {
       } else if (zoom === 1 && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
       else if (zoom === 1 && Math.abs(dx) > 48) move(dx > 0 ? 1 : -1);
     };
-    pic.onpointercancel = (e) => { fingers.delete(e.pointerId); from = null; };
+    pic.onpointercancel = (e) => { stop(); fingers.delete(e.pointerId); from = null; };
     img.draggable = false;
     // A pinch on a trackpad arrives as the wheel with Ctrl.
     pic.onwheel = (e) => {

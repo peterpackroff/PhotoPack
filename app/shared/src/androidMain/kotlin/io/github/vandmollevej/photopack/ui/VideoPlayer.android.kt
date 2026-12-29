@@ -20,11 +20,15 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 internal actual fun VideoPlayer(
     source: MediaSource,
     playing: Boolean,
+    loop: Boolean,
+    onStarted: () -> Unit,
     onEnded: () -> Unit,
     onFailed: () -> Unit,
     modifier: Modifier,
 ) {
     val wanted by rememberUpdatedState(playing)
+    val looping by rememberUpdatedState(loop)
+    val begun by rememberUpdatedState(onStarted)
     val ended by rememberUpdatedState(onEnded)
     val failed by rememberUpdatedState(onFailed)
     key(source) {
@@ -35,12 +39,15 @@ internal actual fun VideoPlayer(
                 video.setBackgroundColor(PhotoPackColors.Cream.toArgb())
                 video.setOnPreparedListener { player ->
                     player.setOnInfoListener { _, what, _ ->
-                        if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) video.setBackgroundColor(Color.TRANSPARENT)
+                        if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                            video.setBackgroundColor(Color.TRANSPARENT)
+                            begun()
+                        }
                         false
                     }
                     if (wanted) video.start()
                 }
-                video.setOnCompletionListener { ended() }
+                video.setOnCompletionListener { if (looping) video.start() else ended() }
                 video.setOnErrorListener { _, _, _ ->
                     failed()
                     true
