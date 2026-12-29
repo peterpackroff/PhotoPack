@@ -631,7 +631,7 @@ internal fun FilterBox(
                     val icon = when (kind) {
                         SearchKind.People -> Symbols.Person
                         SearchKind.Places -> Symbols.LocationOn
-                        SearchKind.Albums -> Symbols.PhotoAlbum
+                        SearchKind.Albums -> Symbols.Folder
                         SearchKind.Tags -> SearchSymbols.Tag
                     }
                     IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }
@@ -817,7 +817,7 @@ internal fun FoundPhotos(
     }
     ScreenFrame(title = Res.string.search_results, onBack = onBack, name = title) {
         if (loading && photos.isEmpty()) {
-            ShowLoading()
+            SkeletonGrid(3)
         } else if (failed && photos.isEmpty()) {
             Text(stringResource(Res.string.search_failed), color = PhotoPackColors.Brown, modifier = Modifier.padding(EdgePadding))
         } else {
@@ -945,14 +945,12 @@ internal fun SearchPage(
 /** A square card with a photo and its name over the lower part of it. */
 @Composable
 private fun RecentCard(title: String, cover: Photo, thumbnails: ThumbnailLoader<ImageBitmap>, onClick: () -> Unit) {
-    val image by produceState<ImageBitmap?>(initialValue = null, cover.id, thumbnails) {
-        value = thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn)
-    }
+    val picture by rememberPicture(cover.id, thumbnails) { thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }
     Box(
-        Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).background(PhotoPackColors.Edge).clickable(role = Role.Button, onClick = onClick),
+        Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).background(PhotoPackColors.Edge).loadingGradient(picture.loading).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.BottomStart,
     ) {
-        image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to PhotoPackColors.Brown)))
         Text(title, color = PhotoPackColors.Cream, modifier = Modifier.padding(12.dp))
     }

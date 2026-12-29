@@ -354,7 +354,7 @@ private fun PlacesList(
     when {
         summary == null && state.phase == GeotagsPhase.Failed ->
             Message((state.problem ?: Problem.Unexpected).sentence(), onRetry)
-        summary == null -> ShowLoading()
+        summary == null -> SkeletonLines()
         summary.countries.isEmpty() && summary.noPlace == null && state.own?.places.isNullOrEmpty() -> Message(Res.string.geotags_nothing)
         else -> Column(Modifier.fillMaxSize()) {
             // A reading that fails after the list has come is said above it, and the list stays.
@@ -572,8 +572,6 @@ private fun PlaceOfPhotos(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            // The first photos are here and the rest is on its way.
-            if (state.photos.isNotEmpty() && !state.photosComplete && state.photosPhase != GeotagsPhase.Failed) ShowLoading()
             when {
                 state.photos.isNotEmpty() -> PhotoOverview(
                     photos = state.photos,
@@ -587,7 +585,7 @@ private fun PlaceOfPhotos(
                 )
                 state.photosPhase == GeotagsPhase.Failed ->
                     Message((state.photosProblem ?: Problem.Unexpected).sentence(), onRetry)
-                state.photosPhase == GeotagsPhase.Loading || !state.photosComplete -> ShowLoading()
+                state.photosPhase == GeotagsPhase.Loading || !state.photosComplete -> SkeletonGrid(3)
                 else -> Message(Res.string.geotags_nothing)
             }
         }

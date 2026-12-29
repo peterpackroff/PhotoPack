@@ -8,7 +8,6 @@
     <string name="menu_sharing">Sharing</string>
     <string name="menu_shared_items">Shared items</string>
     <string name="menu_geotags">Geotags</string>
-    <string name="loading_content">Loading content</string>
     <string name="geotags_loading">Loading places…</string>
     <string name="geotags_nothing">There are no photos to sort by place yet.</string>
     <string name="places_new">New place</string>
@@ -61,15 +60,15 @@
     <string name="people_working">Looking for faces in the photos. The first time takes long, and people appear as they are found.</string>
     <string name="people_progress">%1$d of %2$d photos read</string>
     <string name="people_none_yet">No faces have been found yet.</string>
+    <string name="people_none_identified">No people identified</string>
     <string name="people_unnamed">Unnamed</string>
     <string name="people_photos_count">Photos: %1$d</string>
     <string name="people_who_is_this">Who is this?</string>
     <string name="training_name_hint">Name</string>
+    <string name="saving">Saving...</string>
     <string name="training_save">Save</string>
     <string name="training_skip">Skip</string>
-    <string name="training_ignore_person">Ignore person</string>
-    <string name="training_ignore_note">Be aware that this person will be forever ignored and will not be suggested again.</string>
-    <string name="training_ignore_question">Ignore this person?</string>
+    <string name="training_ignore_person">Ignore person forever</string>
     <string name="check_is_this">Is this %1$s?</string>
     <string name="check_faces">Check faces</string>
     <string name="check_swipe">Swipe faces</string>

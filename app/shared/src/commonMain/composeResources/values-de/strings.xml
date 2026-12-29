@@ -8,7 +8,6 @@
     <string name="menu_sharing">Freigaben</string>
     <string name="menu_shared_items">Geteilte Objekte</string>
     <string name="menu_geotags">Geotags</string>
-    <string name="loading_content">Inhalte werden geladen</string>
     <string name="geotags_loading">Orte werden geladen…</string>
     <string name="geotags_nothing">Es gibt noch keine Fotos zum Sortieren nach Ort.</string>
     <string name="places_new">Neuer Ort</string>
@@ -61,15 +60,15 @@
     <string name="people_working">Gesichter werden in den Fotos gesucht. Beim ersten Mal dauert es lange, und Personen erscheinen, sobald sie gefunden werden.</string>
     <string name="people_progress">%1$d von %2$d Fotos gelesen</string>
     <string name="people_none_yet">Noch keine Gesichter gefunden.</string>
+    <string name="people_none_identified">Keine Personen erkannt</string>
     <string name="people_unnamed">Unbenannt</string>
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">Wer ist das?</string>
     <string name="training_name_hint">Name</string>
+    <string name="saving">Wird gesichert...</string>
     <string name="training_save">Sichern</string>
     <string name="training_skip">Überspringen</string>
-    <string name="training_ignore_person">Person ignorieren</string>
-    <string name="training_ignore_note">Beachte, dass diese Person dauerhaft ignoriert und nicht mehr vorgeschlagen wird.</string>
-    <string name="training_ignore_question">Diese Person ignorieren?</string>
+    <string name="training_ignore_person">Person für immer ignorieren</string>
     <string name="check_is_this">Ist das %1$s?</string>
     <string name="check_faces">Gesichter prüfen</string>
     <string name="check_swipe">Gesichter wischen</string>

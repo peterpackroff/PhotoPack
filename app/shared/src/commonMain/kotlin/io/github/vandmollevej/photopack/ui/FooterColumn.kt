@@ -93,7 +93,7 @@ import kotlin.math.roundToInt
 
 internal fun FooterTool.icon(): ImageVector = when (this) {
     FooterTool.Photos -> Symbols.PhotoLibrary
-    FooterTool.Albums -> Symbols.PhotoAlbum
+    FooterTool.Albums -> Symbols.Folder
     FooterTool.Shared -> Symbols.Group
     FooterTool.Sharing -> Symbols.Share
     FooterTool.SharedItems -> Symbols.FolderShared
@@ -207,7 +207,7 @@ internal fun FooterFace(
             is FooterItem.Tool -> Icon(item.tool.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize * shrunk))
             is FooterItem.Found -> Icon(item.kind.icon(), contentDescription = null, tint = tint, modifier = Modifier.size(IconSize * shrunk))
             is FooterItem.Pinned -> Box(Modifier.size(28.dp * shrunk), contentAlignment = Alignment.Center) {
-                Icon(Symbols.PhotoAlbum, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp * shrunk))
+                Icon(Symbols.Folder, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp * shrunk))
                 // The photo covers the inside of the album symbol (240..720 across and 160..800 down, of 960).
                 if (item.cover != null) Thumb(item.cover, thumbnails, Modifier.size(width = 14.dp * shrunk, height = 19.dp * shrunk))
             }

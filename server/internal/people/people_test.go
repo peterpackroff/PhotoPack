@@ -36,11 +36,11 @@ func at(d, noise int, cos float64) [facecv.EmbeddingSize]float32 {
 	return unit(coef...)
 }
 
-// near makes a face that has cosine 0.40 with direction 0 (the first person), and is otherwise in direction 1: a second
+// near makes a face that has cosine 0.49 with direction 0 (the first person), and is otherwise in direction 1: a second
 // person who is alike the first, but not alike enough to be taken for the same. i gives every face its own small noise.
 func near(i int) [facecv.EmbeddingSize]float32 {
 	coef := make([]float64, 51+i)
-	coef[0], coef[1], coef[50+i] = 0.40, 0.904, 0.15
+	coef[0], coef[1], coef[50+i] = 0.49, 0.859, 0.15
 	return unit(coef...)
 }
 
@@ -205,7 +205,7 @@ func TestAUserSeesOnlyWhatTheFoldersOfTheUserShow(t *testing.T) {
 
 	// A face in the open folder that is like Bo, but not enough to be taken for him, is asked about. The guest is never told
 	// "is this Secret Bo?", because the guest cannot see him. The owner is.
-	e.record("open", "g", at(1, 20, 0.40))
+	e.record("open", "g", at(1, 20, 0.49))
 	items, err := e.svc.Training(ctx, open, 10, 1, false)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("the guest is asked about the one new group: %+v %v", items, err)
@@ -234,7 +234,7 @@ func TestAUserSeesOnlyWhatTheFoldersOfTheUserShow(t *testing.T) {
 
 func TestNamingOneGroupTeachesTheOthers(t *testing.T) {
 	e := newEnv(t)
-	// Person X lives in direction 0. Person Y is alike X (cosine 0.40): apart from X, but alike enough to be asked about.
+	// Person X lives in direction 0. Person Y is alike X (cosine 0.49): apart from X, but alike enough to be asked about.
 	for i := 0; i < 3; i++ {
 		e.record("open", "g", at(0, 10+i, 0.95))
 	}
@@ -274,7 +274,7 @@ func TestNamingOneGroupTeachesTheOthers(t *testing.T) {
 	if len(items) != 1 || items[0].PersonID != gy.ID || items[0].FaceCnt != 4 {
 		t.Fatalf("training: %+v", items)
 	}
-	if len(items[0].Suggest) != 1 || items[0].Suggest[0].Name != "Xena" || items[0].Suggest[0].Similarity < 0.36 {
+	if len(items[0].Suggest) != 1 || items[0].Suggest[0].Name != "Xena" || items[0].Suggest[0].Similarity < 0.45 {
 		t.Fatalf("suggestions: %+v", items[0].Suggest)
 	}
 	if len(items[0].Faces) != 4 {

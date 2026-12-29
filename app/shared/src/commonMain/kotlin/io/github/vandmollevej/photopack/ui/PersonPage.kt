@@ -135,6 +135,14 @@ internal fun PersonPage(
         null -> Unit
     }
 
+    // True from a press on Save until the server has answered.
+    var saving by remember(person.id) { mutableStateOf(false) }
+    LaunchedEffect(faceState.busy) { if (!faceState.busy) saving = false }
+    val rename = {
+        saving = typed.isNotBlank()
+        faceList.rename(typed)
+    }
+
     val buttons: (@Composable () -> Unit)? = if (person.name == null) null else {
         {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -161,14 +169,15 @@ internal fun PersonPage(
                         onValueChange = { typed = it },
                         label = Res.string.training_name_hint,
                         enabled = !faceState.busy,
-                        onDone = { faceList.rename(typed) },
+                        onDone = { rename() },
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         PillButton(
                             Res.string.training_save,
-                            { faceList.rename(typed) },
+                            { rename() },
                             Modifier.weight(1f),
                             enabled = typed.isNotBlank() && !faceState.busy,
+                            saving = saving,
                         )
                         QuietPill(Res.string.people_cancel, { renaming = false }, Modifier.weight(1f))
                     }
@@ -242,7 +251,8 @@ private fun ColumnScope.PhotosView(services: AppServices, person: Person, state:
             PillButton(Res.string.library_retry, photos::retry, Modifier.fillMaxWidth())
         }
     } else if (state.loading && state.photos.isEmpty()) {
-        ShowLoading()
+        SkeletonGrid(3, Modifier.weight(1f))
+        return
     } else {
         Text(
             stringResource(Res.string.people_photos_count, person.photos),
@@ -300,7 +310,8 @@ private fun ColumnScope.FacesView(
             }
         }
     } else if (state.loading && state.faces.isEmpty()) {
-        ShowLoading()
+        SkeletonGrid(4, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
+        return
     } else {
         Text(stringResource(Res.string.people_faces_hint), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding))
     }
@@ -427,7 +438,7 @@ private fun SwipeCheck(
                             },
                     )
                 } else if (loading) {
-                    ShowLoading()
+                    SkeletonCell(modifier = Modifier.widthIn(max = 192.dp))
                 } else {
                     Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
                 }
@@ -518,8 +529,8 @@ private fun GridCheck(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CheckHeader(faces, person, name)
             problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
-            if (loading) ShowLoading()
-            LazyVerticalGrid(
+            if (loading) SkeletonGrid(3, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
+            else LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(EdgePadding),

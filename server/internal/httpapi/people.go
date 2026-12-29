@@ -424,6 +424,7 @@ type suggestionJSON struct {
 	PersonID   string  `json:"person_id"`
 	Name       string  `json:"name"`
 	Similarity float64 `json:"similarity"`
+	CoverFace  string  `json:"cover_face_id"`
 }
 
 type trainingJSON struct {
@@ -468,7 +469,7 @@ func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, u access.U
 			}
 		}
 		for _, sg := range it.Suggest {
-			t.Suggestions = append(t.Suggestions, suggestionJSON{PersonID: sg.PersonID, Name: sg.Name, Similarity: float64(sg.Similarity)})
+			t.Suggestions = append(t.Suggestions, suggestionJSON{PersonID: sg.PersonID, Name: sg.Name, Similarity: float64(sg.Similarity), CoverFace: sg.CoverFace})
 		}
 		out[i] = t
 	}

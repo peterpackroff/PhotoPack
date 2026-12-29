@@ -144,9 +144,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
     var asking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
-        value = services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
-    }
+    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn) }
     val matrix = colorMatrixOf(brightness, contrast, saturation, filter)
     val change = PictureChange(rotate, flip, angle, crop.takeIf { it != Whole }, matrix)
     val video = photo.kind == MediaKind.Video
@@ -180,11 +178,14 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
             CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onBack, Modifier.align(Alignment.CenterStart))
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(EdgePadding), contentAlignment = Alignment.Center) {
-            val bitmap = image
+            val bitmap = picture.image
             if (video) {
                 Text(stringResource(Res.string.edit_no_video), color = PhotoPackColors.Brown)
             } else if (bitmap != null) {
                 EditPreview(bitmap, rotate, flip, angle, crop, matrix) { crop = it }
+            } else if (picture.loading) {
+                val shape = if (photo.width > 0 && photo.height > 0) Modifier.aspectRatio(photo.width.toFloat() / photo.height) else Modifier.fillMaxSize()
+                Box(shape.loadingGradient(true))
             }
         }
         message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
@@ -243,7 +244,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
             Modifier.fillMaxWidth().padding(start = BottomPadding, end = BottomPadding, top = EdgePadding, bottom = EdgePadding),
             horizontalArrangement = Arrangement.End,
         ) {
-            PillButton(Res.string.edit_save, { asking = true }, Modifier.width(EditPillWidth), enabled = !busy && !video && !change.isNothing)
+            PillButton(Res.string.edit_save, { asking = true }, Modifier.width(EditPillWidth), enabled = !busy && !video && !change.isNothing, saving = busy)
         }
     }
     if (asking) {

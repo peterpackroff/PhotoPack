@@ -96,7 +96,8 @@ class PeopleControllerTest {
         val controller = PeopleController(source, this)
         controller.start()
         runCurrent()
-        // The first page was not kept by the failure of the second: the list is read as a whole, so nothing half-done is shown as whole.
+        // Each page is shown as it comes, so the first one stays, with the failure said above it.
+        assertEquals(listOf("a"), controller.state.value.people.map { it.id })
         assertEquals(PeoplePhase.Failed, controller.state.value.phase)
         assertEquals(Problem.ServerFailed, controller.state.value.problem)
         controller.stop()

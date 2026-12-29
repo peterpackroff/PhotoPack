@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -143,10 +144,13 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             if (edits.newName(last) != null || edits.newCaption(last) != null) Leaving.launch { edits.save(photo, services, last) }
         }
     }
+    var saving by remember { mutableStateOf(false) }
     val save: () -> Unit = {
         focus.clearFocus()
+        saving = true
         scope.launch {
             val error = edits.save(photo, services, details)
+            saving = false
             problem = error?.ifBlank { notSaved }
             if (error == null) saved++
         }
@@ -157,7 +161,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DetailCard({ actions.onAlbum(photo) }) {
-                CardIcon(Symbols.PhotoAlbum)
+                CardIcon(Symbols.Folder)
                 Link(stringResource(Res.string.action_move_album))
             }
             DetailCard({ actions.onAddPerson(photo) }) {
@@ -168,11 +172,12 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     people.forEach { name ->
-                        Text(
-                            name,
-                            color = PhotoPackColors.Cream,
-                            modifier = Modifier.background(PhotoPackColors.RoyalBlue, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+                        Box(
+                            Modifier.height(NameHeight).background(PhotoPackColors.RoyalBlue, CircleShape).padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(name, color = PhotoPackColors.Cream, maxLines = 1)
+                        }
                     }
                 }
                 Text(stringResource(Res.string.details_add_person), color = PhotoPackColors.RoyalBlue)
@@ -199,7 +204,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
                         }
                         val icon = tag.icon?.let { symbols?.icon(it) }
                         val ink = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown
-                        val shape = if (icon != null) Modifier.size(TopButtonSize) else Modifier.height(TopButtonSize)
+                        val shape = if (icon != null) Modifier.size(NameHeight) else Modifier.height(NameHeight)
                         IconRing(shape.clip(CircleShape).clickable(role = Role.Button, onClick = add), on) {
                             if (icon != null) {
                                 Icon(icon, contentDescription = tag.name, tint = ink)
@@ -216,7 +221,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             problem?.let { Text(it, color = PhotoPackColors.Brown) }
         }
         if (edits.newName(details) != null || edits.newCaption(details) != null) {
-            PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp))
+            PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp), saving = saving)
         }
     }
 }
