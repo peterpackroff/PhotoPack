@@ -452,7 +452,7 @@ const VIEW_NAMES = { filled: 'Filled', squares: 'Squares', actual: 'Actual size'
 const lib = { photos: [], folders: [], loading: false, run: 0 };
 const state = {
   tab: 'photos', period: 'All', sort: 'captured', filter: 'all', media: '', view: store.get('view', 'actual'),
-  cell: store.get('cell', 170), showScreenshots: true, marked: new Set(), last: null,
+  cell: store.get('cell', 170), showScreenshots: true, person: null, personIds: null, marked: new Set(), last: null,
 };
 
 async function openLibrary() {
@@ -483,6 +483,7 @@ async function loadPhotos() {
 const byId = (ids) => lib.photos.filter((p) => ids.has(p.id));
 function shown() {
   const list = lib.photos.filter((p) => {
+    if (state.person && !state.personIds.has(p.id)) return false;
     if (!state.showScreenshots && p.screenshot && state.media !== 'screenshot') return false;
     if (state.media === 'screenshot' && !p.screenshot) return false;
     if (state.media && state.media !== 'screenshot' && p.media !== state.media) return false;
@@ -534,7 +535,7 @@ const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, roun
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
   const view = btn(t(VIEW_NAMES[state.view]), () => { state.view = VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS.length]; store.set('view', state.view); refresh(); }, true);
-  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), view, round('menu', t('Menu'), menuBox), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox)));
+  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), view, round('menu', t('Menu'), menuBox), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
 }
 let currentList = [];
 let currentMain = null;
@@ -856,11 +857,56 @@ function menu(...kids) { drop(...kids).firstChild.remove(); }
 function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
 const cancel = () => btn(t('Cancel'), closeLayer, true);
 
-// One field for every search: the magnifying glass, the text, and the filter inside it.
-function searchField(placeholder, filter, filtered) {
-  const input = h('input', { placeholder, type: 'text', ariaLabel: placeholder });
-  const el = h('div.sfield', null, svg('search', 24), input, h('button' + (filtered ? '.on' : ''), { title: t('Filter'), ariaLabel: t('Filter'), onclick: act(filter) }, svg('filter_list', 24)));
+// One field for every search: the magnifying glass, the text, a cross while something is written, and the filter inside it.
+// The filter drops down under its button, with no cross; the button or a touch outside closes it.
+function searchField(placeholder, menu, filtered, value) {
+  const input = h('input', { placeholder, type: 'text', ariaLabel: placeholder, value: value || '' });
+  const clear = h('button', { title: t('Close'), ariaLabel: t('Close'), hidden: !input.value, onclick: () => { input.value = ''; input.dispatchEvent(new Event('input')); input.focus(); } }, svg('close', 24));
+  input.addEventListener('input', () => { clear.hidden = !input.value; });
+  const el = h('div.sfield', null, svg('search', 24), input, clear);
+  if (menu) {
+    let drop = null;
+    const away = (e) => { if (!drop.contains(e.target) && !button.contains(e.target)) close(); };
+    const close = () => { if (drop) drop.remove(); drop = null; document.removeEventListener('pointerdown', away, true); };
+    const button = h('button' + (filtered ? '.on' : ''), { title: t('Filter'), ariaLabel: t('Filter'), onclick: act(async () => {
+      if (drop) return close();
+      drop = h('div.fdrop', null, await menu(close));
+      el.append(drop); document.addEventListener('pointerdown', away, true);
+    }) }, svg('filter_list', 24));
+    el.append(button);
+  }
   return { el, input };
+}
+// A line of a filter: blue while chosen, no tick.
+const pickRow = (icon, label, on, run) => h('button.r.kind' + (on ? '.on' : ''), { onclick: act(run) }, h('b', null, icon ? svg(icon, 22) : ''), h('span', null, label));
+// "Persons", which opens to everybody with a name, A to Z. A tap on a name narrows to that person; on the chosen one, back.
+function personChoices(chosen, choose) {
+  const names = h('div', { hidden: true });
+  const head = row('person', t('Persons'), async () => {
+    names.hidden = !names.hidden; head.classList.toggle('open', !names.hidden);
+    if (names.hidden || names.childElementCount) return;
+    const people = ((await api('GET', 'people?limit=500')).items || []).filter((p) => p.name).sort((a, b) => a.name.localeCompare(b.name));
+    names.replaceChildren(...people.map((p) => h('button.r.pick' + (p.id === chosen ? '.on' : ''), { onclick: act(() => choose(p.id === chosen ? null : p)) },
+      h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name))));
+  }, undefined, true);
+  return h('div.persons', null, head, names);
+}
+// The photos that a person is in, every page.
+async function photosOf(person) {
+  const all = [];
+  let cursor = '';
+  do {
+    const data = await api('GET', 'people/' + person.id + '/photos?limit=500' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+    all.push(...data.items);
+    cursor = data.next_cursor || '';
+  } while (cursor);
+  return all;
+}
+// Narrows the library to one person, or back to all.
+async function choosePerson(person) {
+  state.personIds = person ? new Set((await photosOf(person)).map((p) => p.id)) : null;
+  state.person = person ? person.id : null;
+  closeLayer(); render();
 }
 // The whole box, or only its order or only its filter, as the two buttons of the search have it.
 function filterBox(part) {
@@ -871,7 +917,7 @@ function filterBox(part) {
   const filters = [h('small', null, t('Filter:')),
     filter('', t('All Items'), 'all'), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
     filter('share', t('Shared by Me'), 'byme'), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
-    row('photo_library', t('Media Types'), mediaBox, !!state.media, true)];
+    row('photo_library', t('Media Types'), mediaBox, !!state.media, true), personChoices(state.person, choosePerson)];
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
   const kind = (icon, label, value) => row(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
@@ -908,7 +954,12 @@ function accountMenu() {
 let searchKind = '';
 async function searchBox() {
   const hint = t({ people: 'Search people', places: 'Search places', albums: 'Search albums', tags: 'Search tags' }[searchKind] || 'Search your library');
-  const { el, input } = searchField(hint, () => filterBox('filter'), !!searchKind);
+  const { el, input } = searchField(hint, (close) => [
+    personChoices(state.person, choosePerson),
+    ...[['location_on', 'Places', 'places'], ['folder', 'Albums', 'albums'], ['sell', 'Tags', 'tags']].map(([icon, label, value]) => pickRow(icon, t(label), searchKind === value, () => { searchKind = searchKind === value ? '' : value; close(); return searchBox(); })),
+    h('hr'),
+    ...[['all', 'All Items'], ['favourites', 'Favourites'], ['edited', 'Edited'], ['shared', 'Shared with You'], ['byme', 'Shared by Me'], ['mine', 'Captured by Me'], ['unfiled', 'Not in an Album']].map(([value, label]) => pickRow('', t(label), state.filter === value, () => { state.filter = value; state.media = ''; closeLayer(); render(); })),
+  ], !!searchKind || state.filter !== 'all' || !!state.person);
   const results = h('div.tools');
   const box = drop(h('h2', null, t('Recents')), h('div.tools.find', null, el, round('swap_vert', t('Sort'), () => filterBox('order'))), results);
   box.classList.add('search');
@@ -1018,7 +1069,7 @@ async function tagBox(ids) {
   const chosen = new Set(first ? first.tags || [] : []);
   const has = (name) => [...chosen].find((c) => c.toLowerCase() === name.toLowerCase());
   const iconOf = (name) => known.find((t) => t.name.toLowerCase() === name.toLowerCase() && t.icon)?.icon;
-  const search = field(t('Search tags'));
+  const { el: searchBar, input: search } = searchField(t('Search tags'));
   const grid = h('div.taggrid');
   const mine = h('div.mine');
   const write = (path, name, icon) => {
@@ -1051,7 +1102,7 @@ async function tagBox(ids) {
   };
   search.oninput = draw;
   const choose = () => {
-    const box = dialog('', search, grid, atEnd(btn(t('+ Create tag'), () => newTag({ name: '', icon: '' }))));
+    const box = dialog('', searchBar, grid, atEnd(btn(t('+ Create tag'), () => newTag({ name: '', icon: '' }))));
     box.firstChild.append(mine);
     box.classList.add('full');
     draw();
@@ -1085,7 +1136,7 @@ async function copyPhoto(id) {
 async function addToAlbum(ids) {
   const albums = await api('GET', 'albums');
   const list = (albums.items || albums).filter((a) => a.writable);
-  const search = field(t('Search albums'));
+  const { el: searchBar, input: search } = searchField(t('Search albums'));
   const rows = h('div');
   const move = async (folder, path, create) => {
     const r = await api('POST', 'albums/move', { folder_id: folder, path, photo_ids: ids.slice(0, 500), create });
@@ -1094,7 +1145,7 @@ async function addToAlbum(ids) {
   };
   const draw = () => rows.replaceChildren(...list.filter((a) => albumTitle(a).toLowerCase().includes(search.value.toLowerCase())).map((a) => row('folder', albumTitle(a), () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
-  dialog(t('Move to album'), search, rows, atEnd(btn(t('+ New album'), () => newAlbum((folder, name) => move(folder, name, true)))));
+  dialog(t('Move to album'), searchBar, rows, atEnd(btn(t('+ New album'), () => newAlbum((folder, name) => move(folder, name, true)))));
 }
 function newAlbum(run) {
   const folders = lib.folders.filter((f) => f.rights.upload);
@@ -1106,7 +1157,7 @@ function newAlbum(run) {
 
 // ---- places ----
 function placeBox(ids, after) {
-  const search = field(t('Search a city'));
+  const { el: searchBar, input: search } = searchField(t('Search a city'));
   const rows = h('div');
   const write = check(t('Also write the place into the photo files'), false);
   const map = h('div.map', null, h('canvas'));
@@ -1123,15 +1174,14 @@ function placeBox(ids, after) {
       if (world) world.show(c.longitude, c.latitude);
     })));
   });
-  dialog(t('+ Add a location'), search, rows, map, write, h('div.tools', null, cancel(), btn(t('OK'), save))).classList.add('tall');
+  dialog(t('+ Add a location'), searchBar, rows, map, write, h('div.tools', null, cancel(), btn(t('OK'), save))).classList.add('tall');
   search.focus();
   act(async () => { world = await worldMap(map); if (chosen) world.show(chosen.longitude, chosen.latitude); })();
 }
 async function addLocation(ids) {
   const draft = { lat: 56, lon: 10.5, zoom: 6, radius: 20, pin: true, at: null };
   let chosen = null, asked = 0;
-  const address = field(t('Search address'));
-  address.className = '';
+  const { el: addressBar, input: address } = searchField(t('Search address'));
   const found = h('div.found');
   const pin = h('button.pinpoint', { title: t('Location'), ariaLabel: t('Location'), hidden: true }, svg('location_on', 40));
   // The blue tick in the field is OK; it is there when the field says the address of the pin.
@@ -1142,7 +1192,7 @@ async function addLocation(ids) {
     say(t('The place of {0} photos was changed.', r.changed));
     done();
   }) }, svg('check', 24));
-  const map = h('div.map.street', null, h('canvas'), pin, h('div.over-map', null, h('div.field.ticked', null, address, ok), found));
+  const map = h('div.map.street', null, h('canvas'), pin, h('div.over-map', null, addressBar, found));
   const veil = h('div.veil.cover.top');
   const el = h('div.box.top.locate');
   const close = () => { veil.remove(); el.remove(); };
@@ -1150,6 +1200,7 @@ async function addLocation(ids) {
   document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
   const street = streetMap(map, draft);
   const canvas = map.querySelector('canvas');
+  addressBar.append(ok);
   const fill = (x) => { chosen = x; address.value = x ? x.address : ''; ok.hidden = !x; };
   const put = (at) => { asked++; draft.at = at; pin.hidden = false; found.replaceChildren(); fill(null); street(); };
   const ask = act(async () => {
@@ -1188,10 +1239,11 @@ async function addLocation(ids) {
   });
 }
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
+let placesPerson = null;
 async function showPlaces() {
   closeLayer();
-  const [data, own, icons] = await fetching((main) => box(t('Geotags'), leaveOver, [], main), 'lines', Promise.all([allPlaces(), ownPlaces(), symbols()]));
-  const search = field(t('Search'));
+  const [data, own, icons] = await fetching((main) => box(t('Geotags'), leaveOver, [], main), 'lines', Promise.all([placesPerson ? api('GET', 'places?person=' + placesPerson) : allPlaces(), ownPlaces(), symbols()]));
+  const { el: searchBar, input: search } = searchField(t('Search'), (close) => [personChoices(placesPerson, (p) => { close(); placesPerson = p ? p.id : null; return showPlaces(); })], !!placesPerson);
   const rows = h('div');
   const folded = {};
   let geoOrder = { by: 'date', up: false };
@@ -1223,18 +1275,18 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), t('New place')) : null;
-  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, by) => arrowRow(label, geoOrder.by === by ? geoOrder.up : undefined, () => { geoOrder = chose(geoOrder, by); closeLayer(); draw(); }); menu(sort(t('Date'), 'date'), sort(t('A–Z'), 'name')); layer.lastChild.classList.add('sorts'); }),
+  box(t('Geotags'), leaveOver, [searchBar, round('swap_vert', t('Sort'), () => { const sort = (label, by) => arrowRow(label, geoOrder.by === by ? geoOrder.up : undefined, () => { geoOrder = chose(geoOrder, by); closeLayer(); draw(); }); menu(sort(t('Date'), 'date'), sort(t('A–Z'), 'name')); layer.lastChild.classList.add('sorts'); }),
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), t('Map')), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
-  let query = PLACE_PARAMS(country, place);
+  let query = PLACE_PARAMS(country, place) + (placesPerson ? '&person=' + placesPerson : '');
   if (from) query += '&from=' + from + 'T00:00:00Z';
   if (to) query += '&to=' + to + 'T23:59:59Z';
   const data = await fetching((main) => box(t('Geotags'), showPlaces, [], main), 'squares', api('GET', 'photos?limit=500&' + query));
   const again = () => { redraw = () => refresh(); return showPlace(country, place, from, to); };
   const period = () => {
     const a = field(t('From'), from, 'date'), b = field(t('To'), to, 'date');
-    dialog(t('All time'), a, b, btn(t('OK'), () => showPlace(country, place, a.value, b.value)), btn(t('All time'), () => showPlace(country, place), true));
+    dialog(t('All time'), a, b, btn(t('OK'), () => showPlace(country, place, a.value, b.value)), btn(t('All time'), () => showPlace(country, place), true)).querySelector('.top .c').remove(); // a filter has no cross
   };
   const marked = () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return [...state.marked]; };
   const change = async (action) => {
@@ -1365,7 +1417,7 @@ function mainPlace(items) {
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
 async function showMap() {
-  const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
+  const [points, own, icons] = await Promise.all([api('GET', 'places/map' + (placesPerson ? '?person=' + placesPerson : '')), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
@@ -1457,9 +1509,9 @@ async function newPlace(kept) {
   }
   state.tab = 'geotags';
   const name = field(t('Name, e.g. Home'), draft.name);
-  const address = field(t('Search address'), draft.query);
+  const { el: addressBar, input: address } = searchField(t('Search address'), null, false, draft.query);
   const found = h('div.found');
-  const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: t('Radius'), ariaLabel: t('Radius') }), h('span.metres'), h('div.over-map', null, address, found));
+  const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: t('Radius'), ariaLabel: t('Radius') }), h('span.metres'), h('div.over-map', null, addressBar, found));
   const save = saveBtn(async () => {
     const place = { name: draft.name.trim(), icon: draft.icon || 'image', latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address };
     // Only sent when there is one. The icon goes with it: an app from before shows that.
@@ -1499,7 +1551,10 @@ async function newPlace(kept) {
 function pickIcon(current, chosen, back) {
   return symbols().then((icons) => {
     let marked = current, subject = '', shown = [], next = 0;
-    const search = field(t('Search'));
+    const { el: searchBar, input: search } = searchField(t('Search'), (close) => {
+      const pick = (value) => () => { subject = value; close(); draw(); };
+      return [pickRow('', t('All'), !subject, pick('')), ...subjects.map((x) => pickRow('', t(x), subject === x, pick(x)))];
+    });
     const grid = h('div.icons');
     const main = h('main.pages', null, grid);
     // The wheel of a mouse goes sideways too.
@@ -1526,12 +1581,8 @@ function pickIcon(current, chosen, back) {
     grid.onscroll = () => { if (next < shown.length && grid.scrollLeft + grid.clientWidth * 2 > grid.scrollWidth) more(); };
     search.oninput = draw;
     const subjects = [...new Set([...icons.all.values()].map((x) => x.subject).filter(Boolean))].sort();
-    const filter = () => {
-      const pick = (value) => () => { subject = value; closeLayer(); draw(); };
-      drop(row('', t('All'), pick(''), !subject), ...subjects.map((x) => row('', t(x), pick(x), subject === x)));
-    };
     const x = round('close', t('Close'), () => { close(); return back(); });
-    el.append(h('div.sub', null, h('div.tools', null, x, h('h2', null, t('Icon')))), h('div.fields', null, search, round('filter_list', t('Filter'), filter)), main, h('div.bar', null, ok));
+    el.append(h('div.sub', null, h('div.tools', null, x, h('h2', null, t('Icon')))), h('div.fields', null, searchBar), main, h('div.bar', null, ok));
     document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
     draw();
   }).catch((e) => say(e.message));
@@ -1713,13 +1764,74 @@ function streetMap(map, draft) {
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
 async function showPeople() {
   closeLayer();
-  const [status, people] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]));
+  const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500'), peopleGroups()]));
   state.tab = 'people';
+  const name = nameField(t('Group name'), '', async (value) => { const r = await api('POST', 'people-groups', { name: value }); await showGroup(r.id); });
+  name.hidden = true;
+  const groupRow = h('div.tools', null, groups.map((g) => btn(g.name, () => showGroup(g.id), true)), btn(t('+ New group'), () => { name.hidden = !name.hidden; name.focus(); }, true));
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
   // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
   const none = status.enabled && !people.items.length;
-  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null,
+  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
+}
+// Groups of people: every change is saved at once. A server without them has none.
+const peopleGroups = async () => (await api('GET', 'people-groups').catch(() => ({}))).items || [];
+const setMember = (group, person, member) => api(member ? 'PUT' : 'DELETE', 'people-groups/' + group + '/people/' + person);
+// A field that is saved with Enter (Done on a phone's keyboard), and when it is left.
+function nameField(placeholder, value, save) {
+  const input = field(placeholder, value);
+  let saved = value;
+  const done = act(async () => { const v = input.value.trim(); if (v && v !== saved) { saved = v; await save(v); } });
+  input.onkeydown = (e) => { if (e.key === 'Enter') done(e); };
+  input.onblur = done;
+  return input;
+}
+const faceButton = (p, run) => h('button.face', { onclick: act(run) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')));
+async function showGroup(id) {
+  closeLayer();
+  const group = (await peopleGroups()).find((g) => g.id === id);
+  if (!group) return showPeople();
+  const name = nameField(t('Group name'), group.name, async (value) => { await api('POST', 'people-groups/' + id + '/name', { name: value }); await showGroup(id); });
+  name.hidden = true;
+  const remove = () => dialog(t('Delete the group “{0}”? The people and photos stay.', group.name),
+    iconBtn('delete', t('Delete group'), async () => { await api('DELETE', 'people-groups/' + id); await showPeople(); }), cancel());
+  const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton(p, () => showPerson(p)),
+    group.mine ? round('delete', t('Remove from group'), async () => { await setMember(id, p.id, false); await showGroup(id); }) : null)));
+  box(group.name, showPeople, group.mine ? [iconBtn('delete', t('Delete group'), remove)] : [], h('main', null,
+    group.mine ? h('div.tools', null, btn(t('Rename'), () => { name.hidden = !name.hidden; name.focus(); }, true), btn(t('+ Add people'), () => addToGroup(group))) : h('p', null, t('From {0}', group.owner_name)),
+    name, faces));
+}
+async function addToGroup(group) {
+  const people = ((await api('GET', 'people?limit=500&filter=named')).items || []);
+  const chosen = new Set(group.people.map((p) => p.id));
+  let order = Promise.resolve();
+  const cells = people.map((p) => {
+    const mark = h('i.pick' + (chosen.has(p.id) ? '.on' : ''), null, svg('check', 16));
+    const button = faceButton(p, () => {
+      const member = !chosen.has(p.id);
+      if (member) chosen.add(p.id); else chosen.delete(p.id);
+      mark.classList.toggle('on', member);
+      order = order.then(() => setMember(group.id, p.id, member)).catch((e) => say(e.message));
+    });
+    button.append(mark);
+    return button;
+  });
+  box(group.name, async () => { await order; await showGroup(group.id); }, [], h('main', null, h('div.faces', null, cells)));
+}
+async function showPersonGroups(person) {
+  closeLayer();
+  const mine = (await peopleGroups()).filter((g) => g.mine);
+  const lines = mine.map((g) => {
+    const member = g.people.some((p) => p.id === person.id);
+    return row('', g.name, async () => { await setMember(g.id, person.id, !member); await showPersonGroups(person); }, member);
+  });
+  const name = nameField(t('+ New group'), '', async (value) => {
+    const r = await api('POST', 'people-groups', { name: value });
+    await setMember(r.id, person.id, true);
+    await showPersonGroups(person);
+  });
+  box(person.name, () => showPerson(person), [], h('main', null, lines, name));
 }
 async function showPerson(person) {
   const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
@@ -1734,7 +1846,7 @@ async function showPerson(person) {
   // The two ways to check who is in the person stand at the top, opposite the X.
   const checks = person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
   const reset = h('button.plain', { onclick: act(() => dialog(t('Only the choices you made yourself are reset.'), btn(t('Reset'), async () => { await api('DELETE', 'people/' + person.id + '/choices'); closeLayer(); say(t('Saved')); await showPeople(); }), cancel())) }, t('Reset face-recognition for this person'));
-  showSet(person.name || t('Unnamed'), data.items, showPeople, btn(t('Rename'), rename, true), btn(t('Faces'), faces, true), checks, reset);
+  showSet(person.name || t('Unnamed'), data.items, showPeople, person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null, btn(t('Rename'), rename, true), btn(t('Faces'), faces, true), checks, reset);
 }
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));
@@ -1856,7 +1968,7 @@ function albumCards(list, q) {
 }
 // Albums are searched in a box: the close cross at the top left, the field with the filter, and what is found.
 async function albumSearchBox(list) {
-  const { el, input } = searchField(t({ people: 'Search people', places: 'Search places', tags: 'Search tags' }[albumKind] || 'Search albums'), () => albumFilterBox(list), !!albumKind);
+  const { el, input } = searchField(t({ people: 'Search people', places: 'Search places', tags: 'Search tags' }[albumKind] || 'Search albums'), (close) => albumFilterRows(list, close), !!albumKind);
   const results = h('div');
   const box = drop(h('div.tools.find', null, el), results);
   input.focus();
@@ -1883,8 +1995,14 @@ function albumFilterBox(list) {
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
   }) }, h('b', null, svg(icon, 22)), h('span', null, label));
   const sort = (label, by) => arrowRow(label, albumSort.by === by ? albumSort.up : undefined, () => { albumSort = chose(albumSort, by); closeLayer(); return showAlbums(); });
-  drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
+  menu(personChoices(null, async (p) => { closeLayer(); if (p) showSet(p.name, await photosOf(p), showAlbums); }), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
+}
+// The filter inside the albums' search field.
+function albumFilterRows(list, close) {
+  const kind = (icon, label, value) => pickRow(icon, t(label), albumKind === value, () => { albumKind = albumKind === value ? '' : value; close(); closeLayer(); return albumSearchBox(list); });
+  return [personChoices(null, async (p) => { close(); closeLayer(); if (p) showSet(p.name, await photosOf(p), showAlbums); }),
+    kind('location_on', 'Places', 'places'), kind('folder', 'Albums', 'albums'), kind('sell', 'Tags', 'tags')];
 }
 async function showAlbum(a) {
   closeLayer();

@@ -472,6 +472,14 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="people_groups">Grupper</string>
+    <string name="people_group_new">+ Ny gruppe</string>
+    <string name="people_group_name">Gruppens navn</string>
+    <string name="people_group_add">+ Tilføj personer</string>
+    <string name="people_group_from">Fra %1$s</string>
+    <string name="people_group_delete">Slet gruppe</string>
+    <string name="people_group_delete_ask">Slet gruppen “%1$s”? Personer og billeder bliver.</string>
+    <string name="people_group_remove">Fjern fra gruppen</string>
     <string name="recycle_rules_note">Billeder, du sletter i PhotoPack, flyttes til papirkurven. Vælg, hvordan den tømmes. Billeder, som disse regler fjerner, slettes permanent.</string>
     <string name="recycle_rules_older">Slet, når de er ældre end</string>
     <string name="recycle_rules_size">Slet de ældste, når de fylder mere end</string>
@@ -504,4 +512,5 @@
     <string name="settings_converted_local">Convert to jpg: billedet gemmes kun på din telefon.</string>
     <string name="setup_help_convert">Billeder i Apples HEIC-format kan se slørede ud. Vælg dem, tryk på + og vælg "Convert to jpg". Så laver PhotoPack en skarp JPG-udgave i cachen. Billedet gemmes kun på din telefon. Originalen og serveren ændres ikke. Tømmer du cachen, fjernes JPG-udgaverne også.</string>
     <string name="close">Luk</string>
+    <string name="filter_persons">Personer</string>
 </resources>

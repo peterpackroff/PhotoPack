@@ -479,6 +479,14 @@
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="people_groups">Groups</string>
+    <string name="people_group_new">+ New group</string>
+    <string name="people_group_name">Group name</string>
+    <string name="people_group_add">+ Add people</string>
+    <string name="people_group_from">From %1$s</string>
+    <string name="people_group_delete">Delete group</string>
+    <string name="people_group_delete_ask">Delete the group “%1$s”? The people and photos stay.</string>
+    <string name="people_group_remove">Remove from group</string>
     <string name="recycle_rules_note">Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.</string>
     <string name="recycle_rules_older">Delete when older than</string>
     <string name="recycle_rules_size">Delete the oldest when they take up more than</string>
@@ -504,4 +512,5 @@
     <string name="settings_converted_local">Convert to jpg: the picture is stored only on your phone.</string>
     <string name="setup_help_convert">Pictures in Apple's HEIC format may look blurred. Select them, tap + and choose "Convert to jpg". PhotoPack then makes a sharp JPG version in the cache. The picture is stored only on your phone. The original and the server are not changed. Emptying the cache also removes the JPG versions.</string>
     <string name="close">Close</string>
+    <string name="filter_persons">Persons</string>
 </resources>

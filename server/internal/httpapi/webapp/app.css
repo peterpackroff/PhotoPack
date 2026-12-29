@@ -121,6 +121,7 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .sfield button{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;background:none;border:0;padding:0;color:inherit}.sfield button.on{color:#0255C9}
 .drop.search{bottom:24px;max-height:none}.drop.search h2{margin:0}.drop .albums{grid-template-columns:1fr 1fr}.drop .album .ph{height:auto;aspect-ratio:1}
 .faces{display:flex;flex-wrap:wrap;gap:16px;padding-top:8px}
+.face{position:relative}.pick{position:absolute;top:0;left:0;width:24px;height:24px;border-radius:50%;border:2px solid #F9F2E6;color:#F9F2E6;display:flex;align-items:center;justify-content:center}.pick svg{visibility:hidden}.pick.on{background:#0255C9;border-color:#0255C9}.pick.on svg{visibility:visible}
 .face{background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .face .ph{width:160px;height:160px;border-radius:50%}
 .share{flex-direction:row;align-items:center;gap:16px;margin-bottom:12px;flex-wrap:wrap}.share .ph{width:64px;height:64px;border-radius:12px}.share .tools{margin-left:auto}
@@ -228,3 +229,5 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .heicnote{display:flex;align-items:flex-start;gap:8px;border:1px solid #E0D0C0;border-radius:22px;padding:14px 16px;margin-bottom:12px}
 .heicnote span{flex:1}.heicnote span svg{vertical-align:-4px}.heicnote button{background:none;border:0;padding:0;color:inherit;cursor:pointer}
 .textlink{background:none;border:0;padding:12px 0;align-self:center;color:#62200C;font:inherit;text-decoration:underline;cursor:pointer}
+.sfield{position:relative}.sfield button[hidden]{display:none}.fdrop{position:absolute;top:48px;right:0;width:max-content;max-height:420px;overflow:auto;background:#F9F2E6;border:1px solid #0255C9;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:6px;z-index:30}
+.r.pick{height:44px;border-radius:22px;padding:0 8px;cursor:pointer}.r.pick.on{color:#0255C9}.r.pick .ph{width:32px;height:32px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center}.r.pick .ph>*{width:100%;height:100%;object-fit:cover}.persons{display:flex;flex-direction:column;flex:none}

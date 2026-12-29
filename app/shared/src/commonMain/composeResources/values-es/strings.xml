@@ -472,6 +472,14 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vídeo</string>
+    <string name="people_groups">Grupos</string>
+    <string name="people_group_new">+ Nuevo grupo</string>
+    <string name="people_group_name">Nombre del grupo</string>
+    <string name="people_group_add">+ Añadir personas</string>
+    <string name="people_group_from">De %1$s</string>
+    <string name="people_group_delete">Eliminar grupo</string>
+    <string name="people_group_delete_ask">¿Eliminar el grupo “%1$s”? Las personas y las fotos se conservan.</string>
+    <string name="people_group_remove">Quitar del grupo</string>
     <string name="recycle_rules_note">Las fotos que eliminas en PhotoPack van a la papelera. Elige cómo se vacía. Las fotos que quitan estas reglas se eliminan definitivamente.</string>
     <string name="recycle_rules_older">Eliminar cuando tengan más de</string>
     <string name="recycle_rules_size">Eliminar las más antiguas cuando ocupen más de</string>
@@ -504,4 +512,5 @@
     <string name="settings_converted_local">Convertir a jpg: la imagen se guarda solo en tu teléfono.</string>
     <string name="setup_help_convert">Las imágenes en el formato HEIC de Apple pueden verse borrosas. Selecciónalas, pulsa + y elige "Convertir a jpg". PhotoPack crea entonces una versión JPG nítida en la caché. La imagen se guarda solo en tu teléfono. El original y el servidor no cambian. Al vaciar la caché también se eliminan las versiones JPG.</string>
     <string name="close">Cerrar</string>
+    <string name="filter_persons">Personas</string>
 </resources>

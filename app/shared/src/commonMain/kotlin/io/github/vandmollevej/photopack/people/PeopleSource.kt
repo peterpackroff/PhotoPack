@@ -1,5 +1,11 @@
 package io.github.vandmollevej.photopack.people
 
+import io.github.vandmollevej.photopack.net.PeopleGroup
+import io.github.vandmollevej.photopack.net.peopleGroups
+import io.github.vandmollevej.photopack.net.createPeopleGroup
+import io.github.vandmollevej.photopack.net.renamePeopleGroup
+import io.github.vandmollevej.photopack.net.deletePeopleGroup
+import io.github.vandmollevej.photopack.net.setGroupMember
 import io.github.vandmollevej.photopack.net.FacePage
 import io.github.vandmollevej.photopack.net.NameResult
 import io.github.vandmollevej.photopack.net.PeoplePage
@@ -62,6 +68,16 @@ interface PeopleSource {
     suspend fun checkFaces(personId: String): PeopleResult<List<String>>
 
     suspend fun answerFace(faceId: String, personId: String, yes: Boolean): PeopleResult<Unit>
+
+    suspend fun groups(): PeopleResult<List<PeopleGroup>>
+
+    suspend fun createGroup(name: String): PeopleResult<String>
+
+    suspend fun renameGroup(groupId: String, name: String): PeopleResult<Unit>
+
+    suspend fun deleteGroup(groupId: String): PeopleResult<Unit>
+
+    suspend fun setGroupMember(groupId: String, personId: String, member: Boolean): PeopleResult<Unit>
 }
 
 /** The PhotoPack server as a [PeopleSource]. */
@@ -97,4 +113,15 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
     override suspend fun checkFaces(personId: String) = api.checkFaces(personId)
 
     override suspend fun answerFace(faceId: String, personId: String, yes: Boolean) = api.answerFace(faceId, personId, yes)
+
+    override suspend fun groups() = api.peopleGroups()
+
+    override suspend fun createGroup(name: String) = api.createPeopleGroup(name)
+
+    override suspend fun renameGroup(groupId: String, name: String) = api.renamePeopleGroup(groupId, name)
+
+    override suspend fun deleteGroup(groupId: String) = api.deletePeopleGroup(groupId)
+
+    override suspend fun setGroupMember(groupId: String, personId: String, member: Boolean) =
+        api.setGroupMember(groupId, personId, member)
 }
