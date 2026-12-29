@@ -497,4 +497,11 @@
     <string name="sort_deleted">Fecha de eliminación</string>
     <string name="view_list">Lista</string>
     <string name="view_grid">Cuadrícula</string>
+    <string name="action_convert">Convertir a jpg</string>
+    <string name="action_converted">%1$d convertidas.</string>
+    <string name="action_convert_failed">%1$d convertidas, %2$d no se pudieron convertir.</string>
+    <string name="heic_note">Las imágenes HEIC de Apple pueden verse borrosas en la vista previa. Pulsa + con las imágenes seleccionadas y elige "Convertir a jpg".</string>
+    <string name="settings_converted_local">Convertir a jpg: la imagen se guarda solo en tu teléfono.</string>
+    <string name="setup_help_convert">Las imágenes en el formato HEIC de Apple pueden verse borrosas. Selecciónalas, pulsa + y elige "Convertir a jpg". PhotoPack crea entonces una versión JPG nítida en la caché. La imagen se guarda solo en tu teléfono. El original y el servidor no cambian. Al vaciar la caché también se eliminan las versiones JPG.</string>
+    <string name="close">Cerrar</string>
 </resources>

@@ -87,7 +87,7 @@ import io.github.vandmollevej.photopack.resources.viewer_delete
 import io.github.vandmollevej.photopack.resources.viewer_favorite
 import io.github.vandmollevej.photopack.resources.viewer_live
 import io.github.vandmollevej.photopack.resources.viewer_months
-import io.github.vandmollevej.photopack.resources.viewer_more
+import io.github.vandmollevej.photopack.resources.plus
 import io.github.vandmollevej.photopack.resources.viewer_pause
 import io.github.vandmollevej.photopack.resources.viewer_play
 import io.github.vandmollevej.photopack.resources.viewer_share
@@ -250,7 +250,7 @@ private fun TopRow(photo: Photo, onBack: () -> Unit, onMore: () -> Unit) {
         ) {
             Text(dateAndTime(photo), color = PhotoPackColors.Brown, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-        CircleButton(ViewerSymbols.More, stringResource(Res.string.viewer_more), onMore, Modifier.align(Alignment.CenterEnd))
+        CircleButton(Symbols.Add, stringResource(Res.string.plus), onMore, Modifier.align(Alignment.CenterEnd))
     }
 }
 
@@ -366,7 +366,11 @@ private fun Page(
     screenshotTag: Boolean,
 ) {
     // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
-    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn) }
+    val picture by rememberPicture(photo.id, photo.turn) {
+        // A HEIC photo that has been converted to JPEG on this phone is shown sharp at once.
+        val converted = if (photo.heic) services.thumbnails.converted(photo.id, photo.turn) else null
+        converted ?: services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
+    }
     val video = photo.kind == MediaKind.Video
     val live = photo.kind == MediaKind.Live
     var started by remember(photo.id) { mutableStateOf(false) } // the play button or a tap on LIVE
@@ -387,6 +391,13 @@ private fun Page(
         }
     }
     LaunchedEffect(current, scale > 1f) { if (current) onZoomed(scale > 1f) }
+
+    // Zooming fetches more pixels, and the picture changes to them when they are there. It is let go of with the page.
+    var sharp by remember(photo.id, photo.turn) { mutableStateOf<ImageBitmap?>(null) }
+    val wantsSharp = current && !video && scale > 1f
+    LaunchedEffect(photo.id, photo.turn, wantsSharp, picture.image != null) {
+        if (wantsSharp && sharp == null && picture.image != null) sharp = services.thumbnails.sharp(photo.id, photo.turn, photo.heic)
+    }
 
     val wantsVideo = current && (video || live) && (started || held)
     val playing = held || (started && !paused)
@@ -477,7 +488,7 @@ private fun Page(
                 }
             }
             // The box has the shape of the picture, so that the place and the LIVE button sit right on its edges.
-            val bitmap = picture.image
+            val bitmap = sharp ?: picture.image
             val ratio = when {
                 photo.width > 0 && photo.height > 0 -> photo.width.toFloat() / photo.height
                 bitmap != null && bitmap.height > 0 -> bitmap.width.toFloat() / bitmap.height

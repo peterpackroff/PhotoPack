@@ -400,6 +400,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         LibraryMessage(state, onRetry = library::retry, modifier = Modifier.padding(top = barHeight).padding(EdgePadding))
                                     }
                                     val shown = remember(state.photos, view) { view.apply(state.photos) }
+                                    // Android shows the note until it is closed, when there are HEIC photos.
+                                    var noteClosed by remember { mutableStateOf(services.store.read(HeicNoteClosed) != null) }
+                                    val hasHeic = remember(state.photos) { state.photos.any { it.heic } }
+                                    val note = convertsHeic && !noteClosed && hasHeic
+                                    if (note) {
+                                        HeicNote(
+                                            onClose = {
+                                                services.store.write(HeicNoteClosed, "true")
+                                                noteClosed = true
+                                            },
+                                            modifier = Modifier.padding(top = if (state.phase == LibraryPhase.Failed) 0.dp else barHeight).padding(horizontal = EdgePadding),
+                                        )
+                                    }
                                     if (shown.isEmpty()) {
                                         Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(top = if (state.phase == LibraryPhase.Failed) 0.dp else barHeight).padding(EdgePadding))
                                     }
@@ -424,7 +437,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         bottomPadding = footerHeight,
                                         modifier = Modifier.weight(1f).hazeSource(topGlass),
                                         // Under a message the photos begin where it ends.
-                                        topPadding = if (state.phase == LibraryPhase.Failed || shown.isEmpty()) 0.dp else barHeight,
+                                        topPadding = if (state.phase == LibraryPhase.Failed || shown.isEmpty() || note) 0.dp else barHeight,
                                         period = period,
                                         columns = view.columns,
                                     )
@@ -988,6 +1001,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             }
                         },
                         onDuplicate = { act { services.api.duplicate(it) } },
+                        onConvert = targets.filter { it.heic }.takeIf { convertsHeic && it.isNotEmpty() }?.let { photos ->
+                            {
+                                plusBox = null
+                                selection = Selection()
+                                scope.launch {
+                                    var done = 0
+                                    photos.forEach { if (services.thumbnails.convert(it.id, it.turn)) done++ }
+                                    actionMessage = if (done == photos.size) {
+                                        getString(Res.string.action_converted, done)
+                                    } else {
+                                        getString(Res.string.action_convert_failed, done, photos.size - done)
+                                    }
+                                }
+                            }
+                        },
                         onShare = {
                             sharing = actionIds
                             selection = Selection()

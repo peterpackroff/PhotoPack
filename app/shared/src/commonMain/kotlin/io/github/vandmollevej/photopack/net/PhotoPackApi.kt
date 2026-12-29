@@ -66,7 +66,7 @@ sealed interface ApiResult<out T> {
     data class Failed(val problem: Problem) : ApiResult<Nothing>
 }
 
-enum class ThumbSize(val wire: String) { Small("small"), Medium("medium"), Large("large") }
+enum class ThumbSize(val wire: String) { Small("small"), Medium("medium"), Large("large"), Zoom("zoom") }
 
 /** Square crops the picture on the server; Original keeps its shape. */
 enum class ThumbFit(val wire: String) { Square("square"), Original("original") }
@@ -242,6 +242,10 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         "{}",
         onStatus = { status -> if (status == 409) UndoResult(0, 0) else null },
     ) { parseUndoResult(it) }
+
+    /** The file of a photo as it is, or null when it could not be fetched. */
+    suspend fun original(photoId: String): ByteArray? =
+        send(HttpMethod.Get, "/photos/${photoId.encodeURLPathPart()}/original", slow = true)?.takeIf { it.first == 200 }?.second
 
     suspend fun thumbnail(photoId: String, size: ThumbSize, fit: ThumbFit): ThumbnailResult {
         val reply = when (
@@ -532,5 +536,6 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         sharedWithMe = o["shared_with_me"].asBool() == true,
         sharedByMe = o["shared_by_me"].asBool() == true,
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
+        heic = o["name"].asText().orEmpty().lowercase().let { it.endsWith(".heic") || it.endsWith(".heif") },
     )
 }

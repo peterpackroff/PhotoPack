@@ -497,4 +497,11 @@
     <string name="sort_deleted">Löschdatum</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Raster</string>
+    <string name="action_convert">In jpg umwandeln</string>
+    <string name="action_converted">%1$d umgewandelt.</string>
+    <string name="action_convert_failed">%1$d umgewandelt, %2$d konnten nicht umgewandelt werden.</string>
+    <string name="heic_note">Apple-HEIC-Bilder können in der Vorschau unscharf erscheinen. Tippe bei ausgewählten Bildern auf + und wähle "In jpg umwandeln".</string>
+    <string name="settings_converted_local">In jpg umwandeln: Das Bild wird nur auf deinem Telefon gespeichert.</string>
+    <string name="setup_help_convert">Bilder in Apples HEIC-Format können unscharf aussehen. Wähle sie aus, tippe auf + und wähle "In jpg umwandeln". PhotoPack erstellt dann eine scharfe JPG-Version im Cache. Das Bild wird nur auf deinem Telefon gespeichert. Original und Server werden nicht geändert. Beim Leeren des Caches werden auch die JPG-Versionen entfernt.</string>
+    <string name="close">Schließen</string>
 </resources>

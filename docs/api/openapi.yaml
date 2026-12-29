@@ -574,7 +574,7 @@ paths:
         - $ref: "#/components/parameters/PhotoId"
         - name: size
           in: query
-          schema: { type: string, enum: [small, medium, large], default: medium }
+          schema: { type: string, enum: [small, medium, large, zoom], default: medium }
         - name: fit
           in: query
           description: square crops the thumbnail, original keeps the aspect ratio.

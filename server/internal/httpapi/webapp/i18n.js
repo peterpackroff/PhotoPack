@@ -13,6 +13,11 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Convert to jpg': ['Convert to jpg', 'Convertir en jpg', 'Convertir a jpg', 'In jpg umwandeln'],
+  '{0} converted.': ['{0} konverteret.', '{0} converties.', '{0} convertidas.', '{0} umgewandelt.'],
+  '{0} converted, {1} could not be converted.': ['{0} konverteret, {1} kunne ikke konverteres.', '{0} converties, {1} n’ont pas pu être converties.', '{0} convertidas, {1} no se pudieron convertir.', '{0} umgewandelt, {1} konnten nicht umgewandelt werden.'],
+  'Apple HEIC-images may occur blurred in preview. You can click + on selected images to choose "Convert to jpg".': ['Apple HEIC-billeder kan se slørede ud i visningen. Du kan trykke + på valgte billeder og vælge "Convert to jpg".', 'Les images HEIC d’Apple peuvent paraître floues dans l’aperçu. Appuyez sur + avec les images sélectionnées et choisissez "Convertir en jpg".', 'Las imágenes HEIC de Apple pueden verse borrosas en la vista previa. Pulsa + con las imágenes seleccionadas y elige "Convertir a jpg".', 'Apple-HEIC-Bilder können in der Vorschau unscharf erscheinen. Tippe bei ausgewählten Bildern auf + und wähle "In jpg umwandeln".'],
+  'Convert to jpg: the picture is stored only on your computer.': ['Convert to jpg: billedet gemmes kun på din computer.', 'Convertir en jpg : l’image est enregistrée uniquement sur votre ordinateur.', 'Convertir a jpg: la imagen se guarda solo en tu ordenador.', 'In jpg umwandeln: Das Bild wird nur auf deinem Computer gespeichert.'],
   'PhotoPack is not allowed to read this folder. Ask the person who set up your server to give permission, then try again.': ['PhotoPack må ikke læse denne mappe. Bed den, der har sat din server op, om at give tilladelse, og prøv igen.', 'PhotoPack n’est pas autorisé à lire ce dossier. Demandez l’autorisation à la personne qui a installé votre serveur, puis réessayez.', 'PhotoPack no tiene permiso para leer esta carpeta. Pide permiso a la persona que configuró tu servidor e inténtalo de nuevo.', 'PhotoPack darf diesen Ordner nicht lesen. Bitten Sie die Person, die Ihren Server eingerichtet hat, um Erlaubnis und versuchen Sie es erneut.'],
   // Sign in
   'User name': ['Brugernavn', 'Nom d’utilisateur', 'Nombre de usuario', 'Benutzername'],

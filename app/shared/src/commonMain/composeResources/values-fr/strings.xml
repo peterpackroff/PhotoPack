@@ -497,4 +497,11 @@
     <string name="sort_deleted">Date de suppression</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Grille</string>
+    <string name="action_convert">Convertir en jpg</string>
+    <string name="action_converted">%1$d converties.</string>
+    <string name="action_convert_failed">%1$d converties, %2$d n’ont pas pu être converties.</string>
+    <string name="heic_note">Les images HEIC d’Apple peuvent paraître floues dans l’aperçu. Appuyez sur + avec les images sélectionnées et choisissez "Convertir en jpg".</string>
+    <string name="settings_converted_local">Convertir en jpg : l’image est enregistrée uniquement sur votre téléphone.</string>
+    <string name="setup_help_convert">Les images au format HEIC d’Apple peuvent paraître floues. Sélectionnez-les, appuyez sur + et choisissez "Convertir en jpg". PhotoPack crée alors une version JPG nette dans le cache. L’image est enregistrée uniquement sur votre téléphone. L’original et le serveur ne changent pas. Vider le cache supprime aussi les versions JPG.</string>
+    <string name="close">Fermer</string>
 </resources>
