@@ -149,7 +149,7 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .who{flex:1;display:flex;flex-wrap:wrap;gap:8px}.name{background:#0255C9;color:#F9F2E6;border-radius:18px;padding:6px 14px}
 .tagrow{display:flex;gap:8px;width:148px;flex:none;overflow-x:auto;scrollbar-width:none;cursor:default}
 .shot{position:absolute;top:8px;left:8px;z-index:1;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;padding:4px 12px}
-.pic{touch-action:pan-x}
+.pic{touch-action:none;user-select:none}.pic:not(.actual){overflow:hidden}.pic.actual{touch-action:pan-x pan-y}
 .dlg.full{top:80px;bottom:96px;max-height:none}
 .top .mine{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.has{display:flex;align-items:center;background:none;border:0;padding:0}
 .taggrid{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:56px;gap:12px;justify-items:center;padding-top:36px}

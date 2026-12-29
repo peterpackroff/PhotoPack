@@ -63,12 +63,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.Photo
@@ -172,7 +174,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
 
     Column(
         Modifier
-            .swipeBack(onBack)
+            .then(if (zoomed) Modifier else Modifier.swipeBack(onBack))
             .fillMaxSize()
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
@@ -374,6 +376,7 @@ private fun Page(
     var failed by remember(photo.id) { mutableStateOf(false) }
     var scale by remember(photo.id) { mutableStateOf(1f) }
     var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
+    var pictureSize by remember(photo.id) { mutableStateOf(IntSize.Zero) }
 
     LaunchedEffect(current) {
         if (!current) {
@@ -397,7 +400,53 @@ private fun Page(
         }
     }
 
-    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = PictureAlignment) {
+    // The gestures are on the whole page: a zoomed picture covers more than its own box, and must be zoomed out from
+    // anywhere on it.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .pointerInput(photo.id) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var moved = Offset.Zero
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        // Only a picture can be zoomed: the text shown while it loads keeps its size.
+                        if ((image != null || video) && (fingers >= 2 || scale > 1f)) {
+                            val pan = event.calculatePan()
+                            moved += pan
+                            // A finger that rests on a zoomed picture is left to the hold that plays it.
+                            if (fingers >= 2 || moved.getDistance() > viewConfiguration.touchSlop) {
+                                scale = (scale * event.calculateZoom()).coerceIn(1f, MaxZoom)
+                                val x = pictureSize.width * (scale - 1f) / 2f
+                                val y = pictureSize.height * (scale - 1f) / 2f
+                                offset = Offset((offset.x + pan.x).coerceIn(-x, x), (offset.y + pan.y).coerceIn(-y, y))
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(photo.id) {
+                detectTapGestures(
+                    onPress = {
+                        tryAwaitRelease()
+                        held = false
+                    },
+                    onLongPress = { if (video || live) held = true },
+                    onDoubleTap = {
+                        if (image != null || video) {
+                            scale = if (scale > 1f) 1f else 2f
+                            offset = Offset.Zero
+                        }
+                    },
+                    onTap = { if (video && started) paused = !paused },
+                )
+            },
+        contentAlignment = PictureAlignment,
+    ) {
         if (screenshotTag) {
             Text(
                 stringResource(Res.string.details_screenshot),
@@ -438,45 +487,7 @@ private fun Page(
             val shape = if (ratio != null) Modifier.weight(1f, fill = false).aspectRatio(ratio) else Modifier.weight(1f).fillMaxWidth()
             Box(
                 shape
-                    .pointerInput(photo.id) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            var moved = Offset.Zero
-                            do {
-                                val event = awaitPointerEvent()
-                                val fingers = event.changes.count { it.pressed }
-                                // Only a picture can be zoomed: the text shown while it loads keeps its size.
-                                if ((image != null || video) && (fingers >= 2 || scale > 1f)) {
-                                    val pan = event.calculatePan()
-                                    moved += pan
-                                    // A finger that rests on a zoomed picture is left to the hold that plays it.
-                                    if (fingers >= 2 || moved.getDistance() > viewConfiguration.touchSlop) {
-                                        scale = (scale * event.calculateZoom()).coerceIn(1f, MaxZoom)
-                                        val x = size.width * (scale - 1f) / 2f
-                                        val y = size.height * (scale - 1f) / 2f
-                                        offset = Offset((offset.x + pan.x * scale).coerceIn(-x, x), (offset.y + pan.y * scale).coerceIn(-y, y))
-                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                    }
-                                }
-                            } while (event.changes.any { it.pressed })
-                        }
-                    }
-                    .pointerInput(photo.id) {
-                        detectTapGestures(
-                            onPress = {
-                                tryAwaitRelease()
-                                held = false
-                            },
-                            onLongPress = { if (video || live) held = true },
-                            onDoubleTap = {
-                                if (image != null || video) {
-                                    scale = if (scale > 1f) 1f else 2f
-                                    offset = Offset.Zero
-                                }
-                            },
-                            onTap = { if (video && started) paused = !paused },
-                        )
-                    }
+                    .onSizeChanged { pictureSize = it }
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
