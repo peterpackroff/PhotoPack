@@ -3,7 +3,7 @@
 <p id="message" role="status"></p>
 
 <form id="login">
-<div class="row"><input type="text" id="account" aria-label="DSM user name" placeholder="DSM user name" autocomplete="username" required></div>
+<div class="row"><input type="text" id="account" aria-label="User name" placeholder="User name" autocomplete="username" required></div>
 <div class="row"><input type="password" id="password" aria-label="Password" placeholder="Password" autocomplete="current-password" required></div>
 <div class="row" id="coderow" hidden><input type="text" id="code" aria-label="Verification code" placeholder="Verification code" inputmode="numeric" autocomplete="one-time-code"></div>
 <div class="row"><button class="button" type="submit">Log in</button></div>
@@ -11,7 +11,7 @@
 
 <div id="app" hidden>
 <div class="row"><button class="quiet" id="logout" type="button">Log out</button></div>
-<p id="none" hidden>You may not rename in any folder. An administrator can give you this permission, and you need write access to the folder in DSM.</p>
+<p id="none" hidden>You may not rename in any folder. An administrator can give you this permission, and you need permission to change the folder.</p>
 
 <div id="work" hidden>
 <div class="row"><label for="folder">Folder</label><select id="folder"></select></div>
@@ -45,7 +45,7 @@
 
 <div id="permissions" hidden>
 <h2>Permissions</h2>
-<p>Administrators may always rename. Others also need write access to the folder in DSM.</p>
+<p>Administrators may always rename. Others also need permission to change the folder.</p>
 <div class="row"><label for="users">Users</label><input type="text" id="users" class="wide" placeholder="Names, separated by commas"></div>
 <div class="row"><label for="groups">Groups</label><input type="text" id="groups" class="wide" placeholder="Names, separated by commas"></div>
 <div class="row"><button class="button" id="save" type="button">Save permissions</button></div>
