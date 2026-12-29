@@ -445,7 +445,8 @@ private fun Page(
                             do {
                                 val event = awaitPointerEvent()
                                 val fingers = event.changes.count { it.pressed }
-                                if (fingers >= 2 || scale > 1f) {
+                                // Only a picture can be zoomed: the text shown while it loads keeps its size.
+                                if ((image != null || video) && (fingers >= 2 || scale > 1f)) {
                                     val pan = event.calculatePan()
                                     moved += pan
                                     // A finger that rests on a zoomed picture is left to the hold that plays it.
@@ -468,8 +469,10 @@ private fun Page(
                             },
                             onLongPress = { if (video || live) held = true },
                             onDoubleTap = {
-                                scale = if (scale > 1f) 1f else 2f
-                                offset = Offset.Zero
+                                if (image != null || video) {
+                                    scale = if (scale > 1f) 1f else 2f
+                                    offset = Offset.Zero
+                                }
                             },
                             onTap = { if (video && started) paused = !paused },
                         )
