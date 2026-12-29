@@ -13,6 +13,18 @@ const svg = (name, size) => {
   s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('width', size || 24); s.setAttribute('height', size || 24); s.setAttribute('fill', 'currentColor');
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name] || ''); s.append(p); return s;
 };
+// The face finder: the bust with a large question mark across it, drawn as in the app (ui/Symbols.kt).
+const faceFinder = () => {
+  const s = svg('person');
+  const mark = 'M424-320q0-81 14.5-116.5T500-514q41-36 62.5-62.5T584-637q0-41-27.5-68T480-732q-51 0-77.5 31T365-638l-103-44q21-64 77-111t141-47q105 0 161.5 58.5T698-641q0 50-21.5 85.5T609-475q-49 47-59.5 71.5T539-320H424Zm56 240q-33 0-56.5-23.5T400-160q0-33 23.5-56.5T480-240q33 0 56.5 23.5T560-160q0 33-23.5 56.5T480-80Z';
+  for (const gap of [true, false]) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', mark); p.setAttribute('transform', 'translate(96 -20) scale(0.8)');
+    if (gap) { p.setAttribute('fill', '#F9F2E6'); p.setAttribute('stroke', '#F9F2E6'); p.setAttribute('stroke-width', '90'); }
+    s.append(p);
+  }
+  return s;
+};
 // The Face ID mark.
 const faceId = (size) => {
   const ns = 'http://www.w3.org/2000/svg';
@@ -1287,7 +1299,7 @@ async function showPeople() {
   const [status, people] = await Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]);
   state.tab = 'people';
   const text = !status.enabled ? 'An administrator has switched face recognition off.' : !people.items.length ? 'No faces have been found yet.' : status.state === 'working' ? status.photos_done + ' of ' + status.photos_total + ' photos read' : '';
-  box('People', leaveOver, [btn('Face training', showTraining, true)], h('main', null, text ? h('p', null, text) : null,
+  box('People', leaveOver, status.faces > 0 ? [h('button.c', { title: 'Face training', ariaLabel: 'Face training', onclick: act(showTraining) }, faceFinder())] : [], h('main', null, text ? h('p', null, text) : null,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || 'Unnamed'), h('small', null, 'Photos: ' + p.photos))))));
 }
 async function showPerson(person) {
