@@ -1,15 +1,15 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
 import io.github.vandmollevej.photopack.resources.recycle_rules_photos
 import io.github.vandmollevej.photopack.resources.settings_off
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.widthIn
 import io.github.vandmollevej.photopack.resources.sync_delete_from_server
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 import io.github.vandmollevej.photopack.library.CacheController
 import io.github.vandmollevej.photopack.library.CacheSettings
@@ -453,7 +453,9 @@ internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, l
     }
     if (!open) return
     var chosen by remember { mutableStateOf(at) }
-    Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // A popup and not a dialog: a dialog also darkens what is behind it, which no other box does.
+    Popup(alignment = Alignment.Center, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+        WindowVeil.Register()
         val shape = RoundedCornerShape(28.dp)
         Column(
             Modifier.padding(horizontal = BoxSides).widthIn(max = 420.dp).fillMaxWidth().background(PhotoPackColors.Cream, shape).border(1.dp, PhotoPackColors.Edge, shape).padding(24.dp),
@@ -534,7 +536,8 @@ internal fun ClearUploaded(sync: SyncController) {
         modifier = Modifier.fillMaxWidth(),
     )
     if (asking.isEmpty()) return
-    Dialog(onDismissRequest = { asking = emptyList() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Popup(onDismissRequest = { asking = emptyList() }, properties = PopupProperties(focusable = true)) {
+        WindowVeil.Register()
         DeleteBox(asking.size, onDismiss = { asking = emptyList() }) { _ ->
             val ids = asking
             asking = emptyList()

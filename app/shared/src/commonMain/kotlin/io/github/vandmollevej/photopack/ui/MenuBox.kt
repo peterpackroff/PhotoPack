@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.RowScope
@@ -84,6 +89,26 @@ internal val BoxShape = RoundedCornerShape(28.dp)
 
 /** How much the screen behind an open box is blurred (see docs/DESIGN.md). */
 internal val BackgroundBlur = 20.dp
+
+/** The one way anything behind an overlay is blurred. */
+internal fun Modifier.veiled(on: Boolean): Modifier = if (on) blur(BackgroundBlur) else this
+
+/**
+ * What lies in a window of its own (a [androidx.compose.ui.window.Popup]) cannot blur what is behind it by itself: it says
+ * so here, and the app is blurred from its root.
+ */
+internal object WindowVeil {
+    var open by mutableStateOf(0)
+        private set
+
+    @Composable
+    fun Register() {
+        DisposableEffect(Unit) {
+            open++
+            onDispose { open-- }
+        }
+    }
+}
 
 /**
  * The burger menu (requirement R65): a wide box in its full height over the whole screen, the left column included, with

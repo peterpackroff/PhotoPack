@@ -1,16 +1,12 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.material3.Icon
 import io.github.vandmollevej.photopack.domain.Album
 import io.github.vandmollevej.photopack.net.ActionResult
 import io.github.vandmollevej.photopack.net.TeamSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
@@ -188,7 +183,7 @@ fun SharingScreen(
     val boxOpen = adding && page == Page.Form
     // With marked photos the box lies over the photos themselves (the app blurs them); else over the list of shares.
     if (!boxOpen || marked.isEmpty()) {
-        Box(Modifier.fillMaxSize().then(if (boxOpen) Modifier.blur(BackgroundBlur) else Modifier)) {
+        Box(Modifier.fillMaxSize().veiled(boxOpen)) {
             ScreenFrame(
                 title = Res.string.menu_sharing,
                 onBack = {
@@ -253,7 +248,6 @@ fun SharingScreen(
         return
     }
 
-    SystemBack(close)
     val done = made
     val link = done?.url
     val clipboard = LocalClipboardManager.current
@@ -310,109 +304,102 @@ fun SharingScreen(
         }
     }
 
-    // The box, and under it the bar with the button that does it, at the bottom right.
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            // It hangs at the same height as the other boxes of the app.
-            BoxOverlay(close, header = { Spacer(Modifier.height(TopButtonSize + EdgePadding)) }) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), close)
-                        Line(done?.title ?: stringResource(Res.string.share_create))
-                    }
-                    BoxDivider()
-                    if (done != null) {
-                        if (link == null) {
-                            Line(stringResource(Res.string.share_done))
-                        } else {
-                            Line(stringResource(Res.string.share_link_ready))
-                            SelectionContainer { Line(link) }
-                        }
-                    } else {
-                        MenuHeading(stringResource(Res.string.share_what))
-                        MenuRow(
-                            if (selection.isSelecting) stringResource(Res.string.share_photos_selected, selection.ids.size)
-                            else stringResource(Res.string.share_photos),
-                            chosen = photos,
-                        ) {
-                            folderId = null
-                            if (marked.isEmpty()) page = Page.Pick
-                        }
-                        folders.forEach { f ->
-                            MenuRow(f.name, chosen = folderId == f.id) {
-                                folderId = f.id
-                                // A whole folder is not sent file by file through the phone.
-                                if (kind == "others") kind = "group"
-                            }
-                        }
-                        BoxDivider()
-                        MenuHeading(stringResource(Res.string.share_with))
-                        MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group") { kind = "group" }
-                        if (kind == "group") {
-                            Column(Modifier.padding(start = 32.dp)) {
-                                library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g) { group = g } }
-                            }
-                        }
-                        if (photos) {
-                            MenuRow(stringResource(Res.string.share_kind_others), chosen = kind == "others") { kind = "others" }
-                        }
-                        MenuRow(stringResource(Res.string.share_kind_link), chosen = kind == "link") { kind = "link" }
-                        if (photos && selection.isSelecting) MenuRow(stringResource(Res.string.team_album)) { toTeam = true }
-
-                        if (kind == "link") {
-                            BoxDivider()
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                ShareField(password, { password = it }, Res.string.share_password, hidden = true)
-                                CheckLine(Res.string.share_allow_download, allowDownload) { allowDownload = it }
-                                // A one-time download is a download, so it is only offered when download is allowed.
-                                if (allowDownload) CheckLine(Res.string.share_one_time, oneTime) { oneTime = it }
-                                ShareField(recipients, { recipients = it }, Res.string.share_recipients)
-                            }
-                        }
-                        // What is sent through the phone is a copy, which cannot end.
-                        if (kind != "others") {
-                            BoxDivider()
-                            MenuHeading(stringResource(Res.string.share_expires_after))
-                            Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h) { hours = h } }
-                        }
-
-                        failure?.let { Failure(it) }
-                        if (left > 0) Line(stringResource(Res.string.share_fetching, left))
-                        if (notSent) Line(stringResource(Res.string.share_not_sent))
-                        if (library.me?.isAdmin == true) {
-                            BoxDivider()
-                            MenuRow(stringResource(Res.string.share_who)) { page = Page.Who }
-                        }
-                    }
+    // The large box of the app; its button stands in the box, so nothing of the screen behind it moves.
+    BigBox(
+        title = done?.title ?: stringResource(Res.string.share_create),
+        onClose = close,
+        action = when {
+            link != null -> {
+                {
+                    ActionPill(
+                        stringResource(if (copied) Res.string.share_copied else Res.string.share_copy),
+                        onClick = {
+                            clipboard.setText(AnnotatedString(link))
+                            copied = true
+                        },
+                    )
                 }
             }
-        }
-        Row(
-            Modifier.fillMaxWidth().background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).padding(EdgePadding).height(CircleSize),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-        ) {
-            if (link != null) {
-                PillButton(
-                    if (copied) Res.string.share_copied else Res.string.share_copy,
-                    {
-                        clipboard.setText(AnnotatedString(link))
-                        copied = true
-                    },
-                )
+            ready -> {
+                {
+                    ActionPill(
+                        stringResource(Res.string.share_create),
+                        onClick = { if (kind == "others") send() else create() },
+                        icon = { Icon(Symbols.Share, contentDescription = null, tint = PhotoPackColors.Cream) },
+                    )
+                }
             }
-            if (ready) {
-                CircleButton(
-                    Symbols.Share,
-                    stringResource(Res.string.share_create),
-                    onClick = { if (kind == "others") send() else create() },
-                    selected = true,
-                    size = CircleSize,
-                )
+            else -> null
+        },
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EdgePadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            BoxDivider()
+            if (done != null) {
+                if (link == null) {
+                    Line(stringResource(Res.string.share_done))
+                } else {
+                    Line(stringResource(Res.string.share_link_ready))
+                    SelectionContainer { Line(link) }
+                }
+            } else {
+                MenuHeading(stringResource(Res.string.share_what))
+                MenuRow(
+                    if (selection.isSelecting) stringResource(Res.string.share_photos_selected, selection.ids.size)
+                    else stringResource(Res.string.share_photos),
+                    chosen = photos,
+                ) {
+                    folderId = null
+                    if (marked.isEmpty()) page = Page.Pick
+                }
+                folders.forEach { f ->
+                    MenuRow(f.name, chosen = folderId == f.id) {
+                        folderId = f.id
+                        // A whole folder is not sent file by file through the phone.
+                        if (kind == "others") kind = "group"
+                    }
+                }
+                BoxDivider()
+                MenuHeading(stringResource(Res.string.share_with))
+                MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group") { kind = "group" }
+                if (kind == "group") {
+                    Column(Modifier.padding(start = 32.dp)) {
+                        library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g) { group = g } }
+                    }
+                }
+                if (photos) {
+                    MenuRow(stringResource(Res.string.share_kind_others), chosen = kind == "others") { kind = "others" }
+                }
+                MenuRow(stringResource(Res.string.share_kind_link), chosen = kind == "link") { kind = "link" }
+                if (photos && selection.isSelecting) MenuRow(stringResource(Res.string.team_album)) { toTeam = true }
+
+                if (kind == "link") {
+                    BoxDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ShareField(password, { password = it }, Res.string.share_password, hidden = true)
+                        CheckLine(Res.string.share_allow_download, allowDownload) { allowDownload = it }
+                        // A one-time download is a download, so it is only offered when download is allowed.
+                        if (allowDownload) CheckLine(Res.string.share_one_time, oneTime) { oneTime = it }
+                        ShareField(recipients, { recipients = it }, Res.string.share_recipients)
+                    }
+                }
+                // What is sent through the phone is a copy, which cannot end.
+                if (kind != "others") {
+                    BoxDivider()
+                    MenuHeading(stringResource(Res.string.share_expires_after))
+                    Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h) { hours = h } }
+                }
+
+                failure?.let { Failure(it) }
+                if (left > 0) Line(stringResource(Res.string.share_fetching, left))
+                if (notSent) Line(stringResource(Res.string.share_not_sent))
+                if (library.me?.isAdmin == true) {
+                    BoxDivider()
+                    MenuRow(stringResource(Res.string.share_who)) { page = Page.Who }
+                }
             }
         }
     }

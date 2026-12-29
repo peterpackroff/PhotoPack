@@ -107,6 +107,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().veiled(sortOpen || purging != null)) {
     BigBox(
         stringResource(Res.string.menu_recycle_bin),
         onBack,
@@ -204,6 +205,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                 }
             }
         }
+    }
     }
     if (sortOpen) {
         SystemBack { sortOpen = false }

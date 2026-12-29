@@ -2539,7 +2539,7 @@ function shareBox(ids, album) {
       state.marked.clear(); redraw();
       if (!share.url) { closeLayer(); say(t('Shared')); return; }
       const link = field(t('Link'), new URL(share.url, location.origin).href);
-      dialog(t('Copy the link now. It is not shown again.'), link, btn(t('Copy link'), async () => { await navigator.clipboard.writeText(link.value); say(t('Copied')); }), btn(t('OK'), closeLayer, true));
+      dialog(t('Copy the link now. It is not shown again.'), link, btn(t('Copy link'), async () => { await navigator.clipboard.writeText(link.value); say(t('Copied')); }), btn(t('OK'), closeLayer, true)).classList.add('big');
     };
     // The files are fetched first: the browser opens its share dialog only right after a press.
     const fetchFiles = async () => {
@@ -2559,9 +2559,10 @@ function shareBox(ids, album) {
       state.marked.clear(); redraw(); closeLayer();
     };
     const heading = [t('Share · {0} selected', ids.length), h('small', null, t('Share with')), ...kinds.filter(Boolean)];
-    if (kind === 'others') { dialog(...heading, files ? primary(iconBtn('share', t('Share'), send)) : primary(btn(t('Fetch photos'), fetchFiles))); return; }
+    // As large as the other large boxes.
+    if (kind === 'others') { dialog(...heading, files ? primary(iconBtn('share', t('Share'), send)) : primary(btn(t('Fetch photos'), fetchFiles))).classList.add('big'); return; }
     dialog(...heading, ...(kind === 'link' ? [h('hr'), password, download, once, invited] : []), h('hr'), h('small', null, t('Expires after')), ...times,
-      primary(iconBtn('share', t('Share'), create)));
+      primary(iconBtn('share', t('Share'), create))).classList.add('big');
   };
   draw();
 }

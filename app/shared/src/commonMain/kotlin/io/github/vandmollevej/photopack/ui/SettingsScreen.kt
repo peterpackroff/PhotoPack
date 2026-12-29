@@ -306,87 +306,89 @@ private fun ManageTagsScreen(services: AppServices, onBack: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize()) {
-        ScreenFrame(Res.string.settings_section_tags, onBack) {
-            Column(
-                Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-                problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
-                val now = state ?: return@Column
-                val busy = now.runs.any { it.working }
-                val may = now.writable && !busy
-                if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown, modifier = TextSides)
-                if (now.tags.isEmpty()) {
-                    Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown, modifier = TextSides)
-                } else {
-                    Text(stringResource(Res.string.tag_admin_help), color = PhotoPackColors.Brown, modifier = TextSides)
-                    now.tags.forEach { tag ->
-                        val on = tag.name in marked
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = PillHeight).toggleable(value = on, role = Role.Checkbox) { checked ->
-                                marked = if (checked) marked + tag.name else marked - tag.name
-                                // The first marked tag is the name to begin from.
-                                if (checked && marked.size == 1) name = tag.name
-                                if (marked.isEmpty()) name = ""
-                            },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            TickBox(on)
-                            Text(tag.name, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-                            Text(tag.count.toString(), color = PhotoPackColors.Brown)
-                        }
-                    }
-                    val hint = stringResource(Res.string.tag_admin_new_name)
-                    PillField(name, { name = it.take(64) }, hint)
-                    val from = marked
-                    val to = name.trim()
-                    val merge = from.size > 1
-                    val ask = if (merge) {
-                        stringResource(Res.string.tag_admin_merge_question, from.joinToString(), to)
+        Box(Modifier.fillMaxSize().veiled(question != null)) {
+            ScreenFrame(Res.string.settings_section_tags, onBack) {
+                Column(
+                    Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
+                    problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
+                    val now = state ?: return@Column
+                    val busy = now.runs.any { it.working }
+                    val may = now.writable && !busy
+                    if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown, modifier = TextSides)
+                    if (now.tags.isEmpty()) {
+                        Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown, modifier = TextSides)
                     } else {
-                        stringResource(Res.string.tag_admin_rename_question, from.firstOrNull().orEmpty(), to)
-                    }
-                    PillButton(
-                        if (merge) Res.string.tag_admin_merge else Res.string.people_rename,
-                        onClick = { question = ask to { services.api.changeAllTags(from, to) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = may && from.isNotEmpty() && to.isNotEmpty(),
-                    )
-                    val remove = stringResource(Res.string.tag_admin_delete_question, from.joinToString())
-                    QuietPill(
-                        Res.string.action_delete,
-                        onClick = { question = remove to { services.api.changeAllTags(from, "") } },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = may && from.isNotEmpty(),
-                    )
-                }
-                if (now.runs.isNotEmpty()) {
-                    SectionHeading(Res.string.tag_admin_log)
-                    now.runs.forEach { run ->
-                        val what = if (run.to.isEmpty()) {
-                            stringResource(Res.string.tag_admin_deleted, run.from.joinToString())
-                        } else {
-                            run.from.joinToString() + " → " + run.to
+                        Text(stringResource(Res.string.tag_admin_help), color = PhotoPackColors.Brown, modifier = TextSides)
+                        now.tags.forEach { tag ->
+                            val on = tag.name in marked
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = PillHeight).toggleable(value = on, role = Role.Checkbox) { checked ->
+                                    marked = if (checked) marked + tag.name else marked - tag.name
+                                    // The first marked tag is the name to begin from.
+                                    if (checked && marked.size == 1) name = tag.name
+                                    if (marked.isEmpty()) name = ""
+                                },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                TickBox(on)
+                                Text(tag.name, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+                                Text(tag.count.toString(), color = PhotoPackColors.Brown)
+                            }
                         }
-                        val word = stringResource(
-                            when (run.state) {
-                                "running" -> Res.string.tag_admin_running
-                                "undoing" -> Res.string.tag_admin_undoing
-                                "undone" -> Res.string.tag_admin_undone
-                                "stopped" -> Res.string.tag_admin_stopped
-                                else -> Res.string.tag_admin_done
-                            },
+                        val hint = stringResource(Res.string.tag_admin_new_name)
+                        PillField(name, { name = it.take(64) }, hint)
+                        val from = marked
+                        val to = name.trim()
+                        val merge = from.size > 1
+                        val ask = if (merge) {
+                            stringResource(Res.string.tag_admin_merge_question, from.joinToString(), to)
+                        } else {
+                            stringResource(Res.string.tag_admin_rename_question, from.firstOrNull().orEmpty(), to)
+                        }
+                        PillButton(
+                            if (merge) Res.string.tag_admin_merge else Res.string.people_rename,
+                            onClick = { question = ask to { services.api.changeAllTags(from, to) } },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = may && from.isNotEmpty() && to.isNotEmpty(),
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(run.date + "  " + run.user, color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
-                            Text(what, color = PhotoPackColors.Brown, modifier = TextSides)
-                            Text(stringResource(Res.string.tag_admin_changed, word, run.changed, run.total), color = PhotoPackColors.Brown, modifier = TextSides)
-                            if (run.failed > 0) Text(stringResource(Res.string.tag_admin_failed, run.failed), color = PhotoPackColors.Brown, modifier = TextSides)
-                            if (run.canUndo && may) {
-                                val undo = stringResource(Res.string.tag_admin_undo_question)
-                                QuietPill(Res.string.geotags_undo, onClick = { question = undo to { services.api.undoTagRun(run.id) } }, modifier = Modifier.fillMaxWidth())
+                        val remove = stringResource(Res.string.tag_admin_delete_question, from.joinToString())
+                        QuietPill(
+                            Res.string.action_delete,
+                            onClick = { question = remove to { services.api.changeAllTags(from, "") } },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = may && from.isNotEmpty(),
+                        )
+                    }
+                    if (now.runs.isNotEmpty()) {
+                        SectionHeading(Res.string.tag_admin_log)
+                        now.runs.forEach { run ->
+                            val what = if (run.to.isEmpty()) {
+                                stringResource(Res.string.tag_admin_deleted, run.from.joinToString())
+                            } else {
+                                run.from.joinToString() + " → " + run.to
+                            }
+                            val word = stringResource(
+                                when (run.state) {
+                                    "running" -> Res.string.tag_admin_running
+                                    "undoing" -> Res.string.tag_admin_undoing
+                                    "undone" -> Res.string.tag_admin_undone
+                                    "stopped" -> Res.string.tag_admin_stopped
+                                    else -> Res.string.tag_admin_done
+                                },
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(run.date + "  " + run.user, color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+                                Text(what, color = PhotoPackColors.Brown, modifier = TextSides)
+                                Text(stringResource(Res.string.tag_admin_changed, word, run.changed, run.total), color = PhotoPackColors.Brown, modifier = TextSides)
+                                if (run.failed > 0) Text(stringResource(Res.string.tag_admin_failed, run.failed), color = PhotoPackColors.Brown, modifier = TextSides)
+                                if (run.canUndo && may) {
+                                    val undo = stringResource(Res.string.tag_admin_undo_question)
+                                    QuietPill(Res.string.geotags_undo, onClick = { question = undo to { services.api.undoTagRun(run.id) } }, modifier = Modifier.fillMaxWidth())
+                                }
                             }
                         }
                     }

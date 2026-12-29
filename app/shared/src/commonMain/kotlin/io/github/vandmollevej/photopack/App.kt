@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack
 
+import io.github.vandmollevej.photopack.ui.veiled
+import io.github.vandmollevej.photopack.ui.WindowVeil
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import io.github.vandmollevej.photopack.ui.SaveTimes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -151,7 +156,10 @@ fun App(secureStore: SecureStore) {
             val locked = remember { mutableStateOf(!typed) }
             Translated(choice) {
                 FaceGate(sync, locked, onOtherAccount = logOut) {
-                    AppShell(services = services, startRoute = reopen, onLogout = logOut)
+                    // Blurred behind a window of its own; the boxes inside the app blur what is behind them themselves.
+                    Box(Modifier.fillMaxSize().veiled(WindowVeil.open > 0)) {
+                        AppShell(services = services, startRoute = reopen, onLogout = logOut)
+                    }
                 }
             }
         } else {

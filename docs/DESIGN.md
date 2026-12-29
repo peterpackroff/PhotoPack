@@ -123,6 +123,7 @@ The owner has said what these two screens are for (requirement R47: people as fa
 The owner's choices:
 
 - **Boxes** (burger menu and the plus): rounded corners, the screen behind blurred, round icon buttons twice as big as before (128 dp circle, 56 dp icon) with small text below (Material 3 `bodySmall`). The owner will draw his own icons later.
+- **Behind every overlay** (the owner, 2026-12-29): the same blur over the whole screen, the left column, the thumbnails and the buttons at the top included, app and web; no darkening. In the app `Modifier.veiled`, and `WindowVeil` for what lies in a window of its own; on the web `.veil`. Share is a large box like the other large ones, with its button inside it, so nothing behind it moves.
 - **Burger menu** (the owner, 2026-12-27): no circles round the icons (56 dp, names below), three in a row, in a box as wide as the screen less 16 dp on each side. Settings is plain brown text in its bottom left corner and Log out in its bottom right, without icons. It shows in its full height over the whole screen, and everything behind it is blurred, the left column included (the owner, 2026-12-29); the cross or a touch outside closes it. 12 dp extra above Settings and Log out.
 - **Plus on marked photos:** a box with Share (`share`), Add to album (`folder`) and New album (`add`).
 - **Plus in an open album** (the owner, 2026-12-29): Upload, when the album may be written to, and Share of the whole album. The same on the web. There is no share button at the top of an album.

@@ -25,7 +25,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.offset
@@ -462,7 +461,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             else -> Modifier
         }
         val sharingBox = route == Route.Sharing && sharing.isNotEmpty()
-        Box(Modifier.fillMaxSize().then(if (boxOpen || tagging != null || sharingBox) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
+        // What lies over every screen of the shell, and what lies over the start page only. Both are blurred the same way.
+        val overAll = menuState.isOpen || plusBox != null || teamBox != null || tagging != null || sharingBox || download != null
+        val overShell = overAll || boxOpen || uploadOpen
+        Box(Modifier.fillMaxSize().veiled(overShell).then(swipe)) {
             // The buttons at the top stay clear of the status bar, or they cannot be reached.
             Box(Modifier.fillMaxSize().hazeSource(glass).background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 val album = openAlbum
@@ -706,7 +708,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
 
         BoxWithConstraints(
-            Modifier.fillMaxSize().then(if (menuState.isOpen || sortOpen || plusBox != null|| albumBoxOpen || teamBox != null || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().veiled(overShell)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -1060,12 +1062,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
 
         // What was opened from the search covers the app.
-        foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
-        foundPhotos?.let { (title, filters) ->
-            FoundPhotos(services, title, filters, mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
-        }
-        foundList?.let { (title, list) ->
-            FoundPhotos(services, title, emptyList(), mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
+        Box(Modifier.fillMaxSize().veiled(overAll)) {
+            foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
+            foundPhotos?.let { (title, filters) ->
+                FoundPhotos(services, title, filters, mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
+            }
+            foundList?.let { (title, list) ->
+                FoundPhotos(services, title, emptyList(), mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
+            }
         }
 
         val targets = (state.photos + shown).distinctBy { it.id }.filter { it.id in actionIds }
@@ -1103,8 +1107,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 actionIds = setOf(photo.id)
                 plusBox = box
             }
-            // Blurred while the box for adding a person lies over it.
-            Box(Modifier.fillMaxSize().then(if (tagging != null) Modifier.blur(BackgroundBlur) else Modifier)) {
+            // Blurred while a box lies over it: Share, the plus, adding a person, a download.
+            Box(Modifier.fillMaxSize().veiled(overAll)) {
                 PhotoViewer(
                     photos = shown,
                     start = start,

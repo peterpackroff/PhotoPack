@@ -190,124 +190,126 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             else -> state.photos.mapNotNull { it.place }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         }
     }
-    BigBox(
-        title = placeName ?: stringResource(Res.string.menu_geotags),
-        // One step back at a time (the list of places last), as the cross and the arrow of the phone do.
-        onClose = {
+    Box(Modifier.fillMaxSize().veiled(sortOpen)) {
+        BigBox(
+            title = placeName ?: stringResource(Res.string.menu_geotags),
+            // One step back at a time (the list of places last), as the cross and the arrow of the phone do.
+            onClose = {
+                when {
+                    picking -> picking = false
+                    pickingPeriod -> pickingPeriod = false
+                    controller.back() -> selection = Selection()
+                    onMap -> onMap = false
+                    else -> onBack()
+                }
+            },
+            header = if (atTop) {
+                {
+                    TextPill(
+                        stringResource(if (onMap) Res.string.geotags_list else Res.string.geotags_map),
+                        onClick = { onMap = !onMap },
+                        icon = if (onMap) SearchSymbols.ListBulleted else Symbols.LocationOn,
+                    )
+                }
+            } else if (shown != null) {
+                // The period of the photos of a place is chosen with the filter at the top.
+                {
+                    if (state.photos.isNotEmpty()) Text(shownYears(state.photos), color = PhotoPackColors.Brown)
+                    CircleButton(
+                        SearchSymbols.FilterList,
+                        stringResource(Res.string.search_filter),
+                        onClick = { pickingPeriod = true },
+                        selected = state.period != null,
+                    )
+                }
+            } else {
+                null
+            },
+            action = if (atTop && !onMap && state.own?.canCreate == true) {
+                {
+                    ActionPill(newPlace, onClick = {
+                        draft.reset(state)
+                        controller.clearAddresses()
+                        making = true
+                    }, icon = { Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize)) })
+                }
+            } else {
+                null
+            },
+        ) {
             when {
-                picking -> picking = false
-                pickingPeriod -> pickingPeriod = false
-                controller.back() -> selection = Selection()
-                onMap -> onMap = false
-                else -> onBack()
-            }
-        },
-        header = if (atTop) {
-            {
-                TextPill(
-                    stringResource(if (onMap) Res.string.geotags_list else Res.string.geotags_map),
-                    onClick = { onMap = !onMap },
-                    icon = if (onMap) SearchSymbols.ListBulleted else Symbols.LocationOn,
-                )
-            }
-        } else if (shown != null) {
-            // The period of the photos of a place is chosen with the filter at the top.
-            {
-                if (state.photos.isNotEmpty()) Text(shownYears(state.photos), color = PhotoPackColors.Brown)
-                CircleButton(
-                    SearchSymbols.FilterList,
-                    stringResource(Res.string.search_filter),
-                    onClick = { pickingPeriod = true },
-                    selected = state.period != null,
-                )
-            }
-        } else {
-            null
-        },
-        action = if (atTop && !onMap && state.own?.canCreate == true) {
-            {
-                ActionPill(newPlace, onClick = {
-                    draft.reset(state)
-                    controller.clearAddresses()
-                    making = true
-                }, icon = { Icon(Symbols.Add, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize)) })
-            }
-        } else {
-            null
-        },
-    ) {
-        when {
-            picking -> PlaceChooser(
-                state = state,
-                onLoadCountries = controller::loadCountries,
-                onSearch = controller::searchCities,
-                onSave = { choice ->
-                    controller.change(selection.ids.toList(), PlaceAction.Set, choice.country, choice.place, choice.position, choice.writeFiles)
-                    selection = Selection()
-                    picking = false
-                },
-                onCancel = { picking = false },
-            )
-            pickingPeriod -> PeriodPicker(
-                current = state.period,
-                startAt = pickerStart(state.period, state.open?.first.orEmpty()),
-                onDone = { period ->
-                    controller.choosePeriod(period)
-                    selection = Selection() // what was marked may not be in the new list, and a change must only reach what is shown
-                    pickingPeriod = false
-                },
-                onCancel = { pickingPeriod = false },
-            )
-            state.open == null && onMap -> PlacesMap(
-                state = state,
-                icons = icons,
-                camera = camera,
-                onCameraChange = { camera = it },
-                onOpen = controller::open,
-                onRetry = controller::retry,
-            )
-            state.open == null -> PlacesList(
-                persons = { close ->
-                    PersonChoices(services, state.person) { person ->
+                picking -> PlaceChooser(
+                    state = state,
+                    onLoadCountries = controller::loadCountries,
+                    onSearch = controller::searchCities,
+                    onSave = { choice ->
+                        controller.change(selection.ids.toList(), PlaceAction.Set, choice.country, choice.place, choice.position, choice.writeFiles)
                         selection = Selection()
-                        controller.choosePerson(person?.id)
-                        close()
-                    }
-                },
-                state = state,
-                icons = icons,
-                query = query,
-                onQueryChange = { query = it },
-                order = order,
-                sorting = sortOpen,
-                onSort = {
-                    sortAt = it
-                    sortOpen = true
-                },
-                onOpen = controller::open,
-                onRetry = controller::retry,
-            )
-            else -> PlaceOfPhotos(
-                state = state,
-                services = services,
-                selection = selection,
-                onSelectionChange = { selection = it },
-                onChoosePlace = { place ->
-                    controller.choosePlace(place)
-                    selection = Selection() // as with the period: only what is shown can be marked
-                },
-                onSetPlace = { picking = true },
-                onClear = {
-                    controller.change(selection.ids.toList(), PlaceAction.Clear)
-                    selection = Selection()
-                },
-                onReset = {
-                    controller.change(selection.ids.toList(), PlaceAction.Reset)
-                    selection = Selection()
-                },
-                onUndo = controller::undo,
-                onRetry = controller::retry,
-            )
+                        picking = false
+                    },
+                    onCancel = { picking = false },
+                )
+                pickingPeriod -> PeriodPicker(
+                    current = state.period,
+                    startAt = pickerStart(state.period, state.open?.first.orEmpty()),
+                    onDone = { period ->
+                        controller.choosePeriod(period)
+                        selection = Selection() // what was marked may not be in the new list, and a change must only reach what is shown
+                        pickingPeriod = false
+                    },
+                    onCancel = { pickingPeriod = false },
+                )
+                state.open == null && onMap -> PlacesMap(
+                    state = state,
+                    icons = icons,
+                    camera = camera,
+                    onCameraChange = { camera = it },
+                    onOpen = controller::open,
+                    onRetry = controller::retry,
+                )
+                state.open == null -> PlacesList(
+                    persons = { close ->
+                        PersonChoices(services, state.person) { person ->
+                            selection = Selection()
+                            controller.choosePerson(person?.id)
+                            close()
+                        }
+                    },
+                    state = state,
+                    icons = icons,
+                    query = query,
+                    onQueryChange = { query = it },
+                    order = order,
+                    sorting = sortOpen,
+                    onSort = {
+                        sortAt = it
+                        sortOpen = true
+                    },
+                    onOpen = controller::open,
+                    onRetry = controller::retry,
+                )
+                else -> PlaceOfPhotos(
+                    state = state,
+                    services = services,
+                    selection = selection,
+                    onSelectionChange = { selection = it },
+                    onChoosePlace = { place ->
+                        controller.choosePlace(place)
+                        selection = Selection() // as with the period: only what is shown can be marked
+                    },
+                    onSetPlace = { picking = true },
+                    onClear = {
+                        controller.change(selection.ids.toList(), PlaceAction.Clear)
+                        selection = Selection()
+                    },
+                    onReset = {
+                        controller.change(selection.ids.toList(), PlaceAction.Reset)
+                        selection = Selection()
+                    },
+                    onUndo = controller::undo,
+                    onRetry = controller::retry,
+                )
+            }
         }
     }
     if (sortOpen) {

@@ -67,13 +67,14 @@ img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 5
 .dlg.tall{top:0;bottom:96px;max-height:none;width:640px}.dlg.tall .map{min-height:120px}
 .bar{height:96px;flex:none;background:#F9F2E6;border-top:1px solid #E0D0C0;display:flex;align-items:center;gap:12px;padding:0 24px;overflow-x:auto}
 .bar .vbar{padding:0}.bar .acts{margin:0;flex:none;overflow:visible}.bar>:first-child{margin-left:auto}
-.veil{position:fixed;inset:0;z-index:15}.veil.dim,.veil.cover{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}.veil.cover{z-index:8}
+.veil{position:fixed;inset:0;z-index:15;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}.veil.cover{z-index:8}
 .box:not(:has(main.marking)) .bar>.selonly{display:none}
 .box{position:fixed;inset:24px;margin:0 auto;max-width:1200px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;display:flex;flex-direction:column;overflow:hidden;z-index:9}
 .box .sub{padding:16px}
 .top{display:flex;align-items:center;gap:12px;flex:none}.top p{margin:0;font-weight:600}.box .sel{border-bottom:1px solid #E0D0C0}.box main{padding:0 24px 24px}
 .dlg{left:50%;top:80px;transform:translateX(-50%);width:420px;max-width:calc(100% - 24px);gap:10px;max-height:calc(100% - 188px)}
 .dlg>p{margin:0;font-weight:600}
+.dlg.big{inset:24px;transform:none;margin:0 auto;width:auto;max-width:1200px;max-height:none}.dlg.big .foot{margin-top:auto}@media (max-width:700px){.dlg.big{inset:8px}}
 .r{display:flex;align-items:center;gap:12px;min-height:36px;background:none;border:0;text-align:left;width:100%;padding:0;flex:none}
 .r b{width:22px;display:flex;flex:none}.r span{flex:1}
 hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
@@ -243,7 +244,7 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 i.tick.filter{color:#62200C;overflow:visible}i.tick.filter svg{flex:none}
 .drop.sorts .seg{align-self:stretch}
 .drop.wide{width:420px;max-width:calc(100% - 16px)}
-.c.over{position:relative;z-index:16;pointer-events:none}
+.c.over{position:relative;z-index:16;pointer-events:none;outline:0}
 @media (max-width:700px){.drop.wide{left:8px;right:8px!important;width:auto;max-width:none}}
 /* The setup of the first login, and a file held over the page. */
 main.guide{width:100%;max-width:640px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}

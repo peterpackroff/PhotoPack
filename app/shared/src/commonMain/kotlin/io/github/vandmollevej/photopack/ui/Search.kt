@@ -587,6 +587,7 @@ private val DropHeight = 420.dp
 internal fun FilterDrop(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val below = with(LocalDensity.current) { (PillHeight + 4.dp).roundToPx() }
     Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, below), onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        WindowVeil.Register()
         Column(
             Modifier
                 .width(IntrinsicSize.Max)
