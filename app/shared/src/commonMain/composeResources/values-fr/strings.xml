@@ -30,7 +30,6 @@
     <string name="geotags_no_place">Aucun lieu</string>
     <string name="geotags_count_one">1 photo</string>
     <string name="geotags_count_many">%1$s photos</string>
-    <string name="geotags_select_all">Tout sélectionner</string>
     <string name="geotags_marked">Sélection : %1$s</string>
     <string name="geotags_set_place">Définir le lieu</string>
     <string name="geotags_remove_place">Supprimer le lieu</string>

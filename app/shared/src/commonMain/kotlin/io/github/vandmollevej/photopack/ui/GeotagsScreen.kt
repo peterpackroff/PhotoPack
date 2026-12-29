@@ -89,7 +89,6 @@ import io.github.vandmollevej.photopack.resources.geotags_place_name
 import io.github.vandmollevej.photopack.resources.geotags_remove_place
 import io.github.vandmollevej.photopack.resources.geotags_save
 import io.github.vandmollevej.photopack.resources.geotags_search_city
-import io.github.vandmollevej.photopack.resources.geotags_select_all
 import io.github.vandmollevej.photopack.resources.sort
 import io.github.vandmollevej.photopack.resources.geotags_set_place
 import io.github.vandmollevej.photopack.resources.geotags_undo
@@ -548,10 +547,15 @@ private fun PlaceOfPhotos(
             Modifier.padding(start = EdgePadding, end = EdgePadding, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // A place tapped on the map has no name, so it has no heading either.
-            if (open.area == null || open.name.isNotEmpty()) {
+            // A place tapped on the map is headed by the city most of its photos were taken in.
+            val heading = when {
+                open.country == null && open.area == null && open.ownPlace == null -> stringResource(Res.string.geotags_no_place)
+                open.name.isNotEmpty() -> open.name
+                else -> state.photos.mapNotNull { it.place }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            }
+            if (heading != null) {
                 Text(
-                    if (open.country == null && open.area == null && open.ownPlace == null) stringResource(Res.string.geotags_no_place) else open.name,
+                    heading,
                     color = PhotoPackColors.Brown,
                 )
             }
@@ -621,15 +625,7 @@ private fun PlaceOfPhotos(
             }
             // The buttons come with the marking: a finger held on a photo starts it.
             if (selection.isSelecting) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillButton(
-                        Res.string.geotags_select_all,
-                        { onSelectionChange(Selection(state.photos.map { it.id }.toSet())) },
-                        Modifier.weight(1f),
-                        enabled = state.photos.isNotEmpty() && !state.working,
-                    )
-                    Text(stringResource(Res.string.geotags_marked, selection.ids.size.toString()), color = PhotoPackColors.Brown)
-                }
+                Text(stringResource(Res.string.geotags_marked, selection.ids.size.toString()), color = PhotoPackColors.Brown)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(Res.string.geotags_set_place, onSetPlace, Modifier.weight(1f), enabled = !state.working)
                     PillButton(Res.string.geotags_remove_place, onClear, Modifier.weight(1f), enabled = !state.working)

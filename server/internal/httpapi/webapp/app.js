@@ -13,6 +13,18 @@ const svg = (name, size) => {
   s.setAttribute('viewBox', '0 -960 960 960'); s.setAttribute('width', size || 24); s.setAttribute('height', size || 24); s.setAttribute('fill', 'currentColor');
   const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name] || ''); s.append(p); return s;
 };
+// The face finder: the bust with a large question mark across it, drawn as in the app (ui/Symbols.kt).
+const faceFinder = () => {
+  const s = svg('person');
+  const mark = 'M424-320q0-81 14.5-116.5T500-514q41-36 62.5-62.5T584-637q0-41-27.5-68T480-732q-51 0-77.5 31T365-638l-103-44q21-64 77-111t141-47q105 0 161.5 58.5T698-641q0 50-21.5 85.5T609-475q-49 47-59.5 71.5T539-320H424Zm56 240q-33 0-56.5-23.5T400-160q0-33 23.5-56.5T480-240q33 0 56.5 23.5T560-160q0 33-23.5 56.5T480-80Z';
+  for (const gap of [true, false]) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', mark); p.setAttribute('transform', 'translate(96 -20) scale(0.8)');
+    if (gap) { p.setAttribute('fill', '#F9F2E6'); p.setAttribute('stroke', '#F9F2E6'); p.setAttribute('stroke-width', '90'); }
+    s.append(p);
+  }
+  return s;
+};
 // The Face ID mark.
 const faceId = (size) => {
   const ns = 'http://www.w3.org/2000/svg';
@@ -948,7 +960,7 @@ async function showPlace(country, place, from, to) {
   filter.classList.add('top');
   showSet(country ? country.name : t('No place'), data.items, showPlaces,
     filter, cities.length ? btn(place || t('All places'), nextCity, true) : null,
-    picked(btn(t('Select all'), () => { data.items.forEach((p) => state.marked.add(p.id)); showMarks(); }, true)), picked(btn(t('Set place'), () => placeBox(marked(), again))),
+    picked(btn(t('Set place'), () => placeBox(marked(), again))),
     picked(btn(t('Remove place'), () => change('clear'), true)), picked(btn(t('Reset place'), () => change('reset'), true)));
 }
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
@@ -1055,12 +1067,18 @@ function mapGestures(element, move) {
   // The end of a drag or a pinch is no tap.
   element.addEventListener('click', (e) => { if (moving && e.detail) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
+// The city most of the photos were taken in.
+function mainPlace(items) {
+  const count = new Map();
+  for (const p of items) if (p.place) count.set(p.place, (count.get(p.place) || 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+}
 async function showMap() {
   const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet('', data.items, showMap); },
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet(mainPlace(data.items), data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 
@@ -1339,7 +1357,7 @@ async function showPeople() {
   const [status, people] = await Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]);
   state.tab = 'people';
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : !people.items.length ? t('No faces have been found yet.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
-  box(t('People'), leaveOver, [btn(t('Face training'), showTraining, true)], h('main', null, text ? h('p', null, text) : null,
+  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], h('main', null, text ? h('p', null, text) : null,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
 }
 async function showPerson(person) {
@@ -2024,15 +2042,55 @@ function openViewer(list, at) {
     // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
     const show = (on) => { if (!!side !== on) { side = on ? 'info' : ''; draw(); } };
     let from = null;
-    pic.onpointerdown = (e) => { from = { x: e.clientX, y: e.clientY }; };
+    // Zoom as in the app: a pinch both ways, a double tap in and out again, and one finger moves the zoomed picture.
+    let zoom = 1, x = 0, y = 0, moved = 0, tapped = null;
+    const fingers = new Map();
+    const place = () => {
+      const w = img.clientWidth * (zoom - 1) / 2, h2 = img.clientHeight * (zoom - 1) / 2;
+      x = Math.max(-w, Math.min(w, x));
+      y = Math.max(-h2, Math.min(h2, y));
+      for (const b of pic.querySelectorAll('button')) b.style.visibility = zoom > 1 ? 'hidden' : '';
+      for (const e of pic.querySelectorAll('img, video:not([controls])')) e.style.transform = zoom > 1 ? 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')' : '';
+    };
+    const zoomTo = (to) => { zoom = Math.max(1, Math.min(5, to)); place(); };
+    const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    pic.onpointerdown = (e) => {
+      if (actual) { from = null; return; }
+      if (e.button || e.target.closest('button, video[controls]')) return;
+      pic.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 1) { from = { x: e.clientX, y: e.clientY }; moved = 0; } else from = null;
+    };
+    pic.onpointermove = (e) => {
+      const was = fingers.get(e.pointerId);
+      if (!was) return;
+      const before = fingers.size > 1 ? apart() : 0;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const dx = e.clientX - was.x, dy = e.clientY - was.y;
+      moved += Math.hypot(dx, dy);
+      if (before) { x += dx / 2; y += dy / 2; zoomTo(zoom * apart() / before); }
+      else if (zoom > 1) { x += dx; y += dy; place(); }
+    };
     pic.onpointerup = (e) => {
-      if (!from || actual) return;
+      if (!fingers.delete(e.pointerId) || !from) return;
       const dx = e.clientX - from.x, dy = e.clientY - from.y;
       from = null;
-      if (Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
+      if (moved < 10) {
+        if (tapped && e.timeStamp - tapped.at < 300 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30) {
+          tapped = null;
+          x = y = 0;
+          zoomTo(zoom > 1 ? 1 : 2);
+        } else tapped = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+      } else if (zoom === 1 && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
     };
+    pic.onpointercancel = (e) => { fingers.delete(e.pointerId); from = null; };
     img.draggable = false;
-    pic.onwheel = (e) => { if (!actual && e.deltaY) show(e.deltaY > 0); };
+    // A pinch on a trackpad arrives as the wheel with Ctrl.
+    pic.onwheel = (e) => {
+      if (actual || !e.deltaY) return;
+      if (e.ctrlKey) { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / 100)); }
+      else if (zoom === 1) show(e.deltaY > 0);
+    };
     if (side && p.screenshot) pic.append(h('span.shot', null, t('Screenshot')));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
     const more = round('more_horiz', t('More'), () => photoMenu([p], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } }));
