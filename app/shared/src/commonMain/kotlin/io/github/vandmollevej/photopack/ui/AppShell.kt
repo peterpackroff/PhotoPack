@@ -1451,7 +1451,14 @@ private fun NoAlbums(state: AlbumsState, onRetry: () -> Unit, modifier: Modifier
 /** The icon that steps through the views (requirement R71). */
 @Composable
 private fun ViewModeButton(mode: ViewMode, onClick: () -> Unit, modifier: Modifier) {
-    CircleButton(SearchSymbols.FilterList, stringResource(viewLabel(mode)), onClick, modifier)
+    val icon = when (mode) {
+        ViewMode.Filled -> ViewSymbols.Matrix
+        ViewMode.Adapted -> ViewSymbols.Portrait
+        ViewMode.ActualSize -> ViewSymbols.Mosaic
+        ViewMode.Squares -> ViewSymbols.Date
+        ViewMode.Detail -> ViewSymbols.Detail
+    }
+    CircleButton(icon, stringResource(viewLabel(mode)), onClick, modifier)
 }
 
 /** The big plus in the middle of the Shared tab, with "Del" under it: a new share. As big as the camera button. */

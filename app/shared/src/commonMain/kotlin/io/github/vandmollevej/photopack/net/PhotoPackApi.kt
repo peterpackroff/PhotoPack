@@ -560,6 +560,7 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         sharedIn = (o["shared_in"] as? JsonArray)?.mapNotNull { it.asText() }.orEmpty(),
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
         heic = o["name"].asText().orEmpty().lowercase().let { it.endsWith(".heic") || it.endsWith(".heif") },
+        name = o["name"].asText().orEmpty(),
     )
 }
 
