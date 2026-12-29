@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -556,19 +560,36 @@ internal fun SortRow(order: SortOrder, onClick: () -> Unit) {
 
 private val SortArrowSize = 18.dp
 
+/** The sort icon, blue while its box is open; it says where it stands, so that the box can hang under it. */
+@Composable
+internal fun SortButton(open: Boolean, onOpen: (Rect) -> Unit) {
+    var at by remember { mutableStateOf(Rect.Zero) }
+    CircleButton(
+        SearchSymbols.SwapVert,
+        stringResource(Res.string.sort),
+        { onOpen(at) },
+        Modifier.onGloballyPositioned { at = it.boundsInWindow() },
+        selected = open,
+    )
+}
+
 /**
- * The box of the sort icon, only as wide as its words and under the button, with no cross and no ticks: an arrow stands
- * right after the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
+ * The box of the sort icon, only as wide as its words and right under the icon that opened it ([anchor]), with no cross
+ * and no ticks: an arrow stands right after the chosen order, up for A–Z and down for newest first (the owner, 2026-12-29).
  */
 @Composable
-internal fun SortBox(orders: List<SortOrder>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
+internal fun SortBox(anchor: Rect, orders: List<SortOrder>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    var area by remember { mutableStateOf<Rect?>(null) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { area = it.boundsInWindow() }) {
         Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss))
+        val own = area ?: return@Box
+        val (top, end) = with(LocalDensity.current) {
+            (anchor.bottom - own.top).toDp().coerceAtLeast(0.dp) to (own.right - anchor.right).toDp().coerceAtLeast(0.dp)
+        }
         Column(
             Modifier
                 .align(Alignment.TopEnd)
-                .safeDrawingPadding()
-                .padding(top = EdgePadding * 2 + TopButtonSize, end = EdgePadding)
+                .padding(top = top + 8.dp, end = end)
                 .width(IntrinsicSize.Max)
                 .clip(BoxShape)
                 .background(PhotoPackColors.Cream)

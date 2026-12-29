@@ -685,6 +685,16 @@ const cross = () => round('close', t('Close'), closeLayer);
 function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
 // One line of a sort: the arrow stands right after the chosen name; a tap on the chosen one turns the order round.
 const sortRow = (label, on, up, run) => h('button.r.order', { onclick: act(run) }, h('span', null, label), on ? svg(up ? 'north' : 'south', 18) : null);
+// The sort box hangs right under the icon that opened it, which is blue meanwhile.
+function sortMenu(button, ...rows) {
+  menu(...rows);
+  const box = layer.lastChild, at = button.getBoundingClientRect();
+  box.classList.add('sort');
+  box.style.top = at.bottom + 8 + 'px';
+  box.style.right = document.documentElement.clientWidth - at.right + 'px';
+  button.classList.add('on');
+  new MutationObserver((changes, seen) => { if (!box.isConnected) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
+}
 // The box of the sorting icon has no X: a touch outside it, the button included, closes it.
 function menu(...kids) { drop(...kids).firstChild.remove(); }
 function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
@@ -1057,7 +1067,8 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), t('New place')) : null;
-  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, value) => sortRow(label, byDate === value, value ? reversed : !reversed, () => { reversed = byDate === value && !reversed; byDate = value; closeLayer(); draw(); }); menu(sort(t('Date'), true), sort(t('A–Z'), false)); layer.lastChild.classList.add('sort'); }),
+  const byButton = round('swap_vert', t('Sort'), () => { const sort = (label, value) => sortRow(label, byDate === value, value ? reversed : !reversed, () => { reversed = byDate === value && !reversed; byDate = value; closeLayer(); draw(); }); sortMenu(byButton, sort(t('Date'), true), sort(t('A–Z'), false)); });
+  box(t('Geotags'), leaveOver, [search, byButton,
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), t('Map')), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
@@ -1916,8 +1927,7 @@ async function showRecycle() {
       order = { by, up: order.by === by ? !order.up : by === 'name' };
       store.set('recycleSort', order); closeLayer(); draw();
     });
-    menu(line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
-    layer.lastChild.classList.add('sort');
+    sortMenu(sort, line('taken_at', 'Date'), line('name', 'Name'), line('deleted_at', 'Date deleted'));
   });
   const draw = () => {
     const label = t(asList ? 'Grid' : 'List');

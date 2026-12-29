@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -97,6 +98,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     var asList by remember { mutableStateOf(services.store.read(VIEW_KEY) != "grid") }
     var order by remember { mutableStateOf(RecycleOrder.of(services.store.read(RECYCLE_SORT_KEY))) }
     var sortOpen by remember { mutableStateOf(false) }
+    var sortAt by remember { mutableStateOf(Rect.Zero) }
     // Set while the warning is shown: whether only the marked ones are to go, or everything.
     var purging by remember { mutableStateOf<Boolean?>(null) }
     var notDeleted by remember { mutableStateOf<Int?>(null) }
@@ -136,7 +138,10 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                         services.store.write(VIEW_KEY, if (asList) "list" else "grid")
                     },
                 )
-                CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), { sortOpen = true }, selected = sortOpen)
+                SortButton(sortOpen) {
+                    sortAt = it
+                    sortOpen = true
+                }
             }
             val message = failure?.let { stringResource(it.problem.sentence()) }
                 ?: notRestored?.let {
@@ -223,6 +228,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     if (sortOpen) {
         SystemBack { sortOpen = false }
         SortBox(
+            sortAt,
             listOf(
                 stringResource(Res.string.geotags_sort_date),
                 stringResource(Res.string.sort_name),

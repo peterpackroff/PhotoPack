@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -150,6 +151,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     var byDate by remember { mutableStateOf(services.store.read(SORT_KEY)?.startsWith("name") != true) }
     var reversed by remember { mutableStateOf(services.store.read(SORT_KEY)?.endsWith(Reversed) == true) }
     var sortOpen by remember { mutableStateOf(false) }
+    var sortAt by remember { mutableStateOf(Rect.Zero) }
     val atTop = state.open == null && !picking && !pickingPeriod
 
     if (choosingIcon) {
@@ -268,7 +270,10 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 byDate = byDate,
                 reversed = reversed,
                 sorting = sortOpen,
-                onSort = { sortOpen = true },
+                onSort = {
+                    sortAt = it
+                    sortOpen = true
+                },
                 onOpen = controller::open,
                 onRetry = controller::retry,
             )
@@ -298,6 +303,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     if (sortOpen) {
         SystemBack { sortOpen = false }
         SortBox(
+            sortAt,
             listOf(
                 SortOrder(stringResource(Res.string.geotags_sort_date), byDate, up = reversed),
                 SortOrder(stringResource(Res.string.geotags_sort_name), !byDate, up = !reversed),
@@ -347,7 +353,7 @@ private fun PlacesList(
     byDate: Boolean,
     reversed: Boolean,
     sorting: Boolean,
-    onSort: () -> Unit,
+    onSort: (Rect) -> Unit,
     onOpen: (OpenPlace) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -369,7 +375,7 @@ private fun PlacesList(
             Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f)) { GeotagsField(query, Res.string.geotags_search, onQueryChange) }
-                    CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = onSort, selected = sorting)
+                    SortButton(sorting, onSort)
                 }
             }
             val wanted = query.trim()
