@@ -257,7 +257,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             if (places is ApiResult.Ok) total = places.value.countries.sumOf { it.count } + (places.value.noPlace?.count ?: 0)
         }
     }
-    if (fetching) {
+    // Only on an empty screen: the bar never lies over pictures.
+    if (fetching && state.photos.isEmpty() && tab != FooterTool.Albums) {
         val come = if (state.phase == LibraryPhase.Loading) 0 else state.photos.size
         ShowLoading(total?.takeIf { it > 0 }?.let { (come.toFloat() / it).coerceAtMost(1f) })
     }
@@ -488,7 +489,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
-                        ShowLoading()
+                        if (inside.isEmpty()) ShowLoading()
                     } else if (albumsState.photos.isEmpty() && inside.isEmpty()) {
                         Text(
                             stringResource(Res.string.album_empty),

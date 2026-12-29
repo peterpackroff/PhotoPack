@@ -62,11 +62,13 @@ private const val ThumbRetries = 3
 /** The square thumbnail of a photo, on the edge colour until it has come (or for good, when there is none). */
 @Composable
 internal fun Thumb(photoId: String?, thumbnails: ThumbnailLoader<ImageBitmap>, modifier: Modifier) {
+    var answered by remember(photoId) { mutableStateOf(false) }
     val image by produceState<ImageBitmap?>(initialValue = null, photoId, thumbnails) {
         value = photoId?.let { thumbnails.load(it, ThumbSize.Medium, ThumbFit.Square) }
         // A request can fail while the server is busy making thumbnails, so it is asked again. A picture that does not
         // exist is remembered by the loader, and asking for it again costs nothing.
         var wait = 2_000L
+        answered = true
         repeat(ThumbRetries) {
             if (value != null || photoId == null) return@produceState
             delay(wait)
@@ -74,7 +76,7 @@ internal fun Thumb(photoId: String?, thumbnails: ThumbnailLoader<ImageBitmap>, m
             value = thumbnails.load(photoId, ThumbSize.Medium, ThumbFit.Square)
         }
     }
-    Box(modifier.background(PhotoPackColors.Edge)) {
+    Box(modifier.background(PhotoPackColors.Edge).loadingGradient(photoId != null && !answered && image == null)) {
         image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
 }

@@ -52,14 +52,17 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun FaceCircle(faceId: String?, loader: FaceImageLoader<ImageBitmap>, modifier: Modifier = Modifier) {
     var image by remember(faceId) { mutableStateOf<ImageBitmap?>(null) }
+    var loading by remember(faceId) { mutableStateOf(faceId != null) }
     LaunchedEffect(faceId) {
         image = if (faceId == null) null else loader.load(faceId)
+        loading = false
     }
     Box(
         modifier
             .aspectRatio(1f)
             .clip(CircleShape)
-            .background(PhotoPackColors.Edge),
+            .background(PhotoPackColors.Edge)
+            .loadingGradient(loading),
     ) {
         image?.let {
             Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

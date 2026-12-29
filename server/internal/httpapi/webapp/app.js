@@ -164,10 +164,20 @@ const seen = new IntersectionObserver((entries) => {
     if (!entry.isIntersecting) continue;
     seen.unobserve(entry.target);
     const img = entry.target;
-    picture(img.dataset.src).then((u) => { img.src = u; }).catch(() => { img.parentElement.classList.add('blank'); img.remove(); });
+    picture(img.dataset.src).then((u) => { img.src = u; img.classList.remove('wait'); }).catch(() => { img.parentElement.classList.add('blank'); img.remove(); });
   }
 }, { rootMargin: '600px' });
-const lazy = (path) => { const img = h('img', { alt: '' }); img.dataset.src = path; seen.observe(img); return img; };
+// The gradient over the place of a picture while it is fetched; all of them go in step.
+const waiting = (img) => { img.classList.add('wait'); img.style.animationDelay = -(Date.now() % 1400) + 'ms'; return img; };
+// An empty picture of the shape of the photo holds its place until it is here.
+const holdPlace = (img, p) => {
+  const by = 1000 / Math.max(p.width, p.height, 1000);
+  const empty = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (p.width * by || 1000) + '" height="' + (p.height * by || 1000) + '"/>';
+  img.src = URL.createObjectURL(new Blob([empty], { type: 'image/svg+xml' }));
+  img.onload = () => { URL.revokeObjectURL(img.src); img.onload = null; };
+  return waiting(img);
+};
+const lazy = (path) => { const img = waiting(h('img', { alt: '' })); img.dataset.src = path; seen.observe(img); return img; };
 
 // ---- login ----
 async function dsm(fields) {
@@ -2028,7 +2038,8 @@ async function peopleOnPhoto(p, added) {
   const match = () => { const q = name.value.trim().toLowerCase(); for (const chip of known.children) chip.hidden = !chip.textContent.toLowerCase().includes(q); };
   name.oninput = match;
   name.onkeydown = (e) => { if (e.key === 'Enter') act(() => add(name.value))(); };
-  img.src = await picture(thumb(p.id, 'large'));
+  holdPlace(img, p);
+  picture(thumb(p.id, 'large')).then((u) => { img.onload = null; img.src = u; img.classList.remove('wait'); }).catch((e) => say(e.message));
   await load();
   const people = await api('GET', 'people?limit=500');
   known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip.person', { onclick: act(() => add(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), x.name)));
@@ -2240,8 +2251,8 @@ function openViewer(list, at) {
     store.set('viewed', [p.id, ...store.get('viewed', []).filter((x) => x !== p.id)].slice(0, 100));
     const pic = h('div.pic' + (actual ? '.actual' : ''));
     const img = h('img', { alt: p.name });
-    pic.append(img);
-    picture(thumb(p.id, 'large')).then((u) => { img.src = u; if (actual) return picture('photos/' + p.id + '/original').then((o) => { img.src = o; }); })
+    pic.append(holdPlace(img, p));
+    picture(thumb(p.id, 'large')).then((u) => { img.onload = null; img.src = u; img.classList.remove('wait'); if (actual) return picture('photos/' + p.id + '/original').then((o) => { img.src = o; }); })
       .catch(() => { img.remove(); if (p.media !== 'video') pic.append(h('p', null, t('This photo cannot be shown.'))); });
     const play = async (path, loop) => {
       const url = await picture(path);
