@@ -243,10 +243,6 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         onStatus = { status -> if (status == 409) UndoResult(0, 0) else null },
     ) { parseUndoResult(it) }
 
-    /** The file of a photo as it is, or null when it could not be fetched. */
-    suspend fun original(photoId: String): ByteArray? =
-        send(HttpMethod.Get, "/photos/${photoId.encodeURLPathPart()}/original", slow = true)?.takeIf { it.first == 200 }?.second
-
     suspend fun thumbnail(photoId: String, size: ThumbSize, fit: ThumbFit): ThumbnailResult {
         val reply = when (
             val fetched = fetch(
