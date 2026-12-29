@@ -3482,7 +3482,7 @@ function openViewer(list, at) {
     more.classList.add('dots');
     view.classList.toggle('open', !!side);
     view.replaceChildren(
-      h('header', null, round('arrow_back', t('Back'), close), h('span.pill', null, when), more),
+      h('header', null, round('arrow_back', t('Back'), close), h('span.when', null, when), more),
       h('div.vw', null, p.place ? h('div.where', null, svg('location_on', 18), p.place) : null, h('div.stage', null, pic)),
       ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), bar);
   };

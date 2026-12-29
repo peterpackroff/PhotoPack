@@ -245,7 +245,6 @@ private fun TopRow(photo: Photo, onBack: () -> Unit, onMore: () -> Unit) {
             Modifier
                 .align(Alignment.Center)
                 .height(TopButtonSize)
-                .pill()
                 .padding(horizontal = EdgePadding),
             contentAlignment = Alignment.Center,
         ) {
