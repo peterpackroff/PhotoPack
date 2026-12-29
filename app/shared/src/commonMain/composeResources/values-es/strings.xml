@@ -477,4 +477,14 @@
     <string name="face_other">Usar otra cuenta</string>
     <string name="sync_screenshot_prefix">Poner "Screenshot - " al principio del nombre de las capturas</string>
     <string name="sync_rename_screenshots">Renombrar las capturas ya subidas</string>
+    <string name="recycle_empty">Vaciar la papelera</string>
+    <string name="recycle_delete_selected">Eliminar seleccionados</string>
+    <string name="recycle_warning">Advertencia</string>
+    <string name="recycle_warning_all">Todas las fotos y vídeos de la papelera se eliminarán para siempre y nunca se podrán recuperar.</string>
+    <string name="recycle_warning_selected">Las fotos y vídeos seleccionados se eliminarán para siempre y nunca se podrán recuperar.</string>
+    <string name="recycle_not_deleted">Sin eliminar: %1$d.</string>
+    <string name="recycle_deleted_on">Eliminado el %1$s</string>
+    <string name="sort_deleted">Fecha de eliminación</string>
+    <string name="view_list">Lista</string>
+    <string name="view_grid">Cuadrícula</string>
 </resources>

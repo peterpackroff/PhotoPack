@@ -477,4 +477,14 @@
     <string name="face_other">Utiliser un autre compte</string>
     <string name="sync_screenshot_prefix">Mettre "Screenshot - " au début du nom des captures d’écran</string>
     <string name="sync_rename_screenshots">Renommer les captures d’écran déjà envoyées</string>
+    <string name="recycle_empty">Vider la corbeille</string>
+    <string name="recycle_delete_selected">Supprimer la sélection</string>
+    <string name="recycle_warning">Attention</string>
+    <string name="recycle_warning_all">Toutes les photos et vidéos de la corbeille seront définitivement supprimées et ne pourront jamais être restaurées.</string>
+    <string name="recycle_warning_selected">Les photos et vidéos sélectionnées seront définitivement supprimées et ne pourront jamais être restaurées.</string>
+    <string name="recycle_not_deleted">Non supprimés : %1$d.</string>
+    <string name="recycle_deleted_on">Supprimé le %1$s</string>
+    <string name="sort_deleted">Date de suppression</string>
+    <string name="view_list">Liste</string>
+    <string name="view_grid">Grille</string>
 </resources>
