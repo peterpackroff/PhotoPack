@@ -1,0 +1,187 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"regexp"
+	"slices"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/albums"
+	"github.com/Vandmollevej/PhotoPack/server/internal/notify"
+	"github.com/Vandmollevej/PhotoPack/server/internal/store"
+)
+
+// Notifications is what the API needs to tell users of new photos.
+type Notifications struct {
+	Notifier *notify.Notifier
+	WebKey   string         // the key that a browser subscribes with; "" when browsers cannot be told
+	Android  *notify.FCMApp // nil when Android phones cannot be told
+	IPhone   bool
+}
+
+const maxNotifyFolders = 500
+
+var (
+	apnsToken = regexp.MustCompile(`^[0-9a-f]{32,200}$`)
+	fcmToken  = regexp.MustCompile(`^[0-9A-Za-z_:.\-]{20,500}$`)
+)
+
+func (s *Server) notificationRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/notifications", s.withUser(s.getNotifications))
+	mux.HandleFunc("PUT /api/v1/notifications", s.withUser(s.putNotifications))
+	mux.HandleFunc("PUT /api/v1/notifications/device", s.withUser(s.putNotificationDevice))
+	mux.HandleFunc("DELETE /api/v1/notifications/device", s.withUser(s.deleteNotificationDevice))
+}
+
+type notificationsJSON struct {
+	Folders []store.NotifyFolder `json:"folders"`
+	WebKey  string               `json:"web_key,omitempty"`
+	Android *notify.FCMApp       `json:"android,omitempty"`
+	IPhone  bool                 `json:"iphone"`
+}
+
+// allowedNotify keeps the choices that the user may still read, and finds the sub-folders below them that DSM denies.
+func (s *Server) allowedNotify(ctx context.Context, u access.User, choices []store.NotifyFolder) ([]store.NotifyFolder, map[string][]string, error) {
+	out := []store.NotifyFolder{}
+	hidden := map[string][]string{}
+	for _, c := range choices {
+		switch err := access.Authorize(ctx, s.deps.Access, u, access.FolderID(c.FolderID), access.Read); {
+		case err == nil:
+		case isRefusal(err):
+			continue
+		default:
+			return nil, nil, err
+		}
+		if _, err := s.deps.Store.Folder(ctx, c.FolderID); err != nil {
+			continue
+		}
+		if _, done := hidden[c.FolderID]; !done {
+			dirs, err := s.hiddenDirs(ctx, u, c.FolderID)
+			if err != nil {
+				return nil, nil, err
+			}
+			hidden[c.FolderID] = dirs
+		}
+		if c.Path != "" {
+			denied, err := access.Denied(ctx, s.deps.Access, u, access.FolderID(c.FolderID), []string{c.Path}, true)
+			if err != nil {
+				return nil, nil, err
+			}
+			if len(denied) > 0 || slices.Contains(hidden[c.FolderID], c.Path) {
+				continue
+			}
+		}
+		out = append(out, c)
+	}
+	return out, hidden, nil
+}
+
+// getNotifications gives the choices of the user. The rights are asked of DSM again, so that what has been taken from the
+// user since is no longer told.
+func (s *Server) getNotifications(w http.ResponseWriter, r *http.Request, u access.User) {
+	choices, err := s.deps.Store.NotifyFolders(r.Context(), u.ID)
+	if err == nil && len(choices) > 0 {
+		var hidden map[string][]string
+		if choices, hidden, err = s.allowedNotify(r.Context(), u, choices); err == nil {
+			err = s.deps.Store.SetNotifyFolders(r.Context(), u.ID, choices, hidden)
+		}
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the notifications")
+		return
+	}
+	out := notificationsJSON{Folders: choices}
+	if n := s.deps.Notifications; n != nil {
+		out.WebKey, out.Android, out.IPhone = n.WebKey, n.Android, n.IPhone
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) putNotifications(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req struct {
+		Folders []store.NotifyFolder `json:"folders"`
+	}
+	if !decodeBigJSON(w, r, &req) {
+		return
+	}
+	if len(req.Folders) > maxNotifyFolders {
+		writeError(w, http.StatusBadRequest, "too many folders")
+		return
+	}
+	for _, f := range req.Folders {
+		if f.Path != "" && !albums.ValidPath(f.Path) {
+			writeError(w, http.StatusBadRequest, "path must be the name of a folder")
+			return
+		}
+	}
+	choices, hidden, err := s.allowedNotify(r.Context(), u, req.Folders)
+	if err == nil {
+		err = s.deps.Store.SetNotifyFolders(r.Context(), u.ID, choices, hidden)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save the notifications")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"folders": choices})
+}
+
+type deviceRequest struct {
+	Kind    string `json:"kind"`
+	Token   string `json:"token"` // of a browser: the address of its subscription
+	P256dh  string `json:"p256dh"`
+	Auth    string `json:"auth"`
+	Sandbox bool   `json:"sandbox"`
+	Lang    string `json:"lang"`
+}
+
+func (s *Server) putNotificationDevice(w http.ResponseWriter, r *http.Request, u access.User) {
+	var d deviceRequest
+	if !decodeJSON(w, r, &d) {
+		return
+	}
+	ok := d.Kind == "web" && len(d.Token) <= 1000 && notify.ValidEndpoint(d.Token) && d.P256dh != "" && d.Auth != "" && len(d.P256dh)+len(d.Auth) <= 200 ||
+		d.Kind == "apns" && apnsToken.MatchString(d.Token) ||
+		d.Kind == "fcm" && fcmToken.MatchString(d.Token)
+	if !ok || len(d.Lang) > 10 {
+		writeError(w, http.StatusBadRequest, "not a device that can be told")
+		return
+	}
+	if err := s.deps.Store.SaveNotifyDevice(r.Context(), store.NotifyDevice{Token: d.Token, UserID: u.ID, Kind: d.Kind,
+		P256dh: d.P256dh, Auth: d.Auth, Sandbox: d.Sandbox, Lang: d.Lang}); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save the device")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) deleteNotificationDevice(w http.ResponseWriter, r *http.Request, u access.User) {
+	var d deviceRequest
+	if !decodeJSON(w, r, &d) {
+		return
+	}
+	if err := s.deps.Store.DeleteNotifyDevice(r.Context(), u.ID, d.Token); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not remove the device")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// notifyUpload tells the others of a file that a user has just sent.
+func (s *Server) notifyUpload(ctx context.Context, folderID, photoID string) {
+	if s.deps.Notifications == nil {
+		return
+	}
+	p, err := s.deps.Store.PhotoByID(ctx, photoID)
+	if err != nil {
+		log.Printf("notify: an uploaded file could not be read: %v", err)
+		return
+	}
+	s.deps.Notifications.Notifier.Added(folderID, []store.Photo{p})
+}
+
+func isRefusal(err error) bool {
+	return errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrForbidden)
+}

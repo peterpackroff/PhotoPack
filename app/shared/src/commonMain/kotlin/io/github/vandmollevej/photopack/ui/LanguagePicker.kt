@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,38 +39,47 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 
 private val ListShape = RoundedCornerShape(24.dp)
 
-/** A pill that shows the chosen one and opens the others under it. */
+/**
+ * A pill that shows the chosen one and opens the others under it. The list is narrower than the pill: its sides stand
+ * where the straight line of the pill begins, and the chosen one has a blue line round it.
+ */
 @Composable
-internal fun <T> Dropdown(chosen: T, options: List<T>, label: (T) -> String, onChoose: (T) -> Unit, lead: (@Composable (T) -> Unit)? = null) {
+internal fun <T> Dropdown(chosen: T, options: List<T>, label: (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), lead: (@Composable (T) -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape).border(1.dp, PhotoPackColors.Edge, CircleShape)
-                .clickable(role = Role.DropdownList) { open = !open }.padding(horizontal = 16.dp),
+                .clickable(role = Role.DropdownList) { open = !open }.padding(horizontal = TextInset),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             lead?.invoke(chosen)
-            Text(label(chosen), color = PhotoPackColors.Brown)
-            Spacer(Modifier.weight(1f))
-            Text("▾", color = PhotoPackColors.Brown)
+            Text(label(chosen), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            Icon(
+                SearchSymbols.ChevronRight,
+                contentDescription = null,
+                tint = PhotoPackColors.Brown,
+                modifier = Modifier.size(IconSize).rotate(if (open) 270f else 90f),
+            )
         }
         if (open) {
             Column(
-                Modifier.fillMaxWidth().clip(ListShape).background(PhotoPackColors.Cream)
-                    .border(1.dp, PhotoPackColors.Edge, ListShape).padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = TextInset).clip(ListShape).background(PhotoPackColors.Cream)
+                    .border(1.dp, PhotoPackColors.Edge, ListShape).padding(8.dp),
             ) {
                 options.forEach { option ->
                     Row(
-                        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button) {
-                            open = false
-                            onChoose(option)
-                        },
+                        Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+                            .then(if (option == chosen) Modifier.border(1.dp, PhotoPackColors.RoyalBlue, CircleShape) else Modifier)
+                            .selectable(selected = option == chosen, role = Role.Button) {
+                                open = false
+                                onChoose(option)
+                            }.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         lead?.invoke(option)
-                        Text(label(option), color = PhotoPackColors.Brown)
+                        Text(label(option), color = PhotoPackColors.Brown, maxLines = 1)
                     }
                 }
             }
@@ -79,7 +91,7 @@ internal fun <T> Dropdown(chosen: T, options: List<T>, label: (T) -> String, onC
 @Composable
 internal fun LanguagePicker() {
     val language = LocalLanguage.current
-    Dropdown(language.current, AppLanguage.entries, { it.label }, language.choose) { Flag(it) }
+    Dropdown(language.current, AppLanguage.entries, { it.label }, language.choose, lead = { Flag(it) })
 }
 
 /** The flags have their own colours, not the ones of the app. */

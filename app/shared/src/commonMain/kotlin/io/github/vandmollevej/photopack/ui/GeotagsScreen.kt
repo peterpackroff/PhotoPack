@@ -490,7 +490,7 @@ private fun PlaceRow(
 
 /** A thin arrow (thinner than the symbols of the app, as the owner asked): down when folded, up when open. */
 @Composable
-private fun FoldArrow(unfolded: Boolean, onClick: () -> Unit) {
+internal fun FoldArrow(unfolded: Boolean, onClick: () -> Unit) {
     val label = stringResource(if (unfolded) Res.string.places_fold else Res.string.places_unfold)
     val brown = PhotoPackColors.Brown
     Box(

@@ -312,6 +312,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 		if err := s.deps.Store.SetUploaded(ctx, id, u.ID); err != nil {
 			log.Printf("upload: could not note who uploaded a file: %v", err)
 		}
+		s.notifyUpload(ctx, folderID, id)
 	}
 	status := http.StatusCreated
 	if existing {

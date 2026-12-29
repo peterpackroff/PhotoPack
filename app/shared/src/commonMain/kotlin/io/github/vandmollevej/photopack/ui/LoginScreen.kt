@@ -161,7 +161,8 @@ internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean 
         Modifier
             .fillMaxWidth()
             .heightIn(min = PillHeight)
-            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(horizontal = TextInset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

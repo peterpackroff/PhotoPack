@@ -21,6 +21,11 @@ targets:
     platform: iOS
     sources:
       - path: PhotoPack
+    # Notifications about new photos. The export of a release puts in the production value of its profile.
+    entitlements:
+      path: PhotoPack.entitlements
+      properties:
+        aps-environment: development
     preBuildScripts:
       - name: Build the Kotlin framework and copy its resources
         basedOnDependencyAnalysis: false

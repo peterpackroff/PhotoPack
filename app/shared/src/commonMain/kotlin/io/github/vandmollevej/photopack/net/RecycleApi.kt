@@ -75,6 +75,10 @@ private fun readRules(o: JsonObject): RecycleRules? {
     )
 }
 
+/** How much room what the user has in the recycle bin takes, or null when the server could not be asked. */
+suspend fun PhotoPackApi.recycleUsed(): Long? =
+    (getJson("/recycle/size") { ((it as? JsonObject)?.get("bytes") as? JsonPrimitive)?.content?.toLongOrNull() } as? ApiResult.Ok)?.value
+
 suspend fun PhotoPackApi.recycleRules(): ApiResult<RecycleRules> = getJson("/recycle/rules") { (it as? JsonObject)?.let(::readRules) }
 
 /** Turns the rules on or off. False when the server did not take them. */

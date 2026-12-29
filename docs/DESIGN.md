@@ -225,7 +225,21 @@ The web page has own places as described above for the app: the same list, New p
 - Face training: the names a group looks like stand to the right, two side by side, with the first name only. The person's face (50, white frame) stands out of the blue pill, more above than below; the cross in a cream ring is inside the pill.
 - "Ignore person forever" is an underlined text at the bottom and does not ask first.
 
+## Notifications about new photos (the owner, 2026-12-29)
+
+- Approved as a sketch: under Settings a group «Notifications» with the sentence «Notify me when there are new photos in» and the folder tree of the upload, with any number of marks. The same in the app and on the web.
+- A marked folder takes the folders below it with it; they show as marked and cannot be unmarked one by one.
+- One message per marked folder: its name, and the number of new photos and videos. It waits until nothing more has come for a minute (at most five). Nobody is told of their own uploads. Files copied in from outside are found at the next reading of the folder (every 15 minutes).
+- Browsers need nothing. iPhones need `push/apns.p8` and `push/apns.json` in the data folder, Android phones `push/firebase.json` and `push/firebase-app.json`.
 ## Web: the setup of the first login, and dropping folders (2026-12-29)
 
 On the web the welcome (language, then the square "Get started" button) and three pages (upload; cache and people; recycle bin) are shown until the setup is done on the web or in the app (`setup_done` of `/api/v1/me`). The pages are full width, with "Set up later" and Next/Done in the bar.
 Files and whole folders can be dropped anywhere on the web page; folders become albums.
+
+## Ticks, margins and dropdowns (the owner, 2026-12-29; app and web)
+
+- A tick box is never filled. Chosen is a thick brown tick inside the same thin frame.
+- Text, headings and tick boxes outside a pill start where the straight line of a pill begins (22 from its edge, both sides). Text inside a pill starts there too.
+- A dropdown has an arrow. Its open list is narrower than the field: its sides stand 22 inside it. The chosen line has a blue line round it. A field for a short value (GB, %) is half the width.
+- A narrow box as wide as its text is used only for what a button opens.
+- Settings has the group "Push messages": the reminder to transfer (every 3 days, only when photos are not backed up), a failed transfer, no connection, new photos in chosen folders, and a recycle bin that is almost full (on, 80 % of 5 GB).

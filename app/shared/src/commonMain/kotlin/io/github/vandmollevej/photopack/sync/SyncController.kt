@@ -49,6 +49,9 @@ class SyncController(
     suspend fun rounds() {
         while (true) {
             engine.run(mayRemove = !editing, holdScreenshots = editing)
+            // What the reminder counts its days from.
+            val state = engine.state.value
+            if (settings.value.setupSeen && settings.value.enabled && state.problem == null && state.waiting == 0) backedUp(store, nowMillis())
             withTimeoutOrNull(ROUND_MILLIS) { wake.receive() }
         }
     }

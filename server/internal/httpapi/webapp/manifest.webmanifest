@@ -1,0 +1,16 @@
+{
+  "name": "PhotoPack",
+  "short_name": "PhotoPack",
+  "start_url": "../web",
+  "scope": "../",
+  "display": "standalone",
+  "background_color": "#F9F2E6",
+  "theme_color": "#F9F2E6",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "any",
+      "type": "image/png"
+    }
+  ]
+}
