@@ -2687,7 +2687,7 @@ function showWelcome() {
 function showGuide(at) {
   const pages = [
     ['Set up PhotoPack', () => uploadControls()],
-    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls()]],
+    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Notifications')), h('span.cmd', null, t('Notify me when there are new photos in')), notifyTree()]],
     ['Recycle bin', () => recycleRulesCard()],
     // Nothing to choose: what can be done later, under Settings.
     ['Good to know', () => [
