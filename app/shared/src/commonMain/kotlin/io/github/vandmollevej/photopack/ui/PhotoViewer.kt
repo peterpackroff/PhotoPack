@@ -218,7 +218,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
             PhotoDetailsList(photo, services, actions, Modifier.weight(1f - PictureShare).fillMaxWidth())
         } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding)) {
             // Room at both ends, so that also the first and the last thumbnail can stand in the middle.
-            val side = ((maxWidth - CurrentThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
+            val side = ((maxWidth - thumbWidth(shapeOf(photo), selected = true) - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
             LazyRow(
                 state = strip,
                 reverseLayout = true,
@@ -334,13 +334,27 @@ private fun PillIcon(
     }
 }
 
+/** Width by height of the photo as it is shown, or null when the server does not know it. */
+private fun shapeOf(photo: Photo): Float? {
+    if (photo.width <= 0 || photo.height <= 0) return null
+    val shape = photo.width.toFloat() / photo.height
+    return if (photo.turn == 90 || photo.turn == 270) 1f / shape else shape
+}
+
+/** The height is that of the strip; the width follows the picture, so that nothing of it is cut off. */
+private fun thumbWidth(shape: Float?, selected: Boolean): Dp {
+    if (shape == null) return if (selected) CurrentThumbWidth else ThumbWidth
+    if (!selected) return ThumbHeight * shape
+    return (CurrentThumbHeight - CurrentThumbFrame * 2) * shape + CurrentThumbFrame * 2
+}
+
 @Composable
 private fun StripThumb(photo: Photo, selected: Boolean, services: AppServices, onClick: () -> Unit) {
-    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Small, ThumbFit.Square, photo.turn) }
+    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }
     Box(
         Modifier
             .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
-            .width(if (selected) CurrentThumbWidth else ThumbWidth)
+            .width(thumbWidth(picture.image?.let { it.width.toFloat() / it.height } ?: shapeOf(photo), selected))
             .height(if (selected) CurrentThumbHeight else ThumbHeight)
             .background(PhotoPackColors.Edge)
             .loadingGradient(picture.loading)
@@ -351,7 +365,9 @@ private fun StripThumb(photo: Photo, selected: Boolean, services: AppServices, o
     ) {
         val bitmap = picture.image
         if (bitmap != null) {
-            Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            // Inside the blue frame, so that the frame covers none of the picture.
+            val inside = Modifier.fillMaxSize().padding(if (selected) CurrentThumbFrame else 0.dp)
+            Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = inside)
         } else if (photo.kind == MediaKind.Video) {
             Icon(ViewerSymbols.Play, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(SmallIconSize))
         }

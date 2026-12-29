@@ -3402,10 +3402,18 @@ function openViewer(list, at) {
       live.onpointerup = live.onpointerleave = () => { if (playing) { playing.then((v) => v.remove()).catch(() => {}); playing = null; } };
       pic.append(live);
     }
-    // The chosen one in the middle: the places beyond the first and the last stay empty.
-    const strip = h('div.strip', null, Array.from({ length: 19 }, (_, i) => list[at - 9 + i]).map((q) => (q
-      ? h('button.ph' + (q === p ? '.cur' : ''), { title: q.name, onclick: () => { at = list.indexOf(q); draw(); } }, lazy(thumb(q.id, 'small')))
-      : h('span.ph'))));
+    // The chosen one in the middle, with a half of the strip on each side. Each has the strip's height and the width
+    // of its own shape, so that nothing of it is cut off.
+    const thumbButton = (q) => {
+      const button = h('button.ph' + (q === p ? '.cur' : ''), { title: q.name, onclick: () => { at = list.indexOf(q); draw(); } }, lazy(thumb(q.id, 'medium')));
+      if (q.width > 0 && q.height > 0) {
+        const shape = q.turn === 90 || q.turn === 270 ? q.height / q.width : q.width / q.height;
+        button.style.width = (q === p ? 74 * shape + 6 : 64 * shape) + 'px';
+      }
+      return button;
+    };
+    const half = (from, to) => h('div.half', null, list.slice(Math.max(0, from), Math.max(0, to)).map(thumbButton));
+    const strip = h('div.strip', null, half(at - 9, at), thumbButton(p), half(at + 1, at + 10));
     const adjust = async (run) => { await run(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); };
     const icon = (name, label, run) => h('button.free', { title: label, ariaLabel: label, onclick: act(run) }, svg(name, 24));
     const heart = icon(p.favorite ? 'favorite_fill' : 'favorite', t('Favourite'), () => adjust(() => api('POST', 'photos/favorite', { photo_ids: [p.id], favorite: !p.favorite })));

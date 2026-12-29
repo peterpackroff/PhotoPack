@@ -259,3 +259,7 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 - A dropdown has a thin arrow (14 x 8, lines of 1). Its open list is narrower than the field: its sides stand 22 inside it. The chosen line has a blue line round it. A field for a short value (GB, %) is half the width.
 - A narrow box as wide as its text is used only for what a button opens.
 - Settings has the group "Push messages": the reminder to transfer (every 3 days, only when photos are not backed up), a failed transfer, no connection, new photos in chosen folders, and a recycle bin that is almost full (on, 80 % of 5 GB).
+
+## Thumbnails under an opened photo (the owner, 2026-12-29; app and web)
+
+- Each thumbnail has the height of the strip (64 dp, the chosen one 80 dp) and the width of its own shape: nothing is cut off, also not by the blue frame of the chosen one. The chosen one stays in the middle.
