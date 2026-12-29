@@ -705,7 +705,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
 
         BoxWithConstraints(
-            Modifier.fillMaxSize().then(if (menuState.isOpen || plusBox != null|| albumBoxOpen || teamBox != null || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (menuState.isOpen || sortOpen || plusBox != null|| albumBoxOpen || teamBox != null || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,

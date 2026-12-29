@@ -1172,12 +1172,16 @@ function underFilter() {
   if (!button || !button.offsetParent) return;
   const at = button.getBoundingClientRect(), wasOn = button.classList.contains('on');
   box.classList.add('wide');
+  // Everything behind the box is blurred; only the icon it hangs from stays sharp. A touch on it closes, as anywhere outside.
+  layer.firstChild.classList.add('dim');
+  button.classList.add('over');
+  new MutationObserver((changes, seen) => { if (!layer.querySelector('.drop.wide')) { button.classList.remove('over'); seen.disconnect(); } }).observe(layer, { childList: true });
   box.style.top = at.bottom + 8 + 'px';
   box.style.right = document.documentElement.clientWidth - at.right + 'px';
   box.style.maxHeight = 'calc(100% - ' + (at.bottom + 16) + 'px)';
   if (wasOn) return;
   button.classList.add('on');
-  new MutationObserver((changes, seen) => { if (!box.isConnected) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
+  new MutationObserver((changes, seen) => { if (!layer.querySelector('.drop.wide')) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
 }
 function mediaBox() {
   const media = (icon, label, value) => filterRow(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
