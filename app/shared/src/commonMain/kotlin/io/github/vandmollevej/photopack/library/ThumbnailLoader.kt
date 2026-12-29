@@ -105,7 +105,7 @@ class ThumbnailLoader<T : Any>(
     private val originals = Mutex()
 
     private suspend fun makeJpeg(photoId: String, turn: Int): ByteArray? = originals.withLock {
-        val bytes = api.original(photoId) ?: return@withLock null
+        val bytes = api.original(photoId)?.bytes ?: return@withLock null
         withContext(Dispatchers.Default) { upright(bytes, turn) }
     }
 
