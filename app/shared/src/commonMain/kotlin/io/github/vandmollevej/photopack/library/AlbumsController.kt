@@ -52,18 +52,21 @@ class AlbumsController(
     private val scope: CoroutineScope,
     /** Photos got new places (and new ids), so the library is read again. */
     private val onMoved: () -> Unit = {},
+    /** The list from the last time, shown at once while it is read again. */
+    private val cache: PlacesCache? = null,
 ) {
-    private val mutableState = MutableStateFlow(AlbumsState())
+    private val mutableState = MutableStateFlow(AlbumsState(albums = cache?.albums().orEmpty()))
     private var listJob: Job? = null
     private var photosJob: Job? = null
 
     val state: StateFlow<AlbumsState> = mutableState.asStateFlow()
 
+    /** Reads the list again. A reading that is under way is let finish: on a large library it takes a while. */
     fun refresh() {
-        listJob?.cancel()
+        if (listJob?.isActive == true) return
         listJob = scope.launch {
             mutableState.update { it.copy(loading = true) }
-            when (val result = api.albums()) {
+            when (val result = api.albums(keep = { cache?.keepAlbums(it) })) {
                 is AlbumResult.Ok -> mutableState.update { it.copy(albums = result.value, loading = false, listFailure = null) }
                 is AlbumResult.Failed -> mutableState.update { it.copy(failure = result, listFailure = result, loading = false) }
             }
@@ -131,6 +134,8 @@ class AlbumsController(
         scope.launch {
             block()
             mutableState.update { it.copy(busy = false) }
+            // A reading that began before the change does not know of it.
+            listJob?.cancel()
             refresh()
             val open = mutableState.value.open
             if (open != null) open(open.substringBefore('/'), open.substringAfter('/'))
