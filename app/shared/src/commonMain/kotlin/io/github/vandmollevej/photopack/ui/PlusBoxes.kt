@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import io.github.vandmollevej.photopack.resources.sync_delete_from_server
 import io.github.vandmollevej.photopack.resources.delete_do_not_warn
 import androidx.compose.foundation.layout.heightIn
@@ -187,13 +192,20 @@ internal fun DateBox(current: Long, onDismiss: () -> Unit, onSave: (Long) -> Uni
     }
 }
 
-/** A new place for the photos: a city, searched by its name. */
+/**
+ * A new place for the photos: found by a search, or by the pin that is placed on the map. Its address stands in the field at
+ * the top, and the blue tick there is OK.
+ */
 @Composable
 internal fun LocationBox(api: PhotoPackApi, onDismiss: () -> Unit, onChoose: (Address, PlacePosition) -> Unit) {
     var typed by remember { mutableStateOf("") }
     var sent by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<Address>>(emptyList()) }
     var chosen by remember { mutableStateOf<Address?>(null) }
+    var pin by remember { mutableStateOf<PlacePosition?>(null) }
+    /** The pin that the address is asked for, with a number so that another tap asks again. */
+    var asked by remember { mutableStateOf<Pair<Int, PlacePosition>?>(null) }
+    var taps by remember { mutableStateOf(0) }
     var view by remember { mutableStateOf(StreetView(PlacePosition(56.0, 10.5), 6.0)) }
     var problem by remember { mutableStateOf<StringResource?>(null) }
     LaunchedEffect(sent) {
@@ -206,10 +218,27 @@ internal fun LocationBox(api: PhotoPackApi, onDismiss: () -> Unit, onChoose: (Ad
             is ApiResult.Failed -> problem = result.problem.sentence()
         }
     }
-    val ok: (@Composable RowScope.() -> Unit)? = chosen?.let { address ->
-        { PillButton(Res.string.places_ok, { onChoose(address, view.center) }) }
+    LaunchedEffect(asked) {
+        val at = asked?.second ?: return@LaunchedEffect
+        when (val result = api.addressAt(at)) {
+            is ApiResult.Ok -> {
+                chosen = result.value.firstOrNull()
+                typed = chosen?.text.orEmpty()
+                problem = null
+            }
+            is ApiResult.Failed -> problem = result.problem.sentence()
+        }
     }
-    BoxOverlay(onDismiss, large = true, bleed = true, bar = ok) {
+    /** The pin stands somewhere new: what the field says is not about it any more. */
+    val move = { to: PlacePosition ->
+        pin = to
+        chosen = null
+        typed = ""
+        asked = null
+        found = emptyList()
+    }
+    val ask = { at: PlacePosition -> asked = ++taps to at }
+    BoxOverlay(onDismiss, large = true, bleed = true) {
         Box(Modifier.fillMaxSize()) {
             StreetMap(
                 loadTile = api::tile,
@@ -219,20 +248,42 @@ internal fun LocationBox(api: PhotoPackApi, onDismiss: () -> Unit, onChoose: (Ad
                 onRadius = {},
                 modifier = Modifier.fillMaxSize(),
                 circle = false,
+                pin = MapPin(pin, onPlace = { move(it); ask(it) }, onDrag = move, onTap = ask),
             )
             Column(
                 Modifier.padding(start = EdgePadding, end = EdgePadding, top = TopButtonSize + EdgePadding * 2),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SubmitField(typed, stringResource(Res.string.places_address), { typed = it }, Modifier.fillMaxWidth()) {
+                val ok = stringResource(Res.string.places_ok)
+                val address = chosen?.takeIf { it.text == typed }
+                val at = pin
+                val tick: (@Composable () -> Unit)? = if (address == null || at == null) {
+                    null
+                } else {
+                    {
+                        Box(
+                            Modifier
+                                .size(PillHeight)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) { onChoose(address, at) }
+                                .semantics { contentDescription = ok },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.RoyalBlue, modifier = Modifier.size(TopIconSize))
+                        }
+                    }
+                }
+                SubmitField(typed, stringResource(Res.string.places_address), { typed = it }, Modifier.fillMaxWidth(), trailing = tick) {
                     sent = typed.trim()
                 }
                 problem?.let { Text(stringResource(it), color = PhotoPackColors.Brown) }
                 if (found.isNotEmpty()) {
-                    AddressList(found) { address ->
-                        chosen = address
-                        typed = address.text
-                        view = StreetView(address.position, 17.0)
+                    AddressList(found) { picked ->
+                        chosen = picked
+                        typed = picked.text
+                        pin = picked.position
+                        asked = null
+                        view = StreetView(picked.position, 17.0)
                         found = emptyList()
                     }
                 }

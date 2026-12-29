@@ -67,7 +67,7 @@
     await dsm({ method: 'logout', _sid: old });
   }
 
-  const rights = ['create_places', 'edit_shared', 'create_tags'];
+  const rights = ['create_places', 'edit_shared', 'create_tags', 'manage_tags'];
 
   async function load() {
     const list = await api('GET', 'admin/permissions');
@@ -80,7 +80,7 @@
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = user[right];
-        box.setAttribute('aria-label', user.name + ': ' + t({ create_places: 'Create new places', edit_shared: 'Edit shared photos', create_tags: 'Create new tags' }[right]));
+        box.setAttribute('aria-label', user.name + ': ' + t({ create_places: 'Create new places', edit_shared: 'Edit shared photos', create_tags: 'Create new tags', manage_tags: 'Manage tags' }[right]));
         row.insertCell().append(box);
         return box;
       });

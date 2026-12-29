@@ -949,33 +949,62 @@ function placeBox(ids, after) {
   act(async () => { world = await worldMap(map); if (chosen) world.show(chosen.longitude, chosen.latitude); })();
 }
 async function addLocation(ids) {
-  const draft = { lat: 56, lon: 10.5, zoom: 6, radius: 20, pin: true };
-  let chosen = null;
+  const draft = { lat: 56, lon: 10.5, zoom: 6, radius: 20, pin: true, at: null };
+  let chosen = null, asked = 0;
   const address = field(t('Search address'));
+  address.className = '';
   const found = h('div.found');
-  const map = h('div.map.street', null, h('canvas'), h('span.pinpoint', null, svg('location_on', 40)), h('div.over-map', null, address, found));
-  const veil = h('div.veil.cover.top');
-  const el = h('div.box.top.locate');
-  const close = () => { veil.remove(); el.remove(); };
-  const ok = btn(t('OK'), async () => {
+  const pin = h('button.pinpoint', { title: t('Location'), ariaLabel: t('Location'), hidden: true }, svg('location_on', 40));
+  // The blue tick in the field is OK; it is there when the field says the address of the pin.
+  const ok = h('button.ok', { title: t('OK'), ariaLabel: t('OK'), hidden: true, onclick: act(async () => {
     // A place name is at most 100 characters.
-    const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: chosen.country || '', place: chosen.address.slice(0, 100).trim(), latitude: draft.lat, longitude: draft.lon });
+    const r = await api('POST', 'geotags', { photo_ids: ids, action: 'set', country: chosen.country || '', place: chosen.address.slice(0, 100).trim(), latitude: draft.at.lat, longitude: draft.at.lon });
     close();
     say(t('The place of {0} photos was changed.', r.changed));
     done();
-  });
-  ok.hidden = true;
-  el.append(map, round('close', t('Close'), close), h('div.bar', null, ok));
+  }) }, svg('check', 24));
+  const map = h('div.map.street', null, h('canvas'), pin, h('div.over-map', null, h('div.field.ticked', null, address, ok), found));
+  const veil = h('div.veil.cover.top');
+  const el = h('div.box.top.locate');
+  const close = () => { veil.remove(); el.remove(); };
+  el.append(map, round('close', t('Close'), close));
   document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
   const street = streetMap(map, draft);
+  const canvas = map.querySelector('canvas');
+  const fill = (x) => { chosen = x; address.value = x ? x.address : ''; ok.hidden = !x; };
+  const put = (at) => { asked++; draft.at = at; pin.hidden = false; found.replaceChildren(); fill(null); street(); };
+  const ask = act(async () => {
+    const mine = ++asked;
+    const list = await api('GET', 'addresses?lat=' + draft.at.lat + '&lon=' + draft.at.lon);
+    if (mine === asked) fill(list[0] || null);
+  });
+  // A click on the map places the pin, the pin can be dragged, and a click on the pin asks where it stands.
+  canvas.onclick = (e) => { const r = canvas.getBoundingClientRect(); put(draft.under(e.clientX - r.left, e.clientY - r.top)); ask(); };
+  let dragged = false;
+  pin.onpointerdown = (e) => {
+    pin.setPointerCapture(e.pointerId);
+    const from = { x: e.clientX, y: e.clientY };
+    let last = from;
+    dragged = false;
+    pin.onpointermove = (m) => {
+      if (!dragged && Math.hypot(m.clientX - from.x, m.clientY - from.y) < 8) return;
+      dragged = true;
+      const at = draft.over(draft.at);
+      put(draft.under(at.x + m.clientX - last.x, at.y + m.clientY - last.y));
+      last = { x: m.clientX, y: m.clientY };
+    };
+  };
+  pin.onpointerup = pin.onpointercancel = () => { pin.onpointermove = null; };
+  pin.onclick = () => { if (!dragged) ask(); dragged = false; };
   // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.oninput = () => { ok.hidden = !chosen || address.value !== chosen.address; };
   address.onkeydown = act(async (e) => {
     if (e.key !== 'Enter' || address.value.trim().length < 2) return;
     const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
     found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
-      chosen = x; ok.hidden = false;
       Object.assign(draft, { lat: x.latitude, lon: x.longitude, zoom: 17 });
-      address.value = x.address; found.replaceChildren(); street();
+      put({ lat: x.latitude, lon: x.longitude });
+      fill(x);
     } }, x.address)) : [h('p', null, t('Nothing found.'))]));
   });
 }
@@ -1343,6 +1372,12 @@ function streetMap(map, draft) {
   const path = (parts, scale, x, y, close) => {
     for (const part of parts) { part.forEach(([px, py], i) => g[i ? 'lineTo' : 'moveTo'](x + px * scale, y + py * scale)); if (close) g.closePath(); }
   };
+  // Between a point of the map and a place on the earth.
+  draft.under = (px, py) => {
+    const size = world(), x = mx(draft.lon) + (px - width / 2) / size, y = my(draft.lat) + (py - height / 2) / size;
+    return { lon: Math.max(0, Math.min(1, x)) * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0, Math.min(1, y))))) * 180 / Math.PI };
+  };
+  draft.over = (at) => ({ x: (mx(at.lon) - mx(draft.lon)) * world() + width / 2, y: (my(at.lat) - my(draft.lat)) * world() + height / 2 });
   const draw = () => {
     if (!map.isConnected) return;
     const size = world(), left = mx(draft.lon) * size - width / 2, top = my(draft.lat) * size - height / 2;
@@ -1402,7 +1437,13 @@ function streetMap(map, draft) {
       g.fillStyle = '#F9F2E6'; g.fillRect(x, y, g.measureText(name).width, 16);
       g.fillStyle = '#62200C'; g.fillText(name, x, y);
     }
-    if (draft.pin) return;
+    if (draft.pin) {
+      if (draft.at) {
+        const at = draft.over(draft.at), pin = map.querySelector('.pinpoint');
+        pin.style.left = at.x + 'px'; pin.style.top = at.y + 'px';
+      }
+      return;
+    }
     const circle = draft.radius / perPixel();
     g.strokeStyle = '#0255C9'; g.fillStyle = '#0255C9'; g.lineWidth = 2;
     g.beginPath(); g.arc(width / 2, height / 2, circle, 0, 2 * Math.PI); g.stroke();
@@ -2066,7 +2107,25 @@ async function forgetPictures(id) {
 
 // ---- the details under the large picture ----
 const clock = (iso) => iso.slice(11, 16).replace(':', '.');
-function detailsList(p, symbolsRead, redrawn) {
+// What was typed under a photo and is not saved yet: the name of its file and its caption. Null is untouched.
+const newName = (edits) => { const typed = (edits.name ?? '').trim(); return typed && typed !== edits.stem() ? typed : null; };
+const newCaption = (edits) => (edits.caption !== null && edits.caption !== (edits.p.caption || '') ? edits.caption : null);
+const photoEdits = (p) => ({ p, name: null, caption: null, stem: () => (p.name.lastIndexOf('.') > 0 ? p.name.slice(0, p.name.lastIndexOf('.')) : p.name) });
+// Saves what was changed; true when something was.
+async function saveEdits(edits) {
+  const path = 'photos/' + encodeURIComponent(edits.p.id);
+  const name = newName(edits), caption = newCaption(edits);
+  if (caption !== null) {
+    await api('POST', path + '/caption', { caption });
+    edits.p.caption = caption;
+  }
+  if (name !== null) {
+    await api('POST', path + '/name', { name });
+    Object.assign(edits.p, await api('GET', path));
+  }
+  return name !== null || caption !== null;
+}
+function detailsList(p, symbolsRead, redrawn, edits) {
   const card = (run, ...kids) => h('div.card.detail-card', run ? { onclick: act(run) } : {}, ...kids);
   const link = (text) => h('span.link.right', null, text);
   const people = h('div.who');
@@ -2085,43 +2144,47 @@ function detailsList(p, symbolsRead, redrawn) {
     }) }, tag.icon ? icons.icon(tag.icon, 24) : tag.name);
   }))).catch(() => {});
 
-  const caption = field(t('Caption'), p.caption || '');
-  caption.hidden = true;
+  const caption = field(t('Caption'), edits.caption ?? p.caption ?? '');
+  caption.hidden = edits.caption === null || newCaption(edits) === null;
   const captionText = p.caption ? h('span.grow', null, p.caption) : link(t('+ Add a caption'));
-  caption.onkeydown = act(async (e) => {
-    if (e.key !== 'Enter') return;
-    await api('POST', 'photos/' + encodeURIComponent(p.id) + '/caption', { caption: caption.value });
-    p.caption = caption.value;
-    redrawn();
-  });
-
-  const dot = p.name.lastIndexOf('.');
-  const stem = dot > 0 ? p.name.slice(0, dot) : p.name;
-  const name = field(t('File name'), stem);
-  name.onkeydown = act(async (e) => {
-    if (e.key !== 'Enter' || !name.value.trim() || name.value.trim() === stem) return;
-    await api('POST', 'photos/' + encodeURIComponent(p.id) + '/name', { name: name.value.trim() });
-    Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
+  captionText.hidden = !caption.hidden;
+  const name = field(t('File name'), edits.name ?? edits.stem());
+  // Save shows only when something was changed.
+  const save = act(async () => {
+    if (!await saveEdits(edits)) return;
+    edits.name = edits.caption = null;
     redrawn();
     loadPhotos();
   });
+  const saveBar = h('div.savebar', null, h('button.btn', { onclick: save }, t('Save')));
+  const changed = () => { saveBar.hidden = newName(edits) === null && newCaption(edits) === null; };
+  caption.oninput = () => { edits.caption = caption.value; changed(); };
+  name.oninput = () => { edits.name = name.value; changed(); };
+  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') save(); };
+  changed();
   const taken = new Date(p.taken_at);
   const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
-  return h('div.details', null,
+  return [h('div.details', null,
     card(() => addToAlbum([p.id]), svg('photo_album', 26), link(t('Move to album'))),
     card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, t('+ Add person'))),
     card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link(t('+ Add a location'))),
     card(() => tagBox([p.id]), svg('sell', 26), tags, link(t('+ Add tags'))),
     card(() => { caption.hidden = false; captionText.hidden = true; caption.focus(); }, svg('edit', 26), captionText, caption),
-    h('div.card', null, h('span', null, when), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null));
+    h('div.card', null, h('span', null, when), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null)), saveBar];
 }
 
 // ---- the large view ----
 function openViewer(list, at) {
-  let actual = false, side = '';
+  let actual = false, side = '', edits = null;
   const view = h('div.viewer');
   document.querySelector('.viewer')?.remove();
-  const close = () => { view.remove(); document.removeEventListener('keydown', keys); };
+  // Put away, or on to the next photo: what was typed is saved by itself.
+  const leave = () => {
+    const left = edits;
+    edits = null;
+    if (left) act(async () => { if (await saveEdits(left)) loadPhotos(); })();
+  };
+  const close = () => { leave(); view.remove(); document.removeEventListener('keydown', keys); };
   const keys = (e) => {
     if (!view.isConnected) { document.removeEventListener('keydown', keys); return; }
     if (layer.childElementCount || e.target.tagName === 'INPUT' || document.querySelector('.box.top')) return;
@@ -2132,6 +2195,8 @@ function openViewer(list, at) {
   const move = (by) => { if (at + by >= 0 && at + by < list.length) { at += by; draw(); } };
   const draw = () => {
     const p = list[at];
+    if (edits && (!side || edits.p !== p)) leave();
+    if (side) edits ||= photoEdits(p);
     store.set('viewed', [p.id, ...store.get('viewed', []).filter((x) => x !== p.id)].slice(0, 100));
     const pic = h('div.pic' + (actual ? '.actual' : ''));
     const img = h('img', { alt: p.name });
@@ -2225,7 +2290,7 @@ function openViewer(list, at) {
       h('header', null, round('close', t('Close'), close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || ''), more),
       account(),
       h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', t('Back')), pic, nav(1, 'chevron_right', t('Next')))),
-      side ? detailsList(p, symbols(), draw) : strip, h('div.bar', null, bar));
+      ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), h('div.bar', null, bar));
   };
   document.body.insertBefore(view, layer);
   document.addEventListener('keydown', keys);

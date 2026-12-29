@@ -86,3 +86,29 @@ func TestAnAdministratorMergesTagsAndTakesItBack(t *testing.T) {
 		t.Fatalf("%q %q", a, c)
 	}
 }
+
+func TestAUserWhoMayManageTagsChangesThem(t *testing.T) {
+	h, _ := filesLibrary(t, true)
+	if rec := postAs(h, "/api/v1/tags", "parent", `{"photo_ids":["ph-a.jpg"],"tags":["Beach"]}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if rec := get(h, "/api/v1/admin/tags", "parent"); rec.Code != http.StatusForbidden {
+		t.Fatal("tags without the right", rec.Code)
+	}
+	get(h, "/api/v1/me", "parent") // the administrator chooses among those who have been here
+	put := httptest.NewRequest(http.MethodPut, "/api/v1/admin/permissions", strings.NewReader(`{"id":"parent","create_places":false,"edit_shared":true,"create_tags":true,"manage_tags":true}`))
+	put.Header.Set("X-Test-User", "admin")
+	put.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, put)
+	if rec.Code != http.StatusNoContent {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if rec := postAs(h, "/api/v1/admin/tags/change", "parent", `{"from":["Beach"],"to":"Kyst"}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	tags, runs := settled(t, h)
+	if len(tags) != 1 || tags[0].Name != "Kyst" || len(runs) != 1 {
+		t.Fatalf("%+v %+v", tags, runs)
+	}
+}
