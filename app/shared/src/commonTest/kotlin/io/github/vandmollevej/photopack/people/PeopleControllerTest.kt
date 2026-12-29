@@ -96,10 +96,34 @@ class PeopleControllerTest {
         val controller = PeopleController(source, this)
         controller.start()
         runCurrent()
-        // Each page is shown as it comes, so the first one stays, with the failure said above it.
+        // Each page is shown as it comes, so the first one stays, and nothing is said about the second.
         assertEquals(listOf("a"), controller.state.value.people.map { it.id })
-        assertEquals(PeoplePhase.Failed, controller.state.value.phase)
-        assertEquals(Problem.ServerFailed, controller.state.value.problem)
+        assertEquals(PeoplePhase.Ready, controller.state.value.phase)
+        assertEquals(null, controller.state.value.problem)
+        controller.stop()
+    }
+
+    @Test
+    fun aLaterReadThatFailsIsTriedAgainInSilence() = runTest {
+        val source = FakeSource()
+        var down = false
+        source.statusReply = { if (down) PeopleResult.Failed(Problem.Unreachable) else PeopleResult.Ok(statusOf(state = "working")) }
+        source.peopleReply = { PeopleResult.Ok(PeoplePage(listOf(person("a", "Anna")), null)) }
+        val controller = PeopleController(source, this, pollMillis = 10_000)
+        controller.start()
+        runCurrent()
+        down = true
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertEquals(PeoplePhase.Ready, controller.state.value.phase)
+        assertEquals(null, controller.state.value.problem)
+        assertEquals(listOf("a"), controller.state.value.people.map { it.id })
+
+        val asked = source.calls.size
+        down = false
+        advanceTimeBy(10_001)
+        runCurrent()
+        assertTrue(source.calls.size > asked)
         controller.stop()
     }
 

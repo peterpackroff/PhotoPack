@@ -45,8 +45,8 @@ data class PeopleState(
 /**
  * The people of the photos, for the People screen (requirement R47). It asks the server for the status and the people when
  * it starts, and goes on asking every [pollMillis] while the photos are still being read, so the people appear as the job
- * on the NAS finds them, and also while the server is getting face recognition ready. Every failure ends in [PeoplePhase.Failed]
- * with the reason, and never in an empty list.
+ * on the NAS finds them, and also while the server is getting face recognition ready. A failure when there is nothing to show
+ * ends in [PeoplePhase.Failed] with the reason, and never in an empty list; what is already shown stays, and is asked for again.
  */
 class PeopleController(
     private val source: PeopleSource,
@@ -86,7 +86,7 @@ class PeopleController(
         val status = when (val result = source.status()) {
             is PeopleResult.Ok -> result.value
             PeopleResult.NotSetUp -> return notSetUp()
-            is PeopleResult.Failed -> return fail(result.problem)
+            is PeopleResult.Failed -> return missed(result.problem)
         }
         if (!status.enabled) {
             mutableState.value = PeopleState(phase = PeoplePhase.Off, status = status)
@@ -104,7 +104,7 @@ class PeopleController(
             val page = when (val result = source.people(cursor)) {
                 is PeopleResult.Ok -> result.value
                 PeopleResult.NotSetUp -> return notSetUp()
-                is PeopleResult.Failed -> return fail(result.problem)
+                is PeopleResult.Failed -> return missed(result.problem)
             }
             people += page.people
             // Each page is shown as it comes, the first read too.
@@ -128,6 +128,18 @@ class PeopleController(
     private fun notSetUp(): Long? {
         mutableState.update { it.copy(phase = PeoplePhase.NotSetUp) }
         return null
+    }
+
+    /**
+     * A read that did not come through. When something is already on the screen and the reason may pass by itself,
+     * nothing is said: it stays, and is asked for again in a moment. Otherwise it is a failure.
+     */
+    private fun missed(problem: Problem): Long? {
+        val shown = mutableState.value
+        val passing = problem == Problem.Unreachable || problem == Problem.ServerFailed
+        if (!passing || (shown.phase != PeoplePhase.Ready && shown.people.isEmpty())) return fail(problem)
+        mutableState.value = shown.copy(phase = PeoplePhase.Ready, problem = null)
+        return pollMillis
     }
 
     private fun fail(problem: Problem): Long? {
@@ -258,7 +270,7 @@ class GroupsController(
     private suspend fun read(problem: Problem?) {
         when (val result = source.groups()) {
             is PeopleResult.Ok -> mutableState.value = GroupsState(result.value, problem)
-            is PeopleResult.Failed -> mutableState.update { it.copy(problem = problem ?: result.problem.takeIf { p -> p != Problem.ServerVersion }) }
+            is PeopleResult.Failed -> mutableState.update { it.copy(problem = problem ?: result.problem.takeIf { p -> p != Problem.ServerVersion && it.groups.isEmpty() }) }
             PeopleResult.NotSetUp -> {}
         }
     }
