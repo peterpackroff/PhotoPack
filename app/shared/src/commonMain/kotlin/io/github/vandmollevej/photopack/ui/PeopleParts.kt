@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -287,6 +290,8 @@ internal fun GroupPage(
     var adding by remember(group.id) { mutableStateOf(false) }
     var renaming by remember(group.id) { mutableStateOf(false) }
     var deleting by remember(group.id) { mutableStateOf(false) }
+    // Deleting never rides up with the keyboard, where it would be hit by mistake.
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     // What has been ticked here; saved at once, and shown before the server has answered.
     var ticked by remember(group.id, adding) { mutableStateOf(group.people.map { it.id }.toSet()) }
 
@@ -330,7 +335,7 @@ internal fun GroupPage(
                     }
                 }
             }
-            if (group.mine) {
+            if (group.mine && !typing) {
                 Column(
                     Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = BottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,

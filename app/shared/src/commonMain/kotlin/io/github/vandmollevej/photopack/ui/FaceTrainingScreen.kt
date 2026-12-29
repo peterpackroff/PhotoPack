@@ -269,16 +269,19 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
         state.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
     }
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
-    Text(
-        stringResource(Res.string.training_ignore_person),
-        color = PhotoPackColors.Brown,
-        textDecoration = TextDecoration.Underline,
-        modifier = Modifier
-            .align(Alignment.CenterHorizontally)
-            .padding(EdgePadding)
-            .clickable(enabled = canAnswer, role = Role.Button) { controller.ignorePerson() }
-            .padding(vertical = 8.dp),
-    )
+    // It never rides up with the keyboard, where it would be hit instead of Save: the keyboard takes its place.
+    if (keyboard == 0) {
+        Text(
+            stringResource(Res.string.training_ignore_person),
+            color = PhotoPackColors.Brown,
+            textDecoration = TextDecoration.Underline,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(EdgePadding)
+                .clickable(enabled = canAnswer, role = Role.Button) { controller.ignorePerson() }
+                .padding(vertical = 8.dp),
+        )
+    }
     }
 }
 
