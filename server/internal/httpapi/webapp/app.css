@@ -193,3 +193,4 @@ main.pages .icons>*{scroll-snap-align:start}
 .cell.gone::after{content:"\00d7";position:absolute;inset:0;border-radius:50%;background:rgba(2,85,201,.75);color:#F9F2E6;font-size:80px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .cell.gone .c{z-index:1}
 button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;text-decoration:underline;text-align:left}
+.marks{display:flex;gap:24px;padding:12px 24px 0;flex:none}.marks>span{display:flex;flex-direction:column;align-items:center;gap:4px}.placepic{border-radius:50%;object-fit:cover;flex:none;display:block}.marks .c{overflow:hidden}

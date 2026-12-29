@@ -147,11 +147,12 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     val atTop = state.open == null && !picking && !pickingPeriod
 
     if (choosingIcon) {
-        IconPicker(icons, draft.icon, onDone = { draft.icon = it; choosingIcon = false }, onClose = { choosingIcon = false })
+        IconPicker(icons, draft.icon, onDone = { draft.icon = it; draft.picture = ""; choosingIcon = false }, onClose = { choosingIcon = false })
         return
     }
     if (making) {
         NewPlaceBox(
+            services = services,
             state = state,
             draft = draft,
             icons = icons,
@@ -160,7 +161,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             onClearSearch = controller::clearAddresses,
             onChooseIcon = { choosingIcon = true },
             onSave = {
-                controller.createPlace(draft.name.trim(), draft.icon, draft.view.center, draft.radius, draft.address) { making = false }
+                controller.createPlace(draft.name.trim(), draft.icon.ifEmpty { "image" }, draft.view.center, draft.radius, draft.address, draft.picture) { making = false }
             },
             onClose = { making = false },
         )
@@ -371,6 +372,7 @@ private fun PlacesList(
                         count = place.count,
                         onClick = { onOpen(OpenPlace(null, place.name, null, place.first, place.last, ownPlace = place.id)) },
                         leading = icons?.icon(place.icon),
+                        picture = place.picture,
                     )
                 }
                 countries.forEachIndexed { index, country ->
@@ -416,12 +418,17 @@ private fun PlaceRow(
     count: Int,
     onClick: () -> Unit,
     leading: ImageVector? = null,
+    picture: String = "",
     unfolded: Boolean? = null,
     onFold: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(Modifier.heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (leading != null) Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
+            if (picture.isNotEmpty()) {
+                PlacePicture(picture, Modifier.size(24.dp).clip(CircleShape))
+            } else if (leading != null) {
+                Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
+            }
             Text(title, color = PhotoPackColors.Brown, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             Text(countText(count), color = PhotoPackColors.Brown)
             if (unfolded != null) FoldArrow(unfolded, onFold)

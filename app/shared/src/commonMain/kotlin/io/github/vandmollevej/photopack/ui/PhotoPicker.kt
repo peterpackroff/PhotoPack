@@ -11,3 +11,7 @@ data class PickedPhoto(val path: String, val name: String, val size: Long, val t
  */
 @Composable
 expect fun rememberPhotoPicker(onPicked: (List<PickedPhoto>) -> Unit): () -> Unit
+
+/** The same picker for one still picture, handed over as a file for the caller to use and remove. */
+@Composable
+expect fun rememberImagePicker(onPicked: (path: String) -> Unit): () -> Unit

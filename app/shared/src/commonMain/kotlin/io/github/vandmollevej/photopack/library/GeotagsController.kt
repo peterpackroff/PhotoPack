@@ -192,11 +192,11 @@ class GeotagsController(
     fun clearAddresses() = mutableState.update { it.copy(addresses = emptyList(), ownProblem = null) }
 
     /** Saves a new place; [onSaved] is called when the server has it. */
-    fun createPlace(name: String, icon: String, position: PlacePosition, radius: Double, address: String?, onSaved: () -> Unit) {
+    fun createPlace(name: String, icon: String, position: PlacePosition, radius: Double, address: String?, picture: String, onSaved: () -> Unit) {
         if (mutableState.value.working) return
         scope.launch {
             mutableState.update { it.copy(working = true, ownProblem = null) }
-            when (val result = api.addOwnPlace(name, icon, position, radius, address)) {
+            when (val result = api.addOwnPlace(name, icon, position, radius, address, picture)) {
                 is ApiResult.Failed -> {
                     mutableState.update { it.copy(working = false, ownProblem = result.problem) }
                     if (result.problem == Problem.SessionEnded) onSessionEnded()

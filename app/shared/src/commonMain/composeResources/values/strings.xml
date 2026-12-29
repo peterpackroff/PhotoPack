@@ -19,6 +19,9 @@
     <string name="places_search_icon">Search</string>
     <string name="places_all">All</string>
     <string name="places_ok">OK</string>
+    <string name="places_gallery">Gallery</string>
+    <string name="places_device_photos">Photos on this device</string>
+    <string name="places_own_photos">Photos in PhotoPack</string>
     <string name="places_fold">Fold</string>
     <string name="places_unfold">Unfold</string>
     <string name="geotags_map">Map</string>
