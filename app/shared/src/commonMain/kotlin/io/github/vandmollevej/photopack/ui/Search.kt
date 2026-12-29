@@ -701,7 +701,7 @@ internal fun FoundPhotos(
     }
     ScreenFrame(title = Res.string.search_results, onBack = onBack, name = title) {
         if (loading && photos.isEmpty()) {
-            ShowLoading()
+            SkeletonGrid(3)
         } else if (failed && photos.isEmpty()) {
             Text(stringResource(Res.string.search_failed), color = PhotoPackColors.Brown, modifier = Modifier.padding(EdgePadding))
         } else {

@@ -8,7 +8,6 @@
     <string name="menu_sharing">Deling</string>
     <string name="menu_shared_items">Delte emner</string>
     <string name="menu_geotags">Geotags</string>
-    <string name="loading_content">Henter indhold</string>
     <string name="geotags_loading">Henter steder…</string>
     <string name="geotags_nothing">Der er endnu ingen fotos at sortere efter sted.</string>
     <string name="places_new">Nyt sted</string>
