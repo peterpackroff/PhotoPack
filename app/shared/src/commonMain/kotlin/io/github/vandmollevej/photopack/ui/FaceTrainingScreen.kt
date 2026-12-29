@@ -203,7 +203,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             QuietPill(Res.string.training_skip, controller::skip, Modifier.weight(1f), enabled = canAnswer)
-            QuietPill(Res.string.training_not_a_face, controller::notAFace, Modifier.weight(1f), enabled = canAnswer)
+            QuietPill(Res.string.training_not_a_face, controller::notAPerson, Modifier.weight(1f), enabled = canAnswer)
         }
         state.message?.let { Text(it, color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }
         state.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center) }

@@ -176,8 +176,20 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 			W: clamp(float64(ff.W) / float64(r.Width)), H: clamp(float64(ff.H) / float64(r.Height)),
 			Score: float64(ff.Score), SizePx: float64(ff.Size()), Emb: ff.Embedding, State: StateAuto,
 		}
+		// A face that was said not to be one stays ignored, also when its photo is read again.
+		for i, o := range olds {
+			if o.state != StateIgnored || overlapRatio(f.X, f.Y, f.W, f.H, o.x, o.y, o.w, o.h) < 0.4 {
+				continue
+			}
+			f.ID, f.PersonID, f.State = o.id, o.person, StateIgnored
+			olds[i].state = "" // taken: two faces cannot be the same one
+			break
+		}
 		// A face that is where a confirmed face was keeps what the user said about it.
 		for _, o := range olds {
+			if f.State == StateIgnored {
+				break
+			}
 			if o.state != StateConfirmed || o.person == "" || overlapRatio(f.X, f.Y, f.W, f.H, o.x, o.y, o.w, o.h) < 0.4 {
 				continue
 			}
@@ -195,7 +207,7 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 				break
 			}
 		}
-		if f.PersonID == "" {
+		if f.PersonID == "" && f.State != StateIgnored {
 			f.PersonID, err = s.ix.placeNew(ctx, tx, &f, now)
 			if err != nil {
 				return nil, err
@@ -204,7 +216,9 @@ func (s *Service) Record(ctx context.Context, r Recording) (ids []string, err er
 		if err := insertFace(ctx, tx, f); err != nil {
 			return nil, err
 		}
-		s.dirty[f.PersonID] = true
+		if f.State != StateIgnored {
+			s.dirty[f.PersonID] = true
+		}
 		ids[i] = f.ID
 	}
 	// The confirmed faces that were not found again are put back as they were.
@@ -1088,6 +1102,57 @@ func (s *Service) Ignore(ctx context.Context, readable []string, user, faceID st
 		return err
 	}
 	if err := s.db.log(ctx, tx, user, "ignore", f.ID, f.PersonID, ""); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.ix.built = false
+	return nil
+}
+
+// NotAPerson says that a whole group is not a person (a statue, a drawing): every face in it is ignored, and the group is
+// never asked about or listed again. The faces stay together, so that new photos of the same thing join them.
+func (s *Service) NotAPerson(ctx context.Context, readable []string, user, personID string) error {
+	p, err := s.visiblePerson(ctx, readable, personID)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	in, args := inList(readable)
+	args = append([]any{p.ID, StateIgnored}, args...)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM faces WHERE person_id = ? AND state != ? AND folder_id IN `+in, args...)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE faces SET state = ? WHERE id = ?`, StateIgnored, id); err != nil {
+			return err
+		}
+		if err := s.db.log(ctx, tx, user, "ignore", id, p.ID, ""); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE people SET ignored = 1 WHERE id = ?`, p.ID); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

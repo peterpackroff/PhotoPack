@@ -148,7 +148,7 @@ func (ix *index) build(ctx context.Context, d *DB) error {
 	}
 	rows.Close()
 
-	faces, err := d.db.QueryContext(ctx, `SELECT person_id, state, emb FROM faces WHERE person_id IS NOT NULL AND state NOT IN (?, ?)`, StateIgnored, StateManual)
+	faces, err := d.db.QueryContext(ctx, `SELECT person_id, state, emb FROM faces WHERE person_id IS NOT NULL AND state != ?`, StateManual)
 	if err != nil {
 		return err
 	}
