@@ -1975,15 +1975,55 @@ function openViewer(list, at) {
     // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
     const show = (on) => { if (!!side !== on) { side = on ? 'info' : ''; draw(); } };
     let from = null;
-    pic.onpointerdown = (e) => { from = { x: e.clientX, y: e.clientY }; };
+    // Zoom as in the app: a pinch both ways, a double tap in and out again, and one finger moves the zoomed picture.
+    let zoom = 1, x = 0, y = 0, moved = 0, tapped = null;
+    const fingers = new Map();
+    const place = () => {
+      const w = img.clientWidth * (zoom - 1) / 2, h2 = img.clientHeight * (zoom - 1) / 2;
+      x = Math.max(-w, Math.min(w, x));
+      y = Math.max(-h2, Math.min(h2, y));
+      for (const b of pic.querySelectorAll('button')) b.style.visibility = zoom > 1 ? 'hidden' : '';
+      for (const e of pic.querySelectorAll('img, video:not([controls])')) e.style.transform = zoom > 1 ? 'translate(' + x + 'px,' + y + 'px) scale(' + zoom + ')' : '';
+    };
+    const zoomTo = (to) => { zoom = Math.max(1, Math.min(5, to)); place(); };
+    const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    pic.onpointerdown = (e) => {
+      if (actual) { from = null; return; }
+      if (e.button || e.target.closest('button, video[controls]')) return;
+      pic.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 1) { from = { x: e.clientX, y: e.clientY }; moved = 0; } else from = null;
+    };
+    pic.onpointermove = (e) => {
+      const was = fingers.get(e.pointerId);
+      if (!was) return;
+      const before = fingers.size > 1 ? apart() : 0;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const dx = e.clientX - was.x, dy = e.clientY - was.y;
+      moved += Math.hypot(dx, dy);
+      if (before) { x += dx / 2; y += dy / 2; zoomTo(zoom * apart() / before); }
+      else if (zoom > 1) { x += dx; y += dy; place(); }
+    };
     pic.onpointerup = (e) => {
-      if (!from || actual) return;
+      if (!fingers.delete(e.pointerId) || !from) return;
       const dx = e.clientX - from.x, dy = e.clientY - from.y;
       from = null;
-      if (Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
+      if (moved < 10) {
+        if (tapped && e.timeStamp - tapped.at < 300 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 30) {
+          tapped = null;
+          x = y = 0;
+          zoomTo(zoom > 1 ? 1 : 2);
+        } else tapped = { at: e.timeStamp, x: e.clientX, y: e.clientY };
+      } else if (zoom === 1 && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
     };
+    pic.onpointercancel = (e) => { fingers.delete(e.pointerId); from = null; };
     img.draggable = false;
-    pic.onwheel = (e) => { if (!actual && e.deltaY) show(e.deltaY > 0); };
+    // A pinch on a trackpad arrives as the wheel with Ctrl.
+    pic.onwheel = (e) => {
+      if (actual || !e.deltaY) return;
+      if (e.ctrlKey) { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / 100)); }
+      else if (zoom === 1) show(e.deltaY > 0);
+    };
     if (side && p.screenshot) pic.append(h('span.shot', null, 'Screenshot'));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
     const more = round('more_horiz', 'More', () => photoMenu([p], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } }));
