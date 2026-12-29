@@ -738,7 +738,7 @@ ORDER BY (state = '`+StateConfirmed+`') DESC, score * MIN(size_px, 400.0) DESC, 
 
 // Training lists the groups that nobody has named yet and that the user can see, the biggest first (one answer then
 // names the most faces), each with the people it looks like.
-func (s *Service) Training(ctx context.Context, readable []string, limit int) ([]TrainingItem, error) {
+func (s *Service) Training(ctx context.Context, readable []string, limit, minPhotos int) ([]TrainingItem, error) {
 	if len(readable) == 0 {
 		return nil, nil
 	}
@@ -747,12 +747,12 @@ func (s *Service) Training(ctx context.Context, readable []string, limit int) ([
 	}
 	in, args := inList(readable)
 	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix(), limit)
+	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix(), minPhotos, limit)
 	rows, err := s.db.db.QueryContext(ctx, `
 SELECT p.id, COUNT(*), COUNT(DISTINCT f.photo_id)
 FROM people p JOIN faces f ON f.person_id = p.id
 WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+` AND p.skipped_at < ?
-GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
+GROUP BY p.id HAVING COUNT(DISTINCT f.photo_id) >= ? ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}

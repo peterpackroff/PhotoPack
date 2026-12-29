@@ -174,7 +174,7 @@ func TestThePageOfALink(t *testing.T) {
 		}
 	}
 	csp := rec.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script") {
+	if !strings.Contains(csp, "default-src 'none'") || strings.Count(csp, "script-src 'sha256-") != 1 || strings.Contains(csp, "unsafe") {
 		t.Errorf("policy %q", csp)
 	}
 	body := rec.Body.String()

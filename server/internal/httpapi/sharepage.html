@@ -11,29 +11,30 @@
 {{end}}<style>{{.CSS}}</style>
 </head>
 <body>
-{{if and .Count .Download (not .AskFor)}}<div class="banner"><a class="button" href="{{.Token}}/download">Download all</a></div>
+{{if and .Count .Download (not .AskFor)}}<div class="banner"><a class="button" href="{{.Token}}/download" data-t="Download all">Download all</a></div>
 {{end}}<main>
 {{if .Token}}<img class="logo" src="{{.Token}}/logo.png" alt="PhotoPack">{{end}}
-<h1>{{.Title}}</h1>
-{{if .Message}}<p>{{.Message}}</p>{{end}}
+<h1{{if .AskFor}} data-t="Protected link"{{end}}>{{.Title}}</h1>
+{{if .Message}}<p data-t="{{.Message}}">{{.Message}}</p>{{end}}
 {{if .AskFor}}
-<p>This link is protected by a password.</p>
+<p data-t="This link is protected by a password.">This link is protected by a password.</p>
 <form method="post" action="{{.Token}}/unlock">
-<input type="password" name="password" aria-label="Password" placeholder="Password" required autofocus>
-<button class="button" type="submit">Open</button>
+<input type="password" name="password" aria-label="Password" placeholder="Password" data-ta="Password" required autofocus>
+<button class="button" type="submit" data-t="Open">Open</button>
 </form>
 {{else if .Token}}
-<p>{{.Count}} {{if eq .Count 1}}photo{{else}}photos{{end}}</p>
-{{if .OneTime}}<p>This link works for one download only.</p>{{end}}
+<p data-t="{{if eq .Count 1}}{0} photo{{else}}{0} photos{{end}}" data-n="{{.Count}}">{{.Count}} {{if eq .Count 1}}photo{{else}}photos{{end}}</p>
+{{if .OneTime}}<p data-t="This link works for one download only.">This link works for one download only.</p>{{end}}
 <div class="grid">
 {{range .Items}}<div>
 {{if .Picture}}<a class="frame" href="{{$.Token}}/items/{{.ID}}/thumb?size=large"><img src="{{$.Token}}/items/{{.ID}}/thumb?size=medium&amp;fit=square" alt="{{.Name}}" loading="lazy"></a>
 {{else}}<div class="frame">{{.Name}}</div>{{end}}
-{{if and $.Download (not $.OneTime)}}<a href="{{$.Token}}/items/{{.ID}}/file">Download</a>{{if .IsLive}} <a href="{{$.Token}}/items/{{.ID}}/file?part=video">Video</a>{{end}}{{end}}
+{{if and $.Download (not $.OneTime)}}<a href="{{$.Token}}/items/{{.ID}}/file" data-t="Download">Download</a>{{if .IsLive}} <a href="{{$.Token}}/items/{{.ID}}/file?part=video" data-t="Video">Video</a>{{end}}{{end}}
 </div>
 {{end}}</div>
-{{if .NextCursor}}<p><a class="button" href="{{.Token}}?after={{.NextCursor}}">More</a></p>{{end}}
+{{if .NextCursor}}<p><a class="button" href="{{.Token}}?after={{.NextCursor}}" data-t="More">More</a></p>{{end}}
 {{end}}
 </main>
+<script>{{.JS}}</script>
 </body>
 </html>

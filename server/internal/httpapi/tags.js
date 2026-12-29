@@ -21,9 +21,9 @@
     if (token) headers['X-SYNO-TOKEN'] = token;
     if (body) headers['Content-Type'] = 'application/json';
     const answer = await fetch(base + 'api/v1/' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-    if (answer.status === 401) { showLogin('Please log in again.'); throw new Error('Please log in again.'); }
+    if (answer.status === 401) { showLogin(t('Please log in again.')); throw new Error(t('Please log in again.')); }
     const data = answer.status === 204 ? {} : await answer.json();
-    if (!answer.ok) throw new Error(data.error || 'It could not be done.');
+    if (!answer.ok) throw new Error(data.error ? tError(data.error) : t('It could not be done.'));
     return data;
   }
 
@@ -52,7 +52,7 @@
     if (!answer.success) {
       const code = answer.error && answer.error.code;
       if (code === 403 || code === 404) $('coderow').hidden = false;
-      throw new Error(loginErrors[code] || 'Login failed.');
+      throw new Error(t(loginErrors[code] || 'Login failed.'));
     }
     sid = answer.data.sid;
     token = answer.data.synotoken || '';
@@ -88,10 +88,10 @@
   let writing = false;
   let busy = false;
 
-  const photoCount = (n) => n + (n === 1 ? ' photo' : ' photos');
+  const photoCount = (n) => t(n === 1 ? '{0} photo' : '{0} photos', n);
 
   function choose() {
-    $('merge').textContent = marked.size > 1 ? 'Merge' : 'Rename';
+    $('merge').textContent = t(marked.size > 1 ? 'Merge' : 'Rename');
     $('merge').disabled = !writing || busy || !marked.size || !$('name').value.trim();
     $('delete').disabled = !writing || busy || !marked.size;
   }
@@ -121,7 +121,7 @@
       label.append(box, ' ' + tag.name);
       cell(row, label);
       cell(row, photoCount(tag.count));
-      cell(row, button('Show', () => showPhotos(tag.name)));
+      cell(row, button(t('Show'), () => showPhotos(tag.name)));
     }
 
     $('runs').replaceChildren();
@@ -129,16 +129,16 @@
     busy = false;
     for (const r of state.runs) {
       const row = $('runs').insertRow();
-      cell(row, new Date(r.created_at).toLocaleString());
+      cell(row, new Date(r.created_at).toLocaleString(LOCALE));
       cell(row, r.user);
-      cell(row, r.to ? r.from.join(', ') + ' → ' + r.to : 'Deleted: ' + r.from.join(', '));
-      cell(row, r.state + ': ' + r.changed + ' of ' + r.total + ' changed' + (r.failed ? ', ' + r.failed + ' failed' : ''));
-      cell(row, button('Show', () => showRun(r.id)));
+      cell(row, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', ')));
+      cell(row, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : ''));
+      cell(row, button(t('Show'), () => showRun(r.id)));
       const working = r.state === 'running' || r.state === 'undoing';
       busy = busy || working;
       if (!working && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped')) {
-        cell(row, button('Undo', async () => {
-          if (!confirm('Give the photos the tags they had before?')) return;
+        cell(row, button(t('Undo'), async () => {
+          if (!confirm(t('Give the photos the tags they had before?'))) return;
           await api('POST', 'admin/tags/runs/' + r.id + '/undo', {});
           await load();
         }));
@@ -164,9 +164,9 @@
     for (const item of data.items) {
       const row = $('items').insertRow();
       cell(row, item.name);
-      cell(row, item.error || item.state);
+      cell(row, item.error ? tError(item.error) : t(item.state));
     }
-    if (data.total > data.items.length) cell($('items').insertRow(), 'and ' + (data.total - data.items.length) + ' more');
+    if (data.total > data.items.length) cell($('items').insertRow(), t('and {0} more', data.total - data.items.length));
   }
 
   // The photos of a tag. A picture is fetched with the login token, which an address of an image cannot carry.
@@ -226,7 +226,7 @@
   $('merge').addEventListener('click', run(async () => {
     const to = $('name').value.trim();
     const from = [...marked];
-    await change(to, (from.length > 1 ? 'Merge ' + from.join(', ') + ' into ' + to : 'Rename ' + from[0] + ' to ' + to) + '?');
+    await change(to, from.length > 1 ? t('Merge {0} into {1}?', from.join(', '), to) : t('Rename {0} to {1}?', from[0], to));
   }));
-  $('delete').addEventListener('click', run(() => change('', 'Delete ' + [...marked].join(', ') + ' from all photos? The photos stay.')));
+  $('delete').addEventListener('click', run(() => change('', t('Delete {0} from all photos? The photos stay.', [...marked].join(', ')))));
 })();
