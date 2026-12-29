@@ -486,4 +486,7 @@
     <string name="sort_deleted">Fecha de eliminación</string>
     <string name="view_list">Lista</string>
     <string name="view_grid">Cuadrícula</string>
+    <string name="settings_section_notifications">Notificaciones</string>
+    <string name="notify_intro">Avisarme cuando haya fotos nuevas en</string>
+    <string name="notify_denied">Permite las notificaciones de PhotoPack en los Ajustes del teléfono.</string>
 </resources>

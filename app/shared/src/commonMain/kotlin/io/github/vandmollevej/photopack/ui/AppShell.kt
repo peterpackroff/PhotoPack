@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.PushOpen
+import io.github.vandmollevej.photopack.net.notifications
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -288,6 +290,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         uploadOpen = false
         selection = Selection()
         albums.open(album.folderId, album.path)
+    }
+    // The address of the phone can change, so it is given again at every start when folders are chosen.
+    val tellPhone = rememberTellPhone(services)
+    LaunchedEffect(services) {
+        val saved = services.api.notifications()
+        if (saved != null && saved.folders.isNotEmpty()) tellPhone(saved.android) {}
+    }
+    // A tap on a notification opens its folder.
+    val wanted by PushOpen.wanted.collectAsState()
+    LaunchedEffect(wanted) {
+        val folder = wanted ?: return@LaunchedEffect
+        PushOpen.wanted.value = null
+        route = null
+        if (folder.path.isEmpty()) show(FooterTool.Photos)
+        else openPinned(FooterItem.Pinned(folder.folderId, folder.path, folder.path.substringAfterLast('/'), null))
     }
     fun sortAlbums(next: AlbumSort) {
         albumSort = next

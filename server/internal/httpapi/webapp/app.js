@@ -329,6 +329,7 @@ async function unlock() {
   await openLibrary();
 }
 async function logOut() {
+  try { await forgetBrowser(); } catch (e) { /* the server forgets it when the push service does */ }
   try { await dsm({ method: 'logout', _sid: (document.cookie.match(/(?:^|; )id=([^;]*)/) || [])[1] || '' }); } catch (e) { /* the cookie goes all the same */ }
   lib.photos = []; pictures.clear();
   showLogin();
@@ -349,6 +350,8 @@ async function openLibrary() {
   render();
   loadPhotos();
   if (sessionStorage.getItem('pp.settings')) { sessionStorage.removeItem('pp.settings'); showSettings(); }
+  tellThisBrowser(false).catch(() => {});
+  openNotified().catch((e) => say(e.message));
 }
 async function loadPhotos() {
   const run = ++lib.run;
@@ -1859,6 +1862,109 @@ function showShared(share, items, scope) {
   }) }, lazy(src(p, 'thumbnail?size=medium')))))));
 }
 
+// ---- notifications ----
+// The folder of a message that was tapped is kept while the user logs in.
+const notified = () => { if (/^#folder=/.test(location.hash)) { sessionStorage.setItem('pp.open', location.hash.slice(1)); history.replaceState(null, '', location.pathname + location.search); } };
+notified();
+window.addEventListener('hashchange', () => { notified(); if (me) openNotified().catch((e) => say(e.message)); });
+async function openNotified() {
+  const kept = sessionStorage.getItem('pp.open');
+  if (!kept) return;
+  sessionStorage.removeItem('pp.open');
+  const q = new URLSearchParams(kept), id = q.get('folder'), path = q.get('path');
+  const folder = lib.folders.find((f) => f.id === id);
+  if (!folder) return;
+  if (path) {
+    const album = ((await api('GET', 'albums')).items || []).find((a) => a.folder_id === id && a.path === path);
+    if (album) await showAlbum(album);
+    return;
+  }
+  const data = await fetching((main) => frame(main), 'squares', api('GET', 'photos?limit=500&folder_id=' + id));
+  showSet(folder.name, data.items, showAlbums);
+}
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushSubscription = async () => {
+  const worker = canPush() && await navigator.serviceWorker.getRegistration(base + 'web/');
+  return worker ? worker.pushManager.getSubscription() : null;
+};
+// Gives the server the address of this browser, when the user has chosen folders. Asking for the permission is only
+// possible while the user clicks.
+async function tellThisBrowser(ask) {
+  if (!canPush()) return;
+  if (ask && Notification.permission === 'default') await Notification.requestPermission();
+  if (Notification.permission !== 'granted') return;
+  const info = await api('GET', 'notifications');
+  if (!info.web_key || !info.folders.length) return;
+  const worker = await navigator.serviceWorker.register(base + 'web/sw.js');
+  // The page lies outside the scope of the worker, so it waits for the worker itself and not for "ready".
+  const starting = worker.installing || worker.waiting;
+  if (!worker.active && starting) await new Promise((done) => starting.addEventListener('statechange', () => { if (starting.state === 'activated') done(); }));
+  const sub = await worker.pushManager.getSubscription() || await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(info.web_key) });
+  const keys = sub.toJSON().keys;
+  await api('PUT', 'notifications/device', { kind: 'web', token: sub.endpoint, p256dh: keys.p256dh, auth: keys.auth, lang: LANG });
+}
+async function forgetBrowser() {
+  const sub = await pushSubscription();
+  if (sub) await api('DELETE', 'notifications/device', { token: sub.endpoint });
+}
+// The folders to be told about: any number, and a ticked folder takes what is below it with it.
+function notifyTree() {
+  const rows = h('div');
+  const note = h('span');
+  note.hidden = true;
+  const open = new Set(), chosen = new Set();
+  let albums = [];
+  const key = (id, path) => id + '/' + path;
+  const covered = (id, path) => {
+    const parts = path ? path.split('/') : [];
+    return parts.some((_, i) => chosen.has(key(id, parts.slice(0, i).join('/'))));
+  };
+  const inside = (id, path) => albums.filter((a) => a.folder_id === id && a.path.split('/').slice(0, -1).join('/') === path)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const explain = () => {
+    let text = '';
+    if (chosen.size && !canPush()) text = t('Add PhotoPack to the home screen to get notifications.');
+    else if (chosen.size && Notification.permission === 'denied') text = t('Allow notifications for PhotoPack in your browser.');
+    note.textContent = text; note.hidden = !text;
+  };
+  const save = async () => {
+    const folders = [...chosen].map((k) => ({ folder_id: k.slice(0, k.indexOf('/')), path: k.slice(k.indexOf('/') + 1) }));
+    if (chosen.size && canPush() && Notification.permission === 'default') await Notification.requestPermission();
+    await api('PUT', 'notifications', { folders });
+    await tellThisBrowser(false);
+    explain();
+  };
+  const line = (id, path, name, depth) => {
+    const k = key(id, path), under = inside(id, path), isOpen = open.has(k), above = covered(id, path);
+    const unfold = () => { if (isOpen) open.delete(k); else open.add(k); draw(); };
+    const choose = async () => {
+      if (above) return;
+      if (chosen.has(k)) chosen.delete(k);
+      else {
+        for (const other of [...chosen]) if (other.startsWith(id + '/') && (path === '' || other.startsWith(k + '/'))) chosen.delete(other);
+        chosen.add(k);
+      }
+      draw();
+      await save();
+    };
+    const el = row('folder', name, under.length ? unfold : choose, above || chosen.has(k), under.length > 0);
+    el.children[0].style.marginLeft = depth * 34 + 'px';
+    if (under.length) { el.firstChild.onclick = act(choose); el.classList.toggle('open', isOpen); }
+    return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1)) : [])];
+  };
+  const draw = () => rows.replaceChildren(...lib.folders.flatMap((f) => line(f.id, '', f.name, 0)));
+  Promise.all([api('GET', 'notifications'), api('GET', 'albums')]).then(([info, list]) => {
+    albums = list.items || [];
+    for (const f of info.folders) {
+      chosen.add(key(f.folder_id, f.path));
+      const parts = f.path ? f.path.split('/') : [];
+      parts.forEach((_, i) => open.add(key(f.folder_id, parts.slice(0, i).join('/'))));
+    }
+    draw(); explain();
+  }).catch((e) => say(e.message));
+  return h('div', null, rows, note);
+}
+
 // ---- settings and recycle bin ----
 // The forms of a name with the date, as in the app: the date first, with the time, or the date last.
 const NAME_FORMATS = ['DateFirst', 'DateTimeFirst', 'DateLast'];
@@ -1944,6 +2050,7 @@ function showSettings() {
   box(t('Settings'), leaveOver, [], h('main', null,
     h('div.card', null, h('h3', null, t('Language')), language),
     h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
+    h('br'), h('div.card', null, h('h3', null, t('Notifications')), h('span', null, t('Notify me when there are new photos in')), notifyTree()),
     h('br'), h('div.card', null, h('h3', null, t('Cache')), h('span', null, t('Maximum cache size')), cache, btn(t('Clear cache'), () => { pictures.clear(); say(t('Clear cache')); }, true)),
     h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),

@@ -1,12 +1,15 @@
 import BackgroundTasks
 import SwiftUI
 import Shared
+import UIKit
+import UserNotifications
 
 private let syncTask = "io.github.vandmollevej.photopack.sync"
 
 @main
 struct PhotoPackApp: App {
     @Environment(\.scenePhase) private var scenePhase
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var push
 
     init() {
         // Has to be registered before the app has finished starting.
@@ -25,6 +28,37 @@ struct PhotoPackApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { askForBackgroundTime() }
+        }
+    }
+}
+
+/// Notifications about new photos: the address of the phone, and the tap on one.
+final class PushDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        // An app that Xcode installed has a development profile and talks to Apple's sandbox.
+        let profile = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) }
+        let sandbox = profile.map { String(decoding: $0, as: UTF8.self).contains("<string>development</string>") } ?? false
+        PushBridge.shared.registered(token: deviceToken.map { String(format: "%02x", $0) }.joined(), sandbox: sandbox)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushBridge.shared.failed()
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo
+        if let folder = info["folder_id"] as? String {
+            let path = info["path"] as? String ?? ""
+            await MainActor.run { PushOpen.shared.open(folderId: folder, path: path) }
         }
     }
 }

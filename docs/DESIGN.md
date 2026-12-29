@@ -217,3 +217,10 @@ The web page has own places as described above for the app: the same list, New p
 - Everywhere, in the app and on the web, tags and names are 40 high. Buttons and fields are never that height, so the two are not taken for each other.
 - Face training: the names a group looks like stand to the right, two side by side, with the first name only. The person's face (50, white frame) stands out of the blue pill, more above than below; the cross in a cream ring is inside the pill.
 - "Ignore person forever" is an underlined text at the bottom and does not ask first.
+
+## Notifications about new photos (the owner, 2026-12-29)
+
+- Approved as a sketch: under Settings a group «Notifications» with the sentence «Notify me when there are new photos in» and the folder tree of the upload, with any number of marks. The same in the app and on the web.
+- A marked folder takes the folders below it with it; they show as marked and cannot be unmarked one by one.
+- One message per marked folder: its name, and the number of new photos and videos. It waits until nothing more has come for a minute (at most five). Nobody is told of their own uploads. Files copied in from outside are found at the next reading of the folder (every 15 minutes).
+- Browsers need nothing. iPhones need `push/apns.p8` and `push/apns.json` in the data folder, Android phones `push/firebase.json` and `push/firebase-app.json`.

@@ -40,6 +40,7 @@ import io.github.vandmollevej.photopack.resources.settings_newest
 import io.github.vandmollevej.photopack.resources.settings_off
 import io.github.vandmollevej.photopack.resources.settings_section_cache
 import io.github.vandmollevej.photopack.resources.settings_section_files
+import io.github.vandmollevej.photopack.resources.settings_section_notifications
 import io.github.vandmollevej.photopack.resources.settings_section_remove
 import io.github.vandmollevej.photopack.resources.settings_section_screenshots
 import io.github.vandmollevej.photopack.resources.settings_section_upload
@@ -98,6 +99,9 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 SectionHeading(Res.string.settings_section_remove)
                 RemoveChoice(sync.library, chosen, sync::choose)
                 ClearUploaded(sync)
+
+                SectionHeading(Res.string.settings_section_notifications)
+                NotificationChoice(services)
 
                 SectionHeading(Res.string.settings_section_cache)
                 Text(stringResource(Res.string.settings_cache_size), color = PhotoPackColors.Brown)

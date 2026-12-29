@@ -486,4 +486,7 @@
     <string name="sort_deleted">Date de suppression</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Grille</string>
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="notify_intro">M’avertir des nouvelles photos dans</string>
+    <string name="notify_denied">Autorisez les notifications de PhotoPack dans les réglages du téléphone.</string>
 </resources>

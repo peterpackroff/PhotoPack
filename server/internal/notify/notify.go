@@ -1,0 +1,185 @@
+// Package notify tells users on their phones and in their browsers that there are new photos or videos in a folder they
+// have chosen.
+package notify
+
+import (
+	"context"
+	"errors"
+	"log"
+	"path"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/store"
+)
+
+// ErrGone is returned by a Sender when the device no longer takes messages, so that it is forgotten.
+var ErrGone = errors.New("the device is gone")
+
+// Message is what is shown on the device. A tap on it opens the folder.
+type Message struct {
+	Title    string `json:"title"`
+	Body     string `json:"body"`
+	FolderID string `json:"folder_id"`
+	Path     string `json:"path"`
+}
+
+// Sender sends messages to one kind of device.
+type Sender interface {
+	Send(ctx context.Context, d store.NotifyDevice, m Message) error
+}
+
+// The messages are held back until nothing more has come for a while, so that many photos make one message.
+const (
+	quiet   = time.Minute
+	longest = 5 * time.Minute
+)
+
+type target struct{ user, folder, path string }
+
+type waiting struct {
+	ids   map[string]bool
+	first time.Time
+	timer *time.Timer
+}
+
+// Notifier collects new items and sends the messages.
+type Notifier struct {
+	ctx     context.Context
+	store   *store.Store
+	senders map[string]Sender // by the kind of device
+
+	mu      sync.Mutex
+	pending map[target]*waiting
+	seen    map[string]time.Time // user and photo that have been counted, so that an upload and a reading count it once
+}
+
+// New makes a notifier. A kind of device without a sender gets nothing.
+func New(ctx context.Context, st *store.Store, senders map[string]Sender) *Notifier {
+	return &Notifier{ctx: ctx, store: st, senders: senders, pending: map[target]*waiting{}, seen: map[string]time.Time{}}
+}
+
+// Added tells of new items in a folder. An item that a user uploaded is not told to that user.
+func (n *Notifier) Added(folderID string, added []store.Photo) {
+	if len(added) == 0 {
+		return
+	}
+	choices, err := n.store.NotifyFolders(n.ctx, "")
+	if err != nil {
+		log.Printf("notify: the choices could not be read: %v", err)
+		return
+	}
+	for _, p := range added {
+		dir := path.Dir(p.RelPath)
+		if dir == "." {
+			dir = ""
+		}
+		// For each user the topmost chosen folder that the item lies in: the choices of a user are sorted by path.
+		done := map[string]bool{}
+		for _, c := range choices {
+			if c.FolderID != folderID || done[c.UserID] || !inside(dir, c.Path) {
+				continue
+			}
+			done[c.UserID] = true
+			if own, err := n.store.UploadedBy(n.ctx, p.ID, c.UserID); err != nil || own {
+				continue
+			}
+			if dir != "" {
+				if hidden, err := n.store.NotifyHidden(n.ctx, c.UserID, folderID, dir); err != nil || hidden {
+					continue
+				}
+			}
+			n.add(target{c.UserID, folderID, c.Path}, p.ID)
+		}
+	}
+}
+
+// inside says whether the folder dir is the chosen one or lies below it.
+func inside(dir, chosen string) bool {
+	return chosen == "" || dir == chosen || strings.HasPrefix(dir, chosen+"/")
+}
+
+func (n *Notifier) add(t target, photoID string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	now := time.Now()
+	key := t.user + "\x00" + photoID
+	if at, ok := n.seen[key]; ok && now.Sub(at) < time.Hour {
+		return
+	}
+	for k, at := range n.seen {
+		if now.Sub(at) >= time.Hour {
+			delete(n.seen, k)
+		}
+	}
+	n.seen[key] = now
+	w := n.pending[t]
+	if w == nil {
+		w = &waiting{ids: map[string]bool{}, first: now}
+		w.timer = time.AfterFunc(quiet, func() { n.flush(t) })
+		n.pending[t] = w
+	} else if now.Sub(w.first) < longest-quiet {
+		w.timer.Reset(quiet)
+	}
+	w.ids[photoID] = true
+}
+
+func (n *Notifier) flush(t target) {
+	n.mu.Lock()
+	w := n.pending[t]
+	delete(n.pending, t)
+	n.mu.Unlock()
+	if w == nil || n.ctx.Err() != nil {
+		return
+	}
+	title := path.Base(t.path)
+	if t.path == "" {
+		f, err := n.store.Folder(n.ctx, t.folder)
+		if err != nil {
+			return
+		}
+		title = f.Name
+	}
+	devices, err := n.store.NotifyDevices(n.ctx, t.user)
+	if err != nil {
+		log.Printf("notify: the devices could not be read: %v", err)
+		return
+	}
+	for _, d := range devices {
+		sender := n.senders[d.Kind]
+		if sender == nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(n.ctx, 30*time.Second)
+		err := sender.Send(ctx, d, Message{Title: title, Body: body(d.Lang, len(w.ids)), FolderID: t.folder, Path: t.path})
+		cancel()
+		switch {
+		case errors.Is(err, ErrGone):
+			_ = n.store.DeleteNotifyDevice(n.ctx, "", d.Token)
+		case err != nil:
+			log.Printf("notify: a message to a device of kind %s could not be sent: %v", d.Kind, err)
+		}
+	}
+}
+
+// The text in the languages of the app: for one and for several.
+var texts = map[string][2]string{
+	"da": {"1 nyt billede", "{} nye billeder"},
+	"en": {"1 new photo", "{} new photos"},
+	"de": {"1 neues Foto", "{} neue Fotos"},
+	"es": {"1 foto nueva", "{} fotos nuevas"},
+	"fr": {"1 nouvelle photo", "{} nouvelles photos"},
+}
+
+func body(lang string, count int) string {
+	text, ok := texts[lang]
+	if !ok {
+		text = texts["en"]
+	}
+	if count == 1 {
+		return text[0]
+	}
+	return strings.Replace(text[1], "{}", strconv.Itoa(count), 1)
+}

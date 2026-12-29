@@ -34,6 +34,9 @@ import io.github.vandmollevej.photopack.net.PhotoPackApi
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import io.github.vandmollevej.photopack.net.PushTokenKey
+import io.github.vandmollevej.photopack.net.removePushDevice
 import io.github.vandmollevej.photopack.net.SecureStore
 import io.github.vandmollevej.photopack.net.createHttpClient
 import io.github.vandmollevej.photopack.sync.ledgerIn
@@ -129,7 +132,17 @@ fun App(secureStore: SecureStore) {
                 scope.launch { cache.clear() }
                 places.clear()
                 sync.forget()
-                controller.logout()
+                val pushToken = secureStore.read(PushTokenKey)
+                if (pushToken == null) {
+                    controller.logout()
+                } else {
+                    // The server forgets this phone while the session still holds.
+                    scope.launch {
+                        withTimeoutOrNull(3_000) { api.removePushDevice(pushToken) }
+                        secureStore.delete(PushTokenKey)
+                        controller.logout()
+                    }
+                }
             }
             // Kept outside the language: a change of it must not lock the app.
             val locked = remember { mutableStateOf(!typed) }

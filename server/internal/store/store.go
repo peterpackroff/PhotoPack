@@ -166,6 +166,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateState(db) },
 		func() error { return migrateRecycledTaken(db) },
 		func() error { _, err := db.Exec(duplicateSchema); return err },
+		func() error { _, err := db.Exec(notifySchema); return err },
 		func() error { _, err := db.Exec(passkeySchema); return err },
 		func() error { _, err := db.Exec(geoView); return err },
 		func() error { _, err := db.Exec(ownPlaceSchema); return err },

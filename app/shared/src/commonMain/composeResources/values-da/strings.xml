@@ -486,4 +486,7 @@
     <string name="sort_deleted">Slettedato</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Gitter</string>
+    <string name="settings_section_notifications">Notifikationer</string>
+    <string name="notify_intro">Giv besked, når der kommer nye billeder i</string>
+    <string name="notify_denied">Tillad notifikationer for PhotoPack i telefonens Indstillinger.</string>
 </resources>

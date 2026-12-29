@@ -220,6 +220,10 @@ const TEXTS = {
   'With me': ['Med mig', 'Avec moi', 'Conmigo', 'Mit mir'],
   'Nothing is shared.': ['Intet er delt.', 'Rien n’est partagé.', 'No hay nada compartido.', 'Nichts ist geteilt.'],
   // Settings and recycle bin
+  'Notifications': ['Notifikationer', 'Notifications', 'Notificaciones', 'Mitteilungen'],
+  'Notify me when there are new photos in': ['Giv besked, når der kommer nye billeder i', 'M’avertir des nouvelles photos dans', 'Avisarme cuando haya fotos nuevas en', 'Bei neuen Fotos benachrichtigen in'],
+  'Add PhotoPack to the home screen to get notifications.': ['Læg PhotoPack på hjemmeskærmen for at få notifikationer.', 'Ajoutez PhotoPack à l’écran d’accueil pour recevoir des notifications.', 'Añade PhotoPack a la pantalla de inicio para recibir notificaciones.', 'Fügen Sie PhotoPack zum Home-Bildschirm hinzu, um Mitteilungen zu erhalten.'],
+  'Allow notifications for PhotoPack in your browser.': ['Tillad notifikationer for PhotoPack i din browser.', 'Autorisez les notifications de PhotoPack dans votre navigateur.', 'Permite las notificaciones de PhotoPack en tu navegador.', 'Erlauben Sie Mitteilungen von PhotoPack in Ihrem Browser.'],
   'Language': ['Sprog', 'Langue', 'Idioma', 'Sprache'],
   'Identify {0} similar faces before suggesting person': ['Find {0} ens ansigter, før personen foreslås', 'Identifier {0} visages semblables avant de proposer la personne', 'Identificar {0} caras parecidas antes de sugerir la persona', '{0} ähnliche Gesichter erkennen, bevor die Person vorgeschlagen wird'],
   'Only suggest faces seen from the front': ['Foreslå kun ansigter set forfra', 'Ne proposer que les visages vus de face', 'Sugerir solo caras vistas de frente', 'Nur Gesichter von vorn vorschlagen'],

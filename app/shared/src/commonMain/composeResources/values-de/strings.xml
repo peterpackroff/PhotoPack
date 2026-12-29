@@ -486,4 +486,7 @@
     <string name="sort_deleted">Löschdatum</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Raster</string>
+    <string name="settings_section_notifications">Mitteilungen</string>
+    <string name="notify_intro">Bei neuen Fotos benachrichtigen in</string>
+    <string name="notify_denied">Erlauben Sie Mitteilungen von PhotoPack in den Einstellungen des Telefons.</string>
 </resources>

@@ -42,15 +42,16 @@ type Deps struct {
 	Auth    Authenticator
 	Scanner Scanner // may be nil: attaching a folder then does not start a scan
 	// Shares may be nil: nothing can then be shared.
-	Shares    *shares.Service
-	Directory Directory
-	Now       func() time.Time // the clock of sharing (default time.Now)
-	People    *people.Service  // may be nil: the faces of the photos are then not available (503)
-	Faces     FaceJob          // the background job that reads the photos for faces; may be nil
-	Models    ModelFetcher     // gets the face models when face recognition is switched on; may be nil (the models are then taken to be there)
-	Rename    *rename.Service  // may be nil: files cannot then be renamed (503)
-	Trash     Trash            // may be nil: nothing can then be deleted
-	Private   PrivateFolders   // may be nil: users then get no folder of their own
+	Shares        *shares.Service
+	Directory     Directory
+	Now           func() time.Time // the clock of sharing (default time.Now)
+	People        *people.Service  // may be nil: the faces of the photos are then not available (503)
+	Faces         FaceJob          // the background job that reads the photos for faces; may be nil
+	Models        ModelFetcher     // gets the face models when face recognition is switched on; may be nil (the models are then taken to be there)
+	Rename        *rename.Service  // may be nil: files cannot then be renamed (503)
+	Trash         Trash            // may be nil: nothing can then be deleted
+	Private       PrivateFolders   // may be nil: users then get no folder of their own
+	Notifications *Notifications   // may be nil: nobody is then told of new photos
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -133,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	s.tagRoutes(mux)
 	s.duplicateRoutes(mux)
 	s.uploadRoutes(mux)
+	s.notificationRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)
 	s.renameRoutes(mux)

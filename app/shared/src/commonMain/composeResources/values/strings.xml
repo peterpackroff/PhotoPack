@@ -486,4 +486,7 @@
     <string name="sort_deleted">Date deleted</string>
     <string name="view_list">List</string>
     <string name="view_grid">Grid</string>
+    <string name="settings_section_notifications">Notifications</string>
+    <string name="notify_intro">Notify me when there are new photos in</string>
+    <string name="notify_denied">Allow notifications for PhotoPack in the phone\'s Settings.</string>
 </resources>

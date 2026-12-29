@@ -200,7 +200,7 @@ private fun FolderTree(
  * and then the mark chooses it. A folder without any is chosen by a tap on the line.
  */
 @Composable
-private fun FolderRow(
+internal fun FolderRow(
     name: String,
     depth: Int,
     chosen: Boolean,

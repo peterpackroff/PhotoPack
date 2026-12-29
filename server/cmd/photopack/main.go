@@ -21,6 +21,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/httpapi"
 	"github.com/Vandmollevej/PhotoPack/server/internal/metasync"
+	"github.com/Vandmollevej/PhotoPack/server/internal/notify"
 	"github.com/Vandmollevej/PhotoPack/server/internal/modelfetch"
 	"github.com/Vandmollevej/PhotoPack/server/internal/people"
 	"github.com/Vandmollevej/PhotoPack/server/internal/rename"
@@ -74,7 +75,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("renaming: %v", err)
 	}
-	scanner.SetAfter(renaming.AfterScan)
+	// Users are told on their phones and in their browsers of new photos in the folders they have chosen.
+	notifications := startNotifications(ctx, cfg, st)
+	scanner.SetAfter(func(folderID string, added []store.Photo) {
+		notifications.Notifier.Added(folderID, added)
+		renaming.AfterScan(folderID, added)
+	})
 	go scanner.Run(cfg.ScanInterval)
 
 	// Who is calling, and what that person may do, is asked of DSM on this NAS (see docs/OPEN-DECISIONS.md). Without DSM's
@@ -84,7 +90,7 @@ func main() {
 		log.Fatalf("sharing: %v", err)
 	}
 	go purgeShares(ctx, share)
-	deps := httpapi.Deps{Store: st, Scanner: scanner, Shares: share, Directory: dsm.Directory{}, Rename: renaming}
+	deps := httpapi.Deps{Store: st, Scanner: scanner, Shares: share, Directory: dsm.Directory{}, Rename: renaming, Notifications: notifications}
 	if _, err := os.Stat(cfg.AuthCGI); err == nil {
 		deps.Auth = dsm.NewAuthenticator(dsm.CGIRunner{Path: cfg.AuthCGI}, dsm.OSGroups, dsm.Options{AdminGroup: cfg.AdminGroup})
 		station := dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{})
@@ -226,4 +232,29 @@ func startFaces(ctx context.Context, cfg config.Config, st *store.Store) (*peopl
 	go job.Run(ctx)
 	log.Printf("faces: ready (models: %s)", models.Status().State)
 	return svc, job, models, func() { db.Close() }
+}
+
+// startNotifications makes what tells users of new photos. Browsers need nothing from outside; iPhones and Android
+// phones are told only when the owner has put the keys of Apple and Firebase in the folder "push" of the data folder.
+func startNotifications(ctx context.Context, cfg config.Config, st *store.Store) *httpapi.Notifications {
+	out := &httpapi.Notifications{}
+	senders := map[string]notify.Sender{}
+	if web, err := notify.NewWebPush(ctx, st); err != nil {
+		log.Printf("notifications: browsers are off: %v", err)
+	} else {
+		senders["web"], out.WebKey = web, web.Public
+	}
+	dir := filepath.Join(cfg.DataDir, "push")
+	if apns, err := notify.NewAPNs(dir); err != nil {
+		log.Printf("notifications: iPhones are off: %v", err)
+	} else if apns != nil {
+		senders["apns"], out.IPhone = apns, true
+	}
+	if fcm, err := notify.NewFCM(dir); err != nil {
+		log.Printf("notifications: Android phones are off: %v", err)
+	} else if fcm != nil {
+		senders["fcm"], out.Android = fcm, &fcm.App
+	}
+	out.Notifier = notify.New(ctx, st, senders)
+	return out
 }
