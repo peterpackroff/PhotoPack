@@ -1939,7 +1939,64 @@ function showSettings() {
     h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
-      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
+      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)),
+    // Only for those the administrator has given "Manage tags" (and the administrators themselves).
+    me.manage_tags ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Tags')), btn(t('Manage tags'), () => showTags(), true))) : null));
+}
+// Every tag with its number of photos: mark one to rename it, several to merge them, or delete; with the log and undo.
+async function showTags() {
+  closeLayer();
+  const main = h('main');
+  const marked = new Set();
+  const name = field(t('New name'));
+  name.maxLength = 64;
+  const problem = h('p');
+  let data, timer = 0;
+  const ask = (question, run) => dialog('', h('span', null, question), atEnd(btn(t('Yes'), async () => {
+    closeLayer();
+    problem.textContent = '';
+    try { await run(); marked.clear(); name.value = ''; } catch (e) { problem.textContent = e.message; }
+    await load();
+  })));
+  const draw = () => {
+    const busy = data.runs.some((r) => r.state === 'running' || r.state === 'undoing');
+    const may = data.write_files && !busy;
+    const from = [...marked];
+    const change = btn(t(from.length > 1 ? 'Merge' : 'Rename'), () => {
+      const to = name.value.trim();
+      ask(t(from.length > 1 ? 'Merge {0} into {1}?' : 'Rename {0} to {1}?', from.join(', '), to), () => api('POST', 'admin/tags/change', { from, to }));
+    });
+    const remove = btn(t('Delete'), () => ask(t('Delete {0} from all photos? The photos stay.', from.join(', ')), () => api('POST', 'admin/tags/change', { from, to: '' })), true);
+    const able = () => { change.disabled = !may || !from.length || !name.value.trim(); remove.disabled = !may || !from.length; };
+    name.oninput = able;
+    const lines = data.tags.map((tag) => row(null, tag.name + '  ' + t(tag.count === 1 ? '{0} photo' : '{0} photos', tag.count), () => {
+      if (marked.has(tag.name)) marked.delete(tag.name); else marked.add(tag.name);
+      // The first marked tag is the name to begin from.
+      if (marked.size === 1 && marked.has(tag.name)) name.value = tag.name;
+      if (!marked.size) name.value = '';
+      draw();
+    }, marked.has(tag.name)));
+    const log = data.runs.map((r) => h('div.card', null,
+      h('b', null, day(r.created_at) + '  ' + r.user),
+      h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
+      h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
+      may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
+    able();
+    main.replaceChildren(problem,
+      data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
+      h('p', null, t(data.tags.length ? 'Mark one tag to rename it, or several to merge them. The change is written into the photo files. Videos stay as they are.' : 'No photo has a tag yet.')),
+      ...(data.tags.length ? [...lines, name, change, remove] : []),
+      ...(log.length ? [h('h3', null, t('Log')), ...log] : []));
+  };
+  const load = async () => {
+    clearTimeout(timer);
+    data = await api('GET', 'admin/tags');
+    for (const n of [...marked]) if (!data.tags.some((x) => x.name === n)) marked.delete(n);
+    draw();
+    if (data.runs.some((r) => r.state === 'running' || r.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
+  };
+  await load();
+  box(t('Tags'), showSettings, [], main);
 }
 async function showRecycle() {
   closeLayer();

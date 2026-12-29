@@ -402,6 +402,8 @@ type userJSON struct {
 	Name    string   `json:"name"`
 	IsAdmin bool     `json:"is_admin"`
 	Groups  []string `json:"groups"`
+	// ManageTags says whether the app offers to rename, merge and delete tags under Settings.
+	ManageTags bool `json:"manage_tags"`
 }
 
 // me tells the app who is logged in, and so whether to show the setup of PhotoPack. It never hands back the session.
@@ -414,7 +416,12 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, u access.User) {
 	if s.deps.Store != nil {
 		_ = s.deps.Store.SeeUser(r.Context(), u.ID, u.Name)
 	}
-	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups})
+	manage := u.Admin
+	if !manage && s.deps.Store != nil {
+		p, err := s.permission(r.Context(), u)
+		manage = err == nil && p.ManageTags // a failure to read it only hides the choice
+	}
+	writeJSON(w, http.StatusOK, userJSON{ID: u.ID, Name: u.Name, IsAdmin: u.Admin, Groups: groups, ManageTags: manage})
 }
 
 // visibleFolders returns the attached folders the user may read, with the user's rights.

@@ -13,6 +13,7 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  "Yes": ["Ja","Oui","Sí","Ja"],
   'PhotoPack is not allowed to read this folder. Ask the person who set up your server to give permission, then try again.': ['PhotoPack må ikke læse denne mappe. Bed den, der har sat din server op, om at give tilladelse, og prøv igen.', 'PhotoPack n’est pas autorisé à lire ce dossier. Demandez l’autorisation à la personne qui a installé votre serveur, puis réessayez.', 'PhotoPack no tiene permiso para leer esta carpeta. Pide permiso a la persona que configuró tu servidor e inténtalo de nuevo.', 'PhotoPack darf diesen Ordner nicht lesen. Bitten Sie die Person, die Ihren Server eingerichtet hat, um Erlaubnis und versuchen Sie es erneut.'],
   // Sign in
   'User name': ['Brugernavn', 'Nom d’utilisateur', 'Nombre de usuario', 'Benutzername'],
