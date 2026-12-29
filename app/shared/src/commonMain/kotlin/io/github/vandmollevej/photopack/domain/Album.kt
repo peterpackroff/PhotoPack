@@ -46,12 +46,26 @@ var MonthNames = listOf(
     "July", "August", "September", "October", "November", "December",
 )
 
-enum class AlbumSort { Name, Date }
+enum class AlbumSort {
+    Name, Date, NameReversed, DateReversed;
+
+    val byName: Boolean get() = this == Name || this == NameReversed
+    val reversed: Boolean get() = this == NameReversed || this == DateReversed
+
+    /** A tap on the line of the chosen order turns it round; a tap on the other one takes that one. */
+    fun tapped(name: Boolean): AlbumSort = when {
+        name != byName -> if (name) Name else Date
+        name -> if (reversed) Name else NameReversed
+        else -> if (reversed) Date else DateReversed
+    }
+}
 
 /** By name from A, or by when they were made with the newest first. */
 fun List<Album>.sortedFor(sort: AlbumSort): List<Album> = when (sort) {
     AlbumSort.Name -> sortedBy { it.sortName }
     AlbumSort.Date -> sortedByDescending { it.created }
+    AlbumSort.NameReversed -> sortedBy { it.sortName }.asReversed()
+    AlbumSort.DateReversed -> sortedByDescending { it.created }.asReversed()
 }
 
 /** The albums that are not inside another album of the list. */

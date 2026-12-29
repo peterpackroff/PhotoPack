@@ -520,18 +520,45 @@ internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort)
         }
         BoxDivider(0.dp)
         Column(Modifier.fillMaxWidth()) {
-            MenuRow(stringResource(Res.string.sort_date), chosen = sort == AlbumSort.Date) { onSort(AlbumSort.Date) }
-            MenuRow(stringResource(Res.string.sort_name), chosen = sort == AlbumSort.Name) { onSort(AlbumSort.Name) }
+            albumOrders(sort).forEachIndexed { index, order -> SortRow(order) { onSort(sort.tapped(name = index == 1)) } }
         }
     }
 }
 
-/** The box of the sort icon: no cross (the owner, 2026-12-28), one line for each order, the chosen one ticked. */
+/** One order of a sort box: [up] is where the arrow of the chosen one points. */
+internal class SortOrder(val name: String, val chosen: Boolean, val up: Boolean)
+
+/** Date (newest first: arrow down) and Name (A to Z: arrow up). */
 @Composable
-internal fun SortBox(orders: List<Pair<String, Boolean>>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
-    BoxOverlay(onDismiss, cross = false) {
-        Column(Modifier.fillMaxWidth()) {
-            orders.forEachIndexed { index, (name, chosen) -> MenuRow(name, chosen = chosen) { onChoose(index) } }
+internal fun albumOrders(sort: AlbumSort): List<SortOrder> = listOf(
+    SortOrder(stringResource(Res.string.sort_date), !sort.byName, up = sort.reversed),
+    SortOrder(stringResource(Res.string.sort_name), sort.byName, up = !sort.reversed),
+)
+
+/** One line of a sort: the arrow stands right after the chosen name (the owner, 2026-12-29). */
+@Composable
+internal fun SortRow(order: SortOrder, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = order.chosen },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(order.name, color = PhotoPackColors.Brown)
+        if (order.chosen) {
+            val arrow = if (order.up) SearchSymbols.North else SearchSymbols.South
+            Icon(arrow, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(SortArrowSize))
+        }
+    }
+}
+
+private val SortArrowSize = 18.dp
+
+/** The box of the sort icon: no cross (the owner, 2026-12-28), only as wide as its lines (2026-12-29). */
+@Composable
+internal fun SortBox(orders: List<SortOrder>, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    BoxOverlay(onDismiss, cross = false, narrow = true) {
+        Column {
+            orders.forEachIndexed { index, order -> SortRow(order) { onChoose(index) } }
         }
     }
 }

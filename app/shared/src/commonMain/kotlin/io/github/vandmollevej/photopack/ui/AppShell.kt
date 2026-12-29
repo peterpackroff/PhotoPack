@@ -683,12 +683,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         if (albumSortOpen) {
             SortBox(
-                listOf(
-                    stringResource(Res.string.sort_date) to (albumSort == AlbumSort.Date),
-                    stringResource(Res.string.sort_name) to (albumSort == AlbumSort.Name),
-                ),
+                albumOrders(albumSort),
                 onChoose = {
-                    sortAlbums(if (it == 0) AlbumSort.Date else AlbumSort.Name)
+                    sortAlbums(albumSort.tapped(name = it == 1))
                     albumSortOpen = false
                 },
                 onDismiss = { albumSortOpen = false },

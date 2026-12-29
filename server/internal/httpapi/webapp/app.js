@@ -673,6 +673,8 @@ function closeLayer() { layer.replaceChildren(); }
 // The X of a box is always at the same place: its top left corner.
 const cross = () => round('close', t('Close'), closeLayer);
 function drop(...kids) { layer.replaceChildren(h('div.veil', { onclick: closeLayer }), h('div.drop', null, h('div.top', null, cross()), ...kids)); return layer.lastChild; }
+// One line of a sort: the arrow stands right after the chosen name; a tap on the chosen one turns the order round.
+const sortRow = (label, on, up, run) => h('button.r.order', { onclick: act(run) }, h('span', null, label), on ? svg(up ? 'north' : 'south', 18) : null);
 // The box of the sorting icon has no X: a touch outside it, the button included, closes it.
 function menu(...kids) { drop(...kids).firstChild.remove(); }
 function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
@@ -1015,7 +1017,7 @@ async function showPlaces() {
   const search = field(t('Search'));
   const rows = h('div');
   const folded = {};
-  let byDate = true;
+  let byDate = true, reversed = false;
   const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
@@ -1029,6 +1031,7 @@ async function showPlaces() {
     const hit = (t) => String(t).toLowerCase().includes(wanted);
     const countries = [...data.countries].sort((a, b) => (byDate ? String(b.last).localeCompare(String(a.last)) : a.name.localeCompare(b.name)))
       .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
+    if (reversed) countries.reverse();
     rows.replaceChildren(
       ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), icons.icon(p.icon, 24))),
       ...countries.flatMap((c, i) => {
@@ -1044,7 +1047,7 @@ async function showPlaces() {
   search.oninput = draw; draw();
   state.tab = 'geotags';
   const create = own.can_create ? h('button.btn', { onclick: act(() => newPlace()) }, svg('add'), t('New place')) : null;
-  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, value) => row('', label, () => { byDate = value; closeLayer(); draw(); }, byDate === value); menu(sort(t('Date'), true), sort(t('A–Z'), false)); }),
+  box(t('Geotags'), leaveOver, [search, round('swap_vert', t('Sort'), () => { const sort = (label, value) => sortRow(label, byDate === value, value ? reversed : !reversed, () => { reversed = byDate === value && !reversed; byDate = value; closeLayer(); draw(); }); menu(sort(t('Date'), true), sort(t('A–Z'), false)); layer.lastChild.classList.add('sort'); }),
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), t('Map')), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
@@ -1597,7 +1600,7 @@ const monthName = (month) => cap(new Date(Date.UTC(2000, month - 1, 1)).toLocale
 const albumMonth = (a) => /^(0[1-9]|1[0-2])$/.test(a.name) && /^\d\d$|(^|\/)\d{4}\/\d\d$/.test(a.path || a.name) ? Number(a.name) : 0;
 const albumTitle = (a) => albumMonth(a) ? monthName(albumMonth(a)) : a.name;
 const albumOrder = (a) => albumMonth(a) ? a.name : a.name.toLowerCase();
-let albumSort = 'created';
+let albumSort = 'created', albumReversed = false;
 let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
 async function showAlbums() {
   closeLayer();
@@ -1611,6 +1614,7 @@ async function showAlbums() {
 }
 function albumCards(list, q) {
   const sorted = [...list].sort((a, b) => (albumSort === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
+  if (albumReversed) sorted.reverse();
   return sorted.filter((a) => albumTitle(a).toLowerCase().includes(q)).map((a) => h('button.album', { onclick: act(() => { closeLayer(); return showAlbum(a); }) },
     h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, albumTitle(a)), h('small', null, t('Photos: {0}', a.count))));
 }
@@ -1642,7 +1646,12 @@ function albumFilterBox(list) {
     closeLayer();
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
   }, albumKind === value);
-  const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
+  const sort = (label, value) => sortRow(label, albumSort === value, value === 'name' ? !albumReversed : albumReversed, () => {
+    albumReversed = albumSort === value && !albumReversed;
+    albumSort = value;
+    closeLayer();
+    return showAlbums();
+  });
   drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('photo_album', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
 }
@@ -2137,7 +2146,7 @@ function detailsList(p, symbolsRead, redrawn, edits) {
 
 // ---- the large view ----
 function openViewer(list, at) {
-  let actual = false, side = '', edits = null;
+  let side = '', edits = null;
   const view = h('div.viewer');
   document.querySelector('.viewer')?.remove();
   // Put away, or on to the next photo: what was typed is saved by itself.
@@ -2151,8 +2160,9 @@ function openViewer(list, at) {
     if (!view.isConnected) { document.removeEventListener('keydown', keys); return; }
     if (layer.childElementCount || e.target.tagName === 'INPUT' || document.querySelector('.box.top')) return;
     if (e.key === 'Escape') { if (side) { side = ''; draw(); } else close(); }
-    if (e.key === 'ArrowLeft') move(-1);
-    if (e.key === 'ArrowRight') move(1);
+    // The newest is at the right, as in the app.
+    if (e.key === 'ArrowLeft') move(1);
+    if (e.key === 'ArrowRight') move(-1);
   };
   const move = (by) => { if (at + by >= 0 && at + by < list.length) { at += by; draw(); } };
   const draw = () => {
@@ -2160,10 +2170,10 @@ function openViewer(list, at) {
     if (edits && (!side || edits.p !== p)) leave();
     if (side) edits ||= photoEdits(p);
     store.set('viewed', [p.id, ...store.get('viewed', []).filter((x) => x !== p.id)].slice(0, 100));
-    const pic = h('div.pic' + (actual ? '.actual' : ''));
+    const pic = h('div.pic');
     const img = h('img', { alt: p.name });
     pic.append(img);
-    picture(thumb(p.id, 'large')).then((u) => { img.src = u; if (actual) return picture('photos/' + p.id + '/original').then((o) => { img.src = o; }); })
+    picture(thumb(p.id, 'large')).then((u) => { img.src = u; })
       .catch(() => { img.remove(); if (p.media !== 'video') pic.append(h('p', null, t('This photo cannot be shown.'))); });
     const play = async (path, loop) => {
       const url = await picture(path);
@@ -2180,17 +2190,21 @@ function openViewer(list, at) {
       live.onpointerup = live.onpointerleave = () => { if (playing) { playing.then((v) => v.remove()).catch(() => {}); playing = null; } };
       pic.append(live);
     }
-    const nav = (by, icon, label) => round(icon, label, () => move(by));
-    const strip = h('div.strip', null, list.slice(Math.max(0, at - 9), at + 10).map((q) => h('button.ph' + (q === p ? '.cur' : ''), { title: q.name, onclick: () => { at = list.indexOf(q); draw(); } }, lazy(thumb(q.id, 'small')))));
+    // The chosen one in the middle: the places beyond the first and the last stay empty.
+    const strip = h('div.strip', null, Array.from({ length: 19 }, (_, i) => list[at - 9 + i]).map((q) => (q
+      ? h('button.ph' + (q === p ? '.cur' : ''), { title: q.name, onclick: () => { at = list.indexOf(q); draw(); } }, lazy(thumb(q.id, 'small')))
+      : h('span.ph'))));
     const adjust = async (run) => { await run(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); };
+    const icon = (name, label, run) => h('button.free', { title: label, ariaLabel: label, onclick: act(run) }, svg(name, 24));
+    const heart = icon(p.favorite ? 'favorite_fill' : 'favorite', t('Favourite'), () => adjust(() => api('POST', 'photos/favorite', { photo_ids: [p.id], favorite: !p.favorite })));
+    if (p.favorite) heart.classList.add('on');
     const bar = h('div.vbar', null,
-      round('share', t('Share'), () => shareBox([p.id])),
-      h('button.c' + (p.favorite ? '.on' : ''), { title: t('Favourite'), ariaLabel: t('Favourite'), onclick: act(() => adjust(() => api('POST', 'photos/favorite', { photo_ids: [p.id], favorite: !p.favorite }))) }, svg('favorite', 28)),
-      round('person', t('Add person'), () => peopleOnPhoto(p)),
-      round('crop', t('Edit'), () => editPicture(p, async () => { await loadPhotos(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); })),
-      round('aspect_ratio', t('Actual size'), () => { actual = !actual; draw(); }, actual),
-      round('delete', t('Delete'), () => deleteBox([p.id], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } })));
-    const when = day(p.taken_at) + ' · ' + p.taken_at.slice(11, 16);
+      icon('share', t('Share'), () => shareBox([p.id])),
+      h('div.middle', null, heart,
+        icon('person', t('Add person'), () => peopleOnPhoto(p)),
+        icon('crop', t('Edit'), () => editPicture(p, async () => { await loadPhotos(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); }))),
+      icon('delete', t('Delete'), () => deleteBox([p.id], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } })));
+    const when = new Date(p.taken_at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', timeZone: 'UTC' }) + '\u00a0 ' + p.taken_at.slice(11, 16).replace(':', '.');
     // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
     const show = (on) => { if (!!side !== on) { side = on ? 'info' : ''; draw(); } };
     let from = null;
@@ -2207,7 +2221,6 @@ function openViewer(list, at) {
     const zoomTo = (to) => { zoom = Math.max(1, Math.min(5, to)); place(); };
     const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     pic.onpointerdown = (e) => {
-      if (actual) { from = null; return; }
       if (e.button || e.target.closest('button, video[controls]')) return;
       pic.setPointerCapture(e.pointerId);
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2234,12 +2247,13 @@ function openViewer(list, at) {
           zoomTo(zoom > 1 ? 1 : 2);
         } else tapped = { at: e.timeStamp, x: e.clientX, y: e.clientY };
       } else if (zoom === 1 && Math.abs(dy) > 48 && Math.abs(dy) > Math.abs(dx)) show(dy < 0);
+      else if (zoom === 1 && Math.abs(dx) > 48) move(dx > 0 ? 1 : -1);
     };
     pic.onpointercancel = (e) => { fingers.delete(e.pointerId); from = null; };
     img.draggable = false;
     // A pinch on a trackpad arrives as the wheel with Ctrl.
     pic.onwheel = (e) => {
-      if (actual || !e.deltaY) return;
+      if (!e.deltaY) return;
       if (e.ctrlKey) { e.preventDefault(); zoomTo(zoom * Math.exp(-e.deltaY / 100)); }
       else if (zoom === 1) show(e.deltaY > 0);
     };
@@ -2249,10 +2263,9 @@ function openViewer(list, at) {
     more.classList.add('dots');
     view.classList.toggle('open', !!side);
     view.replaceChildren(
-      h('header', null, round('close', t('Close'), close), h('span.pill', null, when, p.place ? svg('location_on', 18) : null, p.place || ''), more),
-      account(),
-      h('div.vw', null, h('div.stage', null, nav(-1, 'arrow_back', t('Back')), pic, nav(1, 'chevron_right', t('Next')))),
-      ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), h('div.bar', null, bar));
+      h('header', null, round('arrow_back', t('Back'), close), h('span.pill', null, when), more),
+      h('div.vw', null, p.place ? h('div.where', null, svg('location_on', 18), p.place) : null, h('div.stage', null, pic)),
+      ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), bar);
   };
   document.body.insertBefore(view, layer);
   document.addEventListener('keydown', keys);

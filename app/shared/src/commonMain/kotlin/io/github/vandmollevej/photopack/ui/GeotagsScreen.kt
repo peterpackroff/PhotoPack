@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,8 +73,6 @@ import io.github.vandmollevej.photopack.resources.geotags_cancel
 import io.github.vandmollevej.photopack.resources.geotags_changed_many
 import io.github.vandmollevej.photopack.resources.geotags_changed_one
 import io.github.vandmollevej.photopack.resources.geotags_choose_country
-import io.github.vandmollevej.photopack.resources.geotags_count_many
-import io.github.vandmollevej.photopack.resources.geotags_count_one
 import io.github.vandmollevej.photopack.resources.geotags_file_place
 import io.github.vandmollevej.photopack.resources.geotags_loading
 import io.github.vandmollevej.photopack.resources.geotags_list
@@ -110,6 +111,7 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val SORT_KEY = "settings.geotags.sort"
+private const val Reversed = "-reversed"
 
 /** What the person chose to give the marked photos: a city (with where it is) or a country alone. */
 private class PlaceChoice(val country: String, val place: String, val position: PlacePosition?, val writeFiles: Boolean)
@@ -142,7 +144,8 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     val icons = rememberIconSet()
     var camera by remember { mutableStateOf<MapCamera?>(null) }
     var query by remember { mutableStateOf("") }
-    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY) != "name") }
+    var byDate by remember { mutableStateOf(services.store.read(SORT_KEY)?.startsWith("name") != true) }
+    var reversed by remember { mutableStateOf(services.store.read(SORT_KEY)?.endsWith(Reversed) == true) }
     var sortOpen by remember { mutableStateOf(false) }
     val atTop = state.open == null && !picking && !pickingPeriod
 
@@ -249,6 +252,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 query = query,
                 onQueryChange = { query = it },
                 byDate = byDate,
+                reversed = reversed,
                 sorting = sortOpen,
                 onSort = { sortOpen = true },
                 onOpen = controller::open,
@@ -281,12 +285,14 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
         SystemBack { sortOpen = false }
         SortBox(
             listOf(
-                stringResource(Res.string.geotags_sort_date) to byDate,
-                stringResource(Res.string.geotags_sort_name) to !byDate,
+                SortOrder(stringResource(Res.string.geotags_sort_date), byDate, up = reversed),
+                SortOrder(stringResource(Res.string.geotags_sort_name), !byDate, up = !reversed),
             ),
             onChoose = {
+                // A tap on the chosen order turns it round.
+                reversed = byDate == (it == 0) && !reversed
                 byDate = it == 0
-                services.store.write(SORT_KEY, if (byDate) "date" else "name")
+                services.store.write(SORT_KEY, (if (byDate) "date" else "name") + (if (reversed) Reversed else ""))
                 sortOpen = false
             },
             onDismiss = { sortOpen = false },
@@ -311,9 +317,12 @@ private fun Message(text: StringResource, onRetry: (() -> Unit)? = null) {
     }
 }
 
-@Composable
-private fun countText(count: Int): String =
-    if (count == 1) stringResource(Res.string.geotags_count_one) else stringResource(Res.string.geotags_count_many, count.toString())
+/** "2011 – 2026", or one year when both dates are in it. */
+private fun years(first: String, last: String): String {
+    val from = first.take(4)
+    val to = last.take(4)
+    return if (from == to || to.isEmpty()) from else "$from – $to"
+}
 
 @Composable
 private fun PlacesList(
@@ -322,6 +331,7 @@ private fun PlacesList(
     query: String,
     onQueryChange: (String) -> Unit,
     byDate: Boolean,
+    reversed: Boolean,
     sorting: Boolean,
     onSort: () -> Unit,
     onOpen: (OpenPlace) -> Unit,
@@ -353,6 +363,7 @@ private fun PlacesList(
             val countries = summary.countries
                 .filter { c -> c.name.contains(wanted, ignoreCase = true) || c.places.any { it.name.contains(wanted, ignoreCase = true) } }
                 .let { found -> if (byDate) found.sortedByDescending { it.last } else found.sortedBy { it.name.lowercase() } }
+                .let { found -> if (reversed) found.asReversed() else found }
             val noPlace = summary.noPlace?.takeIf { stringResource(Res.string.geotags_no_place).contains(wanted, ignoreCase = true) }
             val own = state.own?.places.orEmpty().filter { it.name.contains(wanted, ignoreCase = true) }
             // The top country is open to begin with; a tap on the arrow folds or unfolds.
@@ -369,6 +380,8 @@ private fun PlacesList(
                     PlaceRow(
                         title = place.name,
                         count = place.count,
+                        first = place.first,
+                        last = place.last,
                         onClick = { onOpen(OpenPlace(null, place.name, null, place.first, place.last, ownPlace = place.id)) },
                         leading = icons?.icon(place.icon),
                     )
@@ -380,6 +393,8 @@ private fun PlacesList(
                         PlaceRow(
                             title = country.name,
                             count = country.count,
+                            first = country.first,
+                            last = country.last,
                             onClick = { onOpen(OpenPlace(country.code, country.name, null, country.first, country.last)) },
                             unfolded = if (addresses.isEmpty()) null else open,
                             onFold = { folded = folded + (country.code to open) },
@@ -401,6 +416,8 @@ private fun PlacesList(
                         PlaceRow(
                             title = stringResource(Res.string.geotags_no_place),
                             count = none.count,
+                            first = none.first,
+                            last = none.last,
                             onClick = { onOpen(OpenPlace(null, "", null, none.first, none.last)) },
                         )
                     }
@@ -414,6 +431,8 @@ private fun PlacesList(
 private fun PlaceRow(
     title: String,
     count: Int,
+    first: String,
+    last: String,
     onClick: () -> Unit,
     leading: ImageVector? = null,
     unfolded: Boolean? = null,
@@ -422,8 +441,13 @@ private fun PlaceRow(
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)) {
         Row(Modifier.heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (leading != null) Icon(leading, contentDescription = null, tint = PhotoPackColors.Brown)
-            Text(title, color = PhotoPackColors.Brown, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            Text(countText(count), color = PhotoPackColors.Brown)
+            // The name in bold, the number after it; only the years at the right (the owner, 2026-12-29).
+            val named = buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(title) }
+                append(" ($count)")
+            }
+            Text(named, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            Text(years(first, last), color = PhotoPackColors.Brown)
             if (unfolded != null) FoldArrow(unfolded, onFold)
         }
         BoxDivider(0.dp)

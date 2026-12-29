@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 // The Material Symbols of the search bar (see [Symbols] for where they come from).
 internal object SearchSymbols {
     val FilterList: ImageVector by lazy { materialSymbol("filter_list", "M400-240v-80h160v80H400ZM240-440v-80h480v80H240ZM120-640v-80h720v80H120Z") }
+    val North: ImageVector by lazy { materialSymbol("north", "M440-80v-647L256-544l-56-56 280-280 280 280-56 57-184-184v647h-80Z") }
+    val South: ImageVector by lazy { materialSymbol("south", "M480-80 200-360l56-57 184 184v-647h80v647l184-184 56 57L480-80Z") }
     val SwapVert: ImageVector by lazy { materialSymbol("swap_vert", "M320-440v-287L217-624l-57-56 200-200 200 200-57 56-103-103v287h-80ZM600-80 400-280l57-56 103 103v-287h80v287l103-103 57 56L600-80Z") }
     val ListBulleted: ImageVector by lazy { materialSymbol("format_list_bulleted", "M360-200v-80h480v80H360Zm0-240v-80h480v80H360Zm0-240v-80h480v80H360ZM200-160q-33 0-56.5-23.5T120-240q0-33 23.5-56.5T200-320q33 0 56.5 23.5T280-240q0 33-23.5 56.5T200-160Zm0-240q-33 0-56.5-23.5T120-480q0-33 23.5-56.5T200-560q33 0 56.5 23.5T280-480q0 33-23.5 56.5T200-400Zm0-240q-33 0-56.5-23.5T120-720q0-33 23.5-56.5T200-800q33 0 56.5 23.5T280-720q0 33-23.5 56.5T200-640Z") }
     val Favorite: ImageVector by lazy {
