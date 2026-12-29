@@ -1,5 +1,15 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
+import io.github.vandmollevej.photopack.net.PeopleResult
+import io.github.vandmollevej.photopack.net.Person
+import io.github.vandmollevej.photopack.net.people
 import io.github.vandmollevej.photopack.resources.viewer_add_person
 import io.github.vandmollevej.photopack.domain.Photo
 import androidx.compose.foundation.background
@@ -95,7 +105,7 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
     ScreenFrame(title = Res.string.menu_face_training, onBack = onBack) {
         val item = state.item
         when {
-            state.phase == TrainingPhase.Asking && item != null -> Question(state, item, faces, controller, onFrame = { framing = item.photoId })
+            state.phase == TrainingPhase.Asking && item != null -> Question(state, item, services, faces, controller, onFrame = { framing = item.photoId })
             else -> Column(
                 Modifier.fillMaxSize().padding(EdgePadding),
                 Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -140,10 +150,22 @@ private val SampleSize = 76.dp
 private val SampleOverlap = 70.dp
 
 /** One group of faces and the ways to answer. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController, onFrame: () -> Unit) {
+private fun Question(state: TrainingState, item: TrainingItem, services: AppServices, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController, onFrame: () -> Unit) {
     var typed by remember(item.personId) { mutableStateOf("") }
     val canAnswer = !state.busy
+    // The names to choose from while typing.
+    var known by remember { mutableStateOf(emptyList<Person>()) }
+    LaunchedEffect(item.personId) {
+        (services.api.people(null) as? PeopleResult.Ok)?.let { page -> known = page.value.people.filter { it.name != null } }
+    }
+    // The keyboard takes half the screen: the field and Save are scrolled up above it, the names over them.
+    val answerInView = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+    LaunchedEffect(keyboard, typed) {
+        if (keyboard > 0) answerInView.bringIntoView()
+    }
     Column(Modifier.fillMaxSize()) {
     Column(
         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
@@ -198,7 +220,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
         Text(stringResource(Res.string.people_photos_count, item.photos), color = PhotoPackColors.Brown, modifier = TextSides)
 
         // The people that this group looks like: a tap on the name says yes, the cross says no.
-        if (item.suggestions.isNotEmpty()) {
+        if (typed.isBlank() && item.suggestions.isNotEmpty()) {
             FlowRow(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -210,22 +232,32 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             }
         }
 
-        NameField(
-            value = typed,
-            onValueChange = { typed = it },
-            label = Res.string.training_name_hint,
-            enabled = canAnswer,
-            onDone = { controller.name(typed) },
-            modifier = Modifier.widthIn(max = 420.dp),
-        )
-        PillButton(
-            Res.string.training_save,
-            onClick = { controller.name(typed) },
-            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-            enabled = canAnswer && typed.isNotBlank(),
-            saving = state.busy && state.saving,
-            kind = "face-name",
-        )
+        // While a name is typed, the known names that match it stand over the field instead.
+        if (typed.isNotBlank()) KnownNames(known.filter { it.name.orEmpty().holdsTyped(typed) }, faces, canAnswer, controller::name)
+
+        // The field and Save, which are kept above the keyboard.
+        Column(
+            Modifier.fillMaxWidth().bringIntoViewRequester(answerInView),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NameField(
+                value = typed,
+                onValueChange = { typed = it },
+                label = Res.string.training_name_hint,
+                enabled = canAnswer,
+                onDone = { controller.name(typed) },
+                modifier = Modifier.widthIn(max = 420.dp),
+            )
+            PillButton(
+                Res.string.training_save,
+                onClick = { controller.name(typed) },
+                modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                enabled = canAnswer && typed.isNotBlank(),
+                saving = state.busy && state.saving,
+                kind = "face-name",
+            )
+        }
         Row(
             Modifier.widthIn(max = 420.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -247,6 +279,20 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
             .clickable(enabled = canAnswer, role = Role.Button) { controller.ignorePerson() }
             .padding(vertical = 8.dp),
     )
+    }
+}
+
+/** The known names that match what is typed, one on each line with the person's face, as in Add person. */
+@Composable
+private fun KnownNames(matching: List<Person>, faces: FaceImageLoader<ImageBitmap>, enabled: Boolean, onPick: (String) -> Unit) {
+    if (matching.isEmpty()) return
+    Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
+        matching.forEach { person ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
+                FaceCircle(person.coverFaceId, faces, Modifier.size(NameHeight))
+                QuietTextPill(person.name.orEmpty(), { onPick(person.name.orEmpty()) }, Modifier.weight(1f), enabled = enabled, height = NameHeight)
+            }
+        }
     }
 }
 

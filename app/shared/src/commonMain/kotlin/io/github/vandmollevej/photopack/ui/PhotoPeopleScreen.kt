@@ -276,7 +276,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
                 }
             }
             // The suggestions are the names that hold what is typed.
-            val matching = known.filter { it.name.orEmpty().contains(name.trim(), ignoreCase = true) }
+            val matching = known.filter { it.name.orEmpty().holdsTyped(name) }
             // One name on each line; the list alone rolls.
             LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(EdgePadding / 2)) {
                 items(matching, key = { it.id }) { person ->
@@ -297,6 +297,10 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
       }
     }
 }
+
+/** Does the name hold what is typed? Spaces and capital letters do not count, so "annab" finds Anna B. */
+internal fun String.holdsTyped(typed: String): Boolean =
+    filterNot { it.isWhitespace() }.contains(typed.filterNot { it.isWhitespace() }, ignoreCase = true)
 
 private val PersonPillWidth = 120.dp
 private val PictureHeight = 360.dp

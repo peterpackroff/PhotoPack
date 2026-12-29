@@ -2071,6 +2071,9 @@ function streetMap(map, draft) {
 }
 
 // ---- people ----
+// Does the name hold what is typed? Spaces and capital letters do not count.
+const squash = (s) => s.replace(/\s+/g, '').toLowerCase();
+const holdsTyped = (name, typed) => squash(name).includes(squash(typed));
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
 async function showPeople() {
   closeLayer();
@@ -2263,6 +2266,19 @@ async function showTraining() {
   if (!item) { show(h('div.center', null, h('p', null, t('Nothing is left to ask about.')))); return; }
   const name = field(t('Name'));
   const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value }); await showTraining(); };
+  // While a name is typed, the known names that match it stand over the field instead of the suggestions.
+  const known = h('div.people-list');
+  known.style.cssText = 'display:none;flex:none;min-height:0;width:100%;max-width:420px';
+  let people = [];
+  const match = () => {
+    const typed = name.value.trim();
+    known.replaceChildren(...(typed ? people.filter((x) => holdsTyped(x.name, typed)).map((x) => h('button.person-row', { onclick: act(() => save(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), h('span.chip', null, x.name))) : []));
+    known.style.display = known.childElementCount ? 'flex' : 'none';
+    const sugs = name.parentElement?.querySelector('.sugs');
+    if (sugs) sugs.style.display = typed ? 'none' : '';
+  };
+  name.oninput = match;
+  name.onkeydown = (e) => { if (e.key === 'Enter') act(() => save(name.value.trim()))(); };
   show(h('div.center', null,
     h('div.faces', null, item.face_ids.map((id, i) => h('button.face', i === 0 && item.photo_id
       // The first face opens the whole photo, to point at or draw around the right face; the others are taken out.
@@ -2271,11 +2287,14 @@ async function showTraining() {
     item.suggestions.length ? h('div.sugs', null, item.suggestions.map((s) => h('div.sug', null,
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
       h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
+    known,
     name,
     h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
     h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
+  people = (await api('GET', 'people?limit=500')).items.filter((x) => x.name);
+  match();
 }
 
 // ---- albums ----
@@ -3290,7 +3309,7 @@ async function peopleOnPhoto(p, added) {
   };
   stage.onpointercancel = (e) => { panned = null; fingers.delete(e.pointerId); from = null; };
   // The suggestions are the names that hold what is typed.
-  const match = () => { const q = name.value.trim().toLowerCase(); for (const chip of known.children) chip.hidden = !chip.textContent.toLowerCase().includes(q); };
+  const match = () => { for (const chip of known.children) chip.hidden = !holdsTyped(chip.textContent, name.value); };
   name.oninput = match;
   name.onkeydown = (e) => { if (e.key === 'Enter') act(() => add(name.value))(); };
   holdPlace(img, p);
