@@ -854,6 +854,8 @@ type NameResult struct {
 // name (capital letters do not count), the two become one. Every face that was shown to the user is confirmed, and the
 // groups that look like the named person are joined with it.
 func (s *Service) Name(ctx context.Context, readable []string, user, personID, name string) (NameResult, error) {
+	// An answer is carried through also when the app goes away before the server is done learning from it.
+	ctx = context.WithoutCancel(ctx)
 	clean, err := cleanName(name)
 	if err != nil {
 		return NameResult{}, err
@@ -916,6 +918,7 @@ ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&other)
 
 // Merge makes two people one: the faces of from go to into, which keeps its name.
 func (s *Service) Merge(ctx context.Context, readable []string, user, from, into string) error {
+	ctx = context.WithoutCancel(ctx) // as in Name
 	if from == into {
 		return nil
 	}
