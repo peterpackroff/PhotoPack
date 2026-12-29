@@ -168,7 +168,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                     LazyVerticalGrid(
                         GridCells.Fixed(if (asList) 1 else 3),
                         Modifier.weight(1f).fillMaxWidth()
-                            .dragMarking(drag, list, marked, selecting = true, grid, bottomPadding = 0.dp) { marked = it },
+                            .dragMarking(drag, list, marked, selecting = true, grid, topCovered = 0.dp, bottomCovered = 0.dp) { marked = it },
                         state = grid,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -29,3 +29,14 @@ fun <T> markedByDrag(marked: Set<T>, ordered: List<T>, from: Int, to: Int, add: 
     val range = ordered.subList(minOf(from, to), maxOf(from, to) + 1)
     return if (add) marked + range else marked - range.toSet()
 }
+
+/**
+ * How fast a list scrolls under a dragging finger at [y], as a share of the full speed: nothing while the finger is farther
+ * than [edge] from both ends of what is seen ([top] to [bottom]), and gently faster the closer to an end it comes. Below
+ * zero is towards the top.
+ */
+fun dragScrollShare(y: Float, top: Float, bottom: Float, edge: Float): Float {
+    val up = ((top + edge - y) / edge).coerceIn(0f, 1f)
+    val down = ((y - (bottom - edge)) / edge).coerceIn(0f, 1f)
+    return down * down - up * up
+}

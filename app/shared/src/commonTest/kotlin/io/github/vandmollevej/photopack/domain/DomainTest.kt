@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.domain
 
+import io.github.vandmollevej.photopack.domain.dragScrollShare
 import io.github.vandmollevej.photopack.domain.markedByDrag
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -83,5 +84,17 @@ class DomainTest {
 
         assertEquals(setOf("p0", "p1", "p2", "p3"), markedByDrag(setOf("p0"), ids, 3, 1, add = true))
         assertEquals(setOf("p0"), markedByDrag(setOf("p0", "p1", "p2"), ids, 1, 3, add = false))
+    }
+
+    @Test
+    fun aDraggedFingerScrollsOnlyAtTheEdges() {
+        fun share(y: Float) = dragScrollShare(y, top = 100f, bottom = 900f, edge = 100f)
+        assertEquals(0f, share(200f))
+        assertEquals(0f, share(500f))
+        assertEquals(0f, share(800f))
+        assertEquals(0.25f, share(850f))
+        assertEquals(1f, share(950f))
+        assertEquals(-0.25f, share(150f))
+        assertEquals(-1f, share(0f))
     }
 }

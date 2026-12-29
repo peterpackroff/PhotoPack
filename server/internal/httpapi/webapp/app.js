@@ -1045,11 +1045,17 @@ function dragFollow() {
   }
   if (near && near !== drag.to) dragTo(near);
 }
-function dragScroll() {
+// Only within 72 px of an end of the list, gently faster the closer to it, at most 600 px a second, as in the app.
+function dragScroll(time) {
   const r = drag.main.getBoundingClientRect(), edge = 72, y = drag.at.clientY;
-  const up = (r.top + edge - y) / edge, down = (y - (r.bottom - edge)) / edge;
-  const move = up > 0 ? -18 * Math.min(up, 1) : down > 0 ? 18 * Math.min(down, 1) : 0;
-  if (move) { const was = drag.main.scrollTop; drag.main.scrollTop += move; if (drag.main.scrollTop !== was) dragFollow(); }
+  const share = (depth) => Math.min(Math.max(depth / edge, 0), 1) ** 2;
+  const seconds = drag.time ? Math.min((time - drag.time) / 1000, 1 / 30) : 0;
+  drag.time = time;
+  // What is less than a whole pixel is kept for the next frame, as scrollTop may drop it.
+  drag.rest = (drag.rest || 0) + 600 * seconds * (share(y - (r.bottom - edge)) - share(r.top + edge - y));
+  const move = Math.trunc(drag.rest);
+  drag.rest -= move;
+  if (move) { drag.main.scrollTop += move; dragFollow(); }
   drag.frame = requestAnimationFrame(dragScroll);
 }
 function dragMove(ev) {

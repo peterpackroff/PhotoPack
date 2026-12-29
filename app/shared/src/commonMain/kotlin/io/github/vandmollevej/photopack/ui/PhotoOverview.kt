@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import io.github.vandmollevej.photopack.domain.dragScrollShare
 import io.github.vandmollevej.photopack.domain.markedByDrag
 import kotlin.math.abs
 import io.github.vandmollevej.photopack.resources.Res
@@ -34,6 +35,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
@@ -184,13 +188,15 @@ fun PhotoOverview(
         if (mode == ViewMode.ActualSize) staggeredState.scrollToItem(index) else gridState.scrollToItem(index)
         onJumped()
     }
+    val homeArea = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
     val marking = Modifier.dragMarking(
         drag = drag,
         ordered = ordered,
         marked = selection.ids,
         selecting = tapSelects || selection.isSelecting,
         list = if (mode == ViewMode.ActualSize) staggeredState else gridState,
-        bottomPadding = bottomPadding,
+        topCovered = topPadding,
+        bottomCovered = homeArea,
         onMarked = { onSelectionChange(Selection(it)) },
     )
     Box(modifier.fillMaxSize()) {
@@ -421,9 +427,12 @@ private fun MarkCircle(marked: Boolean, modifier: Modifier) {
     }
 }
 
-/** How close to the top or the bottom a dragging finger makes the list scroll, and the most it scrolls in one frame. */
+/** How close to the top or the bottom a dragging finger makes the list scroll, and the most it scrolls in a second. */
 private val DragScrollEdge = 72.dp
-private val DragScrollStep = 18.dp
+private val DragScrollSpeed = 600.dp
+
+/** The longest a frame counts for, so that a late frame does not make the list jump. */
+private const val DragFrameSeconds = 1f / 30
 
 /** How much more up or down than sideways a finger may start and still be marking, not scrolling: about 60 degrees. */
 private const val DragSteepness = 1.7f
@@ -459,6 +468,8 @@ private class Stroke<T>(val from: Int, val before: Set<T>, val add: Boolean, var
  * marks everything from that picture to the one under it, in the order of [ordered]; so up or down takes whole rows. While
  * [selecting], a finger that sets off sideways or aslant on a picture does the same without being held; one that goes up or
  * down scrolls. Starting on a marked picture unmarks instead. Near the top or the bottom the [list] scrolls by itself.
+ * [topCovered] and [bottomCovered] are what lies over the list at its two ends, such as the header: the edges are inside
+ * them. The list's content padding is not that, as it can be nearly as high as the screen.
  */
 internal fun <T : Any> Modifier.dragMarking(
     drag: DragMarking<T>,
@@ -466,7 +477,8 @@ internal fun <T : Any> Modifier.dragMarking(
     marked: Set<T>,
     selecting: Boolean,
     list: ScrollableState,
-    bottomPadding: Dp,
+    topCovered: Dp,
+    bottomCovered: Dp,
     onMarked: (Set<T>) -> Unit,
 ): Modifier = composed {
     val items by rememberUpdatedState(ordered)
@@ -474,6 +486,8 @@ internal fun <T : Any> Modifier.dragMarking(
     val marking by rememberUpdatedState(selecting)
     val report by rememberUpdatedState(onMarked)
     val scrolls by rememberUpdatedState(list)
+    val above by rememberUpdatedState(topCovered)
+    val below by rememberUpdatedState(bottomCovered)
     var finger by remember { mutableStateOf<Offset?>(null) }
     var stroke by remember { mutableStateOf<Stroke<T>?>(null) }
     var height by remember { mutableStateOf(0) }
@@ -489,19 +503,19 @@ internal fun <T : Any> Modifier.dragMarking(
     val density = LocalDensity.current
     LaunchedEffect(finger != null) {
         val edge = with(density) { DragScrollEdge.toPx() }
-        val step = with(density) { DragScrollStep.toPx() }
-        val below = with(density) { bottomPadding.toPx() }
+        val speed = with(density) { DragScrollSpeed.toPx() }
+        var last = 0L
         while (finger != null) {
-            withFrameNanos {}
+            val time = withFrameNanos { it }
+            val seconds = if (last == 0L) 0f else ((time - last) / 1e9f).coerceAtMost(DragFrameSeconds)
+            last = time
             val at = finger ?: break
-            val up = (edge - at.y) / edge
-            val down = (at.y - (height - below - edge)) / edge
-            val move = when {
-                up > 0f -> -step * up.coerceAtMost(1f)
-                down > 0f -> step * down.coerceAtMost(1f)
-                else -> 0f
-            }
-            if (move != 0f && scrolls.scrollBy(move) != 0f) follow(at)
+            val top = with(density) { above.toPx() }
+            val bottom = height - with(density) { below.toPx() }
+            val move = speed * seconds * dragScrollShare(at.y, top, bottom, edge)
+            if (move != 0f) scrolls.scrollBy(move)
+            // Also when the list stands still: the rows may have moved since the finger last did.
+            follow(at)
         }
     }
     onGloballyPositioned {
