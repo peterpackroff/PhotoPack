@@ -246,6 +246,11 @@ The web page has own places as described above for the app: the same list, New p
 On the web the welcome (language, then the square "Get started" button) and three pages (upload; cache and people; recycle bin) are shown until the setup is done on the web or in the app (`setup_done` of `/api/v1/me`). The pages are full width, with "Set up later" and Next/Done in the bar.
 Files and whole folders can be dropped anywhere on the web page; folders become albums.
 
+## Long page titles (the owner, 2026-12-29; app and web)
+
+- The title of a person's page is the person's name, and the name does not stand a second time under it.
+- A title that does not fit on one line goes on two. One that is longer still is written smaller, as small as it takes, without breaking a word.
+
 ## Ticks, margins and dropdowns (the owner, 2026-12-29; app and web)
 
 - A tick box is never filled. Chosen is a thick brown tick inside the same thin frame.

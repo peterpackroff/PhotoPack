@@ -556,14 +556,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     )
                     TopFade(topGlass, statusTop)
                     Row(
-                        Modifier.align(Alignment.TopStart).padding(start = EdgePadding, top = statusTop),
+                        Modifier.align(Alignment.TopStart).fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, top = statusTop),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
-                        Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
-                    }
-                    Row(Modifier.align(Alignment.TopEnd).padding(end = EdgePadding, top = statusTop), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        PageTitle(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, Modifier.weight(1f))
                         // Only an album with folders in it has something to order.
                         if (inside.isNotEmpty()) {
                             SortButton(albumSortOpen) {

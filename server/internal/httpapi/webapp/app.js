@@ -726,7 +726,20 @@ function showSharedFolder() {
     ? h('div.squares', null, list.map((p, i) => h('button.ph', { title: p.name, onclick: act(() => openViewer(list, i)) }, lazy(thumb(p.id)))))
     : btn(t('Share'), () => showShares('mine'))));
 }
-const titleBar = (title, back, ...tools) => h('div.sub', null, h('div.tools', null, round('arrow_back', t('Back'), back), h('h2', null, title)), h('div.tools', null, tools, round('menu', t('Menu'), menuBox)));
+// The title of a page: one line, a long one two, and one that is longer still is written smaller, without breaking a word.
+function fitHeading(el) {
+  el.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(el).fontSize);
+  const tooBig = () => el.scrollWidth > el.clientWidth || el.offsetHeight > 2.5 * parseFloat(getComputedStyle(el).lineHeight);
+  while (size > 1 && tooBig()) el.style.fontSize = --size + 'px';
+}
+function heading(title) {
+  const el = h('h2', null, title);
+  let width = 0;
+  new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fitHeading(el); } }).observe(el);
+  return el;
+}
+const titleBar = (title, back, ...tools) => h('div.sub', null, h('div.tools', null, round('arrow_back', t('Back'), back), heading(title)), h('div.tools', null, tools, round('menu', t('Menu'), menuBox)));
 const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, round('menu', t('Menu'), menuBox)));
 
 // The row above the photos. The account stands alone at the far right and never moves.
@@ -1048,7 +1061,7 @@ function box(title, close, tools, ...body) {
   closeLayer();
   overlay.replaceChildren(h('div.veil.cover'), h('div.box', null,
     h('div.selhost', null, state.marked.size ? selectionBar() : null),
-    h('div.sub', null, h('div.tools', null, round('close', t('Close'), () => { state.marked.clear(); return close(); }), h('h2', null, title)), h('div.tools', null, tools)),
+    h('div.sub', null, h('div.tools', null, round('close', t('Close'), () => { state.marked.clear(); return close(); }), heading(title)), h('div.tools', null, tools)),
     ...body));
   dock(overlay.lastChild);
 }

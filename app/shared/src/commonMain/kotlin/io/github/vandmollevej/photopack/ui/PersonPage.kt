@@ -54,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
@@ -158,14 +157,13 @@ internal fun PersonPage(
         }
     }
 
-    ScreenFrame(title = Res.string.menu_people, onBack = onBack, action = buttons) {
+    ScreenFrame(title = Res.string.menu_people, name = name, onBack = onBack, action = buttons) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
-                Modifier.padding(horizontal = EdgePadding),
+                Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             ) {
-                Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (person.name != null) {
                     QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.width(RenameWidth))
                 }

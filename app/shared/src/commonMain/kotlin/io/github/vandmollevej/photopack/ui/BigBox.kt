@@ -67,7 +67,7 @@ internal fun BigBox(
             ) {
                 CircleButton(PeopleSymbols.Close, close, onClose)
                 // A long title wraps and leaves the buttons at the right their room.
-                Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge, modifier = if (header != null) Modifier.weight(1f) else Modifier)
+                PageTitle(title, Modifier.weight(1f))
                 header?.invoke()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
