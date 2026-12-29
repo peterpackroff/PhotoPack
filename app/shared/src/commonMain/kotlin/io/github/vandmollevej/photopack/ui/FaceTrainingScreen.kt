@@ -2,6 +2,12 @@ package io.github.vandmollevej.photopack.ui
 
 import io.github.vandmollevej.photopack.resources.viewer_add_person
 import io.github.vandmollevej.photopack.domain.Photo
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,6 +140,10 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
     }
 }
 
+/** The small faces of the group, and how far they reach up over the clearest face. */
+private val SampleSize = 76.dp
+private val SampleOverlap = 70.dp
+
 /** One group of faces and the ways to answer. */
 @Composable
 private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController, onFrame: () -> Unit) {
@@ -145,31 +155,48 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // The clearest face.
-        // A tap shows the whole photo, to point at or draw around the right face when there are two on the picture.
-        val frameLabel = stringResource(Res.string.viewer_add_person)
-        Box(
-            Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(0.7f)
-                .semantics { contentDescription = frameLabel }
-                .clickable(enabled = canAnswer && item.photoId != null, role = Role.Button, onClick = onFrame),
+        // The small faces lie in front of the lower part of the clearest face.
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(-SampleOverlap),
         ) {
-            FaceCircle(item.faceIds.firstOrNull(), faces, Modifier.fillMaxWidth())
-        }
-        // The other faces of the group, so the user sees that they are one person.
-        if (item.faceIds.size > 1) {
-            val takeOutLabel = stringResource(Res.string.training_take_out)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                item.faceIds.drop(1).forEach { id ->
-                    FaceCircle(
-                        id,
-                        faces,
-                        Modifier
-                            .size(PillHeight)
-                            .semantics { contentDescription = takeOutLabel }
-                            .clickable(enabled = canAnswer, role = Role.Button) { controller.takeOut(id) },
-                    )
+            // The clearest face.
+            // A tap shows the whole photo, to point at or draw around the right face when there are two on the picture.
+            val frameLabel = stringResource(Res.string.viewer_add_person)
+            Box(
+                Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth(0.7f)
+                    .semantics { contentDescription = frameLabel }
+                    .clickable(enabled = canAnswer && item.photoId != null, role = Role.Button, onClick = onFrame),
+            ) {
+                FaceCircle(item.faceIds.firstOrNull(), faces, Modifier.fillMaxWidth())
+            }
+            // The other faces of the group, so the user sees that they are one person. The cross says that a face is not.
+            if (item.faceIds.size > 1) {
+                val takeOutLabel = stringResource(Res.string.training_take_out)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item.faceIds.drop(1).forEach { id ->
+                        Box(
+                            Modifier
+                                .size(SampleSize)
+                                .semantics { contentDescription = takeOutLabel }
+                                .clickable(enabled = canAnswer, role = Role.Button) { controller.takeOut(id) },
+                        ) {
+                            FaceCircle(id, faces, Modifier.fillMaxSize().border(3.dp, Color.White, CircleShape))
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(PhotoPackColors.Cream)
+                                    .border(1.dp, PhotoPackColors.Edge, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(12.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
