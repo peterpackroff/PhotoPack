@@ -235,3 +235,11 @@ The web page has own places as described above for the app: the same list, New p
 
 On the web the welcome (language, then the square "Get started" button) and three pages (upload; cache and people; recycle bin) are shown until the setup is done on the web or in the app (`setup_done` of `/api/v1/me`). The pages are full width, with "Set up later" and Next/Done in the bar.
 Files and whole folders can be dropped anywhere on the web page; folders become albums.
+
+## Ticks, margins and dropdowns (the owner, 2026-12-29; app and web)
+
+- A tick box is never filled. Chosen is a thick brown tick inside the same thin frame.
+- Text, headings and tick boxes outside a pill start where the straight line of a pill begins (22 from its edge, both sides). Text inside a pill starts there too.
+- A dropdown has an arrow. Its open list is narrower than the field: its sides stand 22 inside it. The chosen line has a blue line round it. A field for a short value (GB, %) is half the width.
+- A narrow box as wide as its text is used only for what a button opens.
+- Settings has the group "Push messages": the reminder to transfer (every 3 days, only when photos are not backed up), a failed transfer, no connection, new photos in chosen folders, and a recycle bin that is almost full (on, 80 % of 5 GB).
