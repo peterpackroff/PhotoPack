@@ -106,7 +106,7 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
                 Alignment.CenterHorizontally,
             ) {
                 when (state.phase) {
-                    TrainingPhase.Loading -> ShowLoading()
+                    TrainingPhase.Loading -> SkeletonCell(round = true, name = true, modifier = Modifier.widthIn(max = 192.dp))
                     TrainingPhase.Asking -> Text(stringResource(Res.string.people_loading), color = PhotoPackColors.Brown)
                     TrainingPhase.Finished -> Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.Off -> Text(stringResource(Res.string.people_off), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)

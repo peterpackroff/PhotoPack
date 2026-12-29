@@ -8,7 +8,6 @@
     <string name="menu_sharing">Compartir</string>
     <string name="menu_shared_items">Elementos compartidos</string>
     <string name="menu_geotags">Geoetiquetas</string>
-    <string name="loading_content">Cargando contenido</string>
     <string name="geotags_loading">Cargando lugares…</string>
     <string name="geotags_nothing">Aún no hay fotos para ordenar por lugar.</string>
     <string name="places_new">Nuevo lugar</string>

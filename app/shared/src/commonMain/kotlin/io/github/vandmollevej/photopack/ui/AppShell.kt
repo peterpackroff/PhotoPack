@@ -249,20 +249,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         state.photos.filter { it.folderId in shared }
     }
     val albumsState by albums.state.collectAsState()
-    // The load bar. How many photos there are comes from the count by place; until it is here the bar only runs.
-    val fetching = state.phase == LibraryPhase.Loading || (state.phase == LibraryPhase.Ready && !state.complete)
-    var total by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(fetching) {
-        if (fetching) {
-            val places = services.api.places()
-            if (places is ApiResult.Ok) total = places.value.countries.sumOf { it.count } + (places.value.noPlace?.count ?: 0)
-        }
-    }
-    // Only on an empty screen: the bar never lies over pictures.
-    if (fetching && state.photos.isEmpty() && tab != FooterTool.Albums) {
-        val come = if (state.phase == LibraryPhase.Loading) 0 else state.photos.size
-        ShowLoading(total?.takeIf { it > 0 }?.let { (come.toFloat() / it).coerceAtMost(1f) })
-    }
     // The plus of an open album: the Upload button beside it, and where the plus is, so that the button can be put there.
     var uploadOpen by remember { mutableStateOf(false) }
     var plusAt by remember { mutableStateOf(Offset.Zero) }
@@ -444,6 +430,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         columns = view.columns,
                                     )
                                 }
+                            } else if (state.phase == LibraryPhase.Loading || (state.phase == LibraryPhase.Ready && !state.complete)) {
+                                SkeletonGrid(3, padding = PaddingValues(top = barHeight))
                             } else {
                                 LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(if (state.phase == LibraryPhase.Failed) Alignment.TopStart else Alignment.Center).padding(top = barHeight).padding(EdgePadding))
                             }
@@ -494,7 +482,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
-                        if (inside.isEmpty()) ShowLoading()
+                        if (inside.isEmpty()) SkeletonGrid(3, padding = PaddingValues(top = barHeight))
                     } else if (albumsState.photos.isEmpty() && inside.isEmpty()) {
                         Text(
                             stringResource(Res.string.album_empty),
@@ -507,7 +495,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     Box(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize()) {
                             if (albumsState.albums.isEmpty()) {
-                                NoAlbums(albumsState, albums::refresh, Modifier.padding(top = barHeight).padding(EdgePadding))
+                                if (albumsState.loading) {
+                                    SkeletonGrid(2, name = true, gap = 16.dp, padding = PaddingValues(start = EdgePadding, top = barHeight, end = EdgePadding))
+                                } else {
+                                    NoAlbums(albumsState, albums::refresh, Modifier.padding(top = barHeight).padding(EdgePadding))
+                                }
                             } else {
                                 AlbumGrid(
                                     albumsState.albums.topLevel().sortedFor(albumSort),
@@ -1141,7 +1133,7 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
     ) {
         val text = when {
             state.phase == LibraryPhase.Failed -> (state.problem ?: Problem.Unexpected).sentence()
-            state.phase == LibraryPhase.Loading || !state.complete -> null // The load bar says it.
+            state.phase == LibraryPhase.Loading || !state.complete -> null // The empty fields say it.
             state.folders.isEmpty() -> Res.string.library_no_folders
             else -> Res.string.library_empty
         }
@@ -1175,7 +1167,7 @@ private fun FailureMessage(text: StringResource, onRetry: () -> Unit, modifier: 
 private fun NoAlbums(state: AlbumsState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val problem = state.listFailure?.problem
     if (state.loading) {
-        ShowLoading()
+        SkeletonLines(modifier)
     } else if (problem != null) {
         FailureMessage(problem.sentence(), onRetry = onRetry, modifier = modifier)
     } else {

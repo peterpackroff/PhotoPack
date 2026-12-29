@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,7 +122,8 @@ private fun PeopleContent(
 ) {
     val centred = Modifier.fillMaxSize().padding(EdgePadding)
     when {
-        state.phase == PeoplePhase.Loading -> ShowLoading(state.fraction)
+        state.phase == PeoplePhase.Loading && state.people.isEmpty() ->
+            SkeletonGrid(3, round = true, name = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
         state.phase == PeoplePhase.NotSetUp -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_not_set_up) }
         state.phase == PeoplePhase.Off -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_off) }
         state.phase == PeoplePhase.Failed && state.people.isEmpty() ->
@@ -154,7 +156,7 @@ private fun PeopleGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(EdgePadding),
+        contentPadding = PaddingValues(EdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -186,5 +188,7 @@ private fun PeopleGrid(
                 )
             }
         }
+        // More people are on the way: their fields stand after those that have come.
+        if (state.phase == PeoplePhase.Loading) items(3) { SkeletonCell(round = true, name = true) }
     }
 }
