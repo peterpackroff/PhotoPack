@@ -28,6 +28,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,6 +113,8 @@ fun PhotoOverview(
     onJumped: () -> Unit = {},
     /** Full lines that stand above the photos and scroll with them, such as the albums inside an album. */
     top: List<@Composable () -> Unit> = emptyList(),
+    /** Each title stands in a dividing line, as in the photos of a place. */
+    ruledTitles: Boolean = false,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
@@ -181,7 +185,7 @@ fun PhotoOverview(
                     }
                     sections.forEach { section ->
                         if (section.key != OneRun) {
-                            item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key) }
+                            item(key = "header-${section.key}", span = StaggeredGridItemSpan.FullLine) { DayTitle(section.key, ruledTitles) }
                         }
                         items(section.photos, key = { it.id }) { cell(it) }
                     }
@@ -203,7 +207,7 @@ fun PhotoOverview(
                     }
                     sections.forEach { section ->
                         if (section.key != OneRun) {
-                            item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key) }
+                            item(key = "header-${section.key}", span = { GridItemSpan(maxLineSpan) }) { DayTitle(section.key, ruledTitles) }
                         }
                         gridItems(section.photos, key = { it.id }) { cell(it) }
                     }
@@ -245,7 +249,22 @@ private fun sectionTitle(key: String): String =
     if (key.length == 7) "${MonthNames[key.substring(5).toInt() - 1]} ${key.take(4)}" else key
 
 @Composable
-private fun DayTitle(day: String) {
+private fun DayTitle(day: String, ruled: Boolean = false) {
+    if (ruled) {
+        // The grid runs from the right; the line is drawn from the left, with the title near its right end.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.weight(1f).height(1.dp).background(PhotoPackColors.Edge))
+                Text(sectionTitle(day), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodyLarge)
+                Box(Modifier.size(width = 16.dp, height = 1.dp).background(PhotoPackColors.Edge))
+            }
+        }
+        return
+    }
     Text(
         sectionTitle(day),
         color = PhotoPackColors.Brown,
