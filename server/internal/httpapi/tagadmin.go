@@ -1,6 +1,6 @@
 package httpapi
 
-// The tags of all photos, for the administrators: the API and the window that DSM's web server shows at /photopack/tags.
+// The tags of all photos, for the administrators and those who may manage tags: the API and the window that DSM's web server shows at /photopack/tags.
 // Tags can be merged, renamed and deleted. Each is written into the files, one file at a time, and logged so that it can be
 // undone.
 
@@ -41,7 +41,7 @@ var tagsPolicy = func() string {
 		sum := sha256.Sum256([]byte(s))
 		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 	}
-	return "default-src 'none'; connect-src 'self'; img-src blob:; style-src " + hash(tagsPageCSS) + "; script-src " + hash(tagsPageJS) +
+	return "default-src 'none'; connect-src 'self'; img-src blob:; style-src " + hash(tagsPageCSS) + "; script-src " + hash(inlineScript(tagsPageJS)) +
 		"; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 }()
 
@@ -55,13 +55,20 @@ func (s *Server) tagAdminRoutes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 			"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>PhotoPack - Tags</title>\n<style>" +
-			tagsPageCSS + "</style>\n</head>\n<body>\n" + tagsPageHTML + "<script>" + tagsPageJS + "</script>\n</body>\n</html>\n"))
+			tagsPageCSS + "</style>\n</head>\n<body>\n" + tagsPageHTML + "<script>" + inlineScript(tagsPageJS) + "</script>\n</body>\n</html>\n"))
 	})
 	admin := func(h userHandler) http.HandlerFunc {
 		return s.withUser(func(w http.ResponseWriter, r *http.Request, u access.User) {
-			if requireAdmin(w, u) {
-				h(w, r, u)
+			allowed, err := s.permission(r.Context(), u)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, "could not check the rights")
+				return
 			}
+			if !allowed.ManageTags {
+				writeError(w, http.StatusForbidden, "you may not manage tags")
+				return
+			}
+			h(w, r, u)
 		})
 	}
 	mux.HandleFunc("GET /api/v1/admin/tags", admin(s.tagState))
@@ -102,6 +109,8 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 		writeError(w, http.StatusInternalServerError, "could not read the log")
 		return
 	}
+	// The log names files; who is not an administrator sees only their own changes.
+	runs = slices.DeleteFunc(runs, func(run store.TagRun) bool { return !ownRun(u, run) })
 	writeJSON(w, http.StatusOK, map[string]any{"tags": out, "runs": runs, "write_files": s.cfg.WriteFiles})
 }
 
@@ -303,10 +312,13 @@ func (s *Server) writeTagItem(ctx context.Context, runID string, it store.TagIte
 	return it
 }
 
-// tagRun finds a run. On failure it has already answered.
-func (s *Server) tagRun(w http.ResponseWriter, r *http.Request) (store.TagRun, []store.TagItem, bool) {
+// ownRun says whether the user may see and undo a run.
+func ownRun(u access.User, run store.TagRun) bool { return u.Admin || run.User == u.Name }
+
+// tagRun finds a run that the user may see. On failure it has already answered.
+func (s *Server) tagRun(w http.ResponseWriter, r *http.Request, u access.User) (store.TagRun, []store.TagItem, bool) {
 	run, err := s.deps.Store.TagRunByID(r.Context(), r.PathValue("id"))
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && !ownRun(u, run)) {
 		writeError(w, http.StatusNotFound, "not found")
 		return run, nil, false
 	}
@@ -328,8 +340,8 @@ type tagItemJSON struct {
 }
 
 // tagLog lists the photos of a run, those that failed first.
-func (s *Server) tagLog(w http.ResponseWriter, r *http.Request, _ access.User) {
-	_, items, ok := s.tagRun(w, r)
+func (s *Server) tagLog(w http.ResponseWriter, r *http.Request, u access.User) {
+	_, items, ok := s.tagRun(w, r, u)
 	if !ok {
 		return
 	}
@@ -369,7 +381,7 @@ func (s *Server) undoTags(w http.ResponseWriter, r *http.Request, u access.User)
 			s.tagMu.Unlock()
 		}
 	}()
-	run, all, ok := s.tagRun(w, r)
+	run, all, ok := s.tagRun(w, r, u)
 	if !ok {
 		return
 	}

@@ -20,9 +20,9 @@
     if (token) headers['X-SYNO-TOKEN'] = token;
     if (body) headers['Content-Type'] = 'application/json';
     const answer = await fetch(base + 'api/v1/' + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
-    if (answer.status === 401) { showLogin('Please log in again.'); throw new Error('Please log in again.'); }
+    if (answer.status === 401) { showLogin(t('Please log in again.')); throw new Error(t('Please log in again.')); }
     const data = answer.status === 204 ? {} : await answer.json();
-    if (!answer.ok) throw new Error(data.error || 'It could not be done.');
+    if (!answer.ok) throw new Error(data.error ? tError(data.error) : t('It could not be done.'));
     return data;
   }
 
@@ -41,7 +41,7 @@
     say(text || '');
   }
 
-  const loginErrors = { 400: 'Wrong user name or password.', 401: 'This account is disabled.', 402: 'This account may not log in.', 403: 'Enter the verification code.', 404: 'Wrong verification code.', 407: 'DSM has blocked this address.' };
+  const loginErrors = { 400: 'Wrong user name or password.', 401: 'This account is disabled.', 402: 'This account may not log in.', 403: 'Enter the verification code.', 404: 'Wrong verification code.', 407: 'This address is blocked.' };
 
   async function login() {
     const fields = { method: 'login', account: $('account').value, passwd: $('password').value, format: 'sid', enable_syno_token: 'yes' };
@@ -50,7 +50,7 @@
     if (!answer.success) {
       const code = answer.error && answer.error.code;
       if (code === 403 || code === 404) $('coderow').hidden = false;
-      throw new Error(loginErrors[code] || 'DSM did not accept the login.');
+      throw new Error(t(loginErrors[code] || 'Login failed.'));
     }
     sid = answer.data.sid;
     token = answer.data.synotoken || '';
@@ -67,7 +67,7 @@
     await dsm({ method: 'logout', _sid: old });
   }
 
-  const rights = ['create_places', 'edit_shared', 'create_tags'];
+  const rights = ['create_places', 'edit_shared', 'create_tags', 'manage_tags'];
 
   async function load() {
     const list = await api('GET', 'admin/permissions');
@@ -80,7 +80,7 @@
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = user[right];
-        box.setAttribute('aria-label', user.name + ': ' + right.replace('_', ' '));
+        box.setAttribute('aria-label', user.name + ': ' + t({ create_places: 'Create new places', edit_shared: 'Edit shared photos', create_tags: 'Create new tags', manage_tags: 'Manage tags' }[right]));
         row.insertCell().append(box);
         return box;
       });
@@ -88,7 +88,7 @@
         const change = { id: user.id };
         rights.forEach((right, i) => { change[right] = boxes[i].checked; });
         await api('PUT', 'admin/permissions', change);
-        say('Saved.');
+        say(t('Saved.'));
       })));
     }
   }

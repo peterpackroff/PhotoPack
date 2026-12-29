@@ -1,0 +1,3 @@
+NSCameraUsageDescription = "PhotoPack usa la cámara para hacer fotos.";
+NSPhotoLibraryUsageDescription = "PhotoPack sube tus fotos y solo las borra del teléfono si tú lo eliges.";
+NSLocalNetworkUsageDescription = "PhotoPack se conecta a través de la red doméstica.";

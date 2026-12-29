@@ -4,6 +4,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +59,17 @@ internal const val MAX_RADIUS = 50_000.0
 
 /** Where the map is: its middle and how far it is zoomed in (the zoom of web maps). */
 internal data class StreetView(val center: PlacePosition, val zoom: Double)
+
+/**
+ * A pin that is placed with the finger: a tap on the map puts it there ([onPlace]), it can be dragged ([onDrag]), and a
+ * tap on it asks about where it stands ([onTap]). Moving the map leaves it where it is on the earth.
+ */
+internal class MapPin(
+    val at: PlacePosition?,
+    val onPlace: (PlacePosition) -> Unit,
+    val onDrag: (PlacePosition) -> Unit,
+    val onTap: (PlacePosition) -> Unit,
+)
 
 private fun mercatorX(longitude: Double) = (longitude + 180) / 360
 
@@ -137,14 +149,16 @@ internal fun StreetMap(
     radius: Double,
     onRadius: (Double) -> Unit,
     modifier: Modifier = Modifier,
-    /** Without the circle and its knob the middle of the map is one point, marked with the pin. */
+    /** Without the circle and its knob. */
     circle: Boolean = true,
+    pin: MapPin? = null,
 ) {
     val tiles = remember { mutableStateMapOf<Triple<Int, Int, Int>, Tile>() }
     val now = rememberUpdatedState(view)
     val radiusNow = rememberUpdatedState(radius)
     val changeView = rememberUpdatedState(onView)
     val changeRadius = rememberUpdatedState(onRadius)
+    val pinNow = rememberUpdatedState(pin)
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.bodySmall.copy(color = PhotoPackColors.Brown)
     BoxWithConstraints(modifier.clipToBounds().background(PhotoPackColors.Cream)) {
@@ -173,8 +187,19 @@ internal fun StreetMap(
                 tiles[key] = tileOf(layers)
             }
         }
+        /** The place on the earth under a point of the map. */
+        fun under(point: Offset): PlacePosition {
+            val at = now.value
+            val pixels = worldPixels(at.zoom)
+            return position(
+                mercatorX(at.center.longitude) + (point.x - width / 2) / pixels,
+                mercatorY(at.center.latitude) + (point.y - height / 2) / pixels,
+            )
+        }
         Canvas(
             Modifier.fillMaxSize().pointerInput(width, height) {
+                detectTapGestures { pinNow.value?.onPlace?.invoke(under(it)) }
+            }.pointerInput(width, height) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     val at = now.value
                     val next = (at.zoom + ln(zoom.toDouble()) / ln(2.0)).coerceIn(MIN_ZOOM, MAX_ZOOM)
@@ -233,12 +258,31 @@ internal fun StreetMap(
             }
         }
         if (!circle) {
-            Icon(
-                Symbols.LocationOn,
-                contentDescription = null,
-                tint = PhotoPackColors.RoyalBlue,
-                modifier = Modifier.align(Alignment.Center).size(40.dp),
-            )
+            val placed = pin?.at ?: return@BoxWithConstraints
+            val x = (mercatorX(placed.longitude) * size - left).toFloat()
+            val y = (mercatorY(placed.latitude) * size - top).toFloat()
+            val reach = with(LocalDensity.current) { 22.dp.toPx() }
+            Box(
+                Modifier
+                    .offset { IntOffset((x - reach).roundToInt(), (y - reach).roundToInt()) }
+                    .size(44.dp)
+                    .pointerInput(width, height) {
+                        detectTapGestures { pinNow.value?.let { p -> p.at?.let(p.onTap) } }
+                    }
+                    .pointerInput(width, height) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            val held = pinNow.value?.at ?: return@detectDragGestures
+                            val pixels = worldPixels(now.value.zoom)
+                            pinNow.value?.onDrag?.invoke(
+                                position(mercatorX(held.longitude) + drag.x / pixels, mercatorY(held.latitude) + drag.y / pixels),
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Symbols.LocationOn, contentDescription = null, tint = PhotoPackColors.RoyalBlue, modifier = Modifier.size(40.dp))
+            }
             return@BoxWithConstraints
         }
         val circle = (radius / metresPerPixel(view)).toFloat()

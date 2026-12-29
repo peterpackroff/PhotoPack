@@ -47,7 +47,7 @@ data class PeopleStatus(
 )
 
 /** A named person that a group of faces looks like. */
-data class NameSuggestion(val personId: String, val name: String, val similarity: Double)
+data class NameSuggestion(val personId: String, val name: String, val similarity: Double, val coverFaceId: String? = null)
 
 /** A group of faces that nobody has named, to ask the user about: up to five of its faces, and who it may be. */
 data class TrainingItem(
@@ -135,6 +135,7 @@ private fun parseTraining(e: JsonElement): TrainingItem? {
             personId = so["person_id"].asText() ?: return@mapNotNull null,
             name = so["name"].asText().orEmpty(),
             similarity = (so["similarity"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+            coverFaceId = so["cover_face_id"].asText()?.ifEmpty { null },
         )
     }
     return TrainingItem(
@@ -187,6 +188,8 @@ private suspend fun <T> PhotoPackApi.peopleCall(
         if (status == 503 && message != null && message.contains("face recognition")) return PeopleResult.NotSetUp
         // 400, 403, 404 and 409 with a sentence are PhotoPack saying no to this request.
         if (message != null && status in listOf(400, 403, 404, 409)) return PeopleResult.Failed(Problem.Unexpected, message)
+        // PhotoPack has answered before, so an unknown path means that it is older than the app.
+        if (status == 404) return PeopleResult.Failed(Problem.ServerVersion)
         return PeopleResult.Failed(problemForStatus(status) ?: Problem.Unexpected)
     }
     return read(json)?.let { PeopleResult.Ok(it) } ?: PeopleResult.Failed(Problem.ServerVersion)
@@ -200,11 +203,11 @@ suspend fun PhotoPackApi.peopleStatus(): PeopleResult<PeopleStatus> =
  * One page of people: the people with a name first, then groups of faces that nobody has named and that hold at least
  * [minPhotos] photos. [cursor] is the `nextCursor` of the page before.
  */
-suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: Int = 3): PeopleResult<PeoplePage> =
+suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: Int? = null): PeopleResult<PeoplePage> =
     peopleCall(
         HttpMethod.Get,
         "/people",
-        listOfNotNull("limit" to limit.toString(), "min_photos" to minPhotos.toString(), cursor?.let { "cursor" to it }),
+        listOfNotNull("limit" to limit.toString(), minPhotos?.let { "min_photos" to it.toString() }, cursor?.let { "cursor" to it }),
     ) { e ->
         val o = e as? JsonObject ?: return@peopleCall null
         val items = o["items"] as? JsonArray ?: return@peopleCall null
@@ -305,9 +308,23 @@ suspend fun PhotoPackApi.answerFace(faceId: String, personId: String, yes: Boole
         },
     ) { }
 
-/** Takes back the choices that this user has made about people. */
-suspend fun PhotoPackApi.resetPeopleChoices(): PeopleResult<Unit> =
-    peopleCall(HttpMethod.Delete, "/people/choices") { }
+/** The number of photos a group must be in before it is shown or asked about, as this user has chosen it. */
+suspend fun PhotoPackApi.minPhotos(): PeopleResult<Int> =
+    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("min_photos").asText()?.toIntOrNull() }
+
+/** Whether only faces seen from the front are suggested to this user. */
+suspend fun PhotoPackApi.frontOnly(): PeopleResult<Boolean> =
+    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("front_only").asText()?.toBooleanStrictOrNull() }
+
+suspend fun PhotoPackApi.setFrontOnly(on: Boolean): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Put, "/people/preferences", body = buildJsonObject { put("front_only", JsonPrimitive(on)) }) { }
+
+suspend fun PhotoPackApi.setMinPhotos(number: Int): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Put, "/people/preferences", body = buildJsonObject { put("min_photos", JsonPrimitive(number)) }) { }
+
+/** Takes back the choices that this user has made about one person. */
+suspend fun PhotoPackApi.resetPersonChoices(personId: String): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Delete, "/people/${personId.encodeURLPathPart()}/choices") { }
 
 /** Says that this is not a face. */
 suspend fun PhotoPackApi.ignoreFace(faceId: String): PeopleResult<Unit> =

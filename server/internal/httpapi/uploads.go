@@ -38,7 +38,7 @@ type Trash interface {
 const (
 	maxCheckedNames = 200
 	maxDeleted      = 500
-	noRecycleBin    = "the shared folder has no recycle bin: in DSM, turn on the recycle bin of the shared folder first"
+	noRecycleBin    = "this folder has no recycle bin. Ask the person who set up your server to turn it on first"
 )
 
 func (s *Server) uploadRoutes(mux *http.ServeMux) {
@@ -440,11 +440,15 @@ func (s *Server) trashFile(ctx context.Context, u access.User, f store.Folder, n
 	paths := []string{path.Join(f.RootPath, name)}
 	id := indexer.ID(f.ID, name)
 	video := ""
-	if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && p.RelPath == name && p.VideoPath != "" {
-		video = p.VideoPath
-		paths = append(paths, path.Join(f.RootPath, video))
+	var taken time.Time
+	if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && p.RelPath == name {
+		taken = p.TakenAt
+		if p.VideoPath != "" {
+			video = p.VideoPath
+			paths = append(paths, path.Join(f.RootPath, video))
+		}
 	}
-	deleted := deletionOf(u, f, name, video)
+	deleted := deletionOf(u, f, name, video, taken)
 	if err := s.deps.Trash.Trash(ctx, u, paths); err != nil {
 		return err
 	}
@@ -457,7 +461,7 @@ func writeTrashError(w http.ResponseWriter, err error) {
 	case errors.Is(err, access.ErrNoRecycleBin):
 		writeError(w, http.StatusConflict, noRecycleBin)
 	case errors.Is(err, access.ErrForbidden):
-		writeError(w, http.StatusForbidden, "DSM does not let you delete this")
+		writeError(w, http.StatusForbidden, "you are not allowed to delete this")
 	default:
 		log.Printf("upload: could not delete: %v", err)
 		writeError(w, http.StatusInternalServerError, "could not delete the file")
@@ -535,7 +539,7 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 	if p.VideoPath != "" {
 		paths = append(paths, path.Join(f.RootPath, p.VideoPath))
 	}
-	deleted := deletionOf(u, f, p.RelPath, p.VideoPath)
+	deleted := deletionOf(u, f, p.RelPath, p.VideoPath, p.TakenAt)
 	switch err := s.deps.Trash.Trash(ctx, u, paths); {
 	case errors.Is(err, access.ErrNoRecycleBin):
 		return "no recycle bin"

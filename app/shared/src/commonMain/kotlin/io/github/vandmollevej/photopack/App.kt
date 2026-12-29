@@ -2,10 +2,24 @@ package io.github.vandmollevej.photopack
 
 import io.github.vandmollevej.photopack.ui.LoadFrame
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.vandmollevej.photopack.domain.Route
+import io.github.vandmollevej.photopack.i18n.AppLanguage
+import io.github.vandmollevej.photopack.i18n.LanguageChoice
+import io.github.vandmollevej.photopack.i18n.LanguageKey
+import io.github.vandmollevej.photopack.i18n.LocalLanguage
+import io.github.vandmollevej.photopack.i18n.WithLocale
+import io.github.vandmollevej.photopack.i18n.deviceLanguage
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.vandmollevej.photopack.ui.FaceGate
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
@@ -51,10 +65,27 @@ fun App(secureStore: SecureStore) {
         val folder = rememberCacheFolder()
         val cache = remember(secureStore, folder) { CacheController(secureStore, FolderFileStore(folder)) }
         val state by controller.state.collectAsState()
+        // The language: the one of the phone until the user chooses another one.
+        var language by remember(secureStore) {
+            mutableStateOf(AppLanguage.of(secureStore.read(LanguageKey) ?: deviceLanguage()).also(AppLanguage::use))
+        }
+        // Set when the language was just chosen in Settings, so that the app comes back to them.
+        var reopen by remember { mutableStateOf<Route?>(null) }
+        val choice = LanguageChoice(language) { next ->
+            if (next != language) {
+                secureStore.write(LanguageKey, next.code)
+                AppLanguage.use(next)
+                reopen = Route.Settings
+                language = next
+            }
+        }
         val photoLibrary = rememberPhotoLibrary()
         val dataFolder = rememberDataFolder()
         val ledger = remember(dataFolder) { ledgerIn(dataFolder) }
 
+        // Whoever has just typed the password is not asked for Face ID too.
+        var typed by remember { mutableStateOf(false) }
+        if (state.phase == LoginPhase.Form) typed = true
         val session = state.session
         if (state.phase == LoginPhase.LoggedIn && session != null) {
             // A new login (the first, or after DSM has ended the old one) is a new session, and so a new library.
@@ -94,20 +125,34 @@ fun App(secureStore: SecureStore) {
             val services = remember(api, library, thumbnails, albums, sync) {
                 AppServices(api, library, thumbnails, albums, secureStore, cache, sync, places)
             }
-            LoadFrame {
-                AppShell(
-                    services = services,
-                    onLogout = {
-                        // What one person has seen is not left on the phone for the next.
-                        scope.launch { cache.clear() }
-                        places.clear()
-                        sync.forget()
-                        controller.logout()
-                    },
-                )
+            val logOut: () -> Unit = {
+                // What one person has seen is not left on the phone for the next.
+                scope.launch { cache.clear() }
+                places.clear()
+                sync.forget()
+                controller.logout()
+            }
+            // Kept outside the language: a change of it must not lock the app.
+            val locked = remember { mutableStateOf(!typed) }
+            Translated(choice) {
+                FaceGate(sync, locked, onOtherAccount = logOut) {
+                    LoadFrame { AppShell(services = services, startRoute = reopen, onLogout = logOut) }
+                }
             }
         } else {
-            LoginScreen(state, onChange = controller::update, onSubmit = controller::submit)
+            Translated(choice) {
+                LoginScreen(state, onChange = controller::update, onSubmit = controller::submit)
+            }
+        }
+    }
+}
+
+/** Draws [content] again from the start in the language of [choice]. */
+@Composable
+private fun Translated(choice: LanguageChoice, content: @Composable () -> Unit) {
+    WithLocale(choice.current.code) {
+        CompositionLocalProvider(LocalLanguage provides choice) {
+            key(choice.current) { content() }
         }
     }
 }

@@ -62,11 +62,13 @@ private const val ThumbRetries = 3
 /** The square thumbnail of a photo, on the edge colour until it has come (or for good, when there is none). */
 @Composable
 internal fun Thumb(photoId: String?, thumbnails: ThumbnailLoader<ImageBitmap>, modifier: Modifier) {
+    var answered by remember(photoId) { mutableStateOf(false) }
     val image by produceState<ImageBitmap?>(initialValue = null, photoId, thumbnails) {
         value = photoId?.let { thumbnails.load(it, ThumbSize.Medium, ThumbFit.Square) }
         // A request can fail while the server is busy making thumbnails, so it is asked again. A picture that does not
         // exist is remembered by the loader, and asking for it again costs nothing.
         var wait = 2_000L
+        answered = true
         repeat(ThumbRetries) {
             if (value != null || photoId == null) return@produceState
             delay(wait)
@@ -74,7 +76,7 @@ internal fun Thumb(photoId: String?, thumbnails: ThumbnailLoader<ImageBitmap>, m
             value = thumbnails.load(photoId, ThumbSize.Medium, ThumbFit.Square)
         }
     }
-    Box(modifier.background(PhotoPackColors.Edge)) {
+    Box(modifier.background(PhotoPackColors.Edge).loadingGradient(photoId != null && !answered && image == null)) {
         image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
     }
 }
@@ -126,13 +128,30 @@ internal fun AlbumGrid(
                 AlbumTile(album, thumbnails, Modifier.clickable(role = Role.Button) { onOpen(album) }, label(album))
             }
         }
-        ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(bottom = contentPadding.calculateBottomPadding()))
+        ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()))
     }
 }
 
+/** The albums of [AlbumGrid] as rows of two, for a list that goes on with photos under them. */
+internal fun albumRows(albums: List<Album>, thumbnails: ThumbnailLoader<ImageBitmap>, onOpen: (Album) -> Unit): List<@Composable () -> Unit> =
+    albums.chunked(2).map { pair ->
+        @Composable {
+            // The grid of photos keeps 8 dp to each side and 4 dp between rows; the albums keep what [AlbumGrid] has.
+            Row(
+                Modifier.fillMaxWidth().padding(start = EdgePadding - 8.dp, end = EdgePadding - 8.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                pair.forEach { album ->
+                    AlbumTile(album, thumbnails, Modifier.weight(1f).clickable(role = Role.Button) { onOpen(album) })
+                }
+                if (pair.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+    }
+
 /** A thumb at the right edge that shows how far down the list is, and can be dragged to move fast through it. */
 @Composable
-private fun ScrollBar(state: LazyGridState, modifier: Modifier) {
+internal fun ScrollBar(state: LazyGridState, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopEnd) {
         val total = state.layoutInfo.totalItemsCount

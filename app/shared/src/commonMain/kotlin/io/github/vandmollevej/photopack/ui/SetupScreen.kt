@@ -86,13 +86,13 @@ import androidx.compose.ui.draw.clip
 // The layout is the owner's (see docs/DESIGN.md): a box like the other boxes, with the page number, the bold intro and a
 // couple of questions, all at the left. Under the box a fixed line with "Set up later" (plain text) and Next.
 
-private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove }
+private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face }
 
 private val Pages = listOf(
     listOf(Step.Folder, Step.Upload),
     listOf(Step.Screenshots, Step.Network),
     listOf(Step.Live, Step.Video, Step.Name, Step.Conflicts),
-    listOf(Step.Remove),
+    listOf(Step.Remove, Step.Face),
 )
 
 private val Titles = listOf(
@@ -169,6 +169,7 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Live -> LiveChoice(settings, sync::choose)
                             Step.Video -> VideoChoice(settings, sync::choose)
                             Step.Conflicts -> ConflictRows(settings, sync::choose)
+                            Step.Face -> FaceChoice(settings, sync::choose)
                             Step.Remove -> {
                                 RemoveChoice(sync.library, settings, sync::choose)
                                 CacheChoice(services.cache)
@@ -228,6 +229,8 @@ private fun Welcome(onStart: () -> Unit) {
             Text(stringResource(Res.string.welcome_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
             Text(stringResource(Res.string.welcome_what), color = PhotoPackColors.Brown)
             Text(stringResource(Res.string.welcome_safe), color = PhotoPackColors.Brown)
+            // The first thing to choose.
+            LanguagePicker()
             // The one square button of the app, with more air above it than between the lines.
             Text(
                 stringResource(Res.string.welcome_start),

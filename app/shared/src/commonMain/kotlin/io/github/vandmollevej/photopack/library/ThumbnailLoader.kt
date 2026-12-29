@@ -128,9 +128,9 @@ class ThumbnailLoader<T : Any>(
             // The newest stays even when it alone is over the budget.
             while (used > budgetBytes && entries.size > 1) {
                 val oldest = entries.entries.iterator()
-                val gone = oldest.next()
+                // Read before removing: on the iPhone the entry cannot be read afterwards, and the app stops.
+                used -= oldest.next().value.weight
                 oldest.remove()
-                used -= gone.value.weight
             }
         }
     }

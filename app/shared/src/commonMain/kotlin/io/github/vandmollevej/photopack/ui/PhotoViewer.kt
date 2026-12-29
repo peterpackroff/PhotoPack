@@ -63,12 +63,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.Photo
@@ -78,7 +80,6 @@ import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.back
-import io.github.vandmollevej.photopack.resources.library_loading
 import io.github.vandmollevej.photopack.resources.photo_not_shown
 import io.github.vandmollevej.photopack.resources.viewer_add_person
 import io.github.vandmollevej.photopack.resources.viewer_crop
@@ -122,10 +123,13 @@ data class ViewerActions(
 
 // The layout is that of the iPhone's own Photos viewer, in the app's colours, with the owner's changes: taller thumbnails
 // at the bottom, the place as plain text with a pin just above the picture, and the LIVE button on the picture itself.
-private val ThumbWidth = CircleSize
-private val ThumbHeight = CircleSize + EdgePadding
+private val ThumbWidth = 48.dp
+private val ThumbHeight = ThumbWidth + EdgePadding
 private val ThumbGap = 2.dp
 private val CurrentThumbGap = EdgePadding / 2
+private val CurrentThumbWidth = 60.dp
+private val CurrentThumbHeight = 80.dp
+private val CurrentThumbFrame = 3.dp
 private val SmallIconSize = 18.dp
 private const val MaxZoom = 5f
 
@@ -172,7 +176,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
 
     Column(
         Modifier
-            .swipeBack(onBack)
+            .then(if (zoomed) Modifier else Modifier.swipeBack(onBack))
             .fillMaxSize()
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
@@ -211,14 +215,15 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
         }
         if (details) {
             PhotoDetailsList(photo, services, actions, Modifier.weight(1f - PictureShare).fillMaxWidth())
-        } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding / 2)) {
+        } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding)) {
             // Room at both ends, so that also the first and the last thumbnail can stand in the middle.
-            val side = ((maxWidth - ThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
+            val side = ((maxWidth - CurrentThumbWidth - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
             LazyRow(
                 state = strip,
                 reverseLayout = true,
                 contentPadding = PaddingValues(horizontal = side),
-                modifier = Modifier.fillMaxWidth().height(ThumbHeight),
+                modifier = Modifier.fillMaxWidth().height(CurrentThumbHeight),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 itemsIndexed(list, key = { _, item -> item.id }) { index, item ->
                     StripThumb(item, selected = item.id == photo.id, services = services) {
@@ -327,20 +332,20 @@ private fun PillIcon(icon: ImageVector, label: String, selected: Boolean = false
 
 @Composable
 private fun StripThumb(photo: Photo, selected: Boolean, services: AppServices, onClick: () -> Unit) {
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
-        value = services.thumbnails.load(photo.id, ThumbSize.Small, ThumbFit.Square, photo.turn)
-    }
+    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Small, ThumbFit.Square, photo.turn) }
     Box(
         Modifier
             .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
-            .width(ThumbWidth)
-            .height(ThumbHeight)
+            .width(if (selected) CurrentThumbWidth else ThumbWidth)
+            .height(if (selected) CurrentThumbHeight else ThumbHeight)
             .background(PhotoPackColors.Edge)
+            .loadingGradient(picture.loading)
+            .then(if (selected) Modifier.border(CurrentThumbFrame, PhotoPackColors.RoyalBlue) else Modifier)
             .semantics { this.selected = selected }
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        val bitmap = image
+        val bitmap = picture.image
         if (bitmap != null) {
             Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else if (photo.kind == MediaKind.Video) {
@@ -361,11 +366,7 @@ private fun Page(
     screenshotTag: Boolean,
 ) {
     // Loading until the server has answered; after that a missing picture is said, so the screen is never just empty.
-    var loading by remember(photo.id) { mutableStateOf(true) }
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
-        value = services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
-        loading = false
-    }
+    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn) }
     val video = photo.kind == MediaKind.Video
     val live = photo.kind == MediaKind.Live
     var started by remember(photo.id) { mutableStateOf(false) } // the play button or a tap on LIVE
@@ -374,6 +375,7 @@ private fun Page(
     var failed by remember(photo.id) { mutableStateOf(false) }
     var scale by remember(photo.id) { mutableStateOf(1f) }
     var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
+    var pictureSize by remember(photo.id) { mutableStateOf(IntSize.Zero) }
 
     LaunchedEffect(current) {
         if (!current) {
@@ -397,7 +399,53 @@ private fun Page(
         }
     }
 
-    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = PictureAlignment) {
+    // The gestures are on the whole page: a zoomed picture covers more than its own box, and must be zoomed out from
+    // anywhere on it.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .pointerInput(photo.id) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var moved = Offset.Zero
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        // Only a picture can be zoomed: the text shown while it loads keeps its size.
+                        if ((picture.image != null || video) && (fingers >= 2 || scale > 1f)) {
+                            val pan = event.calculatePan()
+                            moved += pan
+                            // A finger that rests on a zoomed picture is left to the hold that plays it.
+                            if (fingers >= 2 || moved.getDistance() > viewConfiguration.touchSlop) {
+                                scale = (scale * event.calculateZoom()).coerceIn(1f, MaxZoom)
+                                val x = pictureSize.width * (scale - 1f) / 2f
+                                val y = pictureSize.height * (scale - 1f) / 2f
+                                offset = Offset((offset.x + pan.x).coerceIn(-x, x), (offset.y + pan.y).coerceIn(-y, y))
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(photo.id) {
+                detectTapGestures(
+                    onPress = {
+                        tryAwaitRelease()
+                        held = false
+                    },
+                    onLongPress = { if (video || live) held = true },
+                    onDoubleTap = {
+                        if (picture.image != null || video) {
+                            scale = if (scale > 1f) 1f else 2f
+                            offset = Offset.Zero
+                        }
+                    },
+                    onTap = { if (video && started) paused = !paused },
+                )
+            },
+        contentAlignment = PictureAlignment,
+    ) {
         if (screenshotTag) {
             Text(
                 stringResource(Res.string.details_screenshot),
@@ -429,7 +477,7 @@ private fun Page(
                 }
             }
             // The box has the shape of the picture, so that the place and the LIVE button sit right on its edges.
-            val bitmap = image
+            val bitmap = picture.image
             val ratio = when {
                 photo.width > 0 && photo.height > 0 -> photo.width.toFloat() / photo.height
                 bitmap != null && bitmap.height > 0 -> bitmap.width.toFloat() / bitmap.height
@@ -438,54 +486,20 @@ private fun Page(
             val shape = if (ratio != null) Modifier.weight(1f, fill = false).aspectRatio(ratio) else Modifier.weight(1f).fillMaxWidth()
             Box(
                 shape
-                    .pointerInput(photo.id) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            var moved = Offset.Zero
-                            do {
-                                val event = awaitPointerEvent()
-                                val fingers = event.changes.count { it.pressed }
-                                if (fingers >= 2 || scale > 1f) {
-                                    val pan = event.calculatePan()
-                                    moved += pan
-                                    // A finger that rests on a zoomed picture is left to the hold that plays it.
-                                    if (fingers >= 2 || moved.getDistance() > viewConfiguration.touchSlop) {
-                                        scale = (scale * event.calculateZoom()).coerceIn(1f, MaxZoom)
-                                        val x = size.width * (scale - 1f) / 2f
-                                        val y = size.height * (scale - 1f) / 2f
-                                        offset = Offset((offset.x + pan.x * scale).coerceIn(-x, x), (offset.y + pan.y * scale).coerceIn(-y, y))
-                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                    }
-                                }
-                            } while (event.changes.any { it.pressed })
-                        }
-                    }
-                    .pointerInput(photo.id) {
-                        detectTapGestures(
-                            onPress = {
-                                tryAwaitRelease()
-                                held = false
-                            },
-                            onLongPress = { if (video || live) held = true },
-                            onDoubleTap = {
-                                scale = if (scale > 1f) 1f else 2f
-                                offset = Offset.Zero
-                            },
-                            onTap = { if (video && started) paused = !paused },
-                        )
-                    }
+                    .onSizeChanged { pictureSize = it }
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                         translationX = offset.x
                         translationY = offset.y
-                    },
+                    }
+                    .loadingGradient(picture.loading),
                 contentAlignment = Alignment.Center,
             ) {
                 if (bitmap != null) {
                     Image(bitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-                } else if (!video) {
-                    Note(stringResource(if (loading) Res.string.library_loading else Res.string.photo_not_shown))
+                } else if (!video && !picture.loading) {
+                    Note(stringResource(Res.string.photo_not_shown))
                 }
                 val from = source
                 if (wantsVideo && from != null && !failed) {

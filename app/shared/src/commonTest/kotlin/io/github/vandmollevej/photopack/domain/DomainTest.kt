@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.domain
 
+import io.github.vandmollevej.photopack.domain.markedByDrag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -79,5 +80,8 @@ class DomainTest {
         assertEquals(setOf("p1", "p2", "p3", "p4"), selection.ids)
         assertEquals(emptySet(), selection.clear().ids)
         assertEquals(Selection(), Selection().selectRange(emptyList(), 0, 5))
+
+        assertEquals(setOf("p0", "p1", "p2", "p3"), markedByDrag(setOf("p0"), ids, 3, 1, add = true))
+        assertEquals(setOf("p0"), markedByDrag(setOf("p0", "p1", "p2"), ids, 1, 3, add = false))
     }
 }
