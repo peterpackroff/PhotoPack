@@ -493,6 +493,18 @@ internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, l
 /** How much room the pictures that are kept for showing may take, and how many of the newest are kept ready. */
 @Composable
 internal fun CacheChoice(cache: CacheController) {
+    CacheSizeChoice(cache)
+    val settings by cache.settings.collectAsState()
+    val scope = rememberCoroutineScope()
+    val off = stringResource(Res.string.settings_off)
+    LimitChoice(Res.string.settings_newest, CacheSettings.NEWEST_CHOICES, settings.newest, { if (it == 0) off else it.toString() }) {
+        scope.launch { cache.choose(settings.copy(newest = it)) }
+    }
+}
+
+/** How much room the pictures kept on the phone may take. */
+@Composable
+internal fun CacheSizeChoice(cache: CacheController) {
     val settings by cache.settings.collectAsState()
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
@@ -522,10 +534,6 @@ internal fun CacheChoice(cache: CacheController) {
                 }
             }
         }
-    }
-    val off = stringResource(Res.string.settings_off)
-    LimitChoice(Res.string.settings_newest, CacheSettings.NEWEST_CHOICES, settings.newest, { if (it == 0) off else it.toString() }) {
-        scope.launch { cache.choose(settings.copy(newest = it)) }
     }
 }
 

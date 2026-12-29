@@ -50,6 +50,12 @@ func (s *Server) models() modelsJSON {
 
 func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/people", s.withPeople(s.peopleList))
+	mux.HandleFunc("GET /api/v1/people-groups", s.withPeople(s.groupList))
+	mux.HandleFunc("POST /api/v1/people-groups", s.withPeople(s.groupCreate))
+	mux.HandleFunc("POST /api/v1/people-groups/{id}/name", s.withPeople(s.groupRename))
+	mux.HandleFunc("DELETE /api/v1/people-groups/{id}", s.withPeople(s.groupDelete))
+	mux.HandleFunc("PUT /api/v1/people-groups/{id}/people/{person}", s.withPeople(s.groupAdd))
+	mux.HandleFunc("DELETE /api/v1/people-groups/{id}/people/{person}", s.withPeople(s.groupRemove))
 	mux.HandleFunc("GET /api/v1/people/status", s.withPeople(s.peopleStatus))
 	mux.HandleFunc("GET /api/v1/people/training/next", s.withPeople(s.trainingNext))
 	mux.HandleFunc("GET /api/v1/people/{id}", s.withPeople(s.personOne))
@@ -876,4 +882,84 @@ func (s *Server) photoExists(ctx context.Context, id string) bool {
 	}
 	file.Close()
 	return true
+}
+
+type groupJSON struct {
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	Mine      bool         `json:"mine"`
+	OwnerName string       `json:"owner_name"`
+	People    []personJSON `json:"people"`
+}
+
+func (s *Server) groupList(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	visible, err := s.visibleFolders(r, u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
+	var shared []string
+	for _, f := range visible {
+		if f.Kind == "shared" {
+			shared = append(shared, f.ID)
+		}
+	}
+	groups, err := s.deps.People.Groups(r.Context(), u.ID, readable, shared)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list groups")
+		return
+	}
+	out := make([]groupJSON, len(groups))
+	for i, g := range groups {
+		out[i] = groupJSON{ID: g.ID, Name: g.Name, Mine: g.Mine, OwnerName: g.OwnerName, People: make([]personJSON, len(g.People))}
+		for j, p := range g.People {
+			out[i].People[j] = toPersonJSON(p)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request, u access.User, _ []string) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id, err := s.deps.People.CreateGroup(r.Context(), u.ID, u.Name, req.Name)
+	if err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id})
+}
+
+func (s *Server) groupRename(w http.ResponseWriter, r *http.Request, u access.User, _ []string) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	s.groupDone(w, s.deps.People.RenameGroup(r.Context(), u.ID, r.PathValue("id"), req.Name))
+}
+
+func (s *Server) groupDelete(w http.ResponseWriter, r *http.Request, u access.User, _ []string) {
+	s.groupDone(w, s.deps.People.DeleteGroup(r.Context(), u.ID, r.PathValue("id")))
+}
+
+func (s *Server) groupAdd(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	s.groupDone(w, s.deps.People.SetMember(r.Context(), u.ID, readable, r.PathValue("id"), r.PathValue("person"), true))
+}
+
+func (s *Server) groupRemove(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	s.groupDone(w, s.deps.People.SetMember(r.Context(), u.ID, readable, r.PathValue("id"), r.PathValue("person"), false))
+}
+
+func (s *Server) groupDone(w http.ResponseWriter, err error) {
+	if err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{})
 }

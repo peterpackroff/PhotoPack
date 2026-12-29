@@ -66,7 +66,7 @@ sealed interface ApiResult<out T> {
     data class Failed(val problem: Problem) : ApiResult<Nothing>
 }
 
-enum class ThumbSize(val wire: String) { Small("small"), Medium("medium"), Large("large") }
+enum class ThumbSize(val wire: String) { Small("small"), Medium("medium"), Large("large"), Zoom("zoom") }
 
 /** Square crops the picture on the server; Original keeps its shape. */
 enum class ThumbFit(val wire: String) { Square("square"), Original("original") }
@@ -537,5 +537,6 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         sharedWithMe = o["shared_with_me"].asBool() == true,
         sharedByMe = o["shared_by_me"].asBool() == true,
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
+        heic = o["name"].asText().orEmpty().lowercase().let { it.endsWith(".heic") || it.endsWith(".heif") },
     )
 }

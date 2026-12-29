@@ -8,6 +8,8 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
+import platform.CoreGraphics.CGContextRotateCTM
+import platform.CoreGraphics.CGContextTranslateCTM
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
@@ -15,6 +17,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.create
 import platform.UIKit.UIGraphicsBeginImageContextWithOptions
 import platform.UIKit.UIGraphicsEndImageContext
+import platform.UIKit.UIGraphicsGetCurrentContext
 import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
@@ -22,6 +25,7 @@ import platform.UIKit.drawInRect
 import org.jetbrains.skia.Image
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.math.PI
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 
@@ -77,5 +81,32 @@ private fun square(picture: UIImage, side: Int): ByteArray? {
     val made = UIGraphicsGetImageFromCurrentImageContext()
     UIGraphicsEndImageContext()
     val jpeg = made?.let { UIImageJPEGRepresentation(it, 0.8) } ?: return null
+    return jpeg.bytes?.readBytes(jpeg.length.toInt())
+}
+
+actual val convertsHeic: Boolean = false
+
+// UIKit reads HEIC and turns it as the file says; drawing it anew makes the pixels themselves upright.
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+actual fun uprightJpeg(bytes: ByteArray, turn: Int, maxSide: Int): ByteArray? {
+    if (bytes.isEmpty()) return null
+    val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
+    val image = UIImage.imageWithData(data) ?: return null
+    val (width, height) = image.size.useContents { width to height }
+    if (width <= 0.0 || height <= 0.0) return null
+    val scale = minOf(1.0, maxSide / maxOf(width, height))
+    val w = width * scale
+    val h = height * scale
+    val onItsSide = turn == 90 || turn == 270
+    val canvasWidth = if (onItsSide) h else w
+    val canvasHeight = if (onItsSide) w else h
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(canvasWidth, canvasHeight), true, 1.0)
+    val context = UIGraphicsGetCurrentContext()
+    CGContextTranslateCTM(context, canvasWidth / 2, canvasHeight / 2)
+    CGContextRotateCTM(context, turn * PI / 180)
+    image.drawInRect(CGRectMake(-w / 2, -h / 2, w, h))
+    val drawn = UIGraphicsGetImageFromCurrentImageContext()
+    UIGraphicsEndImageContext()
+    val jpeg = drawn?.let { UIImageJPEGRepresentation(it, 0.9) } ?: return null
     return jpeg.bytes?.readBytes(jpeg.length.toInt())
 }

@@ -657,3 +657,51 @@ func TestMinPhotosIsTheUsersOwnChoice(t *testing.T) {
 		t.Errorf("zero: %d", rec.Code)
 	}
 }
+
+func TestGroupsOfPeopleBelongToTheirOwnerAndAreSeenThroughSharedPhotos(t *testing.T) {
+	env := newPeopleLibrary(t)
+	var named []string
+	for _, p := range listPeopleAs(t, env.h, "parent", "?min_photos=1").Items {
+		name := "Anna"
+		if p.Photos == 3 {
+			name = "Bo"
+		}
+		if rec := peopleCall(env.h, http.MethodPost, "/api/v1/people/"+p.ID+"/name", "parent", `{"name":"`+name+`"}`); rec.Code != http.StatusOK {
+			t.Fatalf("name: %d %s", rec.Code, rec.Body.String())
+		}
+		named = append(named, p.ID)
+	}
+	rec := peopleCall(env.h, http.MethodPost, "/api/v1/people-groups", "parent", `{"name":"Family"}`)
+	var made struct{ ID string }
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &made) != nil {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, id := range named {
+		if rec := peopleCall(env.h, http.MethodPut, "/api/v1/people-groups/"+made.ID+"/people/"+id, "parent", ""); rec.Code != http.StatusOK {
+			t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	list := func(user string) []groupJSON {
+		var out struct{ Items []groupJSON }
+		if err := json.Unmarshal(peopleCall(env.h, http.MethodGet, "/api/v1/people-groups", user, "").Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Items
+	}
+	if got := list("parent"); len(got) != 1 || !got[0].Mine || len(got[0].People) != 2 {
+		t.Fatalf("the owner: %+v", got)
+	}
+	// The guest reads the public folder only, where one of the two is.
+	if got := list("guest"); len(got) != 1 || got[0].Mine || len(got[0].People) != 1 || *got[0].People[0].Name != "Anna" {
+		t.Fatalf("the guest: %+v", got)
+	}
+	if rec := peopleCall(env.h, http.MethodDelete, "/api/v1/people-groups/"+made.ID, "guest", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("the guest deletes: %d", rec.Code)
+	}
+	if err := env.svc.Wipe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := list("parent"); len(got) != 1 || got[0].Name != "Family" {
+		t.Fatalf("after a wipe: %+v", got)
+	}
+}

@@ -48,6 +48,7 @@ import io.github.vandmollevej.photopack.ui.AppShell
 import io.github.vandmollevej.photopack.ui.LoginScreen
 import io.github.vandmollevej.photopack.ui.decodeImage
 import io.github.vandmollevej.photopack.ui.memoryBytes
+import io.github.vandmollevej.photopack.ui.uprightJpeg
 import io.github.vandmollevej.photopack.ui.rememberCacheFolder
 
 /**
@@ -91,7 +92,7 @@ fun App(secureStore: SecureStore) {
             val api = remember(session) { PhotoPackApi(http, session) }
             val library = remember(api) { LibraryController(api, scope, onSessionEnded = controller::sessionEnded) }
             val thumbnails = remember(api) {
-                ThumbnailLoader<ImageBitmap>(api, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes, disk = cache.cache)
+                ThumbnailLoader<ImageBitmap>(api, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes, disk = cache.cache, upright = { bytes, turn -> uprightJpeg(bytes, turn) })
             }
             // The newest photos are fetched ahead, once the list is whole, and again when the choice changes.
             val libraryState by library.state.collectAsState()

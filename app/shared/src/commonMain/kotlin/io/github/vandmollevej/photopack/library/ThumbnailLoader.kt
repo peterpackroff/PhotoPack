@@ -31,6 +31,8 @@ class ThumbnailLoader<T : Any>(
     parallel: Int = 6,
     /** The pictures kept on the phone between runs; null keeps none. */
     private val disk: ThumbnailCache? = null,
+    /** Makes an upright JPEG of an original file, turned by the degrees; null when the phone cannot read the file. */
+    private val upright: (ByteArray, Int) -> ByteArray? = { _, _ -> null },
 ) {
     private class Entry<T>(val image: T?, val weight: Int)
 
@@ -67,6 +69,44 @@ class ThumbnailLoader<T : Any>(
                 is ThumbnailResult.Failed -> null
             }
         }
+    }
+
+    /** The picture to zoom into. The server makes it, except of HEIC, which the phone makes from the original. */
+    suspend fun sharp(photoId: String, turn: Int, heic: Boolean): T? {
+        if (!heic) return load(photoId, ThumbSize.Zoom, ThumbFit.Original, turn)
+        converted(photoId, turn)?.let { return it }
+        val jpeg = makeJpeg(photoId, turn) ?: return null
+        disk?.put(name(photoId, ThumbSize.Zoom, ThumbFit.Original, turn), jpeg)
+        val image = withContext(Dispatchers.Default) { decodeOrNull(jpeg) } ?: return null
+        keep(name(photoId, ThumbSize.Zoom, ThumbFit.Original, turn), image)
+        return image
+    }
+
+    /** The sharp picture, if it is already on the phone. */
+    suspend fun converted(photoId: String, turn: Int): T? {
+        val key = name(photoId, ThumbSize.Zoom, ThumbFit.Original, turn)
+        lookup(key)?.let { return it.image }
+        val data = disk?.get(key) ?: return null
+        val image = withContext(Dispatchers.Default) { decodeOrNull(data) } ?: return null
+        keep(key, image)
+        return image
+    }
+
+    /** "Convert to jpg": keeps a sharp JPEG of a HEIC photo on this phone only. False when it could not be made. */
+    suspend fun convert(photoId: String, turn: Int): Boolean {
+        val cache = disk ?: return false
+        val key = name(photoId, ThumbSize.Zoom, ThumbFit.Original, turn)
+        if (cache.has(key)) return true
+        val jpeg = makeJpeg(photoId, turn) ?: return false
+        return cache.put(key, jpeg)
+    }
+
+    // One at a time: a whole original takes much memory while it is made into a picture.
+    private val originals = Mutex()
+
+    private suspend fun makeJpeg(photoId: String, turn: Int): ByteArray? = originals.withLock {
+        val bytes = api.original(photoId)?.bytes ?: return@withLock null
+        withContext(Dispatchers.Default) { upright(bytes, turn) }
     }
 
     /**
