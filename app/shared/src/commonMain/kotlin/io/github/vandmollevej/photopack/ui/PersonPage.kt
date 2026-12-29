@@ -187,6 +187,7 @@ internal fun PersonPage(
                             Modifier.weight(1f),
                             enabled = typed.isNotBlank() && !faceState.busy,
                             saving = saving,
+                            kind = "person-rename",
                         )
                         QuietPill(Res.string.people_cancel, { renaming = false }, Modifier.weight(1f))
                     }

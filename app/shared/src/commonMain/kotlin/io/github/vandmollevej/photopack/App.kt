@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack
 
+import io.github.vandmollevej.photopack.ui.SaveTimes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -61,6 +62,7 @@ import io.github.vandmollevej.photopack.ui.rememberCacheFolder
 @Composable
 fun App(secureStore: SecureStore) {
     PhotoPackTheme {
+        remember(secureStore) { SaveTimes.use(secureStore) }
         val scope = rememberCoroutineScope()
         val http = remember { createHttpClient() }
         DisposableEffect(http) { onDispose { http.close() } }

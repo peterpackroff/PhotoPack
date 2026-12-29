@@ -736,3 +736,25 @@ func TestANameOutlivesANewReadingThatFindsNothing(t *testing.T) {
 		}
 	}
 }
+
+// The server answers a name before it has learned from it; what is learned is the same.
+func TestLearningAfterTheAnswer(t *testing.T) {
+	e := newEnv(t)
+	e.svc.LearnInBackground = true
+	e.record("open", "g", at(0, 10, 0.95))
+	e.record("open", "g", at(1, 11, 0.95))
+	got := e.people(open, "")
+	if _, err := e.svc.Name(context.Background(), open, "u", got[0].ID, "Anna"); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.WaitLearning()
+	named := 0
+	for _, p := range e.people(open, "") {
+		if p.Name == "Anna" {
+			named++
+		}
+	}
+	if named != 1 {
+		t.Errorf("one person must be called Anna: %+v", e.people(open, ""))
+	}
+}

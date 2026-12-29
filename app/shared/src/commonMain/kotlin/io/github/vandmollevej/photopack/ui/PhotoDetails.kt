@@ -221,7 +221,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
         }
         if (edits.newName(details) != null || edits.newCaption(details) != null) {
-            PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp), saving = saving)
+            PillButton(Res.string.places_save, save, Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = 8.dp), saving = saving, kind = "photo-details")
         }
     }
 }

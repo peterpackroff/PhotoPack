@@ -151,7 +151,7 @@ internal fun TeamNameBox(services: AppServices, box: TeamBox, album: TeamAlbum, 
             }
         }
     }
-    BoxOverlay(onDismiss, bar = { PillButton(Res.string.tag_save, { save() }, saving = saving) }) {
+    BoxOverlay(onDismiss, bar = { PillButton(Res.string.tag_save, { save() }, saving = saving, kind = "team-folder") }) {
         Text(stringResource(if (box == TeamBox.Rename) Res.string.people_rename else Res.string.team_new_folder), color = PhotoPackColors.Brown)
         ShareField(name, { name = it }, if (box == TeamBox.Rename) Res.string.album_name else Res.string.team_folder_name)
         failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
@@ -207,7 +207,7 @@ internal fun TeamShareBox(services: AppServices, source: TeamSource, name: Strin
                         step == ShareStep.Merge -> send(folder, false)
                         fresh.isNotBlank() -> send(fresh.trim(), true)
                     }
-                }, saving = sending)
+                }, saving = sending, kind = "team-share")
             }
         },
     ) {

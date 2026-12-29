@@ -274,6 +274,7 @@ internal fun RecycleRulesChoice(services: AppServices) {
                 },
                 Modifier.weight(1f),
                 saving = saving,
+                kind = "recycle-rules",
             )
         }
     }

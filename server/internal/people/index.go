@@ -2,6 +2,8 @@ package people
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"math"
 	"sort"
 
@@ -174,6 +176,41 @@ func (ix *index) build(ctx context.Context, d *DB) error {
 	}
 	*ix = *fresh
 	ix.built = true
+	return nil
+}
+
+// reload reads one person and its faces again, in the same way as build. A person that is gone leaves the index.
+func (ix *index) reload(ctx context.Context, d *DB, id string) error {
+	ix.remove(id)
+	p := &profile{id: id}
+	err := d.db.QueryRowContext(ctx, `SELECT scope, name IS NOT NULL FROM people WHERE id = ?`, id).Scan(&p.scope, &p.named)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	faces, err := d.db.QueryContext(ctx, `SELECT state, emb FROM faces WHERE person_id = ? AND state != ?`+isFace(""), id, StateManual)
+	if err != nil {
+		return err
+	}
+	defer faces.Close()
+	for faces.Next() {
+		var state string
+		var raw []byte
+		if err := faces.Scan(&state, &raw); err != nil {
+			return err
+		}
+		e, err := decodeEmb(raw)
+		if err != nil {
+			return err
+		}
+		p.add(&e, state == StateConfirmed)
+	}
+	if err := faces.Err(); err != nil {
+		return err
+	}
+	ix.put(p)
 	return nil
 }
 

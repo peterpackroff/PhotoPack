@@ -1,8 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Color
 import io.github.vandmollevej.photopack.resources.saving
 import androidx.compose.foundation.border
@@ -17,6 +15,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.LaunchedEffect
+import kotlin.time.TimeSource
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
@@ -64,9 +64,9 @@ internal val NameHeight = 40.dp
 
 /** The same pill as the footer buttons: blue with cream text. The caller sets its width. */
 @Composable
-internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, saving: Boolean = false) {
+internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, saving: Boolean = false, kind: String = "save") {
     if (saving) {
-        SavingPill(modifier)
+        SavingPill(kind, modifier)
         return
     }
     Box(
@@ -84,14 +84,23 @@ internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Mo
 
 /**
  * A Save button while the save is on its way: a blue frame with "Saving..." in brown, filled with blue from the left, the text
- * cream where the blue has come. The server does not say how far it is, so the fill stops at [SavingStop] and waits there
- * (the owner, 2026-12-29). It cannot be pressed.
+ * cream where the blue has come. The server does not say how far it is, so the fill follows how long this [kind] of save
+ * has taken before (see [SaveTimes]; the owner, 2026-12-29). It cannot be pressed.
  */
 @Composable
-internal fun SavingPill(modifier: Modifier = Modifier) {
-    val fill = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { fill.animateTo(SavingStop, tween(SavingMillis)) }
-    FillPill(Res.string.saving, PhotoPackColors.Brown, fill.value, modifier.height(PillHeight))
+internal fun SavingPill(kind: String, modifier: Modifier = Modifier) {
+    val expected = remember(kind) { SaveTimes.expected(kind) }
+    val started = remember(kind) { TimeSource.Monotonic.markNow() }
+    var fill by remember(kind) { mutableStateOf(0f) }
+    LaunchedEffect(kind) {
+        while (true) {
+            withFrameMillis { }
+            fill = SaveTimes.fill(started.elapsedNow().inWholeMilliseconds, expected)
+        }
+    }
+    // The pill is shown exactly as long as the save takes.
+    DisposableEffect(kind) { onDispose { SaveTimes.record(kind, started.elapsedNow().inWholeMilliseconds) } }
+    FillPill(Res.string.saving, PhotoPackColors.Brown, fill, modifier.height(PillHeight))
 }
 
 /** The bar of a download: the same pill as [SavingPill], filled as far as [fraction] of the work is done. */
@@ -100,9 +109,6 @@ internal fun ProgressPill(label: StringResource, fraction: Float, modifier: Modi
     val fill by animateFloatAsState(fraction.coerceIn(0f, 1f))
     FillPill(label, PhotoPackColors.Brown, fill, modifier.height(PillHeight))
 }
-
-private const val SavingStop = 0.9f
-private const val SavingMillis = 1700
 
 /** A pill in a blue frame, filled with blue as far as [fraction]; [text] is in [ink] on cream and cream on the blue. */
 @Composable

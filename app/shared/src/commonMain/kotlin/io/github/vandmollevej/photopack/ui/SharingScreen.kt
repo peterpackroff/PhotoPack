@@ -469,7 +469,7 @@ private fun WhoMayShare(services: AppServices) {
         if (saved) Line(stringResource(Res.string.share_saved))
         Line(stringResource(Res.string.share_address))
         ShareField(address, { address = it }, Res.string.share_address)
-        PillButton(Res.string.share_save, { save("address") { services.api.setPublicUrl(address.trim()) } }, Modifier.fillMaxWidth(), saving = saving == "address")
+        PillButton(Res.string.share_save, { save("address") { services.api.setPublicUrl(address.trim()) } }, Modifier.fillMaxWidth(), saving = saving == "address", kind = "share-address")
         Line(stringResource(Res.string.share_who_hint))
         folders.forEach { folder ->
             var users by remember(folder) { mutableStateOf(folder.users.joinToString(", ")) }
@@ -482,6 +482,7 @@ private fun WhoMayShare(services: AppServices) {
                 { save(folder.folderId) { services.api.setFolderGrant(folder.folderId, splitNames(users), splitNames(groups)) } },
                 Modifier.fillMaxWidth(),
                 saving = saving == folder.folderId,
+                kind = "share-folder",
             )
         }
     }

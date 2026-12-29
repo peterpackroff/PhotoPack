@@ -80,9 +80,9 @@ internal fun BigBox(
 
 /** The blue pill of a [BigBox], with an icon before its words when given one. */
 @Composable
-internal fun ActionPill(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: (@Composable () -> Unit)? = null, saving: Boolean = false) {
+internal fun ActionPill(text: String, onClick: () -> Unit, enabled: Boolean = true, icon: (@Composable () -> Unit)? = null, saving: Boolean = false, kind: String = "save") {
     if (saving) {
-        SavingPill()
+        SavingPill(kind)
         return
     }
     Row(

@@ -68,14 +68,30 @@ const h = (tag, props, ...kids) => {
 };
 const btn = (text, run, plain) => h('button.btn' + (plain ? '.o' : ''), { onclick: act(run) }, text);
 // A Save button shows "Saving..." and fills with blue while the save is on its way, and cannot be pressed again.
-const whileSaving = async (button, run) => {
+// The bar moves at the pace this kind of save has had before: even up to 95 % at that time, then slower and slower towards
+// 99 %, so that it never stands still. The times are kept in the browser, the newest counting for half.
+const savingFill = (elapsed, expected) => { const part = elapsed / expected; return part <= 1 ? 0.95 * part : 0.95 + 0.04 * (1 - Math.exp(1 - part)); };
+const whileSaving = async (button, kind, run) => {
   if (button.classList.contains('saving')) return;
   const label = button.textContent;
   button.classList.add('saving');
-  button.replaceChildren(h('span', null, t('Saving...')), h('span.fill', { ariaHidden: 'true' }, t('Saving...')));
-  try { await run(); } finally { button.classList.remove('saving'); button.replaceChildren(label); }
+  const fill = h('span.fill', { ariaHidden: 'true' }, t('Saving...'));
+  button.replaceChildren(h('span', null, t('Saving...')), fill);
+  const times = store.get('saveTimes', {}), expected = times[kind] || 1700, started = performance.now();
+  let frame;
+  const step = () => {
+    // Where the bar shows how far an upload is, that is what counts.
+    if (!button.classList.contains('progress')) fill.style.clipPath = `inset(0 ${(1 - savingFill(performance.now() - started, expected)) * 100}% 0 0)`;
+    frame = requestAnimationFrame(step);
+  };
+  step();
+  try {
+    await run();
+    const took = Math.round(performance.now() - started), all = store.get('saveTimes', {});
+    if (took >= 100) store.set('saveTimes', { ...all, [kind]: all[kind] ? Math.round((all[kind] + took) / 2) : took });
+  } finally { cancelAnimationFrame(frame); button.classList.remove('saving'); button.replaceChildren(label); }
 };
-const saveBtn = (run) => { const b = h('button.btn', { onclick: act(() => whileSaving(b, run)) }, t('Save')); return b; };
+const saveBtn = (kind, run) => { const b = h('button.btn', { onclick: act(() => whileSaving(b, kind, run)) }, t('Save')); return b; };
 // Delete and Share are always shown as their icons, never as the words alone.
 const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
@@ -1247,7 +1263,7 @@ function deleteBox(ids, after) {
 function dateBox(ids) {
   const first = lib.photos.find((p) => p.id === ids[0]);
   const input = field(t('Date'), first ? first.taken_at.slice(0, 16) : '', 'datetime-local');
-  dialog(t('Date'), input, atEnd(saveBtn(() => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
+  dialog(t('Date'), input, atEnd(saveBtn('photo-date', () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
 }
 
 // ---- the menu of the three dots ----
@@ -1325,7 +1341,7 @@ async function tagBox(ids) {
     const name = field(t('New tag'), draft.name);
     name.oninput = () => { draft.name = name.value; };
     const add = h('button.addicon.link', { onclick: act(() => { closeLayer(); return pickIcon(draft.icon, (icon) => { draft.icon = icon; newTag(draft); }, () => newTag(draft)); }) }, t('+ Add icon'));
-    dialog(t('New tag'), name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(saveBtn(() => {
+    dialog(t('New tag'), name, atEnd(draft.icon ? icons.icon(draft.icon, 24) : null, add), atEnd(saveBtn('tag', () => {
       const tag = draft.name.trim();
       if (!tag) return;
       chosen.add(tag);
@@ -1727,7 +1743,7 @@ async function newPlace(kept) {
   const { el: addressBar, input: address } = searchField(t('Search address'), null, false, draft.query);
   const found = h('div.found');
   const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: t('Radius'), ariaLabel: t('Radius') }), h('span.metres'), h('div.over-map', null, addressBar, found));
-  const save = saveBtn(async () => {
+  const save = saveBtn('place', async () => {
     const place = { name: draft.name.trim(), icon: draft.icon || 'image', latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address };
     // Only sent when there is one. The icon goes with it: an app from before shows that.
     if (draft.picture) place.picture = draft.picture;
@@ -2052,7 +2068,7 @@ async function showPerson(person) {
   const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
   const rename = () => {
     const name = field(t('Name'), person.name);
-    dialog(t('Rename'), name, saveBtn(async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
+    dialog(t('Rename'), name, saveBtn('person-rename', async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
   };
   const faces = async () => {
     const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
@@ -2151,7 +2167,7 @@ async function showTraining() {
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
       h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
     name,
-    h('div.tools', null, saveBtn(() => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
+    h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
     h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
@@ -2356,7 +2372,7 @@ async function showTeam(group, sub) {
 }
 function newTeamFolder(a, sub) {
   const name = field(t('Name of the folder'));
-  dialog(t('New folder'), name, atEnd(saveBtn(async () => {
+  dialog(t('New folder'), name, atEnd(saveBtn('team-folder', async () => {
     if (!name.value.trim()) return;
     await api('POST', 'team/folders', { group: a.group, path: [sub, name.value.trim()].filter(Boolean).join('/') });
     closeLayer();
@@ -2365,7 +2381,7 @@ function newTeamFolder(a, sub) {
 }
 function renameTeam(a) {
   const name = field(t('Name'), a.name);
-  dialog(t('Rename'), name, atEnd(saveBtn(async () => {
+  dialog(t('Rename'), name, atEnd(saveBtn('rename', async () => {
     if (!name.value.trim()) return;
     await api('PUT', 'team/name', { group: a.group, name: name.value.trim() });
     closeLayer();
@@ -2500,7 +2516,7 @@ async function showShares(scope) {
     const password = field(t('New password'), '', 'password');
     const patch = async (body) => { await api('PATCH', 'shares/' + s.id, body); closeLayer(); await showShares(scope); };
     dialog(s.title || t('Change'), days, s.kind === 'link' ? password : null,
-      saveBtn(() => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
+      saveBtn('share-link', () => patch({ ...(days.value !== '' ? { expires_in_hours: Number(days.value) } : {}), ...(password.value ? { password: password.value } : {}) })),
       s.password_protected ? btn(t('Remove password'), () => patch({ password: '' }), true) : null, cancel());
   };
   const open = async (s) => {
@@ -2902,7 +2918,7 @@ function recycleRulesCard() {
   };
   const buttons = h('div.pair', null,
     btn(t('Cancel'), () => { show(saved); changed(); }, true),
-    saveBtn(async () => { saved = await api('PUT', 'recycle/rules', chosen()); changed(); say(t('Saved')); }));
+    saveBtn('recycle-rules', async () => { saved = await api('PUT', 'recycle/rules', chosen()); changed(); say(t('Saved')); }));
   buttons.hidden = warning.hidden = true;
   selects.forEach((s) => { s.onchange = changed; });
   api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
@@ -3201,7 +3217,7 @@ async function editPicture(p, saved) {
     if (!s.rotate && !s.flip && !s.angle && !cropped && !color) return;
     const send = (mode) => {
       closeLayer();
-      return whileSaving(saveButton, async () => {
+      return whileSaving(saveButton, 'photo-edit', async () => {
         await api('POST', 'photos/' + encodeURIComponent(p.id) + '/edit', { mode, rotate: s.rotate, flip: s.flip, angle: s.angle, crop: cropped ? c : undefined, color: color || undefined });
         close();
         if (mode === 'overwrite') await forgetPictures(p.id);
@@ -3275,7 +3291,7 @@ function detailsList(p, symbolsRead, redrawn, edits) {
     redrawn();
     loadPhotos();
   });
-  const saveButton = saveBtn(save);
+  const saveButton = saveBtn('photo-details', save);
   const saveBar = h('div.savebar', null, saveButton);
   const changed = () => { saveBar.hidden = newName(edits) === null && newCaption(edits) === null; };
   caption.oninput = () => { edits.caption = caption.value; changed(); };

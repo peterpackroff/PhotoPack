@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,6 +46,11 @@ type Service struct {
 	now   func() time.Time
 
 	cropDir string // where the small pictures of the faces are kept ("" when they are not)
+
+	// LearnInBackground lets a name or a merge be answered before the groups that look like that person are joined with
+	// it, so that the next face is shown at once. Set it before the service is used.
+	LearnInBackground bool
+	learning          sync.WaitGroup
 }
 
 // NewService creates the service on a database.
@@ -956,7 +962,12 @@ ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&other)
 		s.ix.built = false
 		return NameResult{}, err
 	}
-	s.ix.built = false // the profiles are made again from what the user confirmed
+	// The profiles of the two are made again from what the user confirmed.
+	s.refreshLocked(ctx, personID, res.PersonID)
+	if s.LearnInBackground {
+		s.learnLater(p.Scope)
+		return res, nil
+	}
 	if err := s.learnLocked(ctx, p.Scope); err != nil {
 		return res, err
 	}
@@ -999,7 +1010,11 @@ func (s *Service) Merge(ctx context.Context, readable []string, user, from, into
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	s.ix.built = false
+	s.refreshLocked(ctx, from, into)
+	if s.LearnInBackground {
+		s.learnLater(a.Scope)
+		return nil
+	}
 	return s.learnLocked(ctx, a.Scope)
 }
 
@@ -1198,32 +1213,49 @@ func (s *Service) NotAPerson(ctx context.Context, readable []string, user, perso
 	return nil
 }
 
-// learnLocked uses what the users have said: every group that nobody has named, and that looks enough like a named person,
-// is joined with that person (unless a user said that it is not). It must be called with s.mu held.
-func (s *Service) learnLocked(ctx context.Context, scope string) error {
+// refreshLocked reads the profiles of these people again, and nobody else's: reading every face of the library takes
+// long, and the user is waiting. It must be called with s.mu held.
+func (s *Service) refreshLocked(ctx context.Context, ids ...string) {
+	if !s.ix.built {
+		return // all of it is read the next time it is needed
+	}
+	for _, id := range ids {
+		if err := s.ix.reload(ctx, s.db, id); err != nil {
+			s.ix.built = false
+			return
+		}
+	}
+}
+
+// joining is a group without a name that looks like a named person.
+type joining struct{ group, person string }
+
+// matchesLocked lists the groups without a name that the profiles say are a named person. It must be called with s.mu held.
+func (s *Service) matchesLocked(ctx context.Context, scope string) ([]joining, error) {
 	if err := s.ensureIndex(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	rejected := map[[2]string]bool{}
 	rows, err := s.db.db.QueryContext(ctx, `
 SELECT DISTINCT f.person_id, r.person_id FROM rejections r JOIN faces f ON f.id = r.face_id
 WHERE f.scope = ? AND f.person_id IS NOT NULL`, scope)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for rows.Next() {
 		var a, b string
 		if err := rows.Scan(&a, &b); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		rejected[[2]string{a, b}] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 
+	var out []joining
 	for gid, g := range s.ix.byScope[scope] {
 		if g.named || g.confirmed+g.auto == 0 {
 			continue
@@ -1239,13 +1271,67 @@ WHERE f.scope = ? AND f.person_id IS NOT NULL`, scope)
 			}
 		}
 		if bestID != "" {
-			if err := s.mergeInto(ctx, gid, bestID); err != nil {
-				return fmt.Errorf("learning from the answers: %w", err)
-			}
+			out = append(out, joining{gid, bestID})
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) learnLocked(ctx context.Context, scope string) error {
+	matches, err := s.matchesLocked(ctx, scope)
+	if err != nil {
+		return err
+	}
+	for _, m := range matches {
+		if err := s.mergeInto(ctx, m.group, m.person); err != nil {
+			return fmt.Errorf("learning from the answers: %w", err)
 		}
 	}
 	return nil
 }
+
+// learnLater learns from an answer after it has been given. The lock is let go between the groups, so that the user's
+// next request does not wait for all of them.
+func (s *Service) learnLater(scope string) {
+	s.learning.Add(1)
+	go func() {
+		defer s.learning.Done()
+		ctx := context.Background()
+		s.mu.Lock()
+		matches, err := s.matchesLocked(ctx, scope)
+		s.mu.Unlock()
+		for _, m := range matches {
+			if err != nil {
+				break
+			}
+			err = s.joinIfStill(ctx, m)
+		}
+		if err != nil {
+			log.Printf("faces: learning from the answers: %v", err)
+		}
+	}()
+}
+
+// joinIfStill joins one group with a person, unless another answer has changed one of them in the meantime.
+func (s *Service) joinIfStill(ctx context.Context, m joining) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ensureIndex(ctx); err != nil {
+		return err
+	}
+	g, p := s.ix.profiles[m.group], s.ix.profiles[m.person]
+	if g == nil || p == nil || g.named || !p.named || p.confirmed == 0 || g.confirmed+g.auto == 0 || p.score(&g.mean) < joinThreshold {
+		return nil
+	}
+	rejected, err := s.pairRejected(ctx, m.group, m.person)
+	if err != nil || rejected {
+		return err
+	}
+	return s.mergeInto(ctx, m.group, m.person)
+}
+
+// WaitLearning returns when the learning that runs after the answers is done.
+func (s *Service) WaitLearning() { s.learning.Wait() }
 
 // IgnorePerson hides a person or a group for good: it is never asked about and never listed. Its faces stay together, so
 // that new photos of the same face join it and are not asked about either.
