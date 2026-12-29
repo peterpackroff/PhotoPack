@@ -47,6 +47,7 @@ import io.github.vandmollevej.photopack.resources.people_not_set_up
 import io.github.vandmollevej.photopack.resources.people_off
 import io.github.vandmollevej.photopack.resources.people_photos_count
 import io.github.vandmollevej.photopack.resources.training_done
+import io.github.vandmollevej.photopack.resources.training_ignore_note
 import io.github.vandmollevej.photopack.resources.training_ignore_person
 import io.github.vandmollevej.photopack.resources.training_ignore_question
 import io.github.vandmollevej.photopack.resources.training_name_hint
@@ -193,6 +194,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
     if (ignoring) {
         BoxOverlay({ ignoring = false }) {
             Text(stringResource(Res.string.training_ignore_question), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.training_ignore_note), color = PhotoPackColors.Brown)
             PillButton(
                 Res.string.training_ignore_person,
                 {
