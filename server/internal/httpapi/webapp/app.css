@@ -189,3 +189,6 @@ main.pages .icons>*{scroll-snap-align:start}
 .cell.gone::after{content:"\00d7";position:absolute;inset:0;border-radius:50%;background:rgba(2,85,201,.75);color:#F9F2E6;font-size:80px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .cell.gone .c{z-index:1}
 button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;text-decoration:underline;text-align:left}
+.recycle .purge{display:block;margin:24px auto 0;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.drop.sorts{width:max-content}.sorts .r{gap:12px}.sorts .r b{width:24px}
