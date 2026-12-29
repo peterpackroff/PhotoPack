@@ -154,6 +154,7 @@
     folder_id: $('folder').value,
     options: {
       template: $('template').value,
+      screenshot_prefix: $('shots').checked,
       find: $('find').value,
       replace: $('replace').value,
       regex: $('regex').checked,
@@ -218,7 +219,7 @@
     }));
   }
 
-  for (const id of ['folder', 'subfolder', 'template', 'find', 'replace', 'regex', 'start', 'digits']) $(id).addEventListener('input', stale);
+  for (const id of ['folder', 'subfolder', 'template', 'find', 'replace', 'regex', 'start', 'digits', 'shots']) $(id).addEventListener('input', stale);
   for (const r of document.querySelectorAll('input[name=scope]')) r.addEventListener('change', choose);
   $('login').addEventListener('submit', run(login));
   $('logout').addEventListener('click', run(logout));

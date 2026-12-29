@@ -79,9 +79,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var version by remember { mutableStateOf(0) }
-    val image by produceState<ImageBitmap?>(initialValue = null, photo.id, photo.turn) {
-        value = services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn)
-    }
+    val picture by rememberPicture(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Large, ThumbFit.Original, photo.turn) }
 
     suspend fun say(result: PeopleResult<*>) {
         message = when (result) {
@@ -115,7 +113,11 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
 
     BoxOverlay(onBack, title = stringResource(Res.string.viewer_add_person)) {
         Box(Modifier.fillMaxWidth().height(PictureHeight), contentAlignment = Alignment.Center) {
-            image?.let { bitmap ->
+            if (picture.loading) {
+                val shape = if (photo.width > 0 && photo.height > 0) Modifier.aspectRatio(photo.width.toFloat() / photo.height) else Modifier.fillMaxSize()
+                Box(shape.loadingGradient(true))
+            }
+            picture.image?.let { bitmap ->
                 Box(Modifier.aspectRatio(bitmap.width.toFloat() / bitmap.height)) {
                     Image(bitmap, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
                     Canvas(

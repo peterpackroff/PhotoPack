@@ -147,7 +147,8 @@ internal fun rememberSearchable(services: AppServices, active: Boolean): Searcha
 @Composable
 internal fun LibraryBar(onSort: () -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, sorting: Boolean = false) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding - (CircleSize - TopButtonSize) / 2),
+        // Right under the status bar, as the iPhone's own buttons stand (the owner, 2026-12-29).
+        modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
     ) {
@@ -514,7 +515,7 @@ internal fun FilterBox(chosen: SearchKind?, sort: AlbumSort, onSort: (AlbumSort)
                     val icon = when (kind) {
                         SearchKind.People -> Symbols.Person
                         SearchKind.Places -> Symbols.LocationOn
-                        SearchKind.Albums -> Symbols.PhotoAlbum
+                        SearchKind.Albums -> Symbols.Folder
                         SearchKind.Tags -> SearchSymbols.Tag
                     }
                     IconCell(icon, stringResource(kind.title), selected = kind == chosen) { onChoose(kind.takeIf { it != chosen }) }
@@ -827,14 +828,12 @@ internal fun SearchPage(
 /** A square card with a photo and its name over the lower part of it. */
 @Composable
 private fun RecentCard(title: String, cover: Photo, thumbnails: ThumbnailLoader<ImageBitmap>, onClick: () -> Unit) {
-    val image by produceState<ImageBitmap?>(initialValue = null, cover.id, thumbnails) {
-        value = thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn)
-    }
+    val picture by rememberPicture(cover.id, thumbnails) { thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }
     Box(
-        Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).background(PhotoPackColors.Edge).clickable(role = Role.Button, onClick = onClick),
+        Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).background(PhotoPackColors.Edge).loadingGradient(picture.loading).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.BottomStart,
     ) {
-        image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to PhotoPackColors.Brown)))
         Text(title, color = PhotoPackColors.Cream, modifier = Modifier.padding(12.dp))
     }

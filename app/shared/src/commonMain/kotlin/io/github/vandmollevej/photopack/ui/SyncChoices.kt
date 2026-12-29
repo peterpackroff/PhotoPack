@@ -44,6 +44,8 @@ import io.github.vandmollevej.photopack.resources.sync_before
 import io.github.vandmollevej.photopack.resources.sync_conflicts
 import io.github.vandmollevej.photopack.resources.sync_conflicts_ask
 import io.github.vandmollevej.photopack.resources.sync_rename_uploaded
+import io.github.vandmollevej.photopack.resources.sync_rename_screenshots
+import io.github.vandmollevej.photopack.resources.sync_screenshot_prefix
 import io.github.vandmollevej.photopack.resources.sync_videos
 import io.github.vandmollevej.photopack.resources.sync_videos_wifi
 import androidx.compose.foundation.layout.Arrangement
@@ -292,7 +294,16 @@ internal fun NetworkChoice(settings: SyncSettings, choose: (SyncSettings) -> Uni
 @Composable
 internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     CheckRow(Res.string.sync_date_in_name, settings.dateInName) { choose(settings.copy(dateInName = it)) }
-    if (!settings.dateInName) return
+    if (settings.dateInName) DateInName(settings, choose)
+    CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) }
+    if (!settings.screenshotPrefix) return
+    CheckRow(Res.string.sync_rename_screenshots, settings.renameScreenshots) { choose(settings.copy(renameScreenshots = it)) }
+    Example(Res.string.sync_before, EXAMPLE_NAME)
+    Example(Res.string.sync_after, SyncSettings.SCREENSHOT_PREFIX + EXAMPLE_NAME)
+}
+
+@Composable
+private fun DateInName(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
     Example(Res.string.sync_before, EXAMPLE_NAME)
     Example(Res.string.sync_after, settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))

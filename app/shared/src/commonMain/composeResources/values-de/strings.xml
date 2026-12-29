@@ -468,6 +468,13 @@
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
+    <string name="face_heading">Face ID</string>
+    <string name="face_every">Face ID bei jedem Öffnen von PhotoPack verwenden</string>
+    <string name="face_once">Auf diesem Gerät wird nach der Anmeldung nur einmal gefragt.</string>
+    <string name="face_log_in">Mit Face ID anmelden</string>
+    <string name="face_other">Anderes Konto verwenden</string>
+    <string name="sync_screenshot_prefix">"Screenshot - " an den Anfang der Namen von Bildschirmfotos setzen</string>
+    <string name="sync_rename_screenshots">Bereits hochgeladene Bildschirmfotos umbenennen</string>
     <string name="recycle_empty">Papierkorb leeren</string>
     <string name="recycle_delete_selected">Ausgewählte löschen</string>
     <string name="recycle_warning">Warnung</string>

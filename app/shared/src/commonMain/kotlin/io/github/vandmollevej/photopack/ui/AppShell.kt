@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -256,7 +257,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             if (places is ApiResult.Ok) total = places.value.countries.sumOf { it.count } + (places.value.noPlace?.count ?: 0)
         }
     }
-    if (fetching) {
+    // Only on an empty screen: the bar never lies over pictures.
+    if (fetching && state.photos.isEmpty() && tab != FooterTool.Albums) {
         val come = if (state.phase == LibraryPhase.Loading) 0 else state.photos.size
         ShowLoading(total?.takeIf { it > 0 }?.let { (come.toFloat() / it).coerceAtMost(1f) })
     }
@@ -378,6 +380,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     )
     // The buttons at the bottom are glass: they blur the photos behind them.
     val glass = rememberHazeState()
+    // The photos go on under the status bar and the top buttons, with the brown fade over them.
+    val topGlass = rememberHazeState()
+    val statusTop = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val barHeight = statusTop + TopButtonSize + EdgePadding
     // Over the home indicator of an iPhone as the iPhone's own buttons are, but above the navigation buttons of Android.
     val underButtons = WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)
     Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream).onGloballyPositioned { shellAt = it.boundsInRoot().topLeft }) {
@@ -394,28 +400,21 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
         val sharingBox = route == Route.Sharing && sharing.isNotEmpty()
         Box(Modifier.fillMaxSize().then(if (boxOpen || tagging != null || sharingBox) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
-            // The photos and the buttons above them stay clear of the status bar, or the buttons cannot be reached.
-            Box(Modifier.fillMaxSize().hazeSource(glass).background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+            // The buttons at the top stay clear of the status bar, or they cannot be reached.
+            Box(Modifier.fillMaxSize().hazeSource(glass).background(PhotoPackColors.Cream).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 val album = openAlbum
                 if (tab == FooterTool.Photos) {
-                    Column(Modifier.fillMaxSize()) {
-                        LibraryBar(
-                            onSort = { sortOpen = true },
-                            onSearch = {
-                                selection = Selection()
-                                searchOpen = true
-                            },
-                        )
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize()) {
                             if (state.photos.isNotEmpty()) {
                                 Column(Modifier.fillMaxSize()) {
                                     // The photos that came before a failure stay, and the failure is said above them.
                                     if (state.phase == LibraryPhase.Failed) {
-                                        LibraryMessage(state, onRetry = library::retry, modifier = Modifier.padding(EdgePadding))
+                                        LibraryMessage(state, onRetry = library::retry, modifier = Modifier.padding(top = barHeight).padding(EdgePadding))
                                     }
                                     val shown = remember(state.photos, view) { view.apply(state.photos) }
                                     if (shown.isEmpty()) {
-                                        Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(EdgePadding))
+                                        Text(stringResource(Res.string.search_nothing), color = PhotoPackColors.Brown, modifier = Modifier.padding(top = if (state.phase == LibraryPhase.Failed) 0.dp else barHeight).padding(EdgePadding))
                                     }
                                     PhotoOverview(
                                         photos = shown,
@@ -436,15 +435,26 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         jumpTo = jumpTo,
                                         onJumped = { jumpTo = null },
                                         bottomPadding = footerHeight,
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).hazeSource(topGlass),
+                                        // Under a message the photos begin where it ends.
+                                        topPadding = if (state.phase == LibraryPhase.Failed || shown.isEmpty()) 0.dp else barHeight,
                                         period = period,
                                         columns = view.columns,
                                     )
                                 }
                             } else {
-                                LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(if (state.phase == LibraryPhase.Failed) Alignment.TopStart else Alignment.Center).padding(EdgePadding))
+                                LibraryMessage(state, onRetry = library::retry, modifier = Modifier.align(if (state.phase == LibraryPhase.Failed) Alignment.TopStart else Alignment.Center).padding(top = barHeight).padding(EdgePadding))
                             }
                         }
+                        TopFade(topGlass, statusTop)
+                        LibraryBar(
+                            onSort = { sortOpen = true },
+                            onSearch = {
+                                selection = Selection()
+                                searchOpen = true
+                            },
+                            modifier = Modifier.padding(top = statusTop),
+                        )
                     }
                 } else if (tab == FooterTool.Albums && album != null) {
                     val inside = albumsState.albums.inside(album.folderId, album.path).sortedFor(albumSort)
@@ -458,18 +468,20 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         thumbnails = thumbnails,
                         onOpen = { viewing = it },
                         bottomPadding = footerHeight,
-                        modifier = Modifier.padding(top = if (inside.isNotEmpty()) 76.dp else TopButtonSize + EdgePadding * 2),
+                        modifier = Modifier.hazeSource(topGlass),
+                        topPadding = barHeight,
                         top = albumRows(inside, thumbnails) { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
                     )
+                    TopFade(topGlass, statusTop)
                     Row(
-                        Modifier.align(Alignment.TopStart).padding(EdgePadding),
+                        Modifier.align(Alignment.TopStart).padding(start = EdgePadding, top = statusTop),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
                         Text(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.name, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
                     }
-                    Row(Modifier.align(Alignment.TopEnd).padding(EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.align(Alignment.TopEnd).padding(end = EdgePadding, top = statusTop), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Only an album with folders in it has something to order.
                         if (inside.isNotEmpty()) {
                             CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = { albumSortOpen = true }, selected = albumSortOpen)
@@ -477,7 +489,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
-                        ShowLoading()
+                        if (inside.isEmpty()) ShowLoading()
                     } else if (albumsState.photos.isEmpty() && inside.isEmpty()) {
                         Text(
                             stringResource(Res.string.album_empty),
@@ -487,25 +499,27 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     }
                 } else if (tab == FooterTool.Albums) {
                     // The filter and the search stand at the top, as over the photos, and what went wrong right under them.
-                    Column(Modifier.fillMaxSize()) {
-                        LibraryBar(
-                            onSort = { albumFilterOpen = true },
-                            onSearch = { albumSearchOpen = true },
-                            sorting = albumKind != null,
-                        )
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize()) {
                             if (albumsState.albums.isEmpty()) {
-                                NoAlbums(albumsState, albums::refresh, Modifier.padding(EdgePadding))
+                                NoAlbums(albumsState, albums::refresh, Modifier.padding(top = barHeight).padding(EdgePadding))
                             } else {
                                 AlbumGrid(
                                     albumsState.albums.topLevel().sortedFor(albumSort),
                                     thumbnails,
                                     onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = footerHeight),
+                                    modifier = Modifier.fillMaxSize().hazeSource(topGlass),
+                                    contentPadding = PaddingValues(start = EdgePadding, top = barHeight, end = EdgePadding, bottom = footerHeight),
                                 )
                             }
                         }
+                        TopFade(topGlass, statusTop)
+                        LibraryBar(
+                            onSort = { albumFilterOpen = true },
+                            onSearch = { albumSearchOpen = true },
+                            sorting = albumKind != null,
+                            modifier = Modifier.padding(top = statusTop),
+                        )
                     }
                 } else if (tab == FooterTool.Shared) {
                     if (sharedPhotos.isNotEmpty()) {
@@ -517,7 +531,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             thumbnails = thumbnails,
                             onOpen = { viewing = it },
                             bottomPadding = footerHeight,
+                            modifier = Modifier.hazeSource(topGlass),
+                            topPadding = statusTop,
                         )
+                        TopFade(topGlass, statusTop)
                     } else {
                         ShareButton(
                             Modifier.align(Alignment.BottomEnd).windowInsetsPadding(underButtons).padding(BottomPadding),

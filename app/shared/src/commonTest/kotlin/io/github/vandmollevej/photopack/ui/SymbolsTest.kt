@@ -10,7 +10,7 @@ class SymbolsTest {
         Symbols.Menu,
         Symbols.PhotoCamera,
         Symbols.PhotoLibrary,
-        Symbols.PhotoAlbum,
+        Symbols.Folder,
         Symbols.Group,
         Symbols.Share,
         Symbols.FolderShared,

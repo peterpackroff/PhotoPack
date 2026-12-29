@@ -287,7 +287,7 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // It hangs at the same height as the other boxes of the app.
-            BoxOverlay(close, header = { Spacer(Modifier.height(TopButtonSize + EdgePadding * 2)) }) {
+            BoxOverlay(close, header = { Spacer(Modifier.height(TopButtonSize + EdgePadding)) }) {
                 Column(Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.fillMaxWidth(),
