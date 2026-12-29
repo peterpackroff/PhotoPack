@@ -95,6 +95,7 @@ func TestAUserWhoMayManageTagsChangesThem(t *testing.T) {
 	if rec := get(h, "/api/v1/admin/tags", "parent"); rec.Code != http.StatusForbidden {
 		t.Fatal("tags without the right", rec.Code)
 	}
+	get(h, "/api/v1/me", "parent") // the administrator chooses among those who have been here
 	put := httptest.NewRequest(http.MethodPut, "/api/v1/admin/permissions", strings.NewReader(`{"id":"parent","create_places":false,"edit_shared":true,"create_tags":true,"manage_tags":true}`))
 	put.Header.Set("X-Test-User", "admin")
 	put.Header.Set("Content-Type", "application/json")
