@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MapCamera
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
+import io.github.vandmollevej.photopack.domain.Zoom
+import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.library.GeotagsController
 import io.github.vandmollevej.photopack.library.GeotagsPhase
 import io.github.vandmollevej.photopack.library.GeotagsState
@@ -168,8 +171,18 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     }
 
     val newPlace = stringResource(Res.string.places_new)
+    // A place is headed by its name, with the years of its photos at the right (the owner, 2026-12-29).
+    val shown = state.open?.takeIf { !picking && !pickingPeriod }
+    // A place tapped on the map is named by the city most of its photos were taken in.
+    val placeName = shown?.let { open ->
+        when {
+            open.country == null && open.area == null && open.ownPlace == null -> stringResource(Res.string.geotags_no_place)
+            open.name.isNotEmpty() -> open.name
+            else -> state.photos.mapNotNull { it.place }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        }
+    }
     BigBox(
-        title = stringResource(Res.string.menu_geotags),
+        title = placeName ?: stringResource(Res.string.menu_geotags),
         // One step back at a time (the list of places last), as the cross and the arrow of the phone do.
         onClose = {
             when {
@@ -188,9 +201,10 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                     icon = if (onMap) SearchSymbols.ListBulleted else Symbols.LocationOn,
                 )
             }
-        } else if (state.open != null && !picking && !pickingPeriod) {
+        } else if (shown != null) {
             // The period of the photos of a place is chosen with the filter at the top.
             {
+                if (state.photos.isNotEmpty()) Text(shownYears(state.photos), color = PhotoPackColors.Brown)
                 CircleButton(
                     SearchSymbols.FilterList,
                     stringResource(Res.string.search_filter),
@@ -331,7 +345,7 @@ private fun PlacesList(
     when {
         summary == null && state.phase == GeotagsPhase.Failed ->
             Message((state.problem ?: Problem.Unexpected).sentence(), onRetry)
-        summary == null -> ShowLoading()
+        summary == null -> SkeletonLines()
         summary.countries.isEmpty() && summary.noPlace == null && state.own?.places.isNullOrEmpty() -> Message(Res.string.geotags_nothing)
         else -> Column(Modifier.fillMaxSize()) {
             // A reading that fails after the list has come is said above it, and the list stays.
@@ -512,6 +526,13 @@ private fun <T> next(all: List<T>, current: T?): T? {
     return if (at < 0) all.firstOrNull() else all.getOrNull(at + 1)
 }
 
+/** "2024 – 2026", or one year when all the photos are from it. */
+private fun shownYears(photos: List<Photo>): String {
+    val from = civilFromEpochMillis(photos.minOf { it.takenAtEpochMillis }, 0).year
+    val to = civilFromEpochMillis(photos.maxOf { it.takenAtEpochMillis }, 0).year
+    return if (from == to) "$from" else "$from – $to"
+}
+
 @Composable
 private fun PlaceOfPhotos(
     state: GeotagsState,
@@ -532,18 +553,6 @@ private fun PlaceOfPhotos(
             Modifier.padding(start = EdgePadding, end = EdgePadding, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // A place tapped on the map is headed by the city most of its photos were taken in.
-            val heading = when {
-                open.country == null && open.area == null && open.ownPlace == null -> stringResource(Res.string.geotags_no_place)
-                open.name.isNotEmpty() -> open.name
-                else -> state.photos.mapNotNull { it.place }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-            }
-            if (heading != null) {
-                Text(
-                    heading,
-                    color = PhotoPackColors.Brown,
-                )
-            }
             if (cities.isNotEmpty()) {
                 TextPill(
                     open.place ?: stringResource(Res.string.geotags_all_places),
@@ -552,8 +561,6 @@ private fun PlaceOfPhotos(
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            // The first photos are here and the rest is on its way.
-            if (state.photos.isNotEmpty() && !state.photosComplete && state.photosPhase != GeotagsPhase.Failed) ShowLoading()
             when {
                 state.photos.isNotEmpty() -> PhotoOverview(
                     photos = state.photos,
@@ -562,10 +569,12 @@ private fun PlaceOfPhotos(
                     onSelectionChange = onSelectionChange,
                     thumbnails = services.thumbnails,
                     modifier = Modifier.fillMaxSize(),
+                    period = Zoom.Month,
+                    ruledTitles = true,
                 )
                 state.photosPhase == GeotagsPhase.Failed ->
                     Message((state.photosProblem ?: Problem.Unexpected).sentence(), onRetry)
-                state.photosPhase == GeotagsPhase.Loading || !state.photosComplete -> ShowLoading()
+                state.photosPhase == GeotagsPhase.Loading || !state.photosComplete -> SkeletonGrid(3)
                 else -> Message(Res.string.geotags_nothing)
             }
         }

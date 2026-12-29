@@ -34,9 +34,11 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .center .field,.center>.btn{width:320px;max-width:100%}
 .center p{margin:0;max-width:420px;text-align:center}
 .center .end{margin-top:auto;width:320px;max-width:100%;display:flex;flex-direction:column}
+.center label.remember{width:320px;max-width:100%;margin-bottom:16px}
 .row{display:flex;gap:4px;margin-bottom:4px}
 .squares{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell,170px),1fr));gap:4px;margin-bottom:4px}
 .squares.tight{gap:0;margin:0}
+h4.ruled{display:flex;align-items:center;gap:12px;margin:16px 0 12px;font-weight:400}h4.ruled::before{content:'';flex:1;border-top:1px solid #E0D0C0}h4.ruled::after{content:'';width:16px;border-top:1px solid #E0D0C0}
 .periods h2{text-align:right;font-weight:400;margin:16px 0 12px}
 .per{display:flex;flex-direction:row-reverse;flex-wrap:wrap;gap:4px}
 .per .ph{flex:0 0 calc((100% - (var(--n) - 1) * 4px) / var(--n));aspect-ratio:1}
@@ -45,6 +47,10 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph img.turned{transform:rotate(90deg)}
 .ph.blank{background:#E0D0C0}
+img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 50%,#E0D0C0 62%,#E0D0C0 100%);background-size:300% 100%;animation:wait 1400ms linear infinite}
+.skel{display:block;border-radius:25px}.squares .ph.skel{border-radius:0}.faces .face .ph.skel{border-radius:50%}
+.skel.name{width:70%;height:12px}.skel.row-line{height:44px;margin-bottom:12px;flex:none}
+@keyframes wait{from{background-position:100% 0}to{background-position:0 0}}
 .ph{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .marking .ph{touch-action:pan-y}
 .ph.marked{outline:3px solid #0255C9;outline-offset:-3px}
@@ -88,13 +94,20 @@ hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
 aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto}
 .card{border:1px solid #E0D0C0;border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:none;text-align:left;font-size:16px;flex:none}
 .link{color:#0255C9}
-.strip{display:flex;gap:2px;justify-content:center;padding:8px 0 12px;flex:none;overflow:hidden}
-.strip .ph{width:36px;height:56px;flex:none}.strip .ph.cur{width:48px;margin:0 8px}.strip .mark{display:none}
+.strip{display:flex;gap:2px;justify-content:center;align-items:center;padding:0 0 16px;flex:none;overflow:hidden}
+.strip .ph{width:48px;height:64px;flex:none}.strip .ph.cur{width:60px;height:80px;border:3px solid #0255C9;margin:0 8px}.strip .mark{display:none}
 .vbar{display:flex;justify-content:center;gap:16px;padding:0 0 16px;flex:none}
 .vbar svg{width:28px;height:28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{background:#F9F2E6;border:1px solid #E0D0C0;border-radius:18px;padding:6px 14px}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
-.chip.person{display:flex;align-items:center;gap:8px;border-radius:22px;padding:3px 14px 3px 3px}.chip.person .ph{width:32px;height:32px;flex:none;border-radius:50%}.chip.person .ph svg{width:100%;height:100%}
+/* Tags and names are 40 high, never as high as a button or a field. */
+.chip{background:#F9F2E6;border:1px solid #E0D0C0;border-radius:20px;padding:0 14px;height:40px;display:inline-flex;align-items:center}.chip.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
+.chip.person{gap:8px;padding:0 14px 0 3px}
+.sugs{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px 8px;width:100%;max-width:420px;margin:10px 0 4px}
+.sug{display:flex;align-items:center;height:40px;border-radius:20px;background:#0255C9;color:#F9F2E6;padding:0 4px 0 14px;font-size:14px}
+.sug button{background:none;border:0;color:inherit;font:inherit;height:40px;padding:0;display:flex;align-items:center;cursor:pointer}
+.sug .who .ph{width:50px;height:50px;flex:none;border-radius:50%;border:2px solid #FFFFFF;overflow:hidden;margin:-8px 6px -2px 0;background:#E0D0C0}.sug .who .ph>*{width:100%;height:100%;object-fit:cover}
+.sug .no{width:32px;margin-left:8px;justify-content:center}.sug .no span{width:24px;height:24px;border:1px solid #F9F2E6;border-radius:50%;display:flex;align-items:center;justify-content:center}.sug .no svg{width:14px;height:14px}
+.ignore{background:none;border:0;color:#62200C;font:inherit;text-decoration:underline;padding:8px 0;cursor:pointer}.chip.person .ph{width:32px;height:32px;flex:none;border-radius:50%}.chip.person .ph svg{width:100%;height:100%}
 .albums{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;padding-top:8px}
 .album{background:none;border:0;padding:0;text-align:left}.album .ph{height:200px;border-radius:12px;width:100%;display:block}
 /* A choice from a list: the pill, and under it the list with the same border. */
@@ -160,10 +173,10 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .pic{touch-action:none;user-select:none}.pic:not(.actual){overflow:hidden}.pic.actual{touch-action:pan-x pan-y}
 .dlg.full{top:80px;bottom:96px;max-height:none}
 .top .mine{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.has{display:flex;align-items:center;background:none;border:0;padding:0}
-.taggrid{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:58px;gap:12px;justify-items:center;padding-top:36px}
-.tag{position:relative;width:58px;height:58px;border-radius:50%;border:1px solid #E0D0C0;background:#F9F2E6;display:flex;align-items:center;justify-content:center;padding:0}
+.taggrid{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:40px;gap:12px;justify-items:center;padding-top:36px}
+.tag{position:relative;width:40px;height:40px;border-radius:50%;border:1px solid #E0D0C0;background:#F9F2E6;display:flex;align-items:center;justify-content:center;padding:0}
 .tag.on{background:#0255C9;color:#F9F2E6}
-.tag small{display:none;position:absolute;bottom:64px;white-space:nowrap;background:#F9F2E6;color:#62200C;border:1px solid #E0D0C0;border-radius:12px;padding:4px 12px;z-index:1}
+.tag small{display:none;position:absolute;bottom:46px;white-space:nowrap;background:#F9F2E6;color:#62200C;border:1px solid #E0D0C0;border-radius:12px;padding:4px 12px;z-index:1}
 .tag.named small{display:block}
 .addicon{background:none;border:0;padding:12px 0}
 .box.locate{max-width:640px}.box.locate .map{min-height:0}
@@ -174,8 +187,8 @@ button.pinpoint{pointer-events:auto;width:44px;height:44px;padding:0;border:0;ba
 .field.ticked .ok{width:44px;height:42px;flex:none;border:0;background:none;padding:0;color:#0255C9;display:flex;align-items:center;justify-content:center;cursor:pointer}.field.ticked .ok[hidden]{display:none}
 /* A tag without an icon is its name. */
 .c.small.named{width:auto;border-radius:22px;padding:0 12px;white-space:nowrap}
-.tag.text{width:100%;border-radius:28px;padding:0 6px;font-size:13px}.tag.text>span{overflow:hidden;max-height:2.6em;line-height:1.3}
-.tagrow .c{flex:none}
+.tag.text{width:100%;border-radius:20px;padding:0 6px;font-size:13px}.tag.text>span{overflow:hidden;max-height:2.6em;line-height:1.3}
+.tagrow .c{flex:none;width:40px;height:40px}.tagrow .c.named{width:auto}
 /* The icons: one screen high, a screen at a time to the side. */
 main.pages{overflow:hidden;display:flex}
 main.pages .icons{flex:1;min-width:0;height:100%;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(auto-fill,58px);grid-auto-columns:calc((100% - 36px) / 4);align-content:start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none}
@@ -199,3 +212,10 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .recycle .purge{display:block;margin:24px 0 0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 .squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .drop.sorts{width:max-content}.sorts .r{gap:12px}.sorts .r b{width:24px}
+/* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
+#page{position:relative}
+#page>header:not(.sel):has(+.me+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
+#page>header:not(.sel):has(+.me+main)::before,#page>header:not(.sel):has(+.me+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:96px;z-index:-1;pointer-events:none}
+#page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(#000 54px,transparent);-webkit-mask-image:linear-gradient(#000 54px,transparent)}
+#page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C66 54px,#62200C00)}
+#page>header:not(.sel)+.me+main{padding-top:72px;scroll-padding-top:72px}

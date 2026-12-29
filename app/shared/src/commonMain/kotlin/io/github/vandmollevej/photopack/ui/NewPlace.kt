@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -226,7 +227,7 @@ internal fun IconPicker(icons: IconSet?, current: String, onDone: (String) -> Un
                         modifier = Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
                     )
                     if (icons == null) {
-                        ShowLoading()
+                        SkeletonGrid(IconsInRow, Modifier.weight(1f), round = true, gap = IconGap, padding = PaddingValues(EdgePadding))
                     } else {
                         val wanted = text.trim().lowercase().replace(' ', '_')
                         val shown = remember(icons, wanted, subject) {

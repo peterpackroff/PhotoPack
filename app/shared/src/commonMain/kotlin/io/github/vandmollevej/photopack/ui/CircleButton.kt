@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -50,6 +53,31 @@ internal fun Modifier.glass(color: Color): Modifier {
         noiseFactor = 0f,
     )
     return hazeEffect(state, style)
+}
+
+// The owner's choice (2026-12-29, "A · 40 %"): brown over the top of the photos as they scroll under the status bar, full
+// down to three quarters of the top buttons and then fading out.
+private const val TopFadeAlpha = 0.4f
+private val TopFadeOut = 42.dp
+
+/** The brown fade at the top of the screen, which also blurs the [state] under it. It takes no touches. */
+@Composable
+internal fun TopFade(state: HazeState, statusTop: Dp, modifier: Modifier = Modifier) {
+    val full = statusTop + TopButtonSize * 0.75f
+    val end = full + TopFadeOut
+    val hold = full / end
+    val brown = PhotoPackColors.Brown.copy(alpha = TopFadeAlpha)
+    val style = HazeStyle(
+        backgroundColor = PhotoPackColors.Cream,
+        tint = HazeTint(Color.Transparent),
+        blurRadius = BackgroundBlur,
+        noiseFactor = 0f,
+    )
+    Box(
+        modifier.fillMaxWidth().height(end)
+            .hazeEffect(state, style) { mask = Brush.verticalGradient(hold to Color.Black, 1f to Color.Transparent) }
+            .background(Brush.verticalGradient(0f to brown, hold to brown, 1f to PhotoPackColors.Brown.copy(alpha = 0f))),
+    )
 }
 
 // The owner's choice (2026-12-28): the background behind an icon is 25 % see-through; the icon itself is not.

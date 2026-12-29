@@ -29,6 +29,7 @@ import (
 const (
 	passCookie    = "pp2"
 	passLifetime  = 12 * time.Hour
+	passKept      = 30 * 24 * time.Hour // when the user has chosen not to be asked every time
 	challengeLife = 5 * time.Minute
 	algES256      = -7
 	algRS256      = -257
@@ -109,11 +110,15 @@ func (s *Server) passValid(r *http.Request, u access.User) bool {
 	return err == nil && hmac.Equal(got, s.passMAC(r, u, expires))
 }
 
-func (s *Server) givePass(w http.ResponseWriter, r *http.Request, u access.User) {
-	expires := s.now().Add(passLifetime).Unix()
+func (s *Server) givePass(w http.ResponseWriter, r *http.Request, u access.User, keep bool) {
+	lifetime := passLifetime
+	if keep {
+		lifetime = passKept
+	}
+	expires := s.now().Add(lifetime).Unix()
 	http.SetCookie(w, &http.Cookie{
 		Name: passCookie, Value: strconv.FormatInt(expires, 10) + "." + base64.RawURLEncoding.EncodeToString(s.passMAC(r, u, expires)),
-		Path: "/", MaxAge: int(passLifetime / time.Second), HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		Path: "/", MaxAge: int(lifetime / time.Second), HttpOnly: true, SameSite: http.SameSiteStrictMode,
 		Secure: scheme(r) == "https",
 	})
 	w.WriteHeader(http.StatusNoContent)
@@ -181,6 +186,7 @@ type assertionJSON struct {
 	Signature  string `json:"signature"`  // only when a passkey is used
 	PublicKey  string `json:"public_key"` // only when a passkey is made
 	Algorithm  int    `json:"algorithm"`  // only when a passkey is made
+	Keep       bool   `json:"keep"`       // do not ask again for as long as the login is remembered
 }
 
 // checkCeremony reads what the browser answered and checks that it is the answer to this server's challenge, made at
@@ -249,7 +255,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request, u acces
 		writeError(w, http.StatusInternalServerError, "could not keep the passkey")
 		return
 	}
-	s.givePass(w, r, u)
+	s.givePass(w, r, u, a.Keep)
 }
 
 func (s *Server) passkeyVerify(w http.ResponseWriter, r *http.Request, u access.User) {
@@ -272,7 +278,7 @@ func (s *Server) passkeyVerify(w http.ResponseWriter, r *http.Request, u access.
 	signed := sha256.Sum256(append(append([]byte{}, authData...), clientSum[:]...))
 	for _, k := range keys {
 		if k.ID == a.ID && signatureGood(k, signed[:], signature) {
-			s.givePass(w, r, u)
+			s.givePass(w, r, u, a.Keep)
 			return
 		}
 	}

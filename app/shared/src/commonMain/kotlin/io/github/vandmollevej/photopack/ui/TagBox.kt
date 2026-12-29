@@ -60,7 +60,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.stringResource
 
-private val TagSize = 56.dp
+private val TagSize = NameHeight
 private val TagGap = 12.dp
 private const val TagsInRow = 4
 
@@ -138,7 +138,7 @@ internal fun TagBox(
                             Modifier.clip(CircleShape).clickable(role = Role.Button) { take(tag) }.semantics { contentDescription = remove },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconRing(if (symbol != null) Modifier.size(TopButtonSize) else Modifier.height(TopButtonSize)) {
+                            IconRing(if (symbol != null) Modifier.size(NameHeight) else Modifier.height(NameHeight)) {
                                 if (symbol != null) {
                                     Icon(symbol, contentDescription = null, tint = PhotoPackColors.Brown)
                                 } else {

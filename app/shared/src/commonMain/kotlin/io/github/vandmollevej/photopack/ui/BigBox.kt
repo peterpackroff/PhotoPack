@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -66,11 +66,9 @@ internal fun BigBox(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircleButton(PeopleSymbols.Close, close, onClose)
-                Text(title, color = PhotoPackColors.Brown)
-                if (header != null) {
-                    Spacer(Modifier.weight(1f))
-                    header()
-                }
+                // A long title wraps and leaves the buttons at the right their room.
+                Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge, modifier = if (header != null) Modifier.weight(1f) else Modifier)
+                header?.invoke()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             Box(Modifier.fillMaxWidth().height(PillHeight + EdgePadding * 2).padding(EdgePadding), contentAlignment = Alignment.CenterEnd) {

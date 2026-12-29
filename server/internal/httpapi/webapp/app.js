@@ -164,10 +164,42 @@ const seen = new IntersectionObserver((entries) => {
     if (!entry.isIntersecting) continue;
     seen.unobserve(entry.target);
     const img = entry.target;
-    picture(img.dataset.src).then((u) => { img.src = u; }).catch(() => { img.parentElement.classList.add('blank'); img.remove(); });
+    picture(img.dataset.src).then((u) => { img.src = u; img.classList.remove('wait'); }).catch(() => { img.parentElement.classList.add('blank'); img.remove(); });
   }
 }, { rootMargin: '600px' });
-const lazy = (path) => { const img = h('img', { alt: '' }); img.dataset.src = path; seen.observe(img); return img; };
+// The gradient over the place of a picture while it is fetched; all of them go in step.
+const waiting = (img) => { img.classList.add('wait'); img.style.animationDelay = -(Date.now() % 1400) + 'ms'; return img; };
+// An empty picture of the shape of the photo holds its place until it is here.
+const holdPlace = (img, p) => {
+  const by = 1000 / Math.max(p.width, p.height, 1000);
+  const empty = '<svg xmlns="http://www.w3.org/2000/svg" width="' + (p.width * by || 1000) + '" height="' + (p.height * by || 1000) + '"/>';
+  img.src = URL.createObjectURL(new Blob([empty], { type: 'image/svg+xml' }));
+  img.onload = () => { URL.revokeObjectURL(img.src); img.onload = null; };
+  return waiting(img);
+};
+// Empty fields stand where the content comes, with the gradient over them (the owner's choice, 2026-12-29).
+const skel = (cls) => waiting(h('span.skel' + cls));
+const skeleton = (kind) => {
+  const many = (n, make) => Array.from({ length: n }, make);
+  if (kind === 'faces') return h('div.faces', null, many(18, () => h('span.face', null, skel('.ph'), skel('.name'))));
+  if (kind === 'albums') return h('div.albums', null, many(8, () => h('span.album', null, skel('.ph'), skel('.name'))));
+  if (kind === 'lines') return h('div', null, many(8, () => skel('.row-line')));
+  return h('div.squares', null, many(30, () => skel('.ph')));
+};
+// Shows the fields only when the answer is not here at once; a screen that was closed meanwhile is not opened again.
+async function fetching(show, kind, work) {
+  let main = null;
+  const timer = setTimeout(() => { main = h('main', null, skeleton(kind)); show(main); }, 150);
+  try {
+    const answer = await work;
+    if (main && !main.isConnected) return new Promise(() => {});
+    return answer;
+  } catch (e) {
+    main?.replaceChildren();
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+const lazy = (path) => { const img = waiting(h('img', { alt: '' })); img.dataset.src = path; seen.observe(img); return img; };
 
 // ---- login ----
 async function dsm(fields) {
@@ -208,7 +240,8 @@ function showLogin() {
   const password = field(t('Password'), '', 'password'); password.autocomplete = 'current-password';
   const code = field(t('Verification code')); code.hidden = true; code.autocomplete = 'one-time-code';
   const remember = check(t('Remember me on this device'), true);
-  const go = h('button.btn', { type: 'submit' }, t('Log in'));
+  const go = h('button.btn', { type: 'submit' }, t('Log-in'));
+  remember.className = 'remember';
   const form = h('form.center', null, logo(), account, password, code, remember, go);
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -245,9 +278,21 @@ async function showStart() {
     // After a change of language: straight back in, if the passkey still holds.
     if (state.registered && sessionStorage.getItem('pp.settings') && (await fetch(base + 'api/v1/folders', { headers })).ok) { await openLibrary(); return; }
     if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), btn(t('Log out'), logOut, true)); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
-    if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
-    else screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), btn(t('Set up Face ID'), register), btn(t('Log out'), logOut, true));
+    if (state.registered && state.verified && !faceEvery()) await openLibrary();
+    else if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
+    else {
+      const once = h('p', null, t('Will only be prompted once on this device when logged in.'));
+      once.hidden = faceEvery();
+      screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), faceChoice(() => { once.hidden = faceEvery(); }), btn(t('Set up Face ID'), register), once);
+    }
   } finally { starting = false; }
+}
+// Whether Face ID is asked for every time the page is opened, or only when logging in on this device.
+const faceEvery = () => store.get('faceEvery', true);
+function faceChoice(changed) {
+  const c = check(t('Use Face ID every time you open PhotoPack'), faceEvery());
+  c.box.onchange = () => { store.set('faceEvery', c.box.checked); if (changed) changed(); };
+  return c;
 }
 async function register() {
   const c = await api('POST', 'web/passkey/challenge');
@@ -259,7 +304,7 @@ async function register() {
   } });
   await api('POST', 'web/passkey/register', {
     id: made.id, client_data: b64(made.response.clientDataJSON), auth_data: b64(made.response.getAuthenticatorData()),
-    public_key: b64(made.response.getPublicKey()), algorithm: made.response.getPublicKeyAlgorithm(),
+    public_key: b64(made.response.getPublicKey()), algorithm: made.response.getPublicKeyAlgorithm(), keep: !faceEvery(),
   });
   await openLibrary();
 }
@@ -270,7 +315,7 @@ async function unlock() {
     allowCredentials: c.ids.map((id) => ({ type: 'public-key', id: unb64(id) })),
   } });
   await api('POST', 'web/passkey/verify', {
-    id: got.id, client_data: b64(got.response.clientDataJSON), auth_data: b64(got.response.authenticatorData), signature: b64(got.response.signature),
+    id: got.id, client_data: b64(got.response.clientDataJSON), auth_data: b64(got.response.authenticatorData), signature: b64(got.response.signature), keep: !faceEvery(),
   });
   await openLibrary();
 }
@@ -389,7 +434,8 @@ function content() {
   const main = h('main');
   currentMain = main;
   takesDrops(main, () => null);
-  if (!list.length) { main.append(h('p', null, t(lib.loading ? 'Loading photos…' : lib.folders.length ? 'There are no photos in your folders yet.' : 'PhotoPack has no folders that you may see yet.'))); return main; }
+  if (!list.length && lib.loading) { main.append(skeleton('squares')); return main; }
+  if (!list.length) { main.append(h('p', null, t(lib.folders.length ? 'There are no photos in your folders yet.' : 'PhotoPack has no folders that you may see yet.'))); return main; }
   if (state.period !== 'All') return periods(main, list);
   grid(main, list, state.view);
   setTimeout(() => addScrub(main), 0);
@@ -461,13 +507,23 @@ function periods(main, list) {
   return main;
 }
 
+const monthAndYear = (month) => cap(new Date(month + '-01T00:00:00Z').toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' }));
+// The photos of a place, as in the app: under their months, with the years of them at the right of the name.
+function showPlaceSet(title, items, back, ...tools) {
+  items.byMonth = true;
+  const years = items.map((p) => p.taken_at.slice(0, 4)).sort();
+  const span = years.length ? h('span', null, years[0] === years[years.length - 1] ? years[0] : years[0] + ' – ' + years[years.length - 1]) : null;
+  showSet(title, items, back, span, ...tools);
+}
+
 // Sections are drawn as they are scrolled to, so that a library of many thousand photos stays quick.
 function grid(main, list, view) {
   const dated = view === 'squares' || view === 'actual';
   const sections = [];
   if (dated) {
     for (const p of list) {
-      const key = day(state.sort === 'added' ? p.added_at : p.taken_at);
+      const taken = state.sort === 'added' ? p.added_at : p.taken_at;
+      const key = list.byMonth ? monthAndYear(taken.slice(0, 7)) : day(taken);
       if (!sections.length || sections[sections.length - 1].title !== key) sections.push({ title: key, month: p.taken_at.slice(0, 7), items: [] });
       sections[sections.length - 1].items.push(p);
     }
@@ -482,7 +538,7 @@ function grid(main, list, view) {
     let count = 0;
     while (next < sections.length && count < atLeast) {
       const s = sections[next++];
-      const box = h('section', null, s.title ? h('h4', null, s.title) : null, rowsOf(s.items, view, list, main));
+      const box = h('section', null, s.title ? h(list.byMonth ? 'h4.ruled' : 'h4', null, list.byMonth ? h('span', null, s.title) : s.title) : null, rowsOf(s.items, view, list, main));
       box.dataset.month = s.month;
       main.insertBefore(box, end);
       count += s.items.length;
@@ -697,7 +753,7 @@ function filterBox(part) {
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
   const kind = (icon, label, value) => row(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
-  const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('photo_album', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
+  const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
   if (part === 'order') menu(...order, h('hr'), view);
   else if (part === 'filter') menu(...kinds, ...filters);
   else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
@@ -821,7 +877,7 @@ function photoMenu(photos, afterDelete) {
   const more = row('info', t('Adjust Info'), () => { adjust.hidden = !adjust.hidden; more.classList.toggle('open', !adjust.hidden); }, undefined, true);
   dialog('',
     h('div.tops', null, one ? top('person', t('Person'), () => peopleOnPhoto(one)) : null, top('location_on', t('Location'), () => addLocation(ids)), top('sell', t('Tags'), () => tagBox(ids))),
-    h('hr'), line('photo_album', t('Move to album'), () => addToAlbum(ids)),
+    h('hr'), line('folder', t('Move to album'), () => addToAlbum(ids)),
     h('hr'), line('share', t('Share'), () => shareBox(ids)),
     line('favorite', t(favorite ? 'Unfavourite' : 'Favourite'), () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
     h('hr'), more, adjust,
@@ -913,7 +969,7 @@ async function addToAlbum(ids) {
     say((r.failed || []).length ? t('Photos that could not be moved: {0}', r.failed.length) : t('Photos moved: {0}', r.moved));
     done();
   };
-  const draw = () => rows.replaceChildren(...list.filter((a) => albumTitle(a).toLowerCase().includes(search.value.toLowerCase())).map((a) => row('photo_album', albumTitle(a), () => move(a.folder_id, a.path, false))));
+  const draw = () => rows.replaceChildren(...list.filter((a) => albumTitle(a).toLowerCase().includes(search.value.toLowerCase())).map((a) => row('folder', albumTitle(a), () => move(a.folder_id, a.path, false))));
   search.oninput = draw; draw();
   dialog(t('Move to album'), search, rows, atEnd(btn(t('+ New album'), () => newAlbum((folder, name) => move(folder, name, true)))));
 }
@@ -1011,7 +1067,7 @@ async function addLocation(ids) {
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
   closeLayer();
-  const [data, own, icons] = await Promise.all([allPlaces(), ownPlaces(), symbols()]);
+  const [data, own, icons] = await fetching((main) => box(t('Geotags'), leaveOver, [], main), 'lines', Promise.all([allPlaces(), ownPlaces(), symbols()]));
   const search = field(t('Search'));
   const rows = h('div');
   const folded = {};
@@ -1022,7 +1078,7 @@ async function showPlaces() {
   // The photos taken within about 150 m of an address.
   const atAddress = async (x) => {
     const found = await api('GET', 'photos?limit=500&bbox=' + [x.latitude - 0.0015, x.longitude - 0.0025, x.latitude + 0.0015, x.longitude + 0.0025].join(','));
-    showSet(x.address, found.items, showPlaces);
+    showPlaceSet(x.address, found.items, showPlaces);
   };
   const draw = () => {
     const wanted = search.value.trim().toLowerCase();
@@ -1051,7 +1107,7 @@ async function showPlace(country, place, from, to) {
   let query = PLACE_PARAMS(country, place);
   if (from) query += '&from=' + from + 'T00:00:00Z';
   if (to) query += '&to=' + to + 'T23:59:59Z';
-  const data = await api('GET', 'photos?limit=500&' + query);
+  const data = await fetching((main) => box(t('Geotags'), showPlaces, [], main), 'squares', api('GET', 'photos?limit=500&' + query));
   const again = () => { redraw = () => refresh(); return showPlace(country, place, from, to); };
   const period = () => {
     const a = field(t('From'), from, 'date'), b = field(t('To'), to, 'date');
@@ -1070,7 +1126,7 @@ async function showPlace(country, place, from, to) {
   const picked = (b) => { b.classList.add('selonly'); return b; };
   const filter = round('filter_list', t('Filter'), period, !!(from || to));
   filter.classList.add('top');
-  showSet(country ? country.name : t('No place'), data.items, showPlaces,
+  showPlaceSet(country ? country.name : t('No place'), data.items, showPlaces,
     filter, cities.length ? btn(place || t('All places'), nextCity, true) : null,
     picked(btn(t('Set place'), () => placeBox(marked(), again))),
     picked(btn(t('Remove place'), () => change('clear'), true)), picked(btn(t('Reset place'), () => change('reset'), true)));
@@ -1190,7 +1246,7 @@ async function showMap() {
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);
-  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showSet(mainPlace(data.items), data.items, showMap); },
+  await worldMap(map, points, async (c) => { const data = await api('GET', 'photos?limit=500&bbox=' + [c.s, c.w, c.north, c.e].join(',')); showPlaceSet(mainPlace(data.items), data.items, showMap); },
     own.places.map((p) => ({ ...p, icon: icons.icon(p.icon, 24), open: () => showOwnPlace(p, showMap) })));
 }
 
@@ -1199,7 +1255,7 @@ const ownPlaces = () => api('GET', 'myplaces').catch(() => ({ places: [], addres
 async function showOwnPlace(place, back) {
   const data = await api('GET', 'photos?limit=500&own_place=' + encodeURIComponent(place.id));
   closeLayer();
-  showSet(place.name, data.items, back);
+  showPlaceSet(place.name, data.items, back);
 }
 // A thin arrow: down when folded, up when open.
 function foldArrow(open) {
@@ -1478,14 +1534,16 @@ function streetMap(map, draft) {
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
 async function showPeople() {
   closeLayer();
-  const [status, people] = await Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]);
+  const [status, people] = await fetching((main) => box(t('People'), leaveOver, [], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500')]));
   state.tab = 'people';
-  const text = !status.enabled ? t('An administrator has switched face recognition off.') : !people.items.length ? t('No faces have been found yet.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
-  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], h('main', null, text ? h('p', null, text) : null,
+  const text = !status.enabled ? t('An administrator has switched face recognition off.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
+  // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
+  const none = status.enabled && !people.items.length;
+  box(t('People'), leaveOver, status.faces > 0 ? [h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder())] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
 }
 async function showPerson(person) {
-  const data = await api('GET', 'people/' + person.id + '/photos?limit=500');
+  const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
   const rename = () => {
     const name = field(t('Name'), person.name);
     dialog(t('Rename'), name, btn(t('Save'), async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
@@ -1505,7 +1563,7 @@ const checkFaces = async (person) => (await api('GET', 'people/' + person.id + '
 const answerFace = (person, id, yes) => api('POST', 'faces/' + id + '/answer', { person_id: person.id, yes });
 // One face at a time: swipe right for yes, left for no. Every swipe is sent at once.
 async function showSwipe(person) {
-  let queue = await checkFaces(person);
+  let queue = await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', checkFaces(person));
   const answered = new Set();
   let order = Promise.resolve();
   const stage = h('div.stage');
@@ -1565,13 +1623,13 @@ async function showCheckGrid(person) {
       return cell;
     }) : [h('p', null, t('Nothing is left to ask about.'))]));
   };
-  await load();
+  await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', load());
   box(t('People'), async () => { await send(); await showPerson(person); }, [round('refresh', t('Reload'), async () => { await confirm(); await send(); await load(); })],
     h('main', null, checkHead(person), grid));
 }
 async function showTraining() {
   closeLayer();
-  const data = await api('GET', 'people/training/next?limit=1');
+  const data = await fetching((main) => box(t('Face training'), leaveOver, [], main), 'faces', api('GET', 'people/training/next?limit=1'));
   state.tab = 'training';
   const item = data.items[0];
   const show = (content) => box(t('Face training'), leaveOver, [], content);
@@ -1583,12 +1641,14 @@ async function showTraining() {
       // The first face opens the whole photo, to point at or draw around the right face; the others are taken out.
       ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: item.photo_id, name: '' }, async (tag) => { if (tag.face_id !== id) await api('POST', 'faces/' + id + '/unassign'); await showTraining(); })) }
       : { title: t('Not the same person: take this face out'), onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
+    item.suggestions.length ? h('div.sugs', null, item.suggestions.map((s) => h('div.sug', null,
+      h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
+      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
     name,
     h('div.tools', null, btn(t('Save'), () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
-    h('div.tools', null, item.suggestions.map((s) => h('div.tools', null, btn(s.name, () => save(s.name), true), btn(t('Not {0}', s.name), async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }, true)))),
-    // Alone at the bottom, away from Skip, and it asks first.
-    h('div.end', null, btn(t('Ignore person'), () => dialog(t('Ignore this person?'), h('span', null, t('Be aware that this person will be forever ignored and will not be suggested again.')), btn(t('Ignore person'), async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }), cancel()), true))));
+    // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
+    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
 }
 
 // ---- albums ----
@@ -1601,7 +1661,7 @@ let albumSort = 'created';
 let albumKind = ''; // what the search of Albums lists: albums, or people, places or tags
 async function showAlbums() {
   closeLayer();
-  const data = await api('GET', 'albums');
+  const data = await fetching((main) => frame(main), 'albums', api('GET', 'albums'));
   const list = data.items || data;
   state.tab = 'albums';
   const cards = h('div.albums', null, albumCards(list, ''));
@@ -1643,12 +1703,12 @@ function albumFilterBox(list) {
     return showAlbums().then(() => (albumKind ? albumSearchBox(list) : null));
   }, albumKind === value);
   const sort = (label, value) => row('', label, () => { albumSort = value; return showAlbums(); }, albumSort === value);
-  drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('photo_album', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
+  drop(kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'),
     h('hr'), sort(t('Date created'), 'created'), sort(t('Name'), 'name'));
 }
 async function showAlbum(a) {
   closeLayer();
-  const data = await api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path));
+  const data = await fetching((main) => frame(main), 'squares', api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path)));
   showSet(albumTitle(a), data.items, showAlbums,
     a.writable ? btn(t('Upload'), () => pickUpload(a)) : null,
     round('share', t('Share'), () => { if (!data.items.length) throw new Error(t('There are no photos in this album.')); shareBox((state.marked.size ? [...state.marked] : data.items.map((p) => p.id))); }));
@@ -1666,6 +1726,17 @@ function takesDrops(main, album) {
   main.ondragleave = () => main.classList.remove('over');
   main.ondrop = act((e) => { e.preventDefault(); main.classList.remove('over'); return upload([...e.dataTransfer.files], album()); });
 }
+const SHOT_PREFIX = 'Screenshot - ';
+// Gives the screenshots that are on the server already the prefix; the server keeps the ending of the file.
+async function renameScreenshots() {
+  await loadPhotos();
+  const items = lib.photos.filter((p) => p.screenshot && !p.name.startsWith(SHOT_PREFIX))
+    .map((p) => ({ photo_id: p.id, name: SHOT_PREFIX + p.name.replace(/\.[^.]*$/, '') }));
+  let renamed = 0;
+  for (let i = 0; i < items.length; i += 100) renamed += (await api('POST', 'photos/rename', { items: items.slice(i, i + 100) })).renamed || 0;
+  say(t('Screenshots renamed: {0}', renamed));
+  await loadPhotos();
+}
 async function upload(files, album) {
   const settings = store.get('upload', {});
   const folders = lib.folders.filter((f) => f.rights.upload);
@@ -1679,7 +1750,8 @@ async function upload(files, album) {
     // The chosen folder may lie deep below the attached one; screenshots go to their own folder below it.
     const chosen = folder === settings.folder ? settings.path || '' : '';
     const into = album ? album.path : settings.screenshots && shot ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
-    const name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
+    let name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
+    if (shot && settings.screenshotPrefix && !name.startsWith(SHOT_PREFIX)) name = SHOT_PREFIX + name;
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
     if (into) query.set('album', into);
     try { await request('PUT', 'folders/' + folder + '/files?' + query, file, true); ok++; } catch (e) { if (e instanceof LoggedOut) return; failed++; }
@@ -1834,13 +1906,18 @@ function showSettings() {
   const shots = check(t('Place screenshots in their own folder'), saved.screenshots);
   const shotFolder = field(t('Name of the folder'), saved.screenshotFolder || 'Screenshots');
   const dated = check(t('Rewrite your images...'), saved.dateInName);
+  const prefixed = check(t('Put "Screenshot - " first in the name of screenshots'), saved.screenshotPrefix);
+  const renamed = check(t('Rename screenshots already uploaded'), saved.renameScreenshots);
+  renamed.hidden = !saved.screenshotPrefix;
   const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg');
   const form = h('select.field', null, NAME_FORMATS.map((f) => h('option', { value: f, selected: f === (saved.nameFormat || 'DateFirst') }, example(f))));
   const after = h('span', null, example(saved.nameFormat || 'DateFirst'));
   const names = h('div', null, form, h('b', null, t('Before:')), h('span', null, 'IMG_0042.jpg'), h('br'), h('b', null, t('After:')), after);
   names.hidden = !saved.dateInName;
-  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
+  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, screenshotPrefix: prefixed.box.checked, renameScreenshots: renamed.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
   [shots.box, shotFolder, dated.box, form].forEach((e) => { e.onchange = save; });
+  prefixed.box.onchange = () => { renamed.hidden = !prefixed.box.checked; save(); };
+  renamed.box.onchange = act(async () => { save(); if (renamed.box.checked) await renameScreenshots(); });
   const cache = h('select.field', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
   cache.onchange = () => store.set('cache', Number(cache.value));
   // The page is loaded anew in the chosen language, and comes back here.
@@ -1858,11 +1935,11 @@ function showSettings() {
   const recycle = recycleRulesCard();
   box(t('Settings'), leaveOver, [], h('main', null,
     h('div.card', null, h('h3', null, t('Language')), language),
-    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names),
+    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
     h('br'), h('div.card', null, h('h3', null, t('Cache')), h('span.cmd', null, t('Maximum cache size')), cache, btn(t('Clear cache'), () => { pictures.clear(); say(t('Clear cache')); }, true)),
     h('br'), recycle,
     h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
-    h('br'), h('div.card', null, h('h3', null, 'Face ID'),
+    h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
       btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
 }
@@ -1895,7 +1972,7 @@ function recycleRulesCard() {
 
 async function showRecycle() {
   closeLayer();
-  const data = await api('GET', 'recycle');
+  const data = await fetching((main) => box(t('Recycle bin'), leaveOver, [], main), 'squares', api('GET', 'recycle'));
   state.tab = 'recycle';
   state.marked.clear();
   // Only what the user deleted is here, and only that can be put back or deleted for good.
@@ -2017,7 +2094,8 @@ async function peopleOnPhoto(p, added) {
   const match = () => { const q = name.value.trim().toLowerCase(); for (const chip of known.children) chip.hidden = !chip.textContent.toLowerCase().includes(q); };
   name.oninput = match;
   name.onkeydown = (e) => { if (e.key === 'Enter') act(() => add(name.value))(); };
-  img.src = await picture(thumb(p.id, 'large'));
+  holdPlace(img, p);
+  picture(thumb(p.id, 'large')).then((u) => { img.onload = null; img.src = u; img.classList.remove('wait'); }).catch((e) => say(e.message));
   await load();
   const people = await api('GET', 'people?limit=500');
   known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.chip.person', { onclick: act(() => add(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), x.name)));
@@ -2194,7 +2272,7 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const taken = new Date(p.taken_at);
   const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
   return [h('div.details', null,
-    card(() => addToAlbum([p.id]), svg('photo_album', 26), link(t('Move to album'))),
+    card(() => addToAlbum([p.id]), svg('folder', 26), link(t('Move to album'))),
     card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, t('+ Add person'))),
     card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link(t('+ Add a location'))),
     card(() => tagBox([p.id]), svg('sell', 26), tags, link(t('+ Add tags'))),
@@ -2229,8 +2307,8 @@ function openViewer(list, at) {
     store.set('viewed', [p.id, ...store.get('viewed', []).filter((x) => x !== p.id)].slice(0, 100));
     const pic = h('div.pic' + (actual ? '.actual' : ''));
     const img = h('img', { alt: p.name });
-    pic.append(img);
-    picture(thumb(p.id, 'large')).then((u) => { img.src = u; if (actual) return picture('photos/' + p.id + '/original').then((o) => { img.src = o; }); })
+    pic.append(holdPlace(img, p));
+    picture(thumb(p.id, 'large')).then((u) => { img.onload = null; img.src = u; img.classList.remove('wait'); if (actual) return picture('photos/' + p.id + '/original').then((o) => { img.src = o; }); })
       .catch(() => { img.remove(); if (p.media !== 'video') pic.append(h('p', null, t('This photo cannot be shown.'))); });
     const play = async (path, loop) => {
       const url = await picture(path);
