@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -92,8 +92,8 @@ internal fun ShowLoading(fraction: Float? = null) {
 }
 
 /**
- * The app, with the load bar over its bottom while something is fetched: in the row where the buttons stand, between the
- * round ones at the left and the right. The screen under it does not move.
+ * The app, with the load bar in the middle of the screen while something is fetched, just under the middle so that the
+ * text written there stays free. The screen under it does not move.
  */
 @Composable
 internal fun LoadFrame(content: @Composable () -> Unit) {
@@ -105,15 +105,11 @@ internal fun LoadFrame(content: @Composable () -> Unit) {
                 LoadBar(
                     loads.values.firstNotNullOfOrNull { it },
                     Modifier
-                        .align(Alignment.BottomCenter)
-                        // Where the buttons are: over the home indicator of an iPhone, above the buttons of an Android phone.
-                        .windowInsetsPadding(WindowInsets.tappableElement.only(WindowInsetsSides.Bottom))
+                        .align(Alignment.Center)
+                        // Under the middle of the screen, where "Loading photos…" is written.
+                        .offset(y = CircleSize)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                        .padding(
-                            start = BottomPadding + CircleSize + EdgePadding,
-                            end = BottomPadding + CircleSize + EdgePadding,
-                            bottom = BottomPadding + (CircleSize - LoadBarHeight) / 2,
-                        ),
+                        .padding(horizontal = BottomPadding + CircleSize + EdgePadding),
                 )
             }
         }
