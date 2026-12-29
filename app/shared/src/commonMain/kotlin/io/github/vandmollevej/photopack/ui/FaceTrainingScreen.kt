@@ -63,7 +63,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * Face training (requirements R24 and R47), opened from the burger menu or from People: the faces that nobody has named are
- * shown one group at a time, with a question mark in front of the clearest face, and the user says who it is: with one tap
+ * shown one group at a time, the clearest face first, and the user says who it is: with one tap
  * on a name that the group looks like, or by typing a name. The answers are kept on the NAS and the program learns from
  * them, so it asks less and less. [services] holds the server, the library and the thumbnails.
  */
@@ -137,7 +137,7 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // The clearest face, with the question mark in front of it.
+        // The clearest face.
         // A tap shows the whole photo, to point at or draw around the right face when there are two on the picture.
         val frameLabel = stringResource(Res.string.viewer_add_person)
         Box(
@@ -148,7 +148,6 @@ private fun Question(state: TrainingState, item: TrainingItem, faces: FaceImageL
                 .clickable(enabled = canAnswer && item.photoId != null, role = Role.Button, onClick = onFrame),
         ) {
             FaceCircle(item.faceIds.firstOrNull(), faces, Modifier.fillMaxWidth())
-            QuestionBadge(Modifier.align(Alignment.BottomEnd))
         }
         // The other faces of the group, so the user sees that they are one person.
         if (item.faceIds.size > 1) {
