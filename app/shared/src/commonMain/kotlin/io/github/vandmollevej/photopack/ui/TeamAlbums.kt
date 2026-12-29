@@ -1,0 +1,285 @@
+package io.github.vandmollevej.photopack.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.domain.Selection
+import io.github.vandmollevej.photopack.domain.ViewMode
+import io.github.vandmollevej.photopack.net.ActionResult
+import io.github.vandmollevej.photopack.net.AlbumResult
+import io.github.vandmollevej.photopack.net.TeamAlbum
+import io.github.vandmollevej.photopack.net.TeamAuto
+import io.github.vandmollevej.photopack.net.TeamSource
+import io.github.vandmollevej.photopack.net.createTeamFolder
+import io.github.vandmollevej.photopack.net.renameTeamAlbum
+import io.github.vandmollevej.photopack.net.shareToTeam
+import io.github.vandmollevej.photopack.resources.*
+import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+// Shared albums (requirements R74 and R75), made of what the app already has: the overview, the boxes, pills and fields.
+
+/** The folder of a shared album that is open: [sub] is below the album of [group], "" for its top. */
+internal data class SharedPlace(val group: String, val sub: String)
+
+/** The box of a shared album that is open: a new folder in it, or its new name. */
+internal enum class TeamBox { NewFolder, Rename }
+
+@Composable
+private fun AlbumResult.Failed.said(): String = message ?: stringResource(problem.sentence())
+
+/** An open shared album: its title, the folders in it, and its photos in the normal overview. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SharedAlbumPage(
+    services: AppServices,
+    album: TeamAlbum,
+    sub: String,
+    photos: List<Photo>,
+    loading: Boolean,
+    mode: ViewMode,
+    selection: Selection,
+    onSelectionChange: (Selection) -> Unit,
+    onOpen: (Photo) -> Unit,
+    onFolder: (String) -> Unit,
+    onBack: () -> Unit,
+    onBox: (TeamBox) -> Unit,
+    glass: HazeState,
+    statusTop: Dp,
+    barHeight: Dp,
+    bottomPadding: Dp,
+    modeButton: @Composable () -> Unit,
+) {
+    val folders = album.foldersIn(sub)
+    Box {
+        val chips: List<@Composable () -> Unit> = if (folders.isEmpty()) emptyList() else listOf({
+            FlowRow(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                folders.forEach { QuietTextPill(it.path.substringAfterLast('/'), { onFolder(it.path) }, height = NameHeight) }
+            }
+        })
+        PhotoOverview(
+            photos = photos,
+            mode = mode,
+            selection = selection,
+            onSelectionChange = onSelectionChange,
+            thumbnails = services.thumbnails,
+            onOpen = onOpen,
+            bottomPadding = bottomPadding,
+            modifier = Modifier.hazeSource(glass),
+            topPadding = barHeight,
+            top = chips,
+        )
+        TopFade(glass, statusTop)
+        Row(
+            Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, top = statusTop),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = onBack)
+            Text(
+                if (sub.isEmpty()) album.name else sub.substringAfterLast('/'),
+                color = PhotoPackColors.Brown,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f),
+            )
+            if (album.canMkdir) CircleButton(Symbols.Add, stringResource(Res.string.team_new_folder), onClick = { onBox(TeamBox.NewFolder) })
+            if (album.canEdit && sub.isEmpty()) QuietPill(Res.string.people_rename, { onBox(TeamBox.Rename) }, Modifier.width(RenameWidth))
+            modeButton()
+        }
+        if (photos.isEmpty() && folders.isEmpty()) {
+            if (loading) {
+                SkeletonGrid(3, padding = PaddingValues(top = barHeight))
+            } else {
+                Text(stringResource(Res.string.team_empty), color = PhotoPackColors.Brown, modifier = Modifier.align(Alignment.Center).padding(EdgePadding))
+            }
+        }
+    }
+}
+
+/** The name of a new folder, or the new name of the album. It stays open, with what went wrong, when it could not be done. */
+@Composable
+internal fun TeamNameBox(services: AppServices, box: TeamBox, album: TeamAlbum, sub: String, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(if (box == TeamBox.Rename) album.name else "") }
+    var failure by remember { mutableStateOf<AlbumResult.Failed?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun save() {
+        val typed = name.trim()
+        if (typed.isEmpty() || saving) return
+        saving = true
+        scope.launch {
+            val result = if (box == TeamBox.Rename) {
+                services.api.renameTeamAlbum(album.group, typed)
+            } else {
+                services.api.createTeamFolder(album.group, if (sub.isEmpty()) typed else "$sub/$typed")
+            }
+            saving = false
+            if (result is AlbumResult.Failed) {
+                failure = result
+            } else {
+                services.albums.loadTeam()
+                onDismiss()
+            }
+        }
+    }
+    BoxOverlay(onDismiss, bar = { PillButton(Res.string.tag_save, { save() }, saving = saving) }) {
+        Text(stringResource(if (box == TeamBox.Rename) Res.string.people_rename else Res.string.team_new_folder), color = PhotoPackColors.Brown)
+        ShareField(name, { name = it }, if (box == TeamBox.Rename) Res.string.album_name else Res.string.team_folder_name)
+        failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
+    }
+}
+
+private enum class ShareStep { Choose, Merge, Create }
+
+/**
+ * Sharing to a shared album: which one, and then a new folder or into one that is there. [name] is what a new folder is
+ * called to begin with.
+ */
+@Composable
+internal fun TeamShareBox(services: AppServices, source: TeamSource, name: String, onDismiss: () -> Unit, onShared: (ActionResult) -> Unit) {
+    var albums by remember { mutableStateOf<List<TeamAlbum>?>(null) }
+    LaunchedEffect(Unit) { albums = services.albums.loadTeam().albums }
+    var group by remember { mutableStateOf<String?>(null) }
+    var step by remember { mutableStateOf(ShareStep.Choose) }
+    var folder by remember { mutableStateOf("") }
+    var fresh by remember { mutableStateOf(name) }
+    var failure by remember { mutableStateOf<AlbumResult.Failed?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    SystemBack(onDismiss)
+    val all = albums ?: return
+    val album = all.firstOrNull { it.group == group } ?: all.firstOrNull()
+
+    fun send(path: String, create: Boolean) {
+        val to = album ?: return
+        if (sending) return
+        sending = true
+        failure = null
+        scope.launch {
+            when (val result = services.api.shareToTeam(to.group, path, create, source)) {
+                is AlbumResult.Ok -> onShared(result.value)
+                is AlbumResult.Failed -> failure = result
+            }
+            sending = false
+        }
+    }
+    val bar = when {
+        album == null -> Res.string.places_ok
+        step == ShareStep.Choose -> null
+        else -> Res.string.action_share
+    }
+    BoxOverlay(
+        onDismiss,
+        bar = bar?.let { label ->
+            {
+                PillButton(label, {
+                    when {
+                        album == null -> onDismiss()
+                        step == ShareStep.Merge -> send(folder, false)
+                        fresh.isNotBlank() -> send(fresh.trim(), true)
+                    }
+                }, saving = sending)
+            }
+        },
+    ) {
+        if (album == null) {
+            Text(stringResource(Res.string.team_none), color = PhotoPackColors.Brown)
+            return@BoxOverlay
+        }
+        Text(
+            stringResource(
+                when (step) {
+                    ShareStep.Choose -> Res.string.team_album
+                    ShareStep.Merge -> Res.string.team_merge
+                    ShareStep.Create -> Res.string.team_create
+                },
+            ),
+            color = PhotoPackColors.Brown,
+        )
+        when (step) {
+            ShareStep.Choose -> {
+                Dropdown(album, all, { it.name }, { group = it.group })
+                if (album.canMkdir) PillButton(Res.string.team_create, { step = ShareStep.Create }, Modifier.fillMaxWidth())
+                QuietPill(Res.string.team_merge, {
+                    folder = ""
+                    step = ShareStep.Merge
+                }, Modifier.fillMaxWidth())
+            }
+            ShareStep.Merge -> Dropdown(folder, listOf("") + album.folders.map { it.path }, { it.ifEmpty { album.name } }, { folder = it })
+            ShareStep.Create -> ShareField(fresh, { fresh = it }, Res.string.team_folder_name)
+        }
+        failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
+    }
+}
+
+/** New photos shared by themselves: one folder for each group, off to begin with. For Settings and the first login. */
+@Composable
+internal fun TeamAutoChoice(services: AppServices) {
+    val state by services.albums.state.collectAsState()
+    val team = state.team
+    if (team.albums.isEmpty()) return
+    var failure by remember { mutableStateOf<AlbumResult.Failed?>(null) }
+    val scope = rememberCoroutineScope()
+    fun save(next: TeamAuto) {
+        scope.launch { failure = services.albums.saveTeamAuto(next) as? AlbumResult.Failed }
+    }
+    // Only the groups that have an album now are kept.
+    val chosen = team.albums.mapNotNull { album -> team.auto.destinations[album.group]?.let { album.group to it } }.toMap()
+    val off = stringResource(Res.string.team_off)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CheckRow(Res.string.team_auto, team.auto.enabled) { save(TeamAuto(it, chosen)) }
+        if (team.auto.enabled) {
+            team.albums.forEach { album ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(album.name, color = PhotoPackColors.Brown)
+                    Dropdown(
+                        chosen[album.group].orEmpty(),
+                        listOf("", ".") + album.folders.map { it.path },
+                        { if (it.isEmpty()) off else if (it == ".") album.name else it },
+                        { path -> save(TeamAuto(true, if (path.isEmpty()) chosen - album.group else chosen + (album.group to path))) },
+                    )
+                }
+            }
+            Text(stringResource(Res.string.team_can_take_back), color = PhotoPackColors.Brown)
+        }
+        failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
+    }
+}
+
+/** Asks before shared photos are taken back. */
+@Composable
+internal fun TakeBackBox(onDismiss: () -> Unit, onTakeBack: () -> Unit) {
+    BoxOverlay(onDismiss, bar = { PillButton(Res.string.team_take_back, onTakeBack) }) {
+        Text(stringResource(Res.string.team_take_back_question), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.team_take_back_note), color = PhotoPackColors.Brown)
+    }
+}

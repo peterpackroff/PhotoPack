@@ -486,4 +486,22 @@
     <string name="sort_deleted">Slettedato</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Gitter</string>
+    <string name="team_albums">Delte albums</string>
+    <string name="team_albums_other">Album</string>
+    <string name="team_album">Delt album</string>
+    <string name="team_new_folder">Ny mappe</string>
+    <string name="team_folder_name">Mappens navn</string>
+    <string name="team_none">Du har intet delt album.</string>
+    <string name="team_merge">Indsæt i den eksisterende mappe</string>
+    <string name="team_create">Opret ny mappe</string>
+    <string name="team_take_back_question">Tilbagekald delingen?</string>
+    <string name="team_take_back_note">Kopierne fjernes fra de delte albums. Dine egne billeder bliver.</string>
+    <string name="team_take_back">Tilbagekald</string>
+    <string name="team_take_back_sharing">Tilbagekald deling</string>
+    <string name="team_filter">Delt i fællesmappe</string>
+    <string name="team_auto">Del automatisk nye billeder i fælles album</string>
+    <string name="team_can_take_back">Du kan altid tilbagekalde en deling.</string>
+    <string name="team_off">Fra</string>
+    <string name="team_empty">Her er intet endnu</string>
+    <string name="team_album_no_photos">Der er ingen billeder i dette album.</string>
 </resources>

@@ -69,7 +69,72 @@
 
   const rights = ['create_places', 'edit_shared', 'create_tags', 'manage_tags'];
 
+  // DSM's own API, as the administrator who is logged in here.
+  async function core(fields) {
+    const headers = token ? { 'X-SYNO-TOKEN': token } : {};
+    const answer = await fetch('/webapi/entry.cgi', { method: 'POST', headers, body: new URLSearchParams({ version: '1', ...fields, _sid: sid }) });
+    return answer.json();
+  }
+
+  // The groups that DSM itself makes are no teams.
+  const builtIn = ['administrators', 'users', 'http'];
+
+  // Makes the shared folder of a group: hidden in My Network Places, for the group and for PhotoPack. When DSM does not
+  // allow it, the folder may have been made by hand; attaching it then works all the same.
+  async function makeShare(name) {
+    const made = await core({ api: 'SYNO.Core.Share', method: 'create', name: JSON.stringify(name),
+      shareinfo: JSON.stringify({ name, vol_path: '/volume1', desc: '', hidden: true, enable_recycle_bin: true, recycle_bin_admin_only: false }) });
+    if (!made.success) return;
+    const rights = (type, who) => core({ api: 'SYNO.Core.Share.Permission', method: 'set', name: JSON.stringify(name), user_group_type: JSON.stringify(type),
+      permissions: JSON.stringify([{ name: who, is_readonly: false, is_writable: true, is_deny: false }]) });
+    await rights('local_group', name);
+    await rights('system', 'PhotoPack');
+  }
+
+  async function loadGroups() {
+    const [answer, albums] = await Promise.all([core({ api: 'SYNO.Core.Group', method: 'list' }), api('GET', 'admin/team')]);
+    const names = new Set(albums.map((a) => a.group));
+    if (answer.success) for (const g of answer.data.groups) if (!builtIn.includes(g.name)) names.add(g.name);
+    const body = $('groups');
+    body.textContent = '';
+    for (const group of [...names].sort((a, b) => a.localeCompare(b))) {
+      const album = albums.find((a) => a.group.toLowerCase() === group.toLowerCase());
+      const row = body.insertRow();
+      row.insertCell().textContent = group;
+      const folder = row.insertCell();
+      const box = (label, on) => {
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.checked = on;
+        input.disabled = !album;
+        input.setAttribute('aria-label', group + ': ' + t(label));
+        row.insertCell().append(input);
+        return input;
+      };
+      const edit = box('Rename and tag', !!album && album.can_edit);
+      const mkdir = box('Create folders', !!album && album.can_mkdir);
+      const save = async () => {
+        await api('PUT', 'admin/team', { group, path: '/volume1/' + group, can_edit: edit.checked, can_mkdir: mkdir.checked });
+        say(t('Saved.'));
+      };
+      edit.addEventListener('change', run(save));
+      mkdir.addEventListener('change', run(save));
+      if (album) { folder.textContent = album.path; continue; }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'quiet';
+      button.textContent = t('Create shared album');
+      button.addEventListener('click', run(async () => {
+        await makeShare(group);
+        try { await save(); } catch (e) { throw new Error(t('The shared folder could not be made here. Make it in Control Panel, hidden in My Network Places, give the group and PhotoPack read and write access, and press the button again.')); }
+        await loadGroups();
+      }));
+      folder.append(button);
+    }
+  }
+
   async function load() {
+    await loadGroups();
     const list = await api('GET', 'admin/permissions');
     const body = $('users');
     body.textContent = '';

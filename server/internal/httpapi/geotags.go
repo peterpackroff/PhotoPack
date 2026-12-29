@@ -128,6 +128,15 @@ func (c *changeCheck) check(photoID string) (string, error) {
 			return "not found", nil
 		}
 	}
+	if ferr == nil && (c.need == "" || c.need == access.Upload) {
+		ok, err := c.s.mayEditIn(c.r.Context(), c.u, p.FolderID)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "not allowed", nil
+		}
+	}
 	switch {
 	case ferr == nil:
 		return "", nil

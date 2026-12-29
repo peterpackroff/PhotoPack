@@ -69,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.menu_sharing
 import io.github.vandmollevej.photopack.resources.setup_done
 import io.github.vandmollevej.photopack.resources.setup_later
 import io.github.vandmollevej.photopack.resources.setup_next
@@ -86,7 +87,7 @@ import androidx.compose.ui.draw.clip
 // The layout is the owner's (see docs/DESIGN.md): a box like the other boxes, with the page number, the bold intro and a
 // couple of questions, all at the left. Under the box a fixed line with "Set up later" (plain text) and Next.
 
-private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face }
+private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, Sharing }
 
 private val Pages = listOf(
     listOf(Step.Folder, Step.Upload),
@@ -109,7 +110,11 @@ internal fun SetupScreen(services: AppServices) {
     val settings by sync.settings.collectAsState()
     val library by services.library.state.collectAsState()
     val photos = rememberPhotoAccess(sync.library)
-    val pages = Pages.map { page -> page.filter { it != Step.Live || sync.library.hasLivePhotos } }
+    val albums by services.albums.state.collectAsState()
+    LaunchedEffect(services.albums) { services.albums.refresh() }
+    // A page of its own at the end, only for a user who has shared albums.
+    val sharing = if (albums.team.albums.isEmpty()) emptyList() else listOf(listOf(Step.Sharing))
+    val pages = Pages.map { page -> page.filter { it != Step.Live || sync.library.hasLivePhotos } } + sharing
     val at = settings.setupStep.coerceIn(0, pages.lastIndex)
 
     // The user's own PhotoPack folder to begin with (requirement R62), else the one called photo, else the first one.
@@ -121,9 +126,6 @@ internal fun SetupScreen(services: AppServices) {
             sync.choose(settings.copy(folderId = folder.id))
         }
     }
-
-    val albums by services.albums.state.collectAsState()
-    LaunchedEffect(services.albums) { services.albums.refresh() }
 
     var help by remember { mutableStateOf(false) }
 
@@ -158,7 +160,7 @@ internal fun SetupScreen(services: AppServices) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text("${at + 1}/${pages.size}", color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
-                    Text(stringResource(Titles[at]), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+                    Text(stringResource(Titles.getOrElse(at) { Res.string.menu_sharing }), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
                     pages[at].forEach { step ->
                         when (step) {
                             Step.Folder -> FolderChoice(library.folders, albums.albums, settings, sync::choose)
@@ -170,6 +172,7 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Video -> VideoChoice(settings, sync::choose)
                             Step.Conflicts -> ConflictRows(settings, sync::choose)
                             Step.Face -> FaceChoice(settings, sync::choose)
+                            Step.Sharing -> TeamAutoChoice(services)
                             Step.Remove -> {
                                 RemoveChoice(sync.library, settings, sync::choose)
                                 CacheChoice(services.cache)
@@ -180,7 +183,7 @@ internal fun SetupScreen(services: AppServices) {
                 }
             }
             // Right under the box, at the right: the longer explanation of the questions on the first and the last page.
-            if (at == 0 || at == pages.lastIndex) {
+            if (at == 0 || Step.Remove in pages[at]) {
                 Row(
                     Modifier.align(Alignment.End).clickable(role = Role.Button) { help = true }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -207,7 +210,7 @@ internal fun SetupScreen(services: AppServices) {
         }
     }
 
-    if (help) SetupHelp(space = at == pages.lastIndex) { help = false }
+    if (help) SetupHelp(space = Step.Remove in pages[at]) { help = false }
 }
 
 /** What PhotoPack is, without a box, in the middle of the screen. */

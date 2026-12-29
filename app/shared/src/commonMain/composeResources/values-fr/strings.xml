@@ -486,4 +486,22 @@
     <string name="sort_deleted">Date de suppression</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Grille</string>
+    <string name="team_albums">Albums partagés</string>
+    <string name="team_albums_other">Albums</string>
+    <string name="team_album">Album partagé</string>
+    <string name="team_new_folder">Nouveau dossier</string>
+    <string name="team_folder_name">Nom du dossier</string>
+    <string name="team_none">Vous n’avez aucun album partagé.</string>
+    <string name="team_merge">Fusionner avec un dossier existant</string>
+    <string name="team_create">Créer un nouveau dossier</string>
+    <string name="team_take_back_question">Annuler le partage ?</string>
+    <string name="team_take_back_note">Les copies sont retirées des albums partagés. Vos photos restent.</string>
+    <string name="team_take_back">Annuler le partage</string>
+    <string name="team_take_back_sharing">Annuler le partage</string>
+    <string name="team_filter">Partagé dans un album commun</string>
+    <string name="team_auto">Partager automatiquement les nouvelles photos dans les albums partagés</string>
+    <string name="team_can_take_back">Vous pouvez toujours annuler un partage.</string>
+    <string name="team_off">Désactivé</string>
+    <string name="team_empty">Rien pour l’instant</string>
+    <string name="team_album_no_photos">Il n’y a pas de photos dans cet album.</string>
 </resources>

@@ -486,4 +486,22 @@
     <string name="sort_deleted">Date deleted</string>
     <string name="view_list">List</string>
     <string name="view_grid">Grid</string>
+    <string name="team_albums">Shared albums</string>
+    <string name="team_albums_other">Albums</string>
+    <string name="team_album">Shared album</string>
+    <string name="team_new_folder">New folder</string>
+    <string name="team_folder_name">Name of the folder</string>
+    <string name="team_none">You have no shared album.</string>
+    <string name="team_merge">Merge into existing folder</string>
+    <string name="team_create">Create new folder</string>
+    <string name="team_take_back_question">Take back the sharing?</string>
+    <string name="team_take_back_note">The copies are removed from the shared albums. Your own photos stay.</string>
+    <string name="team_take_back">Take back</string>
+    <string name="team_take_back_sharing">Take back sharing</string>
+    <string name="team_filter">Shared to shared album</string>
+    <string name="team_auto">Share new photos to shared albums automatically</string>
+    <string name="team_can_take_back">You can always take a shared photo back.</string>
+    <string name="team_off">Off</string>
+    <string name="team_empty">Nothing here yet</string>
+    <string name="team_album_no_photos">There are no photos in this album.</string>
 </resources>

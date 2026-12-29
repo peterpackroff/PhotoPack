@@ -52,7 +52,7 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.stringResource
 
 /** Which box of the plus is open (requirement R44). */
-internal enum class PlusBox { Actions, PickAlbum, NewAlbum, Tags, Delete, Date, Location }
+internal enum class PlusBox { Actions, PickAlbum, NewAlbum, Tags, Delete, Date, Location, TakeBack }
 
 /** What can be done with the marked photos, or with the one that is open. */
 internal class PhotoActionList(
@@ -69,6 +69,8 @@ internal class PhotoActionList(
     val onDate: () -> Unit,
     val onLocation: () -> Unit,
     val onDelete: () -> Unit,
+    /** Null when none of the photos is shared to a shared album. */
+    val onTakeBack: (() -> Unit)? = null,
 )
 
 /**
@@ -102,6 +104,7 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
             MenuRow(stringResource(Res.string.action_move_album), icon = Symbols.Folder, onClick = actions.onAlbum)
             BoxDivider()
             MenuRow(stringResource(Res.string.action_share), icon = Symbols.Share, onClick = actions.onShare)
+            actions.onTakeBack?.let { MenuRow(stringResource(Res.string.team_take_back_sharing), icon = PeopleSymbols.Close, onClick = it) }
             MenuRow(
                 stringResource(if (actions.favorite) Res.string.action_unfavourite else Res.string.action_favourite),
                 icon = SearchSymbols.Favorite,

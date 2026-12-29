@@ -94,5 +94,20 @@ func (s *Store) MovePhoto(ctx context.Context, oldID string, p Photo) error {
 			return err
 		}
 	}
+	// The history of shared photos keeps naming the photo, whether it is the original or the copy.
+	if oldID != p.ID {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'team_share_log'`).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			if _, err := tx.ExecContext(ctx, `UPDATE team_share_log SET source_id = ? WHERE source_id = ?`, p.ID, oldID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE team_share_log SET copy_id = ?, folder_id = ?, rel_path = ? WHERE copy_id = ?`, p.ID, p.FolderID, p.RelPath, oldID); err != nil {
+				return err
+			}
+		}
+	}
 	return tx.Commit()
 }

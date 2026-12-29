@@ -379,6 +379,7 @@ function shown() {
       case 'edited': return p.edited;
       case 'shared': return p.shared_with_me;
       case 'byme': return p.shared_by_me;
+      case 'team': return (p.shared_in || []).some((where) => !state.team || inFolder(where, state.team));
       case 'mine': return p.mine;
       case 'unfiled': return !p.in_album;
       default: return true;
@@ -572,6 +573,7 @@ function cell(p, list, main) {
   const img = lazy(thumb(p.id));
   const mark = h('span.mark', null, svg('check', 18));
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
+    p.shared_in ? h('span.shared', { title: t('Shared to shared album') }, svg('check', 13)) : null,
     p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.kind', null, 'LIVE') : null);
   e.dataset.id = p.id;
   e.pick = {
@@ -757,7 +759,7 @@ function filterBox(part) {
   const order = [h('small', null, t('Sort')), row('schedule', t('Added'), set('sort', 'added'), state.sort === 'added'), row('photo_camera', t('Captured'), set('sort', 'captured'), state.sort === 'captured')];
   const filters = [h('small', null, t('Filter:')),
     filter('', t('All Items'), 'all'), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
-    filter('share', t('Shared by Me'), 'byme'), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
+    filter('share', t('Shared by Me'), 'byme'), row('group', t('Shared to shared album'), () => loadTeam().then(teamFilterBox), state.filter === 'team', true), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
     row('photo_library', t('Media Types'), mediaBox, !!state.media, true)];
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
@@ -888,6 +890,7 @@ function photoMenu(photos, afterDelete) {
     h('div.tops', null, one ? top('person', t('Person'), () => peopleOnPhoto(one)) : null, top('location_on', t('Location'), () => addLocation(ids)), top('sell', t('Tags'), () => tagBox(ids))),
     h('hr'), line('folder', t('Move to album'), () => addToAlbum(ids)),
     h('hr'), line('share', t('Share'), () => shareBox(ids)),
+    photos.some((p) => p.shared_in) ? line('close', t('Take back sharing'), () => takeBack(ids)) : null,
     line('favorite', t(favorite ? 'Unfavourite' : 'Favourite'), () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
     h('hr'), more, adjust,
     h('hr'), h('div.tops', null, one ? top('content_copy', t('Copy'), () => copyPhoto(one.id)) : null, top('library_add', t('Duplicate'), () => bulk('photos/duplicate', { photo_ids: ids }))),
@@ -1671,12 +1674,14 @@ let albumKind = ''; // what the search of Albums lists: albums, or people, place
 async function showAlbums() {
   closeLayer();
   const data = await fetching((main) => frame(main), 'albums', api('GET', 'albums'));
+  await loadTeam();
   const list = data.items || data;
   state.tab = 'albums';
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
+  const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
   frame(rowBar(round('add', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
-    round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, cards));
+    round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
 }
 function albumCards(list, q) {
   const sorted = [...list].sort((a, b) => (albumSort === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : String(b.created || b.day || '').localeCompare(String(a.created || a.day || ''))));
@@ -1720,7 +1725,7 @@ async function showAlbum(a) {
   const data = await fetching((main) => frame(main), 'squares', api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path)));
   showSet(albumTitle(a), data.items, showAlbums,
     a.writable ? btn(t('Upload'), () => pickUpload(a)) : null,
-    round('share', t('Share'), () => { if (!data.items.length) throw new Error(t('There are no photos in this album.')); shareBox((state.marked.size ? [...state.marked] : data.items.map((p) => p.id))); }));
+    round('share', t('Share'), () => { if (!data.items.length) throw new Error(t('There are no photos in this album.')); shareBox((state.marked.size ? [...state.marked] : data.items.map((p) => p.id)), state.marked.size ? null : a); }));
   takesDrops(currentMain, () => a);
 }
 
@@ -1770,10 +1775,123 @@ async function upload(files, album) {
   if (album) await showAlbum(album);
 }
 
+// ---- shared albums ----
+// The albums of the user's DSM groups. They stand on top under Albums.
+let team = { albums: [], auto: { enabled: false, destinations: {} } };
+const loadTeam = async () => { team = await api('GET', 'team').catch(() => team); return team; };
+const sectionHead = (text) => h('div.head', null, h('hr'), h('b', null, text), h('hr'));
+const teamCard = (a) => h('button.album', { onclick: act(() => showTeam(a.group, '')) },
+  h('span.ph.blank', null, a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, a.name), h('small', null, t('Photos: {0}', a.count)));
+const inFolder = (where, wanted) => where === wanted || where.startsWith(wanted + '/');
+// The folders right below a folder of a shared album.
+const foldersIn = (a, sub) => a.folders.filter((f) => (sub ? f.path.startsWith(sub + '/') : true) && !f.path.slice(sub ? sub.length + 1 : 0).includes('/'));
+async function showTeam(group, sub) {
+  closeLayer();
+  const a = (await loadTeam()).albums.find((x) => x.group === group);
+  if (!a) return showAlbums();
+  const query = 'photos?limit=500&folder_id=' + a.folder_id + (sub ? '&album=' + encodeURIComponent(sub) : '');
+  const items = (await api('GET', query)).items;
+  const title = sub ? sub.split('/').pop() : a.name;
+  const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
+  const tools = [
+    a.can_mkdir ? round('add', t('New folder'), () => newTeamFolder(a, sub)) : null,
+    a.can_edit && !sub ? btn(t('Rename'), () => renameTeam(a), true) : null,
+  ].filter(Boolean);
+  const main = h('main');
+  currentMain = main; currentList = items; state.tab = 'set';
+  redraw = act(() => showTeam(group, sub));
+  frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools), main);
+  const folders = foldersIn(a, sub);
+  if (folders.length) main.append(h('div.chips', null, folders.map((f) => h('button.chip', { onclick: act(() => showTeam(group, f.path)) }, f.path.split('/').pop()))));
+  if (items.length) { const photos = h('div'); main.append(photos); grid(photos, items, 'squares'); } else if (!folders.length) main.append(h('p', null, t('Nothing here yet')));
+}
+function newTeamFolder(a, sub) {
+  const name = field(t('Name of the folder'));
+  dialog(t('New folder'), name, atEnd(saveBtn(async () => {
+    if (!name.value.trim()) return;
+    await api('POST', 'team/folders', { group: a.group, path: [sub, name.value.trim()].filter(Boolean).join('/') });
+    closeLayer();
+    await showTeam(a.group, sub);
+  })));
+}
+function renameTeam(a) {
+  const name = field(t('Name'), a.name);
+  dialog(t('Rename'), name, atEnd(saveBtn(async () => {
+    if (!name.value.trim()) return;
+    await api('PUT', 'team/name', { group: a.group, name: name.value.trim() });
+    closeLayer();
+    await showTeam(a.group, '');
+  })));
+}
+// Sharing to a shared album: a new folder, or into one that is there. source is { photo_ids } or a whole album.
+async function teamShareBox(source, name) {
+  const albums = (await loadTeam()).albums;
+  if (!albums.length) { dialog(t('You have no shared album.'), btn(t('OK'), closeLayer)); return; }
+  const select = (options) => h('select.field', null, options.map(([value, label]) => h('option', { value }, label)));
+  const where = select(albums.map((a) => [a.group, a.name]));
+  const chosen = () => albums.find((a) => a.group === where.value);
+  const send = async (path, create) => {
+    const r = await api('POST', 'team/share', { group: where.value, path, create, ...source });
+    closeLayer();
+    state.marked.clear(); redraw(); loadPhotos();
+    say((r.failed || []).length ? t('{0} changed, {1} could not be.', r.changed, r.failed.length) : t('Shared'));
+  };
+  const merge = () => {
+    const folder = select([['', chosen().name], ...chosen().folders.map((f) => [f.path, f.path])]);
+    dialog(t('Merge into existing folder'), folder, atEnd(btn(t('Share'), () => send(folder.value, false)), cancel()));
+  };
+  const fresh = () => {
+    const folder = field(t('Name of the folder'), name || '');
+    dialog(t('Create new folder'), folder, atEnd(btn(t('Share'), () => { if (folder.value.trim()) return send(folder.value.trim(), true); }), cancel()));
+  };
+  const create = btn(t('Create new folder'), fresh);
+  const allow = () => { create.hidden = !chosen().can_mkdir; };
+  where.onchange = allow; allow();
+  dialog(t('Shared album'), where, create, btn(t('Merge into existing folder'), merge, true), cancel());
+}
+const takeBack = (ids) => dialog(t('Take back the sharing?'), h('span', null, t('The copies are removed from the shared albums. Your own photos stay.')),
+  atEnd(btn(t('Take back'), async () => { await bulk('team/revoke', { photo_ids: ids }); await loadPhotos(); }), cancel()));
+// The filter "Shared to shared album": everything, one group, or one folder of it.
+function teamFilterBox() {
+  const pick = (value, label, depth) => {
+    const el = row('', label, () => { state.filter = 'team'; state.team = value; state.media = ''; closeLayer(); render(); }, state.filter === 'team' && state.team === value);
+    el.style.paddingLeft = depth * 24 + 'px';
+    return el;
+  };
+  menu(pick('', t('Shared to shared album'), 0), ...team.albums.flatMap((a) => [pick(a.group, a.name, 1),
+    ...a.folders.map((f) => pick(a.group + '/' + f.path, f.path.split('/').pop(), 1 + f.path.split('/').length))]));
+}
+// New photos are shared by themselves: one folder for each group, off to begin with.
+function sharingCard() {
+  const card = h('div.card', null, h('h3', null, t('Sharing')));
+  loadTeam().then(() => {
+    if (!team.albums.length) { card.hidden = true; return; }
+    const on = check(t('Share new photos to shared albums automatically'), team.auto.enabled);
+    const picks = team.albums.map((a) => {
+      const chosen = team.auto.destinations[a.group];
+      const select = h('select.field', null, [['', t('Off')], ['.', a.name], ...a.folders.map((f) => [f.path, f.path])]
+        .map(([value, label]) => h('option', { value, selected: value === (chosen || '') }, label)));
+      return { group: a.group, select, el: h('label', null, h('span', null, a.name), select) };
+    });
+    const list = h('div', null, picks.map((p) => p.el), h('span', null, t('You can always take a shared photo back.')));
+    const save = act(async () => {
+      list.hidden = !on.box.checked;
+      const destinations = {};
+      for (const p of picks) if (p.select.value) destinations[p.group] = p.select.value;
+      team.auto = await api('PUT', 'team/auto', { enabled: on.box.checked, destinations });
+    });
+    list.hidden = !team.auto.enabled;
+    on.box.onchange = save;
+    picks.forEach((p) => { p.select.onchange = save; });
+    card.append(on, list);
+  });
+  return card;
+}
+
 // ---- sharing ----
 // The button that does it stands at the bottom right of the box.
 const primary = (button) => h('div.foot', null, button);
-function shareBox(ids) {
+function shareBox(ids, album) {
   let kind = 'group', hours = 0, group = '', files = null;
   // The phone's own share dialog; a browser without one does not offer the choice.
   const canSend = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] }));
@@ -1786,7 +1904,8 @@ function shareBox(ids) {
     const choose = (value, label) => row('', label, () => { kind = value; draw(); }, kind === value);
     const kinds = [choose('group', t('Share with group')),
       kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = g; draw(); }, group === g))) : null,
-      canSend ? choose('others', t('Share with others')) : null, choose('link', t('Share link'))];
+      canSend ? choose('others', t('Share with others')) : null, choose('link', t('Share link')),
+      row('', t('Shared album'), () => teamShareBox(album ? { source_folder_id: album.folder_id, source_album: album.path } : { photo_ids: ids.slice(0, 500) }, album ? albumTitle(album) : ''))];
     const times = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, label]) => row('', t(label), () => { hours = v; draw(); }, hours === v));
     const names = (input) => input.value.split(',').map((s) => s.trim()).filter(Boolean);
     const create = async () => {
@@ -1943,6 +2062,7 @@ function showSettings() {
   api('GET', 'people/preferences').then((p) => { least.set(p.min_photos); identify(p.min_photos); front.box.checked = p.front_only; }).catch(() => {});
   box(t('Settings'), leaveOver, [], h('main', null,
     h('div.card', null, h('h3', null, t('Language')), language),
+    h('br'), sharingCard(),
     h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
     h('br'), h('div.card', null, h('h3', null, t('Cache')), h('span', null, t('Maximum cache size')), cache, btn(t('Clear cache'), () => { pictures.clear(); say(t('Clear cache')); }, true)),
     h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),

@@ -486,4 +486,22 @@
     <string name="sort_deleted">Löschdatum</string>
     <string name="view_list">Liste</string>
     <string name="view_grid">Raster</string>
+    <string name="team_albums">Geteilte Alben</string>
+    <string name="team_albums_other">Alben</string>
+    <string name="team_album">Geteiltes Album</string>
+    <string name="team_new_folder">Neuer Ordner</string>
+    <string name="team_folder_name">Name des Ordners</string>
+    <string name="team_none">Sie haben kein geteiltes Album.</string>
+    <string name="team_merge">In vorhandenen Ordner einfügen</string>
+    <string name="team_create">Neuen Ordner anlegen</string>
+    <string name="team_take_back_question">Teilen zurücknehmen?</string>
+    <string name="team_take_back_note">Die Kopien werden aus den geteilten Alben entfernt. Ihre Fotos bleiben.</string>
+    <string name="team_take_back">Zurücknehmen</string>
+    <string name="team_take_back_sharing">Teilen zurücknehmen</string>
+    <string name="team_filter">In geteiltes Album gelegt</string>
+    <string name="team_auto">Neue Fotos automatisch in geteilte Alben legen</string>
+    <string name="team_can_take_back">Sie können eine geteilte Aufnahme jederzeit zurücknehmen.</string>
+    <string name="team_off">Aus</string>
+    <string name="team_empty">Noch nichts vorhanden</string>
+    <string name="team_album_no_photos">In diesem Album sind keine Fotos.</string>
 </resources>

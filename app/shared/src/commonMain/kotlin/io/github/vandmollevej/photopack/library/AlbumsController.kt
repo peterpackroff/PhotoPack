@@ -8,6 +8,10 @@ import io.github.vandmollevej.photopack.net.OnConflict
 import io.github.vandmollevej.photopack.net.UploadResult
 import io.github.vandmollevej.photopack.net.upload
 import io.github.vandmollevej.photopack.net.PhotoPackApi
+import io.github.vandmollevej.photopack.net.TeamAuto
+import io.github.vandmollevej.photopack.net.TeamInfo
+import io.github.vandmollevej.photopack.net.setTeamAuto
+import io.github.vandmollevej.photopack.net.team
 import io.github.vandmollevej.photopack.net.albumPhotos
 import io.github.vandmollevej.photopack.net.albums
 import io.github.vandmollevej.photopack.net.createAlbum
@@ -39,6 +43,8 @@ data class AlbumsState(
     val moved: MoveResult? = null,
     /** A change is on its way to the server. */
     val busy: Boolean = false,
+    /** The shared albums of the user's groups, and whether new photos are shared to them by themselves. */
+    val team: TeamInfo = TeamInfo(),
 )
 
 /** A file to send into an album. [takenAt] is written as the server reads it. */
@@ -58,11 +64,13 @@ class AlbumsController(
     private val mutableState = MutableStateFlow(AlbumsState(albums = cache?.albums().orEmpty()))
     private var listJob: Job? = null
     private var photosJob: Job? = null
+    private var teamJob: Job? = null
 
     val state: StateFlow<AlbumsState> = mutableState.asStateFlow()
 
     /** Reads the list again. A reading that is under way is let finish: on a large library it takes a while. */
     fun refresh() {
+        refreshTeam()
         if (listJob?.isActive == true) return
         listJob = scope.launch {
             mutableState.update { it.copy(loading = true) }
@@ -71,6 +79,27 @@ class AlbumsController(
                 is AlbumResult.Failed -> mutableState.update { it.copy(failure = result, listFailure = result, loading = false) }
             }
         }
+    }
+
+    private fun refreshTeam() {
+        if (teamJob?.isActive == true) return
+        teamJob = scope.launch { loadTeam() }
+    }
+
+    /** Reads the shared albums now. When that fails, what was there stays: an older server has none. */
+    suspend fun loadTeam(): TeamInfo {
+        val result = api.team()
+        if (result is AlbumResult.Ok) mutableState.update { it.copy(team = result.value) }
+        return mutableState.value.team
+    }
+
+    /** Saves whether new photos are shared by themselves. It shows at once, and goes back when the server says no. */
+    suspend fun saveTeamAuto(auto: TeamAuto): AlbumResult<TeamAuto> {
+        val before = mutableState.value.team.auto
+        mutableState.update { it.copy(team = it.team.copy(auto = auto)) }
+        val result = api.setTeamAuto(auto)
+        mutableState.update { it.copy(team = it.team.copy(auto = if (result is AlbumResult.Ok) result.value else before)) }
+        return result
     }
 
     fun open(folderId: String, path: String) {
@@ -83,6 +112,13 @@ class AlbumsController(
                 is AlbumResult.Failed -> mutableState.update { it.copy(failure = result, photosLoading = false) }
             }
         }
+    }
+
+    /** Reads the shared albums and the open folder again, after its photos have been changed. */
+    fun reread() {
+        refresh()
+        val open = mutableState.value.open ?: return
+        open(open.substringBefore('/'), open.substringAfter('/'))
     }
 
     fun close() {

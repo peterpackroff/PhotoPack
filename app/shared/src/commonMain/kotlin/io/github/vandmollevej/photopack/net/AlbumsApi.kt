@@ -23,7 +23,7 @@ data class MoveResult(val moved: Int, val failed: Int, val reason: String? = nul
 /** The most photos the server moves in one request. */
 internal const val MOVE_CHUNK = 500
 
-private suspend fun <T> PhotoPackApi.albumCall(
+internal suspend fun <T> PhotoPackApi.albumCall(
     method: HttpMethod,
     path: String,
     query: List<Pair<String, String>> = emptyList(),
@@ -113,7 +113,8 @@ suspend fun PhotoPackApi.albumPhotos(folderId: String, path: String): AlbumResul
     do {
         val query = listOfNotNull(
             "folder_id" to folderId,
-            "album" to path,
+            // Without it the whole folder comes, which is the top of a shared album.
+            path.takeIf { it.isNotEmpty() }?.let { "album" to it },
             "limit" to PhotoPackApi.PAGE_SIZE.toString(),
             cursor?.let { "cursor" to it },
         )

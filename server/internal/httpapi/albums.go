@@ -52,7 +52,15 @@ func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, u access.Use
 		return
 	}
 	out := []albumJSON{}
+	team, err := s.teamFolders(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
 	for _, v := range visible {
+		if team[v.ID] {
+			continue // shown on their own, under the shared albums
+		}
 		f, err := s.deps.Store.Folder(r.Context(), v.ID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not read the folder")
@@ -157,6 +165,9 @@ func (s *Server) createAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 	f, err := s.deps.Store.Folder(r.Context(), req.FolderID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if !s.mayMkdir(w, r, u, req.FolderID) {
 		return
 	}
 	name := strings.TrimSpace(req.Name)

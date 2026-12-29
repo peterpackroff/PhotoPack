@@ -252,6 +252,51 @@ func Copy(root, file, video string) (Moved, error) {
 	return to, nil
 }
 
+// CopyTo copies a photo, and the video of a Live Photo (Video may be empty), into another folder under free names. The
+// original is not touched, and nothing is written over.
+func CopyTo(m Move) (Moved, error) {
+	if !(m.ToRoot && m.Dir == ".") && !IsAlbum(m.TargetRoot, m.Dir) {
+		return Moved{}, ErrNotFound
+	}
+	if !fs.ValidPath(m.File) || (m.Video != "" && !fs.ValidPath(m.Video)) {
+		return Moved{}, ErrNotFound
+	}
+	source, err := pathsafe.OpenRoot(m.SourceRoot)
+	if err != nil {
+		return Moved{}, mapError(err)
+	}
+	defer source.Close()
+	target, err := pathsafe.OpenRoot(m.TargetRoot)
+	if err != nil {
+		return Moved{}, mapError(err)
+	}
+	defer target.Close()
+	to, err := freeNames(target, m)
+	if err != nil {
+		return Moved{}, err
+	}
+	one := func(from, to string) error {
+		info, err := source.Lstat(from)
+		if err != nil {
+			return mapError(err)
+		}
+		if !info.Mode().IsRegular() {
+			return ErrNotFound
+		}
+		return copyFile(source, from, info, target, to)
+	}
+	if err := one(m.File, to.File); err != nil {
+		return Moved{}, err
+	}
+	if m.Video != "" {
+		if err := one(m.Video, to.Video); err != nil {
+			_ = target.Remove(to.File)
+			return Moved{}, err
+		}
+	}
+	return to, nil
+}
+
 // Rename gives the file of a photo, and the video of a Live Photo (video may be empty), the name stem in the folder they
 // are in. The endings stay. It never writes over a file; when the video cannot be renamed, the picture gets its name back.
 func Rename(root, file, video, stem string) (Moved, error) {

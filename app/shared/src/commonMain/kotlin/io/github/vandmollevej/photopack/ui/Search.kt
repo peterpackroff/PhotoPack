@@ -85,6 +85,7 @@ import io.github.vandmollevej.photopack.net.Person
 import io.github.vandmollevej.photopack.net.PhotoFilter
 import io.github.vandmollevej.photopack.net.PlacesSummary
 import io.github.vandmollevej.photopack.net.TagCount
+import io.github.vandmollevej.photopack.net.TeamAlbum
 import io.github.vandmollevej.photopack.net.people
 import io.github.vandmollevej.photopack.net.tags
 import io.github.vandmollevej.photopack.people.FaceImageLoader
@@ -164,6 +165,7 @@ internal enum class ItemFilter(val title: StringResource) {
     Edited(Res.string.items_edited),
     SharedWithYou(Res.string.items_shared),
     SharedByMe(Res.string.items_shared_by_me),
+    SharedToAlbum(Res.string.team_filter),
     CapturedByMe(Res.string.items_mine),
     NotInAlbum(Res.string.items_no_album),
     Photos(Res.string.items_photos),
@@ -180,6 +182,7 @@ internal enum class ItemFilter(val title: StringResource) {
         Edited -> photo.edited
         SharedWithYou -> photo.sharedWithMe
         SharedByMe -> photo.sharedByMe
+        SharedToAlbum -> photo.sharedIn.isNotEmpty()
         CapturedByMe -> photo.mine
         NotInAlbum -> !photo.inAlbum
         Photos -> photo.kind == MediaKind.Photo && !photo.isScreenshot
@@ -196,6 +199,8 @@ internal data class LibraryView(
     val columns: Int = 3,
     val aspectGrid: Boolean = false,
     val screenshots: Boolean = true,
+    /** With [ItemFilter.SharedToAlbum]: a group or "group/folder"; "" is every shared album. */
+    val team: String = "",
 ) {
     val mode: ViewMode get() = if (aspectGrid) ViewMode.ActualSize else ViewMode.Filled
 
@@ -203,6 +208,7 @@ internal data class LibraryView(
     fun apply(photos: List<Photo>): List<Photo> {
         val kept = photos.filter {
             filter.shows(it) &&
+                (filter != ItemFilter.SharedToAlbum || team.isEmpty() || it.sharedIn.any { where -> where == team || where.startsWith("$team/") }) &&
                 (screenshots || !it.isScreenshot || filter == ItemFilter.Screenshots)
         }
         // The overview sorts by the time of a photo, so by date added it gets that time. It is only for showing.
@@ -229,9 +235,11 @@ internal fun SortMenu(
     /** Years, Months or All, at the top of the box and one with it. */
     periods: (@Composable () -> Unit)? = null,
     part: SortPart = SortPart.All,
+    teamAlbums: List<TeamAlbum> = emptyList(),
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var options by remember { mutableStateOf(false) }
+    var shared by remember { mutableStateOf(view.filter == ItemFilter.SharedToAlbum) }
     fun show(filter: ItemFilter) {
         onView(view.copy(filter = filter))
         onDismiss()
@@ -265,10 +273,31 @@ internal fun SortMenu(
                     ItemFilter.Edited to SearchSymbols.Tune,
                     ItemFilter.SharedWithYou to Symbols.Group,
                     ItemFilter.SharedByMe to Symbols.Share,
+                    ItemFilter.SharedToAlbum to Symbols.Group,
                     ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
                     ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
                 ).forEach { (filter, icon) ->
-                    MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon) { show(filter) }
+                    // The shared albums open a list of their own under their line, as the media types do.
+                    val list = filter == ItemFilter.SharedToAlbum
+                    MenuRow(stringResource(filter.title), chosen = view.filter == filter, icon = icon, more = list, open = list && shared) {
+                        if (list) shared = !shared else show(filter)
+                    }
+                    if (list && shared) {
+                        @Composable
+                        fun pick(value: String, label: String, depth: Int) {
+                            Box(Modifier.padding(start = TopIconSize * depth)) {
+                                MenuRow(label, chosen = view.filter == filter && view.team == value) {
+                                    onView(view.copy(filter = filter, team = value))
+                                    onDismiss()
+                                }
+                            }
+                        }
+                        pick("", stringResource(filter.title), 0)
+                        teamAlbums.forEach { album ->
+                            pick(album.group, album.name, 1)
+                            album.folders.forEach { pick("${album.group}/${it.path}", it.path.substringAfterLast('/'), 1 + it.path.split('/').size) }
+                        }
+                    }
                 }
                 MenuRow(stringResource(Res.string.items_media), chosen = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
                 if (media) {

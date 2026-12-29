@@ -217,6 +217,10 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	switch conflict {
 	case "", "fail", "keep_both":
 	case "replace":
+		if team, err := s.teamAlbum(r.Context(), folderID); err != nil || (team != nil && !u.Admin) {
+			writeError(w, http.StatusForbidden, "you may not delete in this folder, so the old file cannot be replaced")
+			return
+		}
 		if err := access.Authorize(r.Context(), s.deps.Access, u, access.FolderID(folderID), access.Delete); err != nil {
 			writeError(w, http.StatusForbidden, "you may not delete in this folder, so the old file cannot be replaced")
 			return
@@ -312,6 +316,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 		if err := s.deps.Store.SetUploaded(ctx, id, u.ID); err != nil {
 			log.Printf("upload: could not note who uploaded a file: %v", err)
 		}
+		s.afterUpload(ctx, r, u, folder, id)
 	}
 	status := http.StatusCreated
 	if existing {
@@ -331,6 +336,9 @@ func (s *Server) openAlbum(w http.ResponseWriter, r *http.Request, u access.User
 	parts := strings.Split(album, "/")
 	for i := range parts {
 		rel := strings.Join(parts[:i+1], "/")
+		if !albums.IsAlbum(f.RootPath, rel) && !s.mayMkdir(w, r, u, f.ID) {
+			return false
+		}
 		switch err := albums.Mkdir(f.RootPath, rel); {
 		case errors.Is(err, albums.ErrName):
 			writeError(w, http.StatusBadRequest, "album must be the name of a folder")
@@ -527,6 +535,13 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 		return "could not delete"
 	case !ok:
 		return "not found"
+	}
+	// In a shared album a member deletes only what is the member's own.
+	switch ok, err := s.mayDeleteIn(ctx, u, p); {
+	case err != nil:
+		return "could not delete"
+	case !ok:
+		return "not allowed"
 	}
 	f, err := s.deps.Store.Folder(ctx, p.FolderID)
 	if err != nil {

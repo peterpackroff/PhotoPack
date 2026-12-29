@@ -486,4 +486,22 @@
     <string name="sort_deleted">Fecha de eliminación</string>
     <string name="view_list">Lista</string>
     <string name="view_grid">Cuadrícula</string>
+    <string name="team_albums">Álbumes compartidos</string>
+    <string name="team_albums_other">Álbumes</string>
+    <string name="team_album">Álbum compartido</string>
+    <string name="team_new_folder">Nueva carpeta</string>
+    <string name="team_folder_name">Nombre de la carpeta</string>
+    <string name="team_none">No tienes ningún álbum compartido.</string>
+    <string name="team_merge">Combinar con una carpeta existente</string>
+    <string name="team_create">Crear carpeta nueva</string>
+    <string name="team_take_back_question">¿Retirar lo compartido?</string>
+    <string name="team_take_back_note">Las copias se quitan de los álbumes compartidos. Tus fotos se conservan.</string>
+    <string name="team_take_back">Retirar</string>
+    <string name="team_take_back_sharing">Retirar lo compartido</string>
+    <string name="team_filter">Compartido en álbum común</string>
+    <string name="team_auto">Compartir automáticamente las fotos nuevas en álbumes compartidos</string>
+    <string name="team_can_take_back">Siempre puedes retirar una foto compartida.</string>
+    <string name="team_off">Desactivado</string>
+    <string name="team_empty">Aquí aún no hay nada</string>
+    <string name="team_album_no_photos">No hay fotos en este álbum.</string>
 </resources>

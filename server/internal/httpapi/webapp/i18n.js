@@ -13,6 +13,26 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Shared albums': ['Delte albums', 'Albums partagés', 'Álbumes compartidos', 'Geteilte Alben'],
+  'Shared album': ['Delt album', 'Album partagé', 'Álbum compartido', 'Geteiltes Album'],
+  'New folder': ['Ny mappe', 'Nouveau dossier', 'Nueva carpeta', 'Neuer Ordner'],
+  'You have no shared album.': ['Du har intet delt album.', 'Vous n’avez aucun album partagé.', 'No tienes ningún álbum compartido.', 'Sie haben kein geteiltes Album.'],
+  'Merge into existing folder': ['Indsæt i den eksisterende mappe', 'Fusionner avec un dossier existant', 'Combinar con una carpeta existente', 'In vorhandenen Ordner einfügen'],
+  'Create new folder': ['Opret ny mappe', 'Créer un nouveau dossier', 'Crear carpeta nueva', 'Neuen Ordner anlegen'],
+  'Take back the sharing?': ['Tilbagekald delingen?', 'Annuler le partage ?', '¿Retirar lo compartido?', 'Teilen zurücknehmen?'],
+  'The copies are removed from the shared albums. Your own photos stay.': ['Kopierne fjernes fra de delte albums. Dine egne billeder bliver.', 'Les copies sont retirées des albums partagés. Vos photos restent.', 'Las copias se quitan de los álbumes compartidos. Tus fotos se conservan.', 'Die Kopien werden aus den geteilten Alben entfernt. Ihre Fotos bleiben.'],
+  'Take back': ['Tilbagekald', 'Annuler le partage', 'Retirar', 'Zurücknehmen'],
+  'Take back sharing': ['Tilbagekald deling', 'Annuler le partage', 'Retirar lo compartido', 'Teilen zurücknehmen'],
+  'Shared to shared album': ['Delt i fællesmappe', 'Partagé dans un album commun', 'Compartido en álbum común', 'In geteiltes Album gelegt'],
+  'Share new photos to shared albums automatically': ['Del automatisk nye billeder i fælles album', 'Partager automatiquement les nouvelles photos dans les albums partagés', 'Compartir automáticamente las fotos nuevas en álbumes compartidos', 'Neue Fotos automatisch in geteilte Alben legen'],
+  'You can always take a shared photo back.': ['Du kan altid tilbagekalde en deling.', 'Vous pouvez toujours annuler un partage.', 'Siempre puedes retirar una foto compartida.', 'Sie können eine geteilte Aufnahme jederzeit zurücknehmen.'],
+  'Off': ['Fra', 'Désactivé', 'Desactivado', 'Aus'],
+  'Create folders': ['Oprette mapper', 'Créer des dossiers', 'Crear carpetas', 'Ordner anlegen'],
+  'Rename and tag': ['Omdøbe og tagge', 'Renommer et étiqueter', 'Renombrar y etiquetar', 'Umbenennen und taggen'],
+  'Shared folder': ['Delt mappe', 'Dossier partagé', 'Carpeta compartida', 'Freigegebener Ordner'],
+  'Create shared album': ['Opret delt album', 'Créer l’album partagé', 'Crear álbum compartido', 'Geteiltes Album anlegen'],
+  'A new shared album is a shared folder, hidden in the network list and visible in File Station.': ['Et nyt delt album er en shared folder, skjult i netværksoversigten og synlig i File Station.', 'Un nouvel album partagé est un dossier partagé, masqué dans le réseau et visible dans File Station.', 'Un álbum compartido nuevo es una carpeta compartida, oculta en la red y visible en File Station.', 'Ein neues geteiltes Album ist ein freigegebener Ordner, im Netzwerk verborgen und in File Station sichtbar.'],
+  'The shared folder could not be made here. Make it in Control Panel, hidden in My Network Places, give the group and PhotoPack read and write access, and press the button again.': ['Mappen kunne ikke oprettes herfra. Opret den i Control Panel, skjult i My Network Places, giv gruppen og PhotoPack læse- og skriveadgang, og tryk på knappen igen.', 'Le dossier n’a pas pu être créé ici. Créez-le dans Control Panel, masqué dans My Network Places, donnez au groupe et à PhotoPack l’accès en lecture et écriture, puis appuyez à nouveau.', 'No se pudo crear la carpeta aquí. Créala en Control Panel, oculta en My Network Places, da acceso de lectura y escritura al grupo y a PhotoPack, y vuelve a pulsar.', 'Der Ordner konnte hier nicht angelegt werden. Legen Sie ihn im Control Panel an, in My Network Places verborgen, geben Sie der Gruppe und PhotoPack Lese- und Schreibzugriff und drücken Sie erneut.'],
   'PhotoPack is not allowed to read this folder. Ask the person who set up your server to give permission, then try again.': ['PhotoPack må ikke læse denne mappe. Bed den, der har sat din server op, om at give tilladelse, og prøv igen.', 'PhotoPack n’est pas autorisé à lire ce dossier. Demandez l’autorisation à la personne qui a installé votre serveur, puis réessayez.', 'PhotoPack no tiene permiso para leer esta carpeta. Pide permiso a la persona que configuró tu servidor e inténtalo de nuevo.', 'PhotoPack darf diesen Ordner nicht lesen. Bitten Sie die Person, die Ihren Server eingerichtet hat, um Erlaubnis und versuchen Sie es erneut.'],
   // Sign in
   'User name': ['Brugernavn', 'Nom d’utilisateur', 'Nombre de usuario', 'Benutzername'],

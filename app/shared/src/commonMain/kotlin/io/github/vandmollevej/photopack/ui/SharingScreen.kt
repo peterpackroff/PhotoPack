@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.domain.Album
+import io.github.vandmollevej.photopack.net.ActionResult
+import io.github.vandmollevej.photopack.net.TeamSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Spacer
@@ -137,7 +140,15 @@ private enum class Page { Form, Pick, Who }
  * a group. An administrator also names here who may share, and the public address of links.
  */
 @Composable
-fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String> = emptySet(), newShare: Boolean = false) {
+fun SharingScreen(
+    services: AppServices,
+    onBack: () -> Unit,
+    marked: Set<String> = emptySet(),
+    newShare: Boolean = false,
+    /** Set when [marked] are all the photos of this album, which is then shared whole to a shared album. */
+    album: Album? = null,
+    onShared: (ActionResult) -> Unit = {},
+) {
     val library by services.library.state.collectAsState()
     var page by remember { mutableStateOf(Page.Form) }
     // The form is only for a new share, after the plus; otherwise the screen lists the shares that exist.
@@ -153,6 +164,8 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
     var recipients by remember { mutableStateOf("") }
     var group by remember { mutableStateOf<String?>(null) }
     var made by remember { mutableStateOf<Share?>(null) }
+    // The box of sharing to a shared album, which takes the place of the form.
+    var toTeam by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<SharingResult.Failed?>(null) }
     var working by remember { mutableStateOf(false) }
     // How many files are still to be fetched for the phone's share dialog, and whether that failed.
@@ -225,6 +238,20 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
         }
     }
     if (!boxOpen) return
+
+    if (toTeam) {
+        TeamShareBox(
+            services,
+            source = if (album != null) TeamSource.WholeAlbum(album.folderId, album.path) else TeamSource.Photos(selection.ids.toList()),
+            name = album?.title.orEmpty(),
+            onDismiss = { toTeam = false },
+            onShared = {
+                onShared(it)
+                onBack()
+            },
+        )
+        return
+    }
 
     SystemBack(close)
     val done = made
@@ -334,6 +361,7 @@ fun SharingScreen(services: AppServices, onBack: () -> Unit, marked: Set<String>
                             MenuRow(stringResource(Res.string.share_kind_others), chosen = kind == "others") { kind = "others" }
                         }
                         MenuRow(stringResource(Res.string.share_kind_link), chosen = kind == "link") { kind = "link" }
+                        if (photos && selection.isSelecting) MenuRow(stringResource(Res.string.team_album)) { toTeam = true }
 
                         if (kind == "link") {
                             BoxDivider()

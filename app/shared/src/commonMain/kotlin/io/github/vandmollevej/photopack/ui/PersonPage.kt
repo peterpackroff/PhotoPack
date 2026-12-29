@@ -241,7 +241,7 @@ private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Un
 }
 
 // UNSPECIFIED: the width of a footer button (docs/DESIGN.md), for the button that changes the name.
-private val RenameWidth = 96.dp
+internal val RenameWidth = 96.dp
 
 @Composable
 private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController) {

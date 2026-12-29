@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
@@ -28,7 +29,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.Album
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
+import io.github.vandmollevej.photopack.net.TeamAlbum
 import io.github.vandmollevej.photopack.net.ThumbFit
+import io.github.vandmollevej.photopack.resources.album_none
+import io.github.vandmollevej.photopack.resources.team_albums
+import io.github.vandmollevej.photopack.resources.team_albums_other
 import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import androidx.compose.foundation.gestures.Orientation
@@ -113,6 +118,9 @@ internal fun AlbumGrid(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     label: (Album) -> String = { it.title },
+    /** The shared albums, which stand on top under their own heading; empty when the user has none. */
+    shared: List<TeamAlbum> = emptyList(),
+    onOpenShared: (TeamAlbum) -> Unit = {},
 ) {
     val state = rememberLazyGridState()
     Box(modifier) {
@@ -124,6 +132,17 @@ internal fun AlbumGrid(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (shared.isNotEmpty()) {
+                item(key = "shared-heading", span = { GridItemSpan(maxLineSpan) }) { SectionHeading(Res.string.team_albums) }
+                items(shared, key = { "shared-${it.folderId}" }) { team ->
+                    val tile = Album(team.folderId, "", team.name, team.count, team.covers, writable = false)
+                    AlbumTile(tile, thumbnails, Modifier.clickable(role = Role.Button) { onOpenShared(team) }, team.name)
+                }
+                item(key = "albums-heading", span = { GridItemSpan(maxLineSpan) }) { SectionHeading(Res.string.team_albums_other) }
+                if (albums.isEmpty()) {
+                    item(key = "no-albums", span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown) }
+                }
+            }
             items(albums, key = { it.key }) { album ->
                 AlbumTile(album, thumbnails, Modifier.clickable(role = Role.Button) { onOpen(album) }, label(album))
             }

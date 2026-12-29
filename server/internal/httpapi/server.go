@@ -138,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 	s.renameRoutes(mux)
 	s.tagAdminRoutes(mux)
 	s.ownPlaceRoutes(mux)
+	s.teamRoutes(mux)
 	s.webRoutes(mux)
 	return secureHeaders(mux)
 }
@@ -235,6 +236,8 @@ type photoJSON struct {
 	InAlbum      bool   `json:"in_album"`
 	SharedWithMe bool   `json:"shared_with_me"`
 	SharedByMe   bool   `json:"shared_by_me"`
+	// SharedIn names the folders of shared albums that hold a copy, as "group" or "group/folder".
+	SharedIn []string `json:"shared_in,omitempty"`
 }
 
 func toPhotoJSON(p store.Photo) photoJSON {
@@ -288,7 +291,7 @@ func (s *Server) mark(ctx context.Context, u access.User, items []store.Photo, o
 		out[i].SharedWithMe = shared[p.ID]
 		out[i].SharedByMe = mine[p.ID]
 	}
-	return nil
+	return s.markShared(ctx, u, ids, out)
 }
 
 // shareMarks says which of the photos are in a working share that names the user or a group of the user, and which are in
@@ -515,8 +518,16 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 			return
 		}
 	} else {
+		// The copies in the shared albums are not among a user's own photos: each would be there twice.
+		team, err := s.teamFolders(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list folders")
+			return
+		}
 		for _, f := range visible {
-			ids = append(ids, f.ID)
+			if !team[f.ID] {
+				ids = append(ids, f.ID)
+			}
 		}
 	}
 

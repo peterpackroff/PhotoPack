@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.menu_people
+import io.github.vandmollevej.photopack.resources.menu_sharing
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.settings_cache_size
 import io.github.vandmollevej.photopack.resources.settings_clear
@@ -82,6 +83,10 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (albums.team.albums.isNotEmpty()) {
+                    SectionHeading(Res.string.menu_sharing)
+                    TeamAutoChoice(services)
+                }
                 SectionHeading(Res.string.settings_section_upload)
                 Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown)
                 syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown) }

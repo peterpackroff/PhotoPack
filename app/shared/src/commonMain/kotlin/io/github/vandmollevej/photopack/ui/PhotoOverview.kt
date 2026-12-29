@@ -22,6 +22,10 @@ import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.kind_live
 import io.github.vandmollevej.photopack.resources.kind_photo
 import io.github.vandmollevej.photopack.resources.kind_video
+import io.github.vandmollevej.photopack.resources.team_filter
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -337,6 +341,7 @@ private fun PhotoCell(
     Column(modifier) {
         Box(frame.loadingGradient(picture.loading && thumbnails != null)) {
             picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+            if (photo.sharedIn.isNotEmpty()) SharedMark(Modifier.align(Alignment.BottomStart).padding(8.dp))
             // While marking, each photo has a round circle at the top left: a cream ring, or blue with a cream tick when marked.
             if (selecting) MarkCircle(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
         }
@@ -348,6 +353,18 @@ private fun PhotoCell(
             }
             Text("$kind, ${photo.width} x ${photo.height}", color = PhotoPackColors.Brown, modifier = Modifier.padding(vertical = 4.dp))
         }
+    }
+}
+
+/** The small mark of a photo that is shared to a shared album: a blue circle with a white tick. */
+@Composable
+private fun SharedMark(modifier: Modifier) {
+    val said = stringResource(Res.string.team_filter)
+    Box(
+        modifier.size(20.dp).background(PhotoPackColors.RoyalBlue, CircleShape).semantics { contentDescription = said },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Symbols.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
     }
 }
 

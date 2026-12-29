@@ -110,6 +110,14 @@ import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
 import io.github.vandmollevej.photopack.domain.groupTimeline
 import io.github.vandmollevej.photopack.net.ActionResult
+import io.github.vandmollevej.photopack.net.TeamAlbum
+import io.github.vandmollevej.photopack.net.revokeFromTeam
+import io.github.vandmollevej.photopack.domain.Album
+import io.github.vandmollevej.photopack.resources.action_share
+import io.github.vandmollevej.photopack.resources.action_failed
+import io.github.vandmollevej.photopack.resources.action_done
+import io.github.vandmollevej.photopack.resources.share_done
+import io.github.vandmollevej.photopack.resources.team_album_no_photos
 import io.github.vandmollevej.photopack.net.PlaceAction
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
@@ -169,6 +177,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var route by remember { mutableStateOf(startRoute) }
     var sharing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var newShare by remember { mutableStateOf(false) }
+    // The album that is shared whole, when it is, and the folder of a shared album that is open.
+    var sharingAlbum by remember { mutableStateOf<Album?>(null) }
+    var openShared by remember { mutableStateOf<SharedPlace?>(null) }
+    var teamBox by remember { mutableStateOf<TeamBox?>(null) }
     var mode by remember { mutableStateOf(ViewMode.Filled) }
     var albumSort by remember { mutableStateOf(AlbumSort.entries.firstOrNull { it.name == services.store.read(AlbumSortKey) } ?: AlbumSort.Date) }
     var selection by remember { mutableStateOf(Selection()) }
@@ -278,6 +290,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     fun show(next: FooterTool) {
         tab = next
         openAlbum = null
+        openShared = null
         uploadOpen = false
         albums.close()
         selection = Selection()
@@ -285,9 +298,22 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     fun openPinned(album: FooterItem.Pinned) {
         tab = FooterTool.Albums
         openAlbum = album
+        openShared = null
         uploadOpen = false
         selection = Selection()
         albums.open(album.folderId, album.path)
+    }
+    fun openSharedAlbum(album: TeamAlbum, sub: String) {
+        tab = FooterTool.Albums
+        openAlbum = null
+        openShared = SharedPlace(album.group, sub)
+        uploadOpen = false
+        selection = Selection()
+        albums.open(album.folderId, sub)
+    }
+    // Back goes one folder up, and from the top of a shared album to the list of albums.
+    fun closeShared(album: TeamAlbum, sub: String) {
+        if (sub.isEmpty()) show(FooterTool.Albums) else openSharedAlbum(album, sub.substringBeforeLast('/', ""))
     }
     fun sortAlbums(next: AlbumSort) {
         albumSort = next
@@ -324,9 +350,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val albumBoxOpen = albumSearchOpen || albumFilterOpen || albumSortOpen
     // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || route == Route.Geotags || route == Route.RecycleBin
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin
+    val sharedAlbum = openShared?.let { place -> albumsState.team.albums.firstOrNull { it.group == place.group } }
     // The photos that the screen shows now: those of the open album, or all of them.
-    val shown = if (openAlbum != null) albumsState.photos else state.photos
+    val shown = if (openAlbum != null || openShared != null) albumsState.photos else state.photos
     val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
 
     // What a shortcut opens, from the left column or from the search of Albums.
@@ -347,6 +374,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     val plus = when {
         editing -> null
         selection.isSelecting && tab != FooterTool.Shared -> Res.string.plus to PlusBox.Actions
+        // A shared album has its own "New folder" at the top.
+        tab == FooterTool.Albums && openShared != null -> null
         tab == FooterTool.Albums && openAlbum == null -> Res.string.album_new to PlusBox.NewAlbum
         // In an open album that may be written to, the plus offers Upload beside it.
         tab == FooterTool.Albums && albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable } ->
@@ -376,6 +405,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // Everything behind a box is blurred while it is open.
         val back = openAlbum?.takeIf { tab == FooterTool.Albums }
         if (back != null) SystemBack { closeAlbum(back) }
+        val place = openShared?.takeIf { tab == FooterTool.Albums }
+        if (place != null && sharedAlbum != null) SystemBack { closeShared(sharedAlbum, place.sub) }
         if (searchOpen) {
             SystemBack {
                 searchOpen = false
@@ -383,7 +414,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 searchKind = null
             }
         }
-        val swipe = if (back != null) Modifier.swipeBack { closeAlbum(back) } else Modifier
+        val swipe = when {
+            back != null -> Modifier.swipeBack { closeAlbum(back) }
+            place != null && sharedAlbum != null -> Modifier.swipeBack { closeShared(sharedAlbum, place.sub) }
+            else -> Modifier
+        }
         val sharingBox = route == Route.Sharing && sharing.isNotEmpty()
         Box(Modifier.fillMaxSize().then(if (boxOpen || tagging != null || sharingBox) Modifier.blur(BackgroundBlur) else Modifier).then(swipe)) {
             // The buttons at the top stay clear of the status bar, or they cannot be reached.
@@ -474,6 +509,18 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         if (inside.isNotEmpty()) {
                             CircleButton(SearchSymbols.SwapVert, stringResource(Res.string.sort), onClick = { albumSortOpen = true }, selected = albumSortOpen)
                         }
+                        // Shares the marked photos, or else the whole album.
+                        val noPhotos = stringResource(Res.string.team_album_no_photos)
+                        CircleButton(Symbols.Share, stringResource(Res.string.action_share), onClick = {
+                            if (albumsState.photos.isEmpty()) {
+                                actionMessage = noPhotos
+                            } else {
+                                sharingAlbum = if (selection.isSelecting) null else albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }
+                                sharing = if (selection.isSelecting) selection.ids else albumsState.photos.map { it.id }.toSet()
+                                selection = Selection()
+                                route = Route.Sharing
+                            }
+                        })
                         ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
@@ -485,11 +532,31 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             modifier = Modifier.align(Alignment.Center).padding(EdgePadding),
                         )
                     }
+                } else if (tab == FooterTool.Albums && place != null && sharedAlbum != null) {
+                    SharedAlbumPage(
+                        services = services,
+                        album = sharedAlbum,
+                        sub = place.sub,
+                        photos = albumsState.photos,
+                        loading = albumsState.photosLoading,
+                        mode = mode,
+                        selection = selection,
+                        onSelectionChange = { selection = it },
+                        onOpen = { viewing = it },
+                        onFolder = { openSharedAlbum(sharedAlbum, it) },
+                        onBack = { closeShared(sharedAlbum, place.sub) },
+                        onBox = { teamBox = it },
+                        glass = topGlass,
+                        statusTop = statusTop,
+                        barHeight = barHeight,
+                        bottomPadding = footerHeight,
+                        modeButton = { ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier) },
+                    )
                 } else if (tab == FooterTool.Albums) {
                     // The filter and the search stand at the top, as over the photos, and what went wrong right under them.
                     Box(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize()) {
-                            if (albumsState.albums.isEmpty()) {
+                            if (albumsState.albums.isEmpty() && albumsState.team.albums.isEmpty()) {
                                 if (albumsState.loading) {
                                     SkeletonGrid(2, name = true, gap = 16.dp, padding = PaddingValues(start = EdgePadding, top = barHeight, end = EdgePadding))
                                 } else {
@@ -502,6 +569,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     onOpen = { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
                                     modifier = Modifier.fillMaxSize().hazeSource(topGlass),
                                     contentPadding = PaddingValues(start = EdgePadding, top = barHeight, end = EdgePadding, bottom = footerHeight),
+                                    shared = albumsState.team.albums,
+                                    onOpenShared = { openSharedAlbum(it, "") },
                                 )
                             }
                         }
@@ -599,7 +668,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
 
         BoxWithConstraints(
             // The column stays sharp under the burger menu, so that the burger button can close it again.
-            Modifier.fillMaxSize().then(if (plusBox != null || albumBoxOpen || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
+            Modifier.fillMaxSize().then(if (plusBox != null || albumBoxOpen || teamBox != null || route == Route.Geotags || sharingBox) Modifier.blur(BackgroundBlur) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(underButtons),
             contentAlignment = Alignment.BottomStart,
@@ -675,6 +744,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
 
         DraggedButton(drag, thumbnails)
+
+        val box = teamBox
+        if (box != null && sharedAlbum != null) {
+            SystemBack { teamBox = null }
+            TeamNameBox(services, box, sharedAlbum, openShared?.sub.orEmpty(), onDismiss = { teamBox = null })
+        }
 
         if (albumBoxOpen) {
             SystemBack { if (albumFilterOpen && albumSearchOpen) albumFilterOpen = false else closeAlbumSearch() }
@@ -813,7 +888,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 view = view,
                 onView = {
                     // Another choice of what is shown leaves the search, so that it can be seen.
-                    if (it.filter != view.filter) {
+                    if (it.filter != view.filter || it.team != view.team) {
                         searchOpen = false
                         searchText = ""
                         searchKind = null
@@ -826,6 +901,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     sortPart = SortPart.All
                 },
                 part = sortPart,
+                teamAlbums = albumsState.team.albums,
                 header = if (tab == FooterTool.Photos) {
                     {
                         LibraryBar(
@@ -895,13 +971,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 }
                 library.reload()
                 revision++
+                albums.reread()
             }
         }
         viewing?.let { start ->
             // Kept between redraws: made again at every one of them it freezes the screen while the library comes.
-            val shown = remember(start.id, tab, openAlbum, view, state.photos, sharedPhotos, albumsState.photos) {
+            val shown = remember(start.id, tab, openAlbum, openShared, view, state.photos, sharedPhotos, albumsState.photos) {
                 val list = if (tab == FooterTool.Shared && sharedPhotos.any { it.id == start.id }) sharedPhotos
-                else if (openAlbum != null && tab == FooterTool.Albums) albumsState.photos
+                else if ((openAlbum != null || openShared != null) && tab == FooterTool.Albums) albumsState.photos
                 // Only the filter of the view: the order is by the time taken, and these are the photos themselves.
                 else view.copy(byAdded = false).apply(state.photos)
                 list.sortedByDescending { it.takenAtEpochMillis }
@@ -926,6 +1003,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         },
                         onShare = {
                             sharing = setOf(it.id)
+                            sharingAlbum = null
                             route = Route.Sharing
                         },
                         onAddPerson = { tagging = it },
@@ -990,6 +1068,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         onDuplicate = { act { services.api.duplicate(it) } },
                         onShare = {
                             sharing = actionIds
+                            sharingAlbum = null
                             selection = Selection()
                             plusBox = null
                             route = Route.Sharing
@@ -1001,6 +1080,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         onDate = { plusBox = PlusBox.Date },
                         onLocation = { plusBox = PlusBox.Location },
                         onDelete = { plusBox = PlusBox.Delete },
+                        onTakeBack = if (targets.any { it.sharedIn.isNotEmpty() }) ({ plusBox = PlusBox.TakeBack }) else null,
                     ),
                 )
             }
@@ -1024,6 +1104,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     }
                 }
             }
+            PlusBox.TakeBack -> TakeBackBox(onDismiss = { plusBox = null }) { act { services.api.revokeFromTeam(it) } }
             PlusBox.Date -> DateBox(
                 current = targets.firstOrNull()?.takenAtEpochMillis ?: 0L,
                 onDismiss = { plusBox = null },
@@ -1090,8 +1171,15 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
 
         // Last, so that it covers everything, the footer included.
         route?.let {
-            RouteScreen(it, services, sharing, newShare, onBack = {
+            RouteScreen(it, services, sharing, newShare, sharingAlbum, onShared = { result ->
+                scope.launch {
+                    actionMessage = if (result.failed == 0) getString(Res.string.share_done) else getString(Res.string.action_failed, result.changed, result.failed)
+                }
+                library.reload()
+                albums.reread()
+            }, onBack = {
                 route = null
+                sharingAlbum = null
                 newShare = false
                 sharing = emptySet()
             })
@@ -1104,9 +1192,17 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
 
 /** The screen of a [Route]. Each is in its own file, and gets [services] and the way back. */
 @Composable
-private fun RouteScreen(route: Route, services: AppServices, sharing: Set<String>, newShare: Boolean, onBack: () -> Unit) {
+private fun RouteScreen(
+    route: Route,
+    services: AppServices,
+    sharing: Set<String>,
+    newShare: Boolean,
+    sharingAlbum: Album?,
+    onShared: (ActionResult) -> Unit,
+    onBack: () -> Unit,
+) {
     when (route) {
-        Route.Sharing -> SharingScreen(services, onBack, sharing, newShare)
+        Route.Sharing -> SharingScreen(services, onBack, sharing, newShare, sharingAlbum, onShared)
         Route.SharedItems -> SharedItemsScreen(services, onBack)
         Route.Geotags -> GeotagsScreen(services, onBack)
         Route.People -> PeopleScreen(services, onBack)

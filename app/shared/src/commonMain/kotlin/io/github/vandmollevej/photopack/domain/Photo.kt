@@ -27,6 +27,8 @@ data class Photo(
     val sharedWithMe: Boolean = false,
     /** In a share this user has made that still works. */
     val sharedByMe: Boolean = false,
+    /** Where this user has shared it to: "group" or "group/folder" of a shared album. */
+    val sharedIn: List<String> = emptyList(),
     /** The city or place where it was taken, when the server knows it. */
     val place: String? = null,
 )
