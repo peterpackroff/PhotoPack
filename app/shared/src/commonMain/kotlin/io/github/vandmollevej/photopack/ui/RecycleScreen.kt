@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.vandmollevej.photopack.resources.sort
@@ -186,7 +185,6 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                         stringResource(if (marked.isEmpty()) Res.string.recycle_empty else Res.string.recycle_delete_selected),
                         color = PhotoPackColors.Brown,
                         textDecoration = TextDecoration.Underline,
-                        textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
                             .clickable(enabled = !busy, role = Role.Button) { purging = marked.isNotEmpty() },
                     )
