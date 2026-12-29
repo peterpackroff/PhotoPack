@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.MANAGE_MEDIA" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Face ID, or what the phone has in its place, when the app is opened. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application>
         <!-- Lets the camera app write the photo into the folder "camera" of the app's own storage. -->

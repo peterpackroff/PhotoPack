@@ -6,6 +6,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.vandmollevej.photopack.ui.FaceGate
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
@@ -55,6 +58,9 @@ fun App(secureStore: SecureStore) {
         val dataFolder = rememberDataFolder()
         val ledger = remember(dataFolder) { ledgerIn(dataFolder) }
 
+        // Whoever has just typed the password is not asked for Face ID too.
+        var typed by remember { mutableStateOf(false) }
+        if (state.phase == LoginPhase.Form) typed = true
         val session = state.session
         if (state.phase == LoginPhase.LoggedIn && session != null) {
             // A new login (the first, or after DSM has ended the old one) is a new session, and so a new library.
@@ -94,17 +100,15 @@ fun App(secureStore: SecureStore) {
             val services = remember(api, library, thumbnails, albums, sync) {
                 AppServices(api, library, thumbnails, albums, secureStore, cache, sync, places)
             }
-            LoadFrame {
-                AppShell(
-                    services = services,
-                    onLogout = {
-                        // What one person has seen is not left on the phone for the next.
-                        scope.launch { cache.clear() }
-                        places.clear()
-                        sync.forget()
-                        controller.logout()
-                    },
-                )
+            val logOut: () -> Unit = {
+                // What one person has seen is not left on the phone for the next.
+                scope.launch { cache.clear() }
+                places.clear()
+                sync.forget()
+                controller.logout()
+            }
+            FaceGate(sync, lockedAtStart = !typed, onOtherAccount = logOut) {
+                LoadFrame { AppShell(services = services, onLogout = logOut) }
             }
         } else {
             LoginScreen(state, onChange = controller::update, onSubmit = controller::submit)

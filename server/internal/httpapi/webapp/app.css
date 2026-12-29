@@ -34,6 +34,7 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .center .field,.center>.btn{width:320px;max-width:100%}
 .center p{margin:0;max-width:420px;text-align:center}
 .center .end{margin-top:auto;width:320px;max-width:100%;display:flex;flex-direction:column}
+.center label.remember{width:320px;max-width:100%;margin-bottom:16px}
 .row{display:flex;gap:4px;margin-bottom:4px}
 .squares{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell,170px),1fr));gap:4px;margin-bottom:4px}
 .squares.tight{gap:0;margin:0}
