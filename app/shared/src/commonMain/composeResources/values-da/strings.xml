@@ -66,6 +66,7 @@
     <string name="people_photos_count">Fotos: %1$d</string>
     <string name="people_who_is_this">Hvem er det?</string>
     <string name="training_name_hint">Navn</string>
+    <string name="saving">Gemmer...</string>
     <string name="training_save">Gem</string>
     <string name="training_skip">Spring over</string>
     <string name="training_ignore_person">Ignorer person for altid</string>

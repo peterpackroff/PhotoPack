@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Color
+import io.github.vandmollevej.photopack.resources.saving
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,7 +64,11 @@ internal val NameHeight = 40.dp
 
 /** The same pill as the footer buttons: blue with cream text. The caller sets its width. */
 @Composable
-internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, saving: Boolean = false) {
+    if (saving) {
+        SavingPill(modifier)
+        return
+    }
     Box(
         modifier
             .height(PillHeight)
@@ -72,6 +81,21 @@ internal fun PillButton(label: StringResource, onClick: () -> Unit, modifier: Mo
         Text(stringResource(label), color = PhotoPackColors.Cream)
     }
 }
+
+/**
+ * A Save button while the save is on its way: a blue frame with "Saving..." in brown, filled with blue from the left, the text
+ * cream where the blue has come. The server does not say how far it is, so the fill stops at [SavingStop] and waits there
+ * (the owner, 2026-12-29). It cannot be pressed.
+ */
+@Composable
+internal fun SavingPill(modifier: Modifier = Modifier) {
+    val fill = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { fill.animateTo(SavingStop, tween(SavingMillis)) }
+    FillPill(Res.string.saving, PhotoPackColors.Brown, fill.value, modifier.height(PillHeight))
+}
+
+private const val SavingStop = 0.9f
+private const val SavingMillis = 1700
 
 /** The blue pill with only an icon, for Delete and Share. [label] is only what a screen reader says. */
 @Composable
@@ -135,20 +159,25 @@ internal fun LoadFrame(content: @Composable () -> Unit) {
  */
 @Composable
 private fun LoadBar(fraction: Float?, modifier: Modifier) {
+    FillPill(Res.string.loading_content, PhotoPackColors.RoyalBlue, fraction ?: 0f, modifier.fillMaxWidth().height(LoadBarHeight))
+}
+
+/** A pill in a blue frame, filled with blue as far as [fraction]; [text] is in [ink] on cream and cream on the blue. */
+@Composable
+private fun FillPill(text: StringResource, ink: Color, fraction: Float, modifier: Modifier) {
     Box(
-        modifier.fillMaxWidth().height(LoadBarHeight).clip(CircleShape).background(PhotoPackColors.Cream)
+        modifier.clip(CircleShape).background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.RoyalBlue, CircleShape),
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(Res.string.loading_content), color = PhotoPackColors.RoyalBlue)
-        }
+        // This text gives the pill its width where the caller gives none.
+        Text(stringResource(text), color = ink, modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp))
         Box(
-            Modifier.fillMaxSize()
-                .drawWithContent { clipRect(right = size.width * (fraction ?: 0f)) { this@drawWithContent.drawContent() } }
+            Modifier.matchParentSize()
+                .drawWithContent { clipRect(right = size.width * fraction) { this@drawWithContent.drawContent() } }
                 .background(PhotoPackColors.RoyalBlue),
             contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(Res.string.loading_content), color = PhotoPackColors.Cream)
+            Text(stringResource(text), color = PhotoPackColors.Cream)
         }
     }
 }
