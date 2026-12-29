@@ -480,6 +480,14 @@
     <string name="people_group_delete">Slet gruppe</string>
     <string name="people_group_delete_ask">Slet gruppen “%1$s”? Personer og billeder bliver.</string>
     <string name="people_group_remove">Fjern fra gruppen</string>
+    <string name="recycle_rules_note">Billeder, du sletter i PhotoPack, flyttes til papirkurven. Vælg, hvordan den tømmes. Billeder, som disse regler fjerner, slettes permanent.</string>
+    <string name="recycle_rules_older">Slet, når de er ældre end</string>
+    <string name="recycle_rules_size">Slet de ældste, når de fylder mere end</string>
+    <string name="recycle_rules_count">Slet de ældste, når der er flere end</string>
+    <string name="recycle_rules_days">%1$d dage</string>
+    <string name="recycle_rules_photos">%1$d billeder</string>
+    <string name="recycle_rules_warning">Billeder, der rammes af disse regler, slettes permanent. Det kan ikke fortrydes.</string>
+    <string name="recycle_rules_not_saved">Valgene kunne ikke gemmes.</string>
     <string name="face_heading">Face ID</string>
     <string name="face_every">Brug Face ID hver gang du åbner PhotoPack</string>
     <string name="face_once">Du bliver kun spurgt én gang på denne enhed, når du er logget ind.</string>

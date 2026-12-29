@@ -480,6 +480,14 @@
     <string name="people_group_delete">Eliminar grupo</string>
     <string name="people_group_delete_ask">¿Eliminar el grupo “%1$s”? Las personas y las fotos se conservan.</string>
     <string name="people_group_remove">Quitar del grupo</string>
+    <string name="recycle_rules_note">Las fotos que eliminas en PhotoPack van a la papelera. Elige cómo se vacía. Las fotos que quitan estas reglas se eliminan definitivamente.</string>
+    <string name="recycle_rules_older">Eliminar cuando tengan más de</string>
+    <string name="recycle_rules_size">Eliminar las más antiguas cuando ocupen más de</string>
+    <string name="recycle_rules_count">Eliminar las más antiguas cuando haya más de</string>
+    <string name="recycle_rules_days">%1$d días</string>
+    <string name="recycle_rules_photos">%1$d fotos</string>
+    <string name="recycle_rules_warning">Las fotos afectadas por estas reglas se eliminarán definitivamente. No se puede deshacer.</string>
+    <string name="recycle_rules_not_saved">No se pudieron guardar las opciones.</string>
     <string name="face_heading">Face ID</string>
     <string name="face_every">Usar Face ID cada vez que abras PhotoPack</string>
     <string name="face_once">Solo se preguntará una vez en este dispositivo tras iniciar sesión.</string>

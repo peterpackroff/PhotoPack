@@ -212,6 +212,13 @@ Approved by the owner as an HTML sketch; this replaces the earlier look of the G
 
 The web page has own places as described above for the app: the same list, New place with the street map, the circle and the icons.
 
+## Words over a field, check boxes and the emptying of the recycle bin (2026-12-29)
+
+- The words over a field or a set of choices (a command, such as "Delete when older than") are a little heavier than body text (600), 8 from their own field and clearly further from what is before them, so that they never stand between two (the owner). The heading of a group stays bold between its two lines.
+- A check box has a column of its own, with no text under it, and every check box in the app and on the web page looks the same (the owner).
+- Every setting is also in the setup at the first login (the owner).
+- Recycle bin, under Settings and on the last page of the setup: three rules (older than 30 / 90 / 180 / 365 days; the oldest when they take up more than 1 / 5 / 10 / 50 GB; the oldest when there are more than 100 / 500 / 1000 / 5000 photos), each off to begin with and free to combine. Nothing is sent before Save, under a line saying that what matches is deleted for good. The web page has the same, with lists to choose from.
+
 ## Tags and names (the owner, 2026-12-29)
 
 - Everywhere, in the app and on the web, tags and names are 40 high. Buttons and fields are never that height, so the two are not taken for each other.

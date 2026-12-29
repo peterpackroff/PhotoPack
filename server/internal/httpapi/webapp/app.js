@@ -2063,15 +2063,44 @@ function showSettings() {
   const front = check(t('Only suggest faces seen from the front'), false);
   front.box.onchange = act(async () => { await api('PUT', 'people/preferences', { front_only: front.box.checked }); });
   api('GET', 'people/preferences').then((p) => { least.set(p.min_photos); identify(p.min_photos); front.box.checked = p.front_only; }).catch(() => {});
+  const recycle = recycleRulesCard();
   box(t('Settings'), leaveOver, [], h('main', null,
     h('div.card', null, h('h3', null, t('Language')), language),
-    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
-    h('br'), h('div.card', null, h('h3', null, t('Cache')), h('span', null, t('Maximum cache size')), cache, btn(t('Clear cache'), () => { pictures.clear(); say(t('Clear cache')); }, true)),
+    h('br'), h('div.card', null, h('h3', null, t('Upload')), h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed),
+    h('br'), h('div.card', null, h('h3', null, t('Cache')), h('span.cmd', null, t('Maximum cache size')), cache, btn(t('Clear cache'), () => { pictures.clear(); say(t('Clear cache')); }, true)),
+    h('br'), recycle,
     h('br'), h('div.card', null, h('h3', null, t('People')), leastText, least, front),
     h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
       btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true))));
 }
+// The rules that empty the recycle bin, as in the app: every one is off until chosen, and nothing is sent before Save.
+function recycleRulesCard() {
+  const choices = [
+    ['older_than_days', t('Delete when older than'), [0, 30, 90, 180, 365], (n) => t('{0} days', n)],
+    ['max_gigabytes', t('Delete the oldest when they take up more than'), [0, 1, 5, 10, 50], (n) => n + ' GB'],
+    ['max_photos', t('Delete the oldest when there are more than'), [0, 100, 500, 1000, 5000], (n) => t('{0} photos', n)],
+  ];
+  let saved = null;
+  const selects = choices.map(([, , values, say]) => h('select.field', { disabled: true }, values.map((n) => h('option', { value: n }, n ? say(n) : t('Off')))));
+  const chosen = () => Object.fromEntries(choices.map(([key], i) => [key, Number(selects[i].value)]));
+  const warning = h('span', null, t('Photos that match these rules will be deleted permanently. This cannot be undone.'));
+  const show = (rules) => choices.forEach(([key], i) => { selects[i].value = rules[key]; selects[i].disabled = false; });
+  const changed = () => {
+    const now = chosen();
+    buttons.hidden = choices.every(([key]) => now[key] === saved[key]);
+    warning.hidden = buttons.hidden || Object.values(now).every((n) => !n);
+  };
+  const buttons = h('div.pair', null,
+    btn(t('Cancel'), () => { show(saved); changed(); }, true),
+    saveBtn(async () => { saved = await api('PUT', 'recycle/rules', chosen()); changed(); say(t('Saved')); }));
+  buttons.hidden = warning.hidden = true;
+  selects.forEach((s) => { s.onchange = changed; });
+  api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
+  return h('div.card', null, h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
+    choices.map(([, label], i) => h('div.choice', null, h('span.cmd', null, label), selects[i])), warning, buttons);
+}
+
 async function showRecycle() {
   closeLayer();
   const data = await fetching((main) => box(t('Recycle bin'), leaveOver, [], main), 'squares', api('GET', 'recycle'));
