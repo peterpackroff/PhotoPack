@@ -457,6 +457,11 @@ function cell(p, list, main) {
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
     p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.kind', null, 'LIVE') : null);
   e.dataset.id = p.id;
+  e.pick = {
+    has: () => state.marked.has(p.id),
+    set: (on) => { if (on) state.marked.add(p.id); else state.marked.delete(p.id); state.last = p.id; state.list = list; },
+    show: showMarks,
+  };
   e.onclick = (ev) => {
     if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || state.marked.size) { toggle(p, list, ev.shiftKey); return; }
     openViewer(list, list.indexOf(p));
@@ -507,6 +512,84 @@ function showMarks() {
   else page.firstChild.replaceWith(head || topBar);
   dockActions(head, (host ? host.parentElement : page).querySelector(':scope > .bar'));
 }
+
+// Marking by dragging, as in the app. A finger held on a photo marks it, and dragged on it marks everything from that photo
+// to the one under it, in the order of the list, so up or down takes whole rows. While marking, setting off sideways or
+// aslant does the same without holding, and up or down scrolls; a mouse drags any way. Starting on a marked photo unmarks.
+// A photo takes part when it has a pick: has(), set(on) and show().
+let drag = null;
+let dragged = false;
+function dragStart(ev) {
+  dragged = false;
+  if (drag) dragEnd();
+  const e = ev.target.closest('.ph');
+  if (!e?.pick || !ev.isPrimary || ev.button > 0) return;
+  const main = e.closest('main');
+  drag = { id: ev.pointerId, mouse: ev.pointerType === 'mouse', main, from: e, to: e, x: ev.clientX, y: ev.clientY, at: ev, on: false,
+    marking: main.matches('.marking') || !!main.querySelector('.marking') || !!ev.target.closest('.mark') };
+  if (!drag.mouse) drag.timer = setTimeout(dragOn, 500);
+}
+function dragOn() {
+  clearTimeout(drag.timer);
+  drag.on = true;
+  dragged = true;
+  drag.cells = [...drag.main.querySelectorAll('.ph')].filter((c) => c.pick);
+  drag.before = drag.cells.map((c) => c.pick.has());
+  drag.add = !drag.from.pick.has();
+  dragTo(drag.from);
+  drag.frame = requestAnimationFrame(dragScroll);
+}
+function dragTo(to) {
+  // Sections further down are drawn while the list scrolls.
+  const cells = [...drag.main.querySelectorAll('.ph')].filter((c) => c.pick);
+  while (drag.cells.length < cells.length) { drag.before.push(cells[drag.cells.length].pick.has()); drag.cells.push(cells[drag.cells.length]); }
+  drag.to = to;
+  const a = drag.cells.indexOf(drag.from), b = drag.cells.indexOf(to);
+  if (a < 0 || b < 0) return;
+  drag.cells.forEach((c, i) => c.pick.set(i >= Math.min(a, b) && i <= Math.max(a, b) ? drag.add : drag.before[i]));
+  drag.from.pick.show();
+}
+// The photo of the row under the finger that is nearest sideways, so that a finger beside the last row still counts.
+function dragFollow() {
+  let near = null, far = Infinity;
+  for (const c of drag.main.querySelectorAll('.ph')) {
+    if (!c.pick) continue;
+    const r = c.getBoundingClientRect();
+    const away = Math.abs((r.left + r.right) / 2 - drag.at.clientX);
+    if (drag.at.clientY >= r.top && drag.at.clientY < r.bottom && away < far) { near = c; far = away; }
+  }
+  if (near && near !== drag.to) dragTo(near);
+}
+function dragScroll() {
+  const r = drag.main.getBoundingClientRect(), edge = 72, y = drag.at.clientY;
+  const up = (r.top + edge - y) / edge, down = (y - (r.bottom - edge)) / edge;
+  const move = up > 0 ? -18 * Math.min(up, 1) : down > 0 ? 18 * Math.min(down, 1) : 0;
+  if (move) { const was = drag.main.scrollTop; drag.main.scrollTop += move; if (drag.main.scrollTop !== was) dragFollow(); }
+  drag.frame = requestAnimationFrame(dragScroll);
+}
+function dragMove(ev) {
+  if (!drag || ev.pointerId !== drag.id) return;
+  drag.at = ev;
+  if (drag.on) return dragFollow();
+  const x = Math.abs(ev.clientX - drag.x), y = Math.abs(ev.clientY - drag.y);
+  if (Math.hypot(x, y) <= 8) return;
+  if (drag.marking && (drag.mouse || y < x * 1.7)) { dragOn(); dragFollow(); } else dragEnd();
+}
+function dragEnd() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  cancelAnimationFrame(drag.frame);
+  drag = null;
+}
+addEventListener('pointerdown', dragStart, true);
+addEventListener('pointermove', dragMove, true);
+addEventListener('pointerup', dragEnd, true);
+addEventListener('pointercancel', dragEnd, true);
+addEventListener('touchmove', (ev) => { if (drag?.on) ev.preventDefault(); }, { passive: false, capture: true });
+// The click that ends a drag is not a tap on the photo.
+addEventListener('click', (ev) => { if (dragged) { dragged = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+addEventListener('contextmenu', (ev) => { if (ev.target.closest('.ph')) ev.preventDefault(); });
+addEventListener('dragstart', (ev) => { if (ev.target.closest('.ph')) ev.preventDefault(); });
 
 // A screen that lies over the page, as a box of the app: rounded, the page blurred behind it, closed with an X.
 // What is under it is kept, and is there again when the box is closed.
@@ -1691,12 +1774,13 @@ async function showRecycle() {
   restore.hidden = true;
   const squares = h('div.squares', null, data.items.map((item) => {
     const cell = h('button.ph.blank', { title: item.path + ' · ' + day(item.deleted_at) }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
-    cell.onclick = () => {
-      if (!marked.delete(item)) marked.add(item);
-      cell.classList.toggle('marked', marked.has(item));
+    const show = () => {
+      squares.querySelectorAll('.ph').forEach((c) => c.classList.toggle('marked', c.pick.has()));
       squares.classList.toggle('marking', marked.size > 0);
       restore.hidden = !marked.size;
     };
+    cell.pick = { has: () => marked.has(item), set: (on) => { if (on) marked.add(item); else marked.delete(item); }, show };
+    cell.onclick = () => { cell.pick.set(!cell.pick.has()); show(); };
     return cell;
   }));
   box('Recycle bin', leaveOver, [], h('main', null, data.items.length ? squares : h('p', null, 'Nothing here yet')));
