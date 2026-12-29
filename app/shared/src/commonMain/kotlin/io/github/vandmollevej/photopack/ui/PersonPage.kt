@@ -24,7 +24,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -158,61 +157,113 @@ internal fun PersonPage(
         }
     }
 
-    ScreenFrame(title = Res.string.menu_people, name = name, onBack = onBack, action = buttons) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-            ) {
-                if (person.name != null) {
-                    QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.widthIn(min = RenameWidth))
-                }
-                QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.widthIn(min = RenameWidth))
-            }
-            if (renaming) {
-                Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NameField(
-                        value = typed,
-                        onValueChange = { typed = it },
-                        label = Res.string.training_name_hint,
-                        enabled = !faceState.busy,
-                        onDone = { rename() },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PillButton(
-                            Res.string.training_save,
-                            { rename() },
-                            Modifier.weight(1f),
-                            enabled = typed.isNotBlank() && !faceState.busy,
-                            saving = saving,
-                            kind = "person-rename",
-                        )
-                        QuietPill(Res.string.people_cancel, { renaming = false }, Modifier.weight(1f))
+    // A tapped face is shown large, over the blurred page.
+    val large = selected.takeIf { showFaces && !showGroups }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().veiled(large != null)) {
+            ScreenFrame(title = Res.string.menu_people, name = name, onBack = onBack, action = buttons) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                    ) {
+                        if (person.name != null) {
+                            QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.widthIn(min = RenameWidth))
+                        }
+                        QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.widthIn(min = RenameWidth))
+                    }
+                    if (renaming) {
+                        Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            NameField(
+                                value = typed,
+                                onValueChange = { typed = it },
+                                label = Res.string.training_name_hint,
+                                enabled = !faceState.busy,
+                                onDone = { rename() },
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PillButton(
+                                    Res.string.training_save,
+                                    { rename() },
+                                    Modifier.weight(1f),
+                                    enabled = typed.isNotBlank() && !faceState.busy,
+                                    saving = saving,
+                                    kind = "person-rename",
+                                )
+                                QuietPill(Res.string.people_cancel, { renaming = false }, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                    faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
+                    if (showGroups) {
+                        groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
+                        PersonGroups(person.id, groupState.groups, groups)
+                        return@Column
+                    }
+                    // The two views: the photos of the person, and the faces of the person.
+                    Row(Modifier.padding(horizontal = EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (showFaces) {
+                            QuietPill(Res.string.people_show_photos, { showFaces = false }, Modifier.weight(1f))
+                            PillButton(Res.string.people_show_faces, {}, Modifier.weight(1f))
+                        } else {
+                            PillButton(Res.string.people_show_photos, {}, Modifier.weight(1f))
+                            QuietPill(Res.string.people_show_faces, { showFaces = true }, Modifier.weight(1f))
+                        }
+                    }
+                    if (showFaces) {
+                        FacesView(faceState, faces, { selected = it }, faceList) { ResetPerson(services, person, onBack) }
+                    } else {
+                        PhotosView(services, person, photoState, photos)
                     }
                 }
             }
-            faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
-            if (showGroups) {
-                groupState.problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding)) }
-                PersonGroups(person.id, groupState.groups, groups)
-                return@Column
+        }
+        large?.let { LargeFace(it, name, faces, faceState.busy, faceList) { selected = null } }
+    }
+}
+
+/** One face of the person, large: say that it is not this person, or leave it. */
+@Composable
+private fun LargeFace(
+    id: String,
+    name: String,
+    loader: FaceImageLoader<ImageBitmap>,
+    busy: Boolean,
+    controller: PersonFacesController,
+    onClose: () -> Unit,
+) {
+    BigBox(
+        title = "",
+        onClose = onClose,
+        action = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextPill(
+                    stringResource(Res.string.training_not_this, name),
+                    onClick = {
+                        controller.takeOut(id)
+                        onClose()
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !busy,
+                )
+                QuietPill(Res.string.people_cancel, onClose, Modifier.weight(1f))
             }
-            // The two views: the photos of the person, and the faces of the person.
-            Row(Modifier.padding(horizontal = EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (showFaces) {
-                    QuietPill(Res.string.people_show_photos, { showFaces = false }, Modifier.weight(1f))
-                    PillButton(Res.string.people_show_faces, {}, Modifier.weight(1f))
-                } else {
-                    PillButton(Res.string.people_show_photos, {}, Modifier.weight(1f))
-                    QuietPill(Res.string.people_show_faces, { showFaces = true }, Modifier.weight(1f))
-                }
+        },
+    ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                FaceCircle(id, loader, Modifier.widthIn(max = 420.dp).fillMaxWidth(0.7f))
             }
-            if (showFaces) {
-                FacesView(name, faceState, faces, selected, { selected = it }, faceList) { ResetPerson(services, person, onBack) }
-            } else {
-                PhotosView(services, person, photoState, photos)
-            }
+            QuietPill(
+                Res.string.training_not_a_face,
+                {
+                    controller.notAFace(id)
+                    onClose()
+                },
+                Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
+                enabled = !busy,
+            )
         }
     }
 }
@@ -285,11 +336,9 @@ private fun ColumnScope.PhotosView(services: AppServices, person: Person, state:
 
 @Composable
 private fun ColumnScope.FacesView(
-    name: String,
     state: PersonFacesState,
     loader: FaceImageLoader<ImageBitmap>,
-    selected: String?,
-    onSelect: (String?) -> Unit,
+    onSelect: (String) -> Unit,
     controller: PersonFacesController,
     // Stands alone under the last face.
     last: @Composable () -> Unit,
@@ -298,31 +347,6 @@ private fun ColumnScope.FacesView(
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
             PillButton(Res.string.library_retry, controller::retry, Modifier.fillMaxWidth())
-        }
-    } else if (selected != null) {
-        // A face is chosen: say that it is not this person, or not a face, or leave it.
-        Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextPill(
-                stringResource(Res.string.training_not_this, name),
-                onClick = {
-                    controller.takeOut(selected)
-                    onSelect(null)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !state.busy,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QuietPill(
-                    Res.string.training_not_a_face,
-                    {
-                        controller.notAFace(selected)
-                        onSelect(null)
-                    },
-                    Modifier.weight(1f),
-                    enabled = !state.busy,
-                )
-                QuietPill(Res.string.people_cancel, { onSelect(null) }, Modifier.weight(1f))
-            }
         }
     } else if (state.loading && state.faces.isEmpty()) {
         SkeletonGrid(4, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
@@ -338,12 +362,10 @@ private fun ColumnScope.FacesView(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(state.faces, key = { it.id }) { face ->
-            // The chosen face has the 3 dp blue frame that a marked photo has in the overview.
-            val frame = if (face.id == selected) Modifier.border(3.dp, PhotoPackColors.RoyalBlue, CircleShape) else Modifier
             FaceCircle(
                 face.id,
                 loader,
-                Modifier.fillMaxWidth().then(frame).clickable(role = Role.Button) { onSelect(face.id) },
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { onSelect(face.id) },
             )
         }
         item(span = { GridItemSpan(maxLineSpan) }) { last() }

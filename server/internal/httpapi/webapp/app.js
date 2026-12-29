@@ -2148,7 +2148,15 @@ async function showPerson(person) {
   };
   const faces = async () => {
     const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
-    dialog(t('Tap a face that is not this person.'), h('div.faces', null, f.items.map((face) => h('button.face', { onclick: act(async (e) => { await api('POST', 'faces/' + face.id + '/unassign'); e.target.closest('.face').remove(); }) }, h('span.ph', null, facePic(face.id))))), btn(t('OK'), () => showPerson(person)), reset);
+    dialog(t('Tap a face that is not this person.'), h('div.faces', null, f.items.map((face) => h('button.face', { onclick: act(() => large(face.id)) }, h('span.ph', null, facePic(face.id))))), btn(t('OK'), () => showPerson(person)), reset);
+  };
+  // A tapped face is shown large: say that it is not this person, or leave it. Closing goes back to the faces.
+  const large = (id) => {
+    const d = dialog('', h('div.stage', null, h('span.ph.card', null, facePic(id))),
+      h('div.foot.pair', null, btn(t('Not {0}', person.name || t('Unnamed')), async () => { await api('POST', 'faces/' + id + '/unassign'); await faces(); }), btn(t('Cancel'), faces, true)));
+    d.classList.add('big');
+    d.querySelector('.top button').onclick = act(faces);
+    layer.firstChild.onclick = act(faces);
   };
   // The two ways to check who is in the person stand at the top, opposite the X.
   const checks = person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
