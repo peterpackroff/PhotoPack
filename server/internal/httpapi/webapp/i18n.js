@@ -13,6 +13,7 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Changed the warning about storage': ['Ændrede advarslen om lagerplads', 'A modifié l’avertissement de stockage', 'Cambió el aviso de almacenamiento', 'Hat die Speicherwarnung geändert'],
   'Moved a photo to {0} in {1}|Moved {n} photos to {0} in {1}': ['Flyttede et billede til {0} i {1}|Flyttede {n} billeder til {0} i {1}', 'A déplacé une photo vers {0} dans {1}|A déplacé {n} photos vers {0} dans {1}', 'Movió una foto a {0} en {1}|Movió {n} fotos a {0} en {1}', 'Hat ein Foto nach {0} in {1} verschoben|Hat {n} Fotos nach {0} in {1} verschoben'],
   'Renamed a photo in {0}|Renamed {n} photos in {0}': ['Omdøbte et billede i {0}|Omdøbte {n} billeder i {0}', 'A renommé une photo dans {0}|A renommé {n} photos dans {0}', 'Cambió el nombre de una foto en {0}|Cambió el nombre de {n} fotos en {0}', 'Hat ein Foto in {0} umbenannt|Hat {n} Fotos in {0} umbenannt'],
   'Changed the caption of a photo in {0}|Changed the caption of {n} photos in {0}': ['Ændrede teksten til et billede i {0}|Ændrede teksten til {n} billeder i {0}', 'A modifié la légende d’une photo dans {0}|A modifié la légende de {n} photos dans {0}', 'Cambió el texto de una foto en {0}|Cambió el texto de {n} fotos en {0}', 'Hat den Text eines Fotos in {0} geändert|Hat den Text von {n} Fotos in {0} geändert'],

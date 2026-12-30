@@ -132,6 +132,7 @@ var events = map[string]func(*change) store.Activity{
 	"PUT /api/v1/me/setup":               said("Finished the setup"),
 	"PUT /api/v1/view":                   said("Changed what is shown"),
 	"POST /api/v1/myfolder":              said("Made an own folder"),
+	"PUT /api/v1/storage":                said("Changed the warning about storage"),
 	"POST /api/v1/web/passkey/register":  said("Added a passkey"),
 	"DELETE /api/v1/web/passkey":         said("Removed the passkey"),
 
