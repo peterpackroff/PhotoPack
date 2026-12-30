@@ -455,7 +455,7 @@ suspend fun PhotoPackApi.setGroupMember(groupId: String, personId: String, membe
         "/people-groups/${groupId.encodeURLPathPart()}/people/${personId.encodeURLPathPart()}",
     ) { }
 
-/** The faces that the user was shown, which an answer is about. */
-private fun shownFaces(faces: List<String>) = buildJsonObject {
-    if (faces.isNotEmpty()) put("faces", JsonArray(faces.map(::JsonPrimitive)))
+/** The faces that the user was shown, which an answer is about; null sends nothing. */
+private fun shownFaces(faces: List<String>) = if (faces.isEmpty()) null else buildJsonObject {
+    put("faces", JsonArray(faces.map(::JsonPrimitive)))
 }

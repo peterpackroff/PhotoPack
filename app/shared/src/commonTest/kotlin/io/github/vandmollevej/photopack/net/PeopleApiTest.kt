@@ -234,6 +234,11 @@ class PeopleApiTest {
         assertEquals("""{"into":"p2"}""", bodies[0])
         assertEquals("""{"person_id":"p3"}""", bodies[1])
         assertEquals("", bodies[2])
+        // With the faces that were shown, the answer is about those.
+        assertIs<PeopleResult.Ok<Unit>>(api.skipGroup("g1", listOf("f1", "f2")))
+        assertIs<PeopleResult.Ok<Unit>>(api.ignorePerson("g1", listOf("f1")))
+        assertIs<PeopleResult.Ok<Unit>>(api.notAPerson("g1", listOf("f1")))
+        assertEquals(listOf("""{"faces":["f1","f2"]}""", """{"faces":["f1"]}""", """{"faces":["f1"]}"""), bodies.takeLast(3))
     }
 
     @Test
