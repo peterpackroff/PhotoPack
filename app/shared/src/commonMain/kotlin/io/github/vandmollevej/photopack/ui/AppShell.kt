@@ -1155,10 +1155,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
             }
             foundPhotos?.let { (title, filters) ->
-                FoundPhotos(services, title, filters, mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
+                FoundPhotos(services, title, filters, view.mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
             }
             foundList?.let { (title, list) ->
-                FoundPhotos(services, title, emptyList(), mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
+                FoundPhotos(services, title, emptyList(), view.mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
             }
             tappedPlace?.let { name ->
                 NamedPlaceBox(services, name, onOpen = { viewing = it }, onClose = { tappedPlace = null })
