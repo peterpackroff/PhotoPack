@@ -255,6 +255,10 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request, u acces
 		writeError(w, http.StatusInternalServerError, "could not keep the passkey")
 		return
 	}
+	s.mailOwner(r, u, "PhotoPack: Face ID was set up",
+		"Face ID was set up for your account "+u.Name+" in PhotoPack.\n\n"+
+			"Time: "+s.now().Format("2 January 2006 15:04 MST")+"\nBrowser: "+clip(r.UserAgent())+"\n\n"+
+			"If it was not you, change your password and ask your administrator for help.")
 	s.givePass(w, r, u, a.Keep)
 }
 

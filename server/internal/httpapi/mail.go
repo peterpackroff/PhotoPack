@@ -72,6 +72,14 @@ func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u access.Use
 	if err := s.deps.Store.SetMeta(r.Context(), key, when.UTC().Format(time.RFC3339)); err != nil {
 		return
 	}
+	s.mailOwner(r, u, "PhotoPack: login from a new device",
+		"Your account "+u.Name+" was used to log in to PhotoPack from a new device.\n\n"+
+			"Time: "+when.Format("2 January 2006 15:04 MST")+"\nDevice: "+kind+"\n\n"+
+			"If it was not you, change your password.")
+}
+
+// mailOwner mails the owner of the account about the account, when a mail server is set up.
+func (s *Server) mailOwner(r *http.Request, u access.User, subject, body string) {
 	setup, err := s.deps.Store.MailSetupOf(r.Context())
 	if err != nil || setup.Host == "" || setup.Sender == "" {
 		return
@@ -83,11 +91,8 @@ func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u access.Use
 		if !validAddress(to) {
 			return
 		}
-		body := "Your account " + u.Name + " was used to log in to PhotoPack from a new device.\n\n" +
-			"Time: " + when.Format("2 January 2006 15:04 MST") + "\nDevice: " + kind + "\n\n" +
-			"If it was not you, change your password."
-		if err := notify.SendMail(ctx, setup, to, "PhotoPack: login from a new device", body); err != nil {
-			log.Printf("the mail about a new device could not be sent: %v", err)
+		if err := notify.SendMail(ctx, setup, to, subject, body); err != nil {
+			log.Printf("the mail about an account could not be sent: %v", err)
 		}
 	}()
 }
