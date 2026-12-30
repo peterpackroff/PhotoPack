@@ -118,7 +118,13 @@ data class ViewerActions(
     val onAddPerson: (Photo) -> Unit,
     val onCrop: (Photo) -> Unit,
     val onDelete: (Photo) -> Unit,
-    val onMore: (Photo) -> Unit,
+    val onDate: (Photo) -> Unit,
+    val onCopy: (Photo) -> Unit,
+    val onDuplicate: (Photo) -> Unit,
+    val onDownload: (Photo) -> Unit,
+    /** Null where HEIC cannot be converted. */
+    val onConvert: ((Photo) -> Unit)?,
+    val onTakeBack: (Photo) -> Unit,
     val placeOf: (Photo) -> String?,
     val onAlbum: (Photo) -> Unit,
     val onLocation: (Photo) -> Unit,
@@ -206,7 +212,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
             // Not at the bottom: the bottom row sets its own distance to the edge of the screen.
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
     ) {
-        if (!details) TopRow(photo, onBack, onMore = { actions.onMore(photo) })
+        if (!details) TopRow(photo, onBack)
         HorizontalPager(
             state = pager,
             // The picture moves up and gives the lower part of the screen to the details.
@@ -260,7 +266,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
 }
 
 @Composable
-private fun TopRow(photo: Photo, onBack: () -> Unit, onMore: () -> Unit) {
+private fun TopRow(photo: Photo, onBack: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding / 2)) {
         CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack, Modifier.align(Alignment.CenterStart))
         Box(
@@ -272,7 +278,6 @@ private fun TopRow(photo: Photo, onBack: () -> Unit, onMore: () -> Unit) {
         ) {
             Text(dateAndTime(photo), color = PhotoPackColors.Brown, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
-        CircleButton(Symbols.Add, stringResource(Res.string.plus), onMore, Modifier.align(Alignment.CenterEnd))
     }
 }
 

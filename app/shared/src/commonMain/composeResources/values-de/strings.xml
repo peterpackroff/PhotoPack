@@ -344,7 +344,7 @@
     <string name="action_favourite">Favorit</string>
     <string name="action_unfavourite">Aus Favoriten entfernen</string>
     <string name="action_add_to">Hinzufügen zu</string>
-    <string name="action_adjust">Infos anpassen</string>
+    <string name="action_adjust_date">Datum anpassen</string>
     <string name="action_date">Datum</string>
     <string name="action_location">Standort</string>
     <string name="action_delete">Löschen</string>

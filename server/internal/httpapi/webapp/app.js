@@ -1360,22 +1360,21 @@ function deleteBox(ids, after) {
     if (after) after();
   })));
 }
-function dateBox(ids) {
-  const first = lib.photos.find((p) => p.id === ids[0]);
+function dateBox(ids, photo) {
+  const first = photo || lib.photos.find((p) => p.id === ids[0]);
   const input = field(t('Date'), first ? first.taken_at.slice(0, 16) : '', 'datetime-local');
   dialog(t('Date'), input, atEnd(saveBtn('photo-date', () => { if (input.value) return bulk('photos/date', { photo_ids: ids, taken_at: input.value + ':00Z' }); })));
 }
 
 // ---- the menu of the three dots ----
-// What is added to a photo at the top, then Move to album, Share and Favourite, Adjust Info, Copy and Duplicate, and Delete.
-function photoMenu(photos, afterDelete) {
+// What is added to a photo at the top, then Move to album, Share and Favourite, Adjust date, Copy and Duplicate, and Delete. It is for marked photos: the
+// large view has no plus, and what can be done with that photo stands under the swipe up.
+function photoMenu(photos) {
   const ids = photos.map((p) => p.id);
   const one = photos.length === 1 ? photos[0] : null;
   const top = (icon, label, run) => h('button.topact', { onclick: act(() => { closeLayer(); return run(); }) }, svg(icon), h('span', null, label));
   const line = (icon, label, run) => row(icon, label, () => { closeLayer(); return run(); });
   const favorite = photos.every((p) => p.favorite);
-  const adjust = h('div', { hidden: true }, row('', t('Date'), () => dateBox(ids)));
-  const more = row('info', t('Adjust Info'), () => { adjust.hidden = !adjust.hidden; more.classList.toggle('open', !adjust.hidden); }, undefined, true);
   dialog('',
     h('div.tops', null, one ? top('person', t('Person'), () => peopleOnPhoto(one)) : null, top('location_on', t('Location'), () => addLocation(ids)), top('sell', t('Tags'), () => tagBox(ids))),
     h('hr'), line('folder', t('Move to album'), () => addToAlbum(ids)),
@@ -1384,9 +1383,9 @@ function photoMenu(photos, afterDelete) {
     line('download', t('Download'), () => downloadPhotos(photos)),
     line('favorite', t(favorite ? 'Unfavourite' : 'Favourite'), () => bulk('photos/favorite', { photo_ids: ids, favorite: !favorite })),
     convertsHeic && photos.some(isHeic) ? line('', t('Convert to jpg'), () => convertToJpg(photos.filter(isHeic))) : null,
-    h('hr'), more, adjust,
+    h('hr'), line('info', t('Adjust date'), () => dateBox(ids)),
     h('hr'), h('div.tops', null, one ? top('content_copy', t('Copy'), () => copyPhoto(one.id)) : null, top('library_add', t('Duplicate'), () => bulk('photos/duplicate', { photo_ids: ids }))),
-    h('hr'), line('delete', t('Delete'), () => deleteBox(ids, afterDelete)));
+    h('hr'), line('delete', t('Delete'), () => deleteBox(ids)));
 }
 
 // ---- tags ----
@@ -3583,7 +3582,12 @@ function detailsList(p, symbolsRead, redrawn, edits) {
     card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link(t('+ Add a location'))),
     card(() => tagBox([p.id]), svg('sell', 26), tags, link(t('+ Add tags'))),
     card(() => { caption.hidden = false; captionText.hidden = true; caption.focus(); }, svg('edit', 26), captionText, caption),
-    h('div.card', null, h('span', null, when), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null)), saveBar];
+    h('div.card', null, h('div.daterow', { onclick: act(() => dateBox([p.id], p)) }, h('span.grow', null, when), h('span.link', null, t('Adjust date'))), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null),
+    card(() => copyPhoto(p.id), svg('content_copy', 26), link(t('Copy'))),
+    card(() => bulk('photos/duplicate', { photo_ids: [p.id] }), svg('library_add', 26), link(t('Duplicate'))),
+    card(() => downloadPhotos([p]), svg('download', 26), link(t('Download'))),
+    convertsHeic && isHeic(p) ? card(() => convertToJpg([p]), link(t('Convert to jpg'))) : null,
+    p.shared_in ? card(() => takeBack([p.id]), svg('close', 26), link(t('Take back sharing'))) : null), saveBar];
 }
 
 // ---- the large view ----
@@ -3759,11 +3763,9 @@ function openViewer(list, at) {
     };
     if (side && p.screenshot) pic.append(h('span.shot', null, t('Screenshot')));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
-    const more = round('add', t('Add'), () => photoMenu([p], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } }));
-    more.classList.add('dots');
     view.classList.toggle('open', !!side);
     view.replaceChildren(
-      h('header', null, round('arrow_back', t('Back'), close), h('span.when', null, when), more),
+      h('header', null, round('arrow_back', t('Back'), close), h('span.when', null, when)),
       h('div.vw', null, p.place ? h('div.where', null, svg('location_on', 18), p.place) : null, h('div.stage', null, pic)),
       ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), bar);
   };

@@ -90,27 +90,13 @@ internal class PhotoActionList(
 
 /**
  * The box of the plus: what is added to a photo at the top, then Move to album, Share and Favourite,
- * Adjust Info, Copy and Duplicate, and Delete last (the owner, 2026-12-28). With [overViewer] the plus of the viewer
- * stays at the top right over the box, and a tap on it closes it.
+ * Adjust date, Copy and Duplicate, and Delete last (the owner, 2026-12-30). It is for marked photos only: the large view has
+ * no plus, and what can be done with that photo stands under the swipe up.
  */
 @Composable
-internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overViewer: Boolean) {
-    var adjust by remember { mutableStateOf(false) }
-    val dots: (@Composable BoxScope.() -> Unit)? = if (!overViewer) {
-        null
-    } else {
-        {
-            CircleButton(
-                Symbols.Add,
-                stringResource(Res.string.plus),
-                onDismiss,
-                Modifier.align(Alignment.TopEnd).padding(horizontal = EdgePadding, vertical = EdgePadding / 2),
-                selected = true,
-            )
-        }
-    }
+internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList) {
     // No cross: the plus closes it, and so does a touch outside (the owner, 2026-12-29).
-    BoxOverlay(onDismiss, cross = false, corner = dots) {
+    BoxOverlay(onDismiss, cross = false) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth()) {
                 actions.onPerson?.let { TopAction(Symbols.Person, stringResource(Res.string.action_person), Modifier.weight(1f), it) }
@@ -130,10 +116,7 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList, overVi
             )
             actions.onConvert?.let { MenuRow(stringResource(Res.string.action_convert), onClick = it) }
             BoxDivider()
-            MenuRow(stringResource(Res.string.action_adjust), icon = SearchSymbols.Info, more = true, open = adjust) { adjust = !adjust }
-            if (adjust) {
-                MenuRow(stringResource(Res.string.action_date), onClick = actions.onDate)
-            }
+            MenuRow(stringResource(Res.string.action_adjust_date), icon = SearchSymbols.Info, onClick = actions.onDate)
             BoxDivider()
             Row(Modifier.fillMaxWidth()) {
                 actions.onCopy?.let { TopAction(SearchSymbols.Copy, stringResource(Res.string.action_copy), Modifier.weight(1f), it) }

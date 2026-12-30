@@ -217,7 +217,28 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
                 Link(stringResource(Res.string.details_add_tags))
             }
             Caption(edits, details?.caption.orEmpty(), save)
-            DateCard(photo, details, edits, save)
+            DateCard(photo, details, edits, save) { actions.onDate(photo) }
+            DetailCard({ actions.onCopy(photo) }) {
+                CardIcon(SearchSymbols.Copy)
+                Link(stringResource(Res.string.action_copy))
+            }
+            DetailCard({ actions.onDuplicate(photo) }) {
+                CardIcon(SearchSymbols.Duplicate)
+                Link(stringResource(Res.string.action_duplicate))
+            }
+            DetailCard({ actions.onDownload(photo) }) {
+                CardIcon(Symbols.Download)
+                Link(stringResource(Res.string.action_download))
+            }
+            actions.onConvert?.takeIf { photo.heic }?.let { convert ->
+                DetailCard({ convert(photo) }) { Link(stringResource(Res.string.action_convert)) }
+            }
+            if (photo.sharedIn.isNotEmpty()) {
+                DetailCard({ actions.onTakeBack(photo) }) {
+                    CardIcon(PeopleSymbols.Close)
+                    Link(stringResource(Res.string.team_take_back_sharing))
+                }
+            }
             problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
         }
         if (edits.newName(details) != null || edits.newCaption(details) != null) {
@@ -282,7 +303,7 @@ private fun Caption(edits: Edits, caption: String, onDone: () -> Unit) {
 
 /** "Monday • 28 Dec 2026 • 09.11", the name of the file, and the size. */
 @Composable
-private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone: () -> Unit) {
+private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone: () -> Unit, onDate: () -> Unit) {
     val months = stringArrayResource(Res.array.viewer_months)
     val weekdays = stringArrayResource(Res.array.viewer_weekdays)
     val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
@@ -302,7 +323,14 @@ private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone:
         Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, CardShape).padding(horizontal = TextInset, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("$weekday • ${date.day} $month ${date.year} • $time", color = PhotoPackColors.Brown, modifier = TextSides)
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onDate),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("$weekday • ${date.day} $month ${date.year} • $time", color = PhotoPackColors.Brown, modifier = TextSides.weight(1f))
+            Text(stringResource(Res.string.action_adjust_date), color = PhotoPackColors.RoyalBlue, maxLines = 1)
+        }
         if (details != null) {
             PillField(
                 typed,

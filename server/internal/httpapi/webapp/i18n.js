@@ -215,7 +215,7 @@ const TEXTS = {
   'Move {0} to the recycle bin?': ['Flyt {0} til papirkurven?', 'Placer {0} dans la corbeille ?', '¿Mover {0} a la papelera?', '{0} in den Papierkorb verschieben?'],
   'Delete': ['Slet', 'Supprimer', 'Eliminar', 'Löschen'],
   'Date': ['Dato', 'Date', 'Fecha', 'Datum'],
-  'Adjust Info': ['Juster info', 'Modifier les infos', 'Ajustar información', 'Infos anpassen'],
+  'Adjust date': ['Ret dato', 'Modifier la date', 'Ajustar fecha', 'Datum anpassen'],
   'Person': ['Person', 'Personne', 'Persona', 'Person'],
   'Location': ['Placering', 'Lieu', 'Ubicación', 'Standort'],
   'Move to album': ['Flyt til album', 'Déplacer vers un album', 'Mover a un álbum', 'In Album verschieben'],

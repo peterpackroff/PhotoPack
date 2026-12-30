@@ -1119,6 +1119,66 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 albums.reread()
             }
         }
+        // Fetches the chosen files and puts them in the gallery of the phone.
+        fun fetchAll(photos: List<Photo>, videos: Boolean, convert: Boolean) {
+            download = DownloadStep.Running(0, photos.size)
+            downloadJob = scope.launch {
+                var saved = 0
+                if (saver.allowed()) {
+                    photos.forEachIndexed { at, photo ->
+                        val ids = saveToPhone(services, saver, photo, videos, convert)
+                        if (ids != null) {
+                            services.sync.engine.skip(ids)
+                            saved++
+                        }
+                        download = DownloadStep.Running(at + 1, photos.size)
+                    }
+                }
+                download = null
+                actionMessage = if (saved == photos.size) {
+                    getString(Res.string.download_done, saved)
+                } else {
+                    getString(Res.string.download_failed, saved, photos.size - saved)
+                }
+            }
+        }
+        fun askJpg(photos: List<Photo>, videos: Boolean) {
+            val heic = if (convertsHeic) photos.count { it.heic } else 0
+            val always = services.store.read(DownloadAlwaysJpg) == "true"
+            if (heic > 0 && !always) {
+                download = DownloadStep.AskJpg(photos, videos, heic)
+            } else {
+                fetchAll(photos, videos, heic > 0)
+            }
+        }
+        fun startDownload(photos: List<Photo>) {
+            plusBox = null
+            selection = Selection()
+            val live = photos.count { it.kind == MediaKind.Live }
+            if (live > 0) download = DownloadStep.AskLive(photos, live) else askJpg(photos, false)
+        }
+        fun copy(photo: Photo) {
+            plusBox = null
+            selection = Selection()
+            scope.launch {
+                val reply = services.api.thumbnail(photo.id, ThumbSize.Large, ThumbFit.Original)
+                val done = reply is ThumbnailResult.Bytes && copyImage(reply.data)
+                actionMessage = getString(if (done) Res.string.action_copied else Res.string.action_not_copied)
+            }
+        }
+        fun convert(photos: List<Photo>) {
+            plusBox = null
+            selection = Selection()
+            scope.launch {
+                var done = 0
+                photos.forEach { if (services.thumbnails.convert(it.id, it.turn)) done++ }
+                actionMessage = if (done == photos.size) {
+                    getString(Res.string.action_converted, done)
+                } else {
+                    getString(Res.string.action_convert_failed, done, photos.size - done)
+                }
+            }
+        }
         viewing?.let { start ->
             // Kept between redraws: made again at every one of them it freezes the screen while the library comes.
             val shown = remember(start.id, tab, openAlbum, openShared, view, state.photos, sharedPhotos, albumsState.photos) {
@@ -1154,7 +1214,15 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         onAddPerson = { tagging = it },
                         onCrop = { cropping = it },
                         onDelete = { open(it, PlusBox.Delete) },
-                        onMore = { open(it, PlusBox.Actions) },
+                        onDate = { open(it, PlusBox.Date) },
+                        onCopy = { copy(it) },
+                        onDuplicate = { photo ->
+                            actionIds = setOf(photo.id)
+                            act { services.api.duplicate(it) }
+                        },
+                        onDownload = { startDownload(listOf(it)) },
+                        onConvert = if (convertsHeic) ({ convert(listOf(it)) }) else null,
+                        onTakeBack = { open(it, PlusBox.TakeBack) },
                         placeOf = { it.place },
                         onAlbum = { open(it, PlusBox.PickAlbum) },
                         onLocation = { open(it, PlusBox.Location) },
@@ -1185,38 +1253,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
         }
 
-        // Fetches the chosen files and puts them in the gallery of the phone.
-        fun fetchAll(photos: List<Photo>, videos: Boolean, convert: Boolean) {
-            download = DownloadStep.Running(0, photos.size)
-            downloadJob = scope.launch {
-                var saved = 0
-                if (saver.allowed()) {
-                    photos.forEachIndexed { at, photo ->
-                        val ids = saveToPhone(services, saver, photo, videos, convert)
-                        if (ids != null) {
-                            services.sync.engine.skip(ids)
-                            saved++
-                        }
-                        download = DownloadStep.Running(at + 1, photos.size)
-                    }
-                }
-                download = null
-                actionMessage = if (saved == photos.size) {
-                    getString(Res.string.download_done, saved)
-                } else {
-                    getString(Res.string.download_failed, saved, photos.size - saved)
-                }
-            }
-        }
-        fun askJpg(photos: List<Photo>, videos: Boolean) {
-            val heic = if (convertsHeic) photos.count { it.heic } else 0
-            val always = services.store.read(DownloadAlwaysJpg) == "true"
-            if (heic > 0 && !always) {
-                download = DownloadStep.AskJpg(photos, videos, heic)
-            } else {
-                fetchAll(photos, videos, heic > 0)
-            }
-        }
         when (val step = download) {
             is DownloadStep.AskLive -> LiveDownloadBox(step.live, onDismiss = { download = null }) { askJpg(step.photos, it) }
             is DownloadStep.AskJpg -> JpgDownloadBox(step.heic, onDismiss = { download = null }) { doNotAsk ->
@@ -1235,7 +1271,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 val favorite = targets.isNotEmpty() && targets.all { it.favorite }
                 PlusActions(
                     onDismiss = { plusBox = null },
-                    overViewer = viewing != null,
                     actions = PhotoActionList(
                         onPerson = targets.singleOrNull()?.let { photo ->
                             {
@@ -1244,33 +1279,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                 tagging = photo
                             }
                         },
-                        onCopy = targets.singleOrNull()?.let { photo ->
-                            {
-                                plusBox = null
-                                selection = Selection()
-                                scope.launch {
-                                    val reply = services.api.thumbnail(photo.id, ThumbSize.Large, ThumbFit.Original)
-                                    val done = reply is ThumbnailResult.Bytes && copyImage(reply.data)
-                                    actionMessage = getString(if (done) Res.string.action_copied else Res.string.action_not_copied)
-                                }
-                            }
-                        },
+                        onCopy = targets.singleOrNull()?.let { photo -> { copy(photo) } },
                         onDuplicate = { act { services.api.duplicate(it) } },
-                        onConvert = targets.filter { it.heic }.takeIf { convertsHeic && it.isNotEmpty() }?.let { photos ->
-                            {
-                                plusBox = null
-                                selection = Selection()
-                                scope.launch {
-                                    var done = 0
-                                    photos.forEach { if (services.thumbnails.convert(it.id, it.turn)) done++ }
-                                    actionMessage = if (done == photos.size) {
-                                        getString(Res.string.action_converted, done)
-                                    } else {
-                                        getString(Res.string.action_convert_failed, done, photos.size - done)
-                                    }
-                                }
-                            }
-                        },
+                        onConvert = targets.filter { it.heic }.takeIf { convertsHeic && it.isNotEmpty() }?.let { photos -> { convert(photos) } },
                         onShare = {
                             sharing = actionIds
                             sharingAlbum = null
@@ -1278,13 +1289,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             plusBox = null
                             route = Route.Sharing
                         },
-                        onDownload = {
-                            val photos = targets
-                            plusBox = null
-                            selection = Selection()
-                            val live = photos.count { it.kind == MediaKind.Live }
-                            if (live > 0) download = DownloadStep.AskLive(photos, live) else askJpg(photos, false)
-                        },
+                        onDownload = { startDownload(targets) },
                         favorite = favorite,
                         onFavorite = { act { services.api.setFavorite(it, !favorite) } },
                         onAlbum = { plusBox = PlusBox.PickAlbum },

@@ -351,7 +351,7 @@
     <string name="action_favourite">Favourite</string>
     <string name="action_unfavourite">Remove Favourite</string>
     <string name="action_add_to">Add To</string>
-    <string name="action_adjust">Adjust Info</string>
+    <string name="action_adjust_date">Adjust date</string>
     <string name="action_date">Date</string>
     <string name="action_location">Location</string>
     <string name="action_delete">Delete</string>

@@ -344,7 +344,7 @@
     <string name="action_favourite">Favorit</string>
     <string name="action_unfavourite">Fjern favorit</string>
     <string name="action_add_to">Føj til</string>
-    <string name="action_adjust">Juster info</string>
+    <string name="action_adjust_date">Ret dato</string>
     <string name="action_date">Dato</string>
     <string name="action_location">Placering</string>
     <string name="action_delete">Slet</string>
