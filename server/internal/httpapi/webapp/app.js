@@ -3184,9 +3184,10 @@ function languageControl() {
 }
 // One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour in a brown line, and its
 // choices stand under it in a brown frame of their own.
-// Several can be open. What is in it is made each time it is opened.
-function foldRow(title, content) {
-  const button = h('button.btn.o.foldrow', { ariaExpanded: 'false' });
+// Several can be open. What is in it is made each time it is opened. A filled one has the edge colour also when it is
+// closed. A page that is drawn again says with `open` that it was open, and is told by `toggled`.
+function foldRow(title, content, { filled, open, toggled } = {}) {
+  const button = h('button.btn.o.foldrow' + (filled ? '.filled' : ''), { ariaExpanded: 'false' });
   const body = h('div.card.foldbody', { hidden: true });
   const draw = () => button.replaceChildren(h('span', null, title), foldArrow(!body.hidden, 1));
   button.onclick = act(() => {
@@ -3195,10 +3196,14 @@ function foldRow(title, content) {
     draw();
     body.replaceChildren();
     if (!body.hidden) body.append(...[content()].flat(Infinity).filter(Boolean));
+    if (toggled) toggled(!body.hidden);
   });
   draw();
+  if (open) button.onclick();
   return h('div.fold-group', null, button, body);
 }
+// A row of Settings that opens a page of its own: the arrow of the dropdowns, turned to the right.
+const pageRow = (title, open) => h('button.btn.o.foldrow.page', { onclick: act(open) }, h('span', null, title), foldArrow(false, 1));
 // What is shown: a tick for every folder the user may read, and whether to be told of new shared things. The same under
 // Settings and in the setup, under the words of each. Every tick is kept at once.
 function viewChoice(intro, renames) {
@@ -3284,7 +3289,7 @@ function showSettings() {
     sharing,
     foldRow(t('Upload'), () => uploadControls()),
     storage,
-    h('button.btn.o.foldrow.strong', { onclick: act(showView) }, h('span', null, t('View')), svg('chevron_right', 30)),
+    pageRow(t('View'), showView),
     foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
     foldRow(t('Push messages'), () => pushControls()),
     foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
@@ -3294,7 +3299,7 @@ function showSettings() {
     foldRow(t('Language'), () => languageControl()),
     foldRow(t('People'), () => peopleControls()),
     // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-    me.manage_tags ? h('button.btn.o.foldrow', { onclick: act(showTags) }, h('span', null, t('Tags')), svg('chevron_right', 30)) : null,
+    me.manage_tags ? pageRow(t('Tags'), showTags) : null,
     me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
 }
 // Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
@@ -3318,7 +3323,7 @@ function showTags() {
   back.replaceChildren(svg('arrow_back'));
   const marked = new Set();
   const problem = h('p');
-  let data, filter = '', timer = 0;
+  let data, filter = '', timer = 0, logOpen = false;
   const run = async (what) => {
     closeLayer();
     problem.textContent = '';
@@ -3357,8 +3362,8 @@ function showTags() {
       const chip = h('button.chip' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: act(() => { if (on) marked.delete(tag.name); else marked.add(tag.name); draw(); }) }, tag.name);
       return chip;
     });
-    const log = data.runs.map((r) => h('div.card', null,
-      h('b', null, day(r.created_at) + '  ' + r.user),
+    const log = () => data.runs.map((r) => h('div.tagrun', null,
+      h('span', null, day(r.created_at) + '  ' + r.user),
       h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
       h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
       may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
@@ -3367,7 +3372,7 @@ function showTags() {
       problem,
       data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
       data.tags.length ? h('div.chips.tagchips', null, chips) : h('p', null, t('No photo has a tag yet.')),
-      ...(log.length ? [h('h3', null, t('Log')), ...log] : []));
+      data.runs.length ? foldRow(t('Log'), log, { filled: true, open: logOpen, toggled: (on) => { logOpen = on; } }) : '');
     // The bar is there only while something is marked.
     bar.hidden = !marked.size;
     const act1 = btn(t(marked.size > 1 ? 'Merge' : 'Rename'), changeBox);
