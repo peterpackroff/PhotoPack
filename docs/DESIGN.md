@@ -17,11 +17,11 @@ Checked on 2026-12-25 against the Mailpack logo itself (1254 x 1254 pixels, meas
 
 The logo is the owner's own picture, `assets/logo/photopack-logo.png` (1254 x 1254, transparent background), used unchanged and only scaled:
 
-- The owner wants the icon transparent everywhere. iPhone app icon: the dark appearance (`AppIcon-dark.png`) is transparent. The default appearance has to be opaque (Apple refuses an alpha channel there), so it stays flattened on cream (`#F9F2E6`), centred, at 76 % of the icon. No shadow and no effect.
-- Android: adaptive icon with the logo inside the 66 dp safe circle of the 108 dp canvas on a transparent background; the older PNG icons show the central 72 dp of the same picture, transparent too.
+- The owner wants transparency where the platform allows it. The iPhone dark appearance (`AppIcon-dark.png`) scales the original artwork across the whole 1024 px icon with its alpha intact and no added canvas. The default appearance has to be opaque (Apple refuses an alpha channel there), so it stays flattened on cream (`#F9F2E6`), centred, at 76 % of the icon. No shadow and no effect.
+- Android: the adaptive icon keeps the logo inside the 66 dp safe circle of the 108 dp canvas on a transparent background; the legacy launcher PNGs scale the original artwork across their whole canvases with its alpha intact, without an added border.
 - Synology package: `PACKAGE_ICON.PNG` (72 px) and `PACKAGE_ICON_256.PNG` (256 px), transparent.
 - Login screen: at the top, 96 dp wide (the width of a footer button, the smallest existing size where the lettering can be read).
-- Web: `server/web/static/` holds `logo.png`, `favicon.ico` and `apple-touch-icon.png` for the pages the server will serve.
+- Web: `server/web/static/` holds `logo.png`, `favicon.ico` and `apple-touch-icon.png` for the pages the server will serve. The 180 px Apple touch icon scales the original artwork across its whole canvas, with its alpha intact and no added border.
 - `scripts/ci/test_icons.py` checks sizes, the missing alpha channel and the cream corner of the iPhone icon.
 
 ## Placeholders (to be replaced when the owner decides)
