@@ -176,7 +176,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     if (viewOpen) {
         ScreenFrame(Res.string.settings_section_view, { viewOpen = false }) {
             Stack(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
-                ViewChoice(services, Res.string.view_intro_settings)
+                ViewChoice(services, Res.string.view_intro_settings, renames = true)
                 StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
             }
         }

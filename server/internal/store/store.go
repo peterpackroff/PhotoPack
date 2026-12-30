@@ -178,6 +178,7 @@ func Open(path string) (*Store, error) {
 		func() error { _, err := db.Exec(ownPlaceSchema); return err },
 		func() error { return migratePermission(db) },
 		func() error { return migrateOwnPlacePicture(db) },
+		func() error { _, err := db.Exec(folderNameSchema); return err },
 		func() error { _, err := db.Exec(teamSchema); return err },
 		func() error { return migrateTeam(db) },
 		func() error { _, err := db.Exec(activitySchema); return err },

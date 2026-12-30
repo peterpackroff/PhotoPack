@@ -104,6 +104,45 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /folders/{folderId}/name:
+    put:
+      tags: [folders]
+      summary: Give a folder the name that the user wants
+      description: |
+        The user's own folder in PhotoPack's own share (`own` in the list of folders) gets the name on the disk too. The name
+        of any other folder is only what this user sees: nobody else sees it and nothing on the disk changes.
+      parameters:
+        - $ref: "#/components/parameters/FolderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: The name as it was saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name: { type: string }
+        "400":
+          description: The name is empty or too long, or a folder cannot have it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The user already has a folder with this name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /folders/{folderId}/scan:
     post:
       tags: [folders]
@@ -1756,6 +1795,7 @@ components:
         kind:
           type: string
           enum: [shared, personal, public]
+        own: { type: boolean, description: "True for the user's own folder. Absent when false." }
         parent_id: { type: string, nullable: true }
         rights: { $ref: "#/components/schemas/Rights" }
         reading: { type: boolean, description: "True while the first reading of the folder is not done. Photos are listed as they are found, so more will come; an app can say so instead of showing an unfinished library as if it were whole. Absent when false." }

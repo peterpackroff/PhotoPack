@@ -613,6 +613,7 @@
     <string name="view_intro">Vælg hvilke billeder du vil have vist i appen. Valget kan senere ændres under "indstillinger".</string>
     <string name="view_intro_settings">Udover din personlige folder kan du have adgang til delte gruppefoldere og andet indhold, du er inviteret til. Vælg, hvad du ønsker at få vist i appen.\nVær opmærksom på, at du kun får vist steder, personer og ansigter baseret på den visning, du har valgt.</string>
     <string name="view_notify">Giv mig besked, når nyt indhold bliver delt med mig</string>
+    <string name="folder_name_own">Kun du ser dette navn.</string>
     <string name="storage_title">Lagerplads</string>
     <string name="storage_allowed">Din administrator har givet dig %1$s, hvoraf %2$s er brugt</string>
     <string name="storage_warn">Advar mig, når min lagerplads næsten er brugt op</string>

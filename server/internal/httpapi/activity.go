@@ -232,10 +232,10 @@ var events = map[string]func(*change) store.Activity{
 	"POST /api/v1/team/folders": func(c *change) store.Activity {
 		return store.Activity{Event: "Made the folder {0} in {1}", Args: []string{c.text("path"), c.where}}
 	},
-	"PUT /api/v1/team/name": func(c *change) store.Activity {
-		return store.Activity{Event: "Renamed the shared album {0} to {1}", Args: []string{c.where, c.text("name")}}
-	},
-	"PUT /api/v1/admin/team": named("Changed access for the group {0}", "group"),
+	// The name itself is only the user's own, so it does not stand in the log.
+	"PUT /api/v1/team/name":         said("Renamed a folder"),
+	"PUT /api/v1/folders/{id}/name": said("Renamed a folder"),
+	"PUT /api/v1/admin/team":        named("Changed access for the group {0}", "group"),
 	"PUT /api/v1/admin/team/rule": func(c *change) store.Activity {
 		return store.Activity{Event: "Changed access for {0} in {1}", Args: []string{c.text("user"), c.text("group")}}
 	},

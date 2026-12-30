@@ -137,15 +137,10 @@ suspend fun PhotoPackApi.createTeamFolder(group: String, path: String): AlbumRes
     return albumCall(HttpMethod.Post, "/team/folders", body = body) { }
 }
 
-/** Changes what the apps call the shared album of [group]. */
-suspend fun PhotoPackApi.renameTeamAlbum(group: String, name: String): AlbumResult<Unit> {
-    val body = buildJsonObject {
-        put("group", JsonPrimitive(group))
-        put("name", JsonPrimitive(name))
-    }
-    return albumCall(HttpMethod.Put, "/team/name", body = body) { }
-}
-
 /** The users who can be invited to see the shared album of [group]. */
 suspend fun PhotoPackApi.teamInvitable(group: String): AlbumResult<List<String>> =
     albumCall(HttpMethod.Get, "/team/people", listOf("group" to group)) { e -> (e as? JsonArray)?.mapNotNull { it.asText() } }
+
+/** Gives the folder [id] another name: for everybody when it is the user's own, else only for the user. */
+suspend fun PhotoPackApi.renameFolder(id: String, name: String): AlbumResult<Unit> =
+    albumCall(HttpMethod.Put, "/folders/$id/name", body = buildJsonObject { put("name", JsonPrimitive(name)) }) { }

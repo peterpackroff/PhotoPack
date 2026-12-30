@@ -919,11 +919,11 @@ function periods(main, list) {
 }
 
 const monthAndYear = (month) => cap(new Date(month + '-01T00:00:00Z').toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' }));
-// The photos of a place, as in the app: under their months, with the years of them at the right of the name.
+// The photos of a place, as in the app: under their months, with the years of them, the newest first, at the right of the name.
 function showPlaceSet(title, items, back, ...tools) {
   items.byMonth = true;
   const years = items.map((p) => p.taken_at.slice(0, 4)).sort();
-  const span = years.length ? h('span', null, years[0] === years[years.length - 1] ? years[0] : years[0] + ' – ' + years[years.length - 1]) : null;
+  const span = years.length ? h('span', null, years[0] === years[years.length - 1] ? years[0] : years[years.length - 1] + ' – ' + years[0]) : null;
   showSet(title, items, back, span, ...tools);
 }
 
@@ -1646,7 +1646,7 @@ async function showPlaces() {
   const rows = h('div');
   const folded = {};
   let geoOrder = { by: 'count', up: false }; // the country with the most photos first, until an order is chosen
-  const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
+  const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.last).slice(0, 10) + ' – ' + String(n.first).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
   // The photos taken within about 150 m of an address.
@@ -2672,7 +2672,7 @@ async function showTeam(group, sub) {
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
     a.can_mkdir || (a.can_invite && !sub) ? round('add', t('Add'), () => teamAddMenu(a, sub)) : null,
-    a.can_edit && !sub ? btn(t('Rename'), () => renameTeam(a), true) : null,
+    sub ? null : btn(t('Rename'), () => renameFolder({ id: a.folder_id, name: a.name }, () => showTeam(a.group, '')), true),
   ].filter(Boolean);
   const main = h('main');
   currentMain = main; currentList = items; state.tab = 'set';
@@ -2721,13 +2721,15 @@ function newTeamFolder(a, sub) {
     await showTeam(a.group, sub);
   })));
 }
-function renameTeam(a) {
-  const name = field(t('Name'), a.name);
-  dialog(t('Rename'), name, atEnd(saveBtn('rename', async () => {
+// Only the user's own folder gets the name itself; any other name is only what the user sees.
+function renameFolder(f, after) {
+  const name = field(t('Name'), f.name);
+  dialog(t('Rename'), name, f.own ? '' : h('p.inset', null, t('Only you see this name.')), atEnd(saveBtn('rename', async () => {
     if (!name.value.trim()) return;
-    await api('PUT', 'team/name', { group: a.group, name: name.value.trim() });
+    await api('PUT', 'folders/' + f.id + '/name', { name: name.value.trim() });
+    lib.folders = await api('GET', 'folders');
     closeLayer();
-    await showTeam(a.group, '');
+    await after();
   })));
 }
 // Sharing to a shared album: a new folder, or into one that is there. source is { photo_ids } or a whole album.
@@ -3093,7 +3095,7 @@ function datedName(format, iso, name) {
 // The folder that new photos go to, however deep: closed it shows the chosen one, a tap unfolds the folders below, and
 // the arrow of a folder unfolds what is in it. The choice is written into "saved".
 // The user's own PhotoPack folder is where new photos go until another is chosen.
-const ownFolder = (folders) => folders.find((f) => f.kind === 'personal' && f.name === 'PhotoPack');
+const ownFolder = (folders) => folders.find((f) => f.own);
 
 function folderTree(saved, changed) {
   const rows = h('div.rowlist');
@@ -3201,15 +3203,18 @@ function foldRow(title, content) {
 }
 // What is shown: a tick for every folder the user may read, and whether to be told of new shared things. The same under
 // Settings and in the setup, under the words of each. Every tick is kept at once.
-function viewChoice(intro) {
-  const rows = h('div.rowlist'), tell = h('div.rowlist');
+function viewChoice(intro, renames) {
+  const rows = h(renames ? 'div.viewrows' : 'div.viewrows.rowlist'), tell = h('div.rowlist');
   let view = null;
   const keep = async (reload) => {
     await api('PUT', 'view', { hidden: view.folders.filter((f) => !f.shown).map((f) => f.id), notify: view.notify });
     if (reload) loadPhotos();
   };
   const draw = () => {
-    rows.replaceChildren(...view.folders.map((f) => row('folder', f.name, async () => { f.shown = !f.shown; draw(); await keep(true); }, f.shown)));
+    rows.replaceChildren(...view.folders.map((f) => {
+      const line = row('folder', f.name, async () => { f.shown = !f.shown; draw(); await keep(true); }, f.shown);
+      return renames ? h('div.viewrow', null, line, btn(t('Rename'), () => renameFolder(f, load), true)) : line;
+    }));
     const box = check(t('Tell me when new content is shared with me'), view.notify);
     box.box.onchange = act(async () => {
       view.notify = box.box.checked;
@@ -3218,7 +3223,8 @@ function viewChoice(intro) {
     });
     tell.replaceChildren(box);
   };
-  act(async () => { view = await api('GET', 'view'); draw(); })();
+  const load = async () => { view = await api('GET', 'view'); draw(); };
+  act(load)();
   return h('div.stack.parts.viewchoice', null, h('span', null, intro), rows, tell);
 }
 function showView() {

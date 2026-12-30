@@ -343,11 +343,11 @@ private fun Message(text: StringResource, onRetry: (() -> Unit)? = null) {
     }
 }
 
-/** "2011 – 2026", or one year when both dates are in it. */
+/** "2026 – 2011", the newest first, or one year when both dates are in it. */
 private fun years(first: String, last: String): String {
     val from = first.take(4)
     val to = last.take(4)
-    return if (from == to || to.isEmpty()) from else "$from – $to"
+    return if (from == to || to.isEmpty()) from else "$to – $from"
 }
 
 @Composable
@@ -581,11 +581,11 @@ private fun <T> next(all: List<T>, current: T?): T? {
     return if (at < 0) all.firstOrNull() else all.getOrNull(at + 1)
 }
 
-/** "2024 – 2026", or one year when all the photos are from it. */
+/** "2026 – 2024", the newest first, or one year when all the photos are from it. */
 private fun shownYears(photos: List<Photo>): String {
     val from = civilFromEpochMillis(photos.minOf { it.takenAtEpochMillis }, 0).year
     val to = civilFromEpochMillis(photos.maxOf { it.takenAtEpochMillis }, 0).year
-    return if (from == to) "$from" else "$from – $to"
+    return if (from == to) "$from" else "$to – $from"
 }
 
 /**

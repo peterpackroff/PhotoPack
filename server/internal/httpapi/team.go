@@ -271,8 +271,16 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request, u access.User)
 		fail()
 		return
 	}
+	names, err := s.deps.Store.FolderNames(r.Context(), u.ID)
+	if err != nil {
+		fail()
+		return
+	}
 	out := []teamAlbumJSON{}
 	for i, a := range mine {
+		if name := names[a.FolderID]; name != "" {
+			a.Name = name
+		}
 		s.moveMu.Lock()
 		err := s.reconcile(context.WithoutCancel(r.Context()), a)
 		s.moveMu.Unlock()
@@ -789,7 +797,7 @@ func (s *Server) teamMkdir(w http.ResponseWriter, r *http.Request, u access.User
 	writeJSON(w, http.StatusCreated, teamFolderJSON{Path: req.Path})
 }
 
-// teamRename changes what the apps call a shared album. The shared folder, and so every link and every sync, stays.
+// teamRename changes what the user calls a shared album. Nobody else sees that name, and the shared folder stays.
 func (s *Server) teamRename(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
 		Group string `json:"group"`
@@ -802,23 +810,7 @@ func (s *Server) teamRename(w http.ResponseWriter, r *http.Request, u access.Use
 	if !ok {
 		return
 	}
-	if may, err := s.mayEditIn(r.Context(), u, a.FolderID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not check the rights")
-		return
-	} else if !may {
-		writeError(w, http.StatusForbidden, "you may not rename this shared album")
-		return
-	}
-	a.Name = strings.TrimSpace(req.Name)
-	if !validName(a.Name) {
-		writeError(w, http.StatusBadRequest, "name must be 1 to 100 characters without control characters")
-		return
-	}
-	if err := s.deps.Store.SaveTeamAlbum(r.Context(), a); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not save")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"name": a.Name})
+	s.giveName(w, r, u, a.FolderID, req.Name)
 }
 
 type teamAdminJSON struct {
