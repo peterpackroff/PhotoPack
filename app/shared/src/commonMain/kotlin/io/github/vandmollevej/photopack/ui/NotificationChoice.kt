@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import io.github.vandmollevej.photopack.domain.inside
 import io.github.vandmollevej.photopack.i18n.LocalLanguage
 import io.github.vandmollevej.photopack.net.AndroidPushApp
