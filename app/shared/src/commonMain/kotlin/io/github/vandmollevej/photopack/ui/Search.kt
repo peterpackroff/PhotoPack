@@ -280,6 +280,8 @@ internal fun SortMenu(
     /** How the folders of an open album are ordered, at the bottom of its box; null where there is nothing to order. */
     order: AlbumOrder? = null,
     onOrder: (AlbumSort) -> Unit = {},
+    /** The line with the days that the photos are of, in the box of a place. */
+    dates: (@Composable () -> Unit)? = null,
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var shared by remember { mutableStateOf(view.filter == ItemFilter.SharedToAlbum) }
@@ -308,6 +310,10 @@ internal fun SortMenu(
                 )
             }
             if (part == SortPart.All) BoxDivider()
+            if (dates != null) {
+                dates()
+                BoxDivider()
+            }
             if (part != SortPart.Order) {
                 if (onKind != null) {
                     SearchKind.entries.forEach { MenuRow(stringResource(it.title), filter = it == kind) { onKind(it.takeIf { k -> k != kind }) } }
@@ -367,6 +373,31 @@ internal fun SortMenu(
                 }
             }
         }
+    }
+}
+
+/** The days that are shown, as a line of a box: a tap opens the date picker, and the cross at a chosen period takes it away. */
+@Composable
+internal fun DatesRow(period: String?, onClear: () -> Unit, onClick: () -> Unit) {
+    Row(
+        Modifier.rowPart().fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(period ?: stringResource(Res.string.geotags_dates), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        if (period != null) {
+            ClearDates(onClear)
+        } else {
+            Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize))
+        }
+    }
+}
+
+/** The cross that takes the chosen days away, so that the photos of every day are shown (the owner, 2026-12-30). */
+@Composable
+internal fun ClearDates(onClear: () -> Unit) {
+    Box(Modifier.size(PillHeight).clip(CircleShape).clickable(role = Role.Button, onClick = onClear), contentAlignment = Alignment.Center) {
+        Icon(PeopleSymbols.Close, contentDescription = stringResource(Res.string.geotags_clear_dates), tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
     }
 }
 
@@ -1048,7 +1079,7 @@ internal fun SearchPage(
 /** A square card with a photo and its name over the lower part of it. */
 @Composable
 private fun RecentCard(title: String, cover: Photo, thumbnails: ThumbnailLoader<ImageBitmap>, onClick: () -> Unit) {
-    val picture by rememberThumbnail(cover.id, thumbnails) { thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }
+    val picture by rememberThumbnail(cover.id, thumbnails, ready = { thumbnails.ready(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }) { thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }
     Box(
         Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).background(PhotoPackColors.Edge).loadingGradient(picture.loading).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.BottomStart,

@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gen2brain/h265/heic"
+
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/config"
 	"github.com/Vandmollevej/PhotoPack/server/internal/exif/exiftest"
@@ -431,6 +433,32 @@ func TestWarmingStopsWhenAskedAndCanBeSwitchedOff(t *testing.T) {
 	}
 }
 
+// A photo that the phone has just uploaded has no thumbnail from DSM.
+func TestAHEICPictureWithoutAThumbnailOfDSMGetsOne(t *testing.T) {
+	var buf bytes.Buffer
+	if err := heic.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 640, 480))); err != nil {
+		t.Fatal(err)
+	}
+	folder := store.Folder{ID: "f", RootPath: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(folder.RootPath, "new.HEIC"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := store.Photo{ID: "p", RelPath: "new.HEIC", Media: "photo"}
+	if !canThumbnail(folder, p) {
+		t.Fatal("it can be made from the file")
+	}
+	data, err := renderFrom(folder, p, warmVariants)
+	if err != nil || len(data) != 2 {
+		t.Fatalf("no thumbnail: %v", err)
+	}
+	for i, want := range []image.Point{{X: 400, Y: 400}, {X: 400, Y: 300}} {
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data[i]))
+		if err != nil || cfg.Width != want.X || cfg.Height != want.Y {
+			t.Fatalf("thumbnail %d: %dx%d %v", i, cfg.Width, cfg.Height, err)
+		}
+	}
+}
+
 // DSM has already made thumbnails of HEIC files and videos: those are used.
 func TestTheThumbnailsOfDSMAreUsed(t *testing.T) {
 	root := t.TempDir()
@@ -454,7 +482,8 @@ func TestTheThumbnailsOfDSMAreUsed(t *testing.T) {
 	if err != nil || len(data) != 1 {
 		t.Fatalf("no thumbnail: %v", err)
 	}
-	p.RelPath = "a/other.heic"
+	p.RelPath = "a/other.mov"
+	p.Media = "video"
 	if canThumbnail(folder, p) {
 		t.Fatal("there is nothing to make it from")
 	}

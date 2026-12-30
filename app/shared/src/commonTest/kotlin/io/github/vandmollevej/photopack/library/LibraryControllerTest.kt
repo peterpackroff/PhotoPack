@@ -353,6 +353,23 @@ class LibraryControllerTest {
     }
 
     @Test
+    fun theListStaysWholeWhileItIsReadAgain() = runTest {
+        val server = Server()
+        val c = controller(server)
+        c.start()
+        settled(c)
+        server.secondPageGate = CompletableDeferred()
+        c.reload()
+        c.state.first { it.phase == LibraryPhase.Ready && !it.complete }
+        assertEquals(listOf("p1", "p2", "p3"), c.state.value.photos.map { it.id })
+        // A photo that was just deleted does not wait for its page.
+        c.reload(listOf("p3"))
+        c.state.first { it.phase == LibraryPhase.Ready && it.photos.size == 2 }
+        server.secondPageGate!!.complete(Unit)
+        assertEquals(listOf("p1", "p2", "p3"), settled(c).photos.map { it.id })
+    }
+
+    @Test
     fun aSecondStartWhileReadingDoesNothing() = runTest {
         val server = Server().apply { secondPageGate = CompletableDeferred() }
         val c = controller(server)
