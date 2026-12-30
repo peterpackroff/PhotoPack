@@ -294,7 +294,8 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 /* Text beside fields starts where their straight line begins. */
 .card:has(.field,.sfield,.btn)>:is(h3,span,label,p,small,.textlink),.dlg:has(.field)>:is(h3,span,label,p,b,strong,small),.cmd{padding-left:22px;padding-right:22px}
 /* "Ignore person forever" never rides up with the keyboard of a phone, where it would be hit instead of Save. */
-@media (pointer:coarse){.center:has(input.field:focus) .ignore{visibility:hidden}}
+@media (pointer:coarse){.center:has(input:focus) .ignore{visibility:hidden}}
+.sfield.name{flex:none;width:320px;max-width:100%;padding-left:22px}
 /* Face training: the large face, and the small faces that get the name in front of its lower part (the app's measures). */
 .sample{display:flex;flex-direction:column;align-items:center;width:100%;flex:none}
 .sample button{background:none;border:0;padding:0}

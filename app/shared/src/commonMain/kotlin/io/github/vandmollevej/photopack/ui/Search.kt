@@ -618,7 +618,7 @@ internal fun SearchField(
 }
 
 @Composable
-private fun FieldButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+internal fun FieldButton(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
     Box(
         Modifier.size(PillHeight).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -1066,7 +1066,7 @@ internal fun SearchPage(
 /** A square card with a photo and its name over the lower part of it. */
 @Composable
 private fun RecentCard(title: String, cover: Photo, thumbnails: ThumbnailLoader<ImageBitmap>, onClick: () -> Unit) {
-    val picture by rememberThumbnail(cover.id, thumbnails) { thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }
+    val picture by rememberThumbnail(cover.id, thumbnails, none = { thumbnails.hasNone(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }) { thumbnails.load(cover.id, ThumbSize.Medium, ThumbFit.Square, cover.turn) }
     Box(
         Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).background(PhotoPackColors.Edge).loadingGradient(picture.loading).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.BottomStart,

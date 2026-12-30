@@ -473,7 +473,7 @@ func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, u access.U
 		writeError(w, http.StatusInternalServerError, "could not find faces to ask about")
 		return
 	}
-	items, err := s.deps.People.Training(r.Context(), readable, limit, minPhotos, front)
+	items, err := s.deps.People.Training(r.Context(), readable, u.ID, limit, minPhotos, front)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not find faces to ask about")
 		return
@@ -557,7 +557,8 @@ func (s *Server) personMerge(w http.ResponseWriter, r *http.Request, u access.Us
 
 func (s *Server) personReject(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
 	var req struct {
-		PersonID string `json:"person_id"`
+		PersonID string   `json:"person_id"`
+		Faces    []string `json:"faces"` // the faces that the user was shown
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -566,7 +567,7 @@ func (s *Server) personReject(w http.ResponseWriter, r *http.Request, u access.U
 		writeError(w, http.StatusBadRequest, "person_id is needed")
 		return
 	}
-	if err := s.deps.People.Reject(r.Context(), readable, u.ID, r.PathValue("id"), req.PersonID); err != nil {
+	if err := s.deps.People.Reject(r.Context(), readable, u.ID, r.PathValue("id"), req.PersonID, req.Faces...); err != nil {
 		peopleError(w, err)
 		return
 	}

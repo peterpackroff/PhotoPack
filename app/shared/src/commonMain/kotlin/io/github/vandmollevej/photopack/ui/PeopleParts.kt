@@ -161,7 +161,7 @@ internal fun QuietTextPill(text: String, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/** A field for a name, in the colours of the fields of the login: a blue frame while it is in use, the edge colour otherwise. */
+/** A field for a name, in the colours of the fields of the login: a blue frame while it is in use, the edge colour otherwise. With [clearable] a cross empties it. */
 @Composable
 internal fun NameField(
     value: String,
@@ -170,7 +170,9 @@ internal fun NameField(
     enabled: Boolean,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    clearable: Boolean = false,
 ) {
+    val clear = stringResource(Res.string.menu_close)
     PillField(
         value = value,
         onValueChange = onValueChange,
@@ -179,6 +181,9 @@ internal fun NameField(
         enabled = enabled,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
+        trailing = if (!clearable || value.isEmpty()) null else {
+            { FieldButton(PeopleSymbols.Close, clear, PhotoPackColors.Brown) { onValueChange("") } }
+        },
     )
 }
 

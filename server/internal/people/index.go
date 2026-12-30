@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"math"
-	"sort"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 )
@@ -17,7 +16,7 @@ import (
 const (
 	// joinThreshold is how alike a new face and the profile of a person must be for the face to be placed in that person.
 	joinThreshold = 0.50
-	// suggestThreshold is how alike a group and a named person must be for Face training to ask "is this ...?".
+	// suggestThreshold is how alike the shown faces of a group and a named person must be for Face training to ask "is this ...?".
 	suggestThreshold = 0.45
 	// mergeThreshold is how alike two groups must be to become one without asking.
 	mergeThreshold = 0.62
@@ -233,29 +232,6 @@ func (ix *index) best(scope string, e *vec, not map[string]bool) (id string, sco
 type match struct {
 	ID    string
 	Score float32
-}
-
-// similarTo lists the named people of a scope that a group is most like (at least min), best first, at most limit.
-func (ix *index) similarTo(scope string, g *profile, min float32, limit int, allowed func(string) bool) []match {
-	var out []match
-	for pid, p := range ix.byScope[scope] {
-		if pid == g.id || !p.named || p.confirmed+p.auto == 0 || !allowed(pid) {
-			continue
-		}
-		if s := p.score(&g.mean); s >= min {
-			out = append(out, match{pid, s})
-		}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Score != out[j].Score {
-			return out[i].Score > out[j].Score
-		}
-		return out[i].ID < out[j].ID
-	})
-	if len(out) > limit {
-		out = out[:limit]
-	}
-	return out
 }
 
 // rejectedPeople lists the people that a face must never be placed in.

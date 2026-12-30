@@ -491,12 +491,11 @@ const seen = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: '600px' });
 // A request can fail while the server is busy, so it is asked again for as long as the picture is on the page: a place
-// that gave up stayed empty. A file that has no thumbnail (404, 415, 422) is not asked for again.
+// that gave up stayed empty. The gradient runs until there is an answer. A file that has no thumbnail (415, 422) is not asked for again.
 const fill = (img, wait) => picture(img.dataset.src).then((u) => { img.src = u; img.classList.remove('wait'); }).catch((e) => {
   img.parentElement?.classList.add('blank');
-  if ([401, 404, 415, 422].includes(e.status)) { img.remove(); return; }
-  img.classList.remove('wait');
-  setTimeout(() => { if (img.isConnected) fill(img, Math.min(wait * 2, 30000)); }, wait);
+  if ([401, 415, 422].includes(e.status)) { img.remove(); return; }
+  setTimeout(() => { if (img.isConnected) fill(img, Math.min(wait * 2, 10000)); }, wait);
 });
 // The gradient over the place of a picture while it is fetched; all of them go in step.
 const waiting = (img) => { img.classList.add('wait'); img.style.animationDelay = -(Date.now() % 1400) + 'ms'; return img; };
@@ -1187,6 +1186,12 @@ function searchField(placeholder, menu, filtered, value) {
     el.append(button);
   }
   return { el, input };
+}
+// The field for a name in Face training: a cross empties it while something is written, and there is no magnifying glass.
+function nameSearch(placeholder) {
+  const field = searchField(placeholder);
+  field.el.firstChild.remove(); field.el.classList.add('name');
+  return field;
 }
 // A line of a filter.
 const pickRow = (icon, label, on, run) => filterRow(icon, label, run, on);
@@ -2409,8 +2414,13 @@ async function showTraining() {
   const item = data.items[0];
   const show = (content) => box(t('Face training'), leaveOver, [], content);
   if (!item) { show(h('div.center', null, h('p', null, t('Nothing is left to ask about.')))); return; }
-  const name = field(t('Name'));
-  const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await showTraining(); };
+  const { el: nameField, input: name } = nameSearch(t('Name'));
+  // The field is emptied as soon as the name is sent.
+  const save = async (value) => {
+    if (!value) return;
+    name.value = ''; name.dispatchEvent(new Event('input'));
+    await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await showTraining();
+  };
   // While a name is typed, the known names that match it stand over the field instead of the suggestions.
   const known = h('div.people-list');
   known.style.cssText = 'display:none;flex:none;min-height:0;width:100%;max-width:420px';
@@ -2419,7 +2429,7 @@ async function showTraining() {
     const typed = name.value.trim();
     known.replaceChildren(...(typed ? people.filter((x) => holdsTyped(x.name, typed)).map((x) => h('button.person-row', { onclick: act(() => save(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), h('span.chip', null, x.name))) : []));
     known.style.display = known.childElementCount ? 'flex' : 'none';
-    const sugs = name.parentElement?.querySelector('.sugs');
+    const sugs = nameField.parentElement?.querySelector('.sugs');
     if (sugs) sugs.style.display = typed ? 'none' : '';
   };
   name.oninput = match;
@@ -2455,9 +2465,9 @@ async function showTraining() {
     sample,
     item.suggestions.length ? h('div.sugs', null, item.suggestions.map((s) => h('div.sug', null,
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
-      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
+      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id, faces: item.face_ids }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
     known,
-    name,
+    nameField,
     h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.

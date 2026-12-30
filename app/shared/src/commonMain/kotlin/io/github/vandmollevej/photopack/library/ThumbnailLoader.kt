@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
  *   with its coroutine, so the queue never fills up with pictures that nobody sees.
  * - What is kept is limited by size ([budgetBytes], measured by [weigh]), and the one that was used longest ago goes first.
  * - A photo that has no thumbnail (a video, a format the server cannot read) is remembered as such. A request that failed
- *   for another reason (no connection, a server error) is not, so the next try asks again.
+ *   for another reason (no connection, a server error, a photo that is not there yet) is not, so the next try asks again.
  *
  * [T] is the decoded picture: an `ImageBitmap` in the app, anything in the tests.
  */
@@ -66,10 +66,14 @@ class ThumbnailLoader<T : Any>(
                     keep(key, null)
                     null
                 }
-                is ThumbnailResult.Failed -> null
+                ThumbnailResult.NotFound, is ThumbnailResult.Failed -> null
             }
         }
     }
+
+    /** True when the server has said that this photo has no thumbnail; false while there is one, or one may still come. */
+    suspend fun hasNone(photoId: String, size: ThumbSize, fit: ThumbFit, turn: Int = 0): Boolean =
+        lookup(name(photoId, size, fit, turn))?.let { it.image == null } ?: false
 
     /** The picture to zoom into. The server makes it, except of HEIC, which the phone makes from the original. */
     suspend fun sharp(photoId: String, turn: Int, heic: Boolean): T? {
@@ -121,7 +125,7 @@ class ThumbnailLoader<T : Any>(
             if (cache.has(key)) continue
             when (val result = gate.withPermit { api.thumbnail(id, size, fit) }) {
                 is ThumbnailResult.Bytes -> if (!cache.put(key, result.data)) return
-                ThumbnailResult.None -> {}
+                ThumbnailResult.None, ThumbnailResult.NotFound -> {}
                 is ThumbnailResult.Failed -> return
             }
         }

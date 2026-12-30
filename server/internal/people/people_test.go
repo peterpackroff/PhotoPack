@@ -206,7 +206,7 @@ func TestAUserSeesOnlyWhatTheFoldersOfTheUserShow(t *testing.T) {
 	// A face in the open folder that is like Bo, but not enough to be taken for him, is asked about. The guest is never told
 	// "is this Secret Bo?", because the guest cannot see him. The owner is.
 	e.record("open", "g", at(1, 20, 0.49))
-	items, err := e.svc.Training(ctx, open, 10, 1, false)
+	items, err := e.svc.Training(ctx, open, "u", 10, 1, false)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("the guest is asked about the one new group: %+v %v", items, err)
 	}
@@ -217,7 +217,7 @@ func TestAUserSeesOnlyWhatTheFoldersOfTheUserShow(t *testing.T) {
 			}
 		}
 	}
-	items, err = e.svc.Training(ctx, both, 10, 1, false)
+	items, err = e.svc.Training(ctx, both, "u", 10, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func TestNamingOneGroupTeachesTheOthers(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Y is now asked about, and Xena is suggested, because the two are alike enough.
-	items, err := e.svc.Training(ctx, open, 5, 1, false)
+	items, err := e.svc.Training(ctx, open, "u", 5, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestADifferentAnswerIsRemembered(t *testing.T) {
 	if _, err := e.svc.Name(ctx, open, "u", gx.ID, "Xena"); err != nil {
 		t.Fatal(err)
 	}
-	items, _ := e.svc.Training(ctx, open, 5, 1, false)
+	items, _ := e.svc.Training(ctx, open, "u", 5, 1, false)
 	if len(items) != 1 || len(items[0].Suggest) == 0 {
 		t.Fatalf("the group must be asked about, with a suggestion: %+v", items)
 	}
@@ -333,7 +333,7 @@ func TestADifferentAnswerIsRemembered(t *testing.T) {
 	if err := e.svc.Reject(ctx, open, "u", items[0].PersonID, gx.ID); err != nil {
 		t.Fatal(err)
 	}
-	items, _ = e.svc.Training(ctx, open, 5, 1, false)
+	items, _ = e.svc.Training(ctx, open, "u", 5, 1, false)
 	if len(items) != 1 || len(items[0].Suggest) != 0 {
 		t.Errorf("Xena must not be suggested again: %+v", items)
 	}
@@ -446,7 +446,7 @@ func TestNotAPersonNeverComesBack(t *testing.T) {
 		}
 	}
 	e.record("open", "g", at(0, 10, 0.95))
-	if items, _ := e.svc.Training(ctx, open, 5, 1, false); len(items) != 0 {
+	if items, _ := e.svc.Training(ctx, open, "u", 5, 1, false); len(items) != 0 {
 		t.Errorf("not a person must not be asked about again: %+v", items)
 	}
 }
@@ -458,11 +458,11 @@ func TestSkippedGroupsComeBackAfterADay(t *testing.T) {
 	if err := e.svc.Skip(ctx, open, g.ID); err != nil {
 		t.Fatal(err)
 	}
-	if items, _ := e.svc.Training(ctx, open, 5, 1, false); len(items) != 0 {
+	if items, _ := e.svc.Training(ctx, open, "u", 5, 1, false); len(items) != 0 {
 		t.Errorf("a skipped group must not be asked about now: %+v", items)
 	}
 	e.svc.now = func() time.Time { return time.Now().Add(25 * time.Hour) }
-	if items, _ := e.svc.Training(ctx, open, 5, 1, false); len(items) != 1 {
+	if items, _ := e.svc.Training(ctx, open, "u", 5, 1, false); len(items) != 1 {
 		t.Errorf("a skipped group comes back after a day: %+v", items)
 	}
 }
@@ -754,7 +754,7 @@ func TestOnlyTheShownFacesGetTheName(t *testing.T) {
 	for i := 0; i < 7; i++ {
 		e.record("open", "g", at(0, 10+i, 0.95))
 	}
-	items, err := e.svc.Training(ctx, open, 5, 1, false)
+	items, err := e.svc.Training(ctx, open, "u", 5, 1, false)
 	if err != nil || len(items) != 1 || len(items[0].Faces) != 4 {
 		t.Fatalf("training: %+v %v", items, err)
 	}
@@ -815,5 +815,139 @@ func TestTheOldLinksAreTakenAwayOnceAndTheNamesStay(t *testing.T) {
 	}
 	if got := e.people(open, "named"); len(got) != 1 {
 		t.Errorf("a second time does nothing: %+v", got)
+	}
+}
+
+// While the user names one person, the faces that look like that person come first, until there are none left. Then the
+// others come, with their own name suggested, even when all of them lie in one big group.
+func TestTrainingFollowsThePersonThatWasNamed(t *testing.T) {
+	e := newEnv(t)
+	var ellen, sirid []string
+	for i := 0; i < 11; i++ {
+		ellen = append(ellen, e.record("open", "g", at(0, 10+i, 0.95))...)
+	}
+	for i := 0; i < 14; i++ {
+		sirid = append(sirid, e.record("open", "g", at(1, 30+i, 0.95))...)
+	}
+	el, err := e.svc.Name(ctx, open, "u", faceGroup(e, ellen[0]), "Ellen", ellen[:3]...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	si, err := e.svc.Name(ctx, open, "u", faceGroup(e, sirid[0]), "Sirid", sirid[:3]...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Everybody else is in one group, as sisters may be.
+	group := faceGroup(e, sirid[5])
+	for _, id := range append(append([]string{}, ellen[3:]...), sirid[3:]...) {
+		if _, err := e.svc.db.db.Exec(`UPDATE faces SET person_id = ? WHERE id = ?`, group, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.svc.ix = newIndex()
+	isEllen := map[string]bool{}
+	for _, id := range ellen {
+		isEllen[id] = true
+	}
+	next := func() TrainingItem {
+		t.Helper()
+		items, err := e.svc.Training(ctx, open, "u", 5, 1, false)
+		if err != nil || len(items) == 0 {
+			t.Fatalf("training: %+v %v", items, err)
+		}
+		return items[0]
+	}
+	// The user corrects one: it is Ellen.
+	if err := e.svc.Merge(ctx, open, "u", group, el.PersonID, ellen[3]); err != nil {
+		t.Fatal(err)
+	}
+	for left := 7; left > 0; {
+		it := next()
+		if len(it.Suggest) == 0 || it.Suggest[0].Name != "Ellen" {
+			t.Fatalf("Ellen must be suggested for her own faces: %+v", it)
+		}
+		for _, id := range it.Faces {
+			if !isEllen[id] {
+				t.Fatalf("only Ellen's faces are shown until there are none left")
+			}
+		}
+		if err := e.svc.Merge(ctx, open, "u", it.PersonID, el.PersonID, it.Faces...); err != nil {
+			t.Fatal(err)
+		}
+		left -= len(it.Faces)
+	}
+	it := next()
+	if len(it.Suggest) == 0 || it.Suggest[0].Name != "Sirid" || it.Suggest[0].PersonID != si.PersonID {
+		t.Fatalf("when Ellen is done, Sirid is suggested for Sirid's faces: %+v", it)
+	}
+	// A "no" is about the shown faces, not about the rest of the group. The app that sends no faces means the shown ones.
+	if err := e.svc.Reject(ctx, open, "u", it.PersonID, si.PersonID); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.svc.db.db.QueryRow(`SELECT COUNT(*) FROM rejections`).Scan(&n); err != nil || n != len(it.Faces) {
+		t.Fatalf("%d faces were rejected, %d were shown: %v", n, len(it.Faces), err)
+	}
+}
+
+func faceGroup(e *env, id string) string {
+	e.t.Helper()
+	var g string
+	if err := e.svc.db.db.QueryRow(`SELECT person_id FROM faces WHERE id = ?`, id).Scan(&g); err != nil {
+		e.t.Fatal(err)
+	}
+	return g
+}
+
+// The old "no" about a whole group is taken back once; a "no" about one face stays, and so do the names.
+func TestOldAnswersAboutWholeGroupsAreTakenBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "faces.sqlite")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, svc: NewService(db), base: time.Date(2025, 5, 1, 12, 0, 0, 0, time.UTC)}
+	var ids []string
+	for i := 0; i < 4; i++ {
+		ids = append(ids, e.record("open", "g", at(0, 10+i, 0.95))...)
+	}
+	anna, err := e.svc.Name(ctx, open, "u", faceGroup(e, e.record("open", "g", at(1, 40, 0.95))[0]), "Anna")
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := faceGroup(e, ids[0])
+	for _, q := range []string{
+		`INSERT INTO rejections(face_id, person_id) SELECT id, '` + anna.PersonID + `' FROM faces WHERE person_id = '` + group + `'`,
+		`DELETE FROM settings WHERE key = 'group_rejections_1'`,
+	} {
+		if _, err := db.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := db.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.db.log(ctx, tx, "u", "reject", "", anna.PersonID, group); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.db.log(ctx, tx, "u", "no", ids[1], anna.PersonID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n, named int
+	var left string
+	if err := db.db.QueryRow(`SELECT COUNT(*), MAX(face_id) FROM rejections`).Scan(&n, &left); err != nil || n != 1 || left != ids[1] {
+		t.Errorf("only the answer about one face stays: %d %s %v", n, left, err)
+	}
+	if err := db.db.QueryRow(`SELECT COUNT(*) FROM people WHERE name = 'Anna'`).Scan(&named); err != nil || named != 1 {
+		t.Errorf("names are kept: %d %v", named, err)
 	}
 }

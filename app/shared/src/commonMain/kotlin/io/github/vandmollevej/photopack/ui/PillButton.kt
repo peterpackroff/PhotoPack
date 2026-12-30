@@ -208,20 +208,19 @@ internal fun rememberPicture(vararg keys: Any?, load: suspend () -> ImageBitmap?
 
 /**
  * [rememberPicture] for the thumbnail of a cell. A request can fail while the server is busy, so it is asked again for as
- * long as the cell is on the screen: a cell that asked only once stayed blank. A picture that does not exist is remembered
- * by the loader, and asking for it again costs nothing.
+ * long as the cell is on the screen: a cell that asked only once stayed blank. The gradient runs until there is an answer;
+ * only a photo that has no thumbnail ([none]) is left empty. That is remembered by the loader, and asking again costs nothing.
  */
 @Composable
-internal fun rememberThumbnail(vararg keys: Any?, load: suspend () -> ImageBitmap?): State<Picture> =
+internal fun rememberThumbnail(vararg keys: Any?, none: suspend () -> Boolean, load: suspend () -> ImageBitmap?): State<Picture> =
     produceState(Picture(null, true), *keys) {
-        var image = load()
-        value = Picture(image, false)
         var wait = 2_000L
-        while (image == null) {
+        while (true) {
+            val image = load()
+            value = Picture(image, image == null && !none())
+            if (image != null) break
             delay(wait)
-            wait = minOf(wait * 2, 30_000L)
-            image = load()
-            if (image != null) value = Picture(image, false)
+            wait = minOf(wait * 2, 10_000L)
         }
     }
 

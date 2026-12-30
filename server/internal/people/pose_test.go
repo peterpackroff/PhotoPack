@@ -42,7 +42,7 @@ func TestProfilesAndNonFacesAreNotSuggested(t *testing.T) {
 	add(2, "side", facecv.PoseSide)
 	add(3, "neck", facecv.PoseNone)
 	count := func(frontOnly bool) int {
-		items, err := e.svc.Training(ctx, []string{"open"}, 10, 1, frontOnly)
+		items, err := e.svc.Training(ctx, []string{"open"}, "u", 10, 1, frontOnly)
 		if err != nil {
 			t.Fatal(err)
 		}

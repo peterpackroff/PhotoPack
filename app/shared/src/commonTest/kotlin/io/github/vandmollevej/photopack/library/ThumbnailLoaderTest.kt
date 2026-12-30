@@ -11,11 +11,13 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class ThumbnailLoaderTest {
     private val session = Session("https://nas.example.net:5001", "peter", "SID-ABCD1234", null)
 
-    /** A made-up server: a photo id gives a picture of that name (the bytes of the id), 'video' has none, 'down' fails. */
+    /** A made-up server: a photo id gives a picture of that name (the bytes of the id), 'video' has none, 'down' fails, 'new' is not found the first time. */
     private class Server {
         val requests = mutableListOf<String>()
         val client = mockClient { request ->
@@ -24,6 +26,7 @@ class ThumbnailLoaderTest {
             when (id) {
                 "video" -> respond("", HttpStatusCode.UnsupportedMediaType)
                 "down" -> respond("", HttpStatusCode.ServiceUnavailable)
+                "new" -> if (requests.count { it.startsWith("new|") } < 2) respond("", HttpStatusCode.NotFound) else respond(id.encodeToByteArray(), HttpStatusCode.OK)
                 "broken" -> respond("garbage", HttpStatusCode.OK)
                 else -> respond(id.encodeToByteArray(), HttpStatusCode.OK)
             }
@@ -73,6 +76,16 @@ class ThumbnailLoaderTest {
         assertNull(l.load("broken", ThumbSize.Medium, ThumbFit.Square))
         assertNull(l.load("broken", ThumbSize.Medium, ThumbFit.Square))
         assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun aPhotoThatIsNotThereYetIsAskedForAgain() = runTest {
+        val l = loader(Server())
+        assertNull(l.load("new", ThumbSize.Medium, ThumbFit.Square))
+        assertFalse(l.hasNone("new", ThumbSize.Medium, ThumbFit.Square))
+        assertEquals("new", l.load("new", ThumbSize.Medium, ThumbFit.Square))
+        assertNull(l.load("video", ThumbSize.Medium, ThumbFit.Square))
+        assertTrue(l.hasNone("video", ThumbSize.Medium, ThumbFit.Square))
     }
 
     @Test

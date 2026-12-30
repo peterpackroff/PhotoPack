@@ -354,7 +354,7 @@ private fun PhotoCell(
     val turn = if (mode == ViewMode.Adapted && photo.aspect() > 1f) (photo.turn + 90) % 360 else photo.turn
     // The request starts when the cell comes on the screen and is cancelled when it leaves, so scrolling fast does not queue
     // up pictures that nobody sees.
-    val picture by rememberThumbnail(photo.id, turn, fit, size, thumbnails) { thumbnails?.load(photo.id, size, fit, turn) }
+    val picture by rememberThumbnail(photo.id, turn, fit, size, thumbnails, none = { thumbnails?.hasNone(photo.id, size, fit, turn) ?: true }) { thumbnails?.load(photo.id, size, fit, turn) }
     // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
     val tap by rememberUpdatedState(onTap)
     val frame = (if (mode == ViewMode.Detail) Modifier.size(DetailPictureSize) else Modifier.fillMaxWidth().aspectRatio(ratio))

@@ -299,10 +299,12 @@ class PhotoPackApiTest {
 
     @Test
     fun noThumbnailIsNotAFailure() = runTest {
-        for (status in listOf(404, 415, 422)) {
+        for (status in listOf(415, 422)) {
             val api = api { respond("{}", HttpStatusCode.fromValue(status)) }
             assertEquals(ThumbnailResult.None, api.thumbnail("v", ThumbSize.Medium, ThumbFit.Square), "status $status")
         }
+        // A photo that is not found may be on its way.
+        assertEquals(ThumbnailResult.NotFound, api { respond("{}", HttpStatusCode.NotFound) }.thumbnail("v", ThumbSize.Medium, ThumbFit.Square))
         assertEquals(ThumbnailResult.None, api { respond(ByteArray(0), HttpStatusCode.OK) }.thumbnail("v", ThumbSize.Medium, ThumbFit.Square))
         assertEquals(ThumbnailResult.Failed(Problem.SessionEnded), api { respond("", HttpStatusCode.Unauthorized) }.thumbnail("v", ThumbSize.Medium, ThumbFit.Square))
         assertEquals(ThumbnailResult.Failed(Problem.PhotoPackDown), api { respond("", HttpStatusCode.BadGateway) }.thumbnail("v", ThumbSize.Medium, ThumbFit.Square))

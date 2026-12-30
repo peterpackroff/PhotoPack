@@ -51,7 +51,7 @@ interface PeopleSource {
 
     suspend fun merge(groupId: String, intoId: String, faces: List<String> = emptyList()): PeopleResult<Unit>
 
-    suspend fun reject(groupId: String, notPersonId: String): PeopleResult<Unit>
+    suspend fun reject(groupId: String, notPersonId: String, faces: List<String>): PeopleResult<Unit>
 
     suspend fun skip(groupId: String): PeopleResult<Unit>
 
@@ -97,7 +97,7 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
 
     override suspend fun merge(groupId: String, intoId: String, faces: List<String>) = api.mergeGroup(groupId, intoId, faces)
 
-    override suspend fun reject(groupId: String, notPersonId: String) = api.rejectGroup(groupId, notPersonId)
+    override suspend fun reject(groupId: String, notPersonId: String, faces: List<String>) = api.rejectGroup(groupId, notPersonId, faces)
 
     override suspend fun skip(groupId: String) = api.skipGroup(groupId)
 
