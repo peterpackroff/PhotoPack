@@ -1,5 +1,9 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.people_edit
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.ui.platform.LocalDensity
@@ -26,7 +30,6 @@ import io.github.vandmollevej.photopack.resources.people_group_from
 import io.github.vandmollevej.photopack.resources.people_group_name
 import io.github.vandmollevej.photopack.resources.people_group_new
 import io.github.vandmollevej.photopack.resources.people_group_remove
-import io.github.vandmollevej.photopack.resources.people_rename
 import io.github.vandmollevej.photopack.resources.people_unnamed
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,7 +43,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -290,12 +292,31 @@ internal fun GroupPage(
     onBack: () -> Unit,
 ) {
     var adding by remember(group.id) { mutableStateOf(false) }
-    var renaming by remember(group.id) { mutableStateOf(false) }
+    // Edit, as on the page of a person: the name, the adding and removing of people and the deleting of the group.
+    var editing by remember(group.id) { mutableStateOf(false) }
+    var typed by remember(group.id) { mutableStateOf(group.name) }
+    var sent by remember(group.id) { mutableStateOf<String?>(null) }
     var deleting by remember(group.id) { mutableStateOf(false) }
     // Deleting never rides up with the keyboard, where it would be hit by mistake.
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     // What has been ticked here; saved at once, and shown before the server has answered.
     var ticked by remember(group.id, adding) { mutableStateOf(group.people.map { it.id }.toSet()) }
+
+    // The name saves itself: on Done, when Edit closes, and when the page is left.
+    val save = {
+        typed.trim().takeIf { editing && it.isNotEmpty() && it != group.name && it != sent }?.let {
+            sent = it
+            groups.rename(group.id, it)
+        }
+        Unit
+    }
+    val leaving by rememberUpdatedState(save)
+    DisposableEffect(group.id) { onDispose { leaving() } }
+    val close = {
+        save()
+        deleting = false
+        editing = false
+    }
 
     if (adding) {
         ScreenFrame(title = Res.string.menu_people, name = group.name, onBack = { adding = false }) {
@@ -313,32 +334,48 @@ internal fun GroupPage(
         }
         return
     }
-    ScreenFrame(title = Res.string.menu_people, name = group.name, onBack = onBack) {
+    ScreenFrame(title = Res.string.menu_people, name = group.name, onBack = { if (editing) close() else onBack() }) {
         Column(Modifier.fillMaxSize()) {
             PeopleFaces(
                 group.people,
                 faces,
                 onOpen,
                 Modifier.weight(1f).fillMaxWidth(),
-                remove = if (group.mine) { person -> groups.setMember(group.id, person.id, false) } else null,
+                remove = if (editing) { person -> groups.setMember(group.id, person.id, false) } else null,
                 firstNames = true,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (group.mine) {
-                        QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.width(96.dp))
-                        if (renaming) {
-                            GroupNameField(Res.string.people_group_name, group.name) {
-                                groups.rename(group.id, it)
-                                renaming = false
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            if (editing) {
+                                PillButton(Res.string.people_edit, close, Modifier.widthIn(min = RenameWidth))
+                            } else {
+                                QuietPill(Res.string.people_edit, {
+                                    typed = group.name
+                                    sent = null
+                                    editing = true
+                                }, Modifier.widthIn(min = RenameWidth))
                             }
                         }
-                        PillButton(Res.string.people_group_add, { adding = true }, Modifier.fillMaxWidth())
+                        if (editing) {
+                            NameField(
+                                value = typed,
+                                onValueChange = { typed = it },
+                                label = Res.string.people_group_name,
+                                enabled = true,
+                                onDone = save,
+                            )
+                            PillButton(Res.string.people_group_add, {
+                                save()
+                                adding = true
+                            }, Modifier.fillMaxWidth())
+                        }
                     } else {
                         Text(stringResource(Res.string.people_group_from, group.ownerName), color = PhotoPackColors.Brown, modifier = TextSides)
                     }
                 }
             }
-            if (group.mine && !typing) {
+            if (editing && !typing) {
                 Column(
                     Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = BottomPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,

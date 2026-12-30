@@ -2175,19 +2175,33 @@ function nameField(placeholder, value, save) {
   return input;
 }
 const faceButton = (p, run) => h('button.face', { onclick: act(run) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')));
-async function showGroup(id) {
+// One group, as the page of a person: the name, the adding and removing of people and the deleting are under Edit.
+async function showGroup(id, editing) {
   closeLayer();
   const group = (await peopleGroups()).find((g) => g.id === id);
   if (!group) return showPeople();
-  const name = nameField(t('Group name'), group.name, async (value) => { await api('POST', 'people-groups/' + id + '/name', { name: value }); await showGroup(id); });
-  name.hidden = true;
+  const edit = !!(editing && group.mine);
+  const name = field(t('Group name'), group.name);
+  let saved = group.name, saving = null;
+  const save = () => {
+    const typed = name.value.trim();
+    if (!typed || typed === saved) return saving;
+    saved = typed;
+    saving = api('POST', 'people-groups/' + id + '/name', { name: typed }).catch((e) => say(e.message));
+    return saving;
+  };
+  name.onchange = save;
   const remove = () => dialog(t('Delete the group “{0}”? The people and photos stay.', group.name),
     iconBtn('delete', t('Delete group'), async () => { await api('DELETE', 'people-groups/' + id); await showPeople(); }), cancel());
   const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton({ ...p, name: p.name && p.name.trim().split(' ')[0] }, () => showPerson(p)),
-    group.mine ? h('button.x', { title: t('Remove from group'), ariaLabel: t('Remove from group'), onclick: act(async () => { await setMember(id, p.id, false); await showGroup(id); }) }, svg('close', 16)) : null)));
-  box(group.name, showPeople, group.mine ? [iconBtn('delete', t('Delete group'), remove)] : [], h('main', null,
-    group.mine ? h('div.tools', null, btn(t('Rename'), () => { name.hidden = !name.hidden; name.focus(); }, true), btn(t('+ Add people'), () => addToGroup(group))) : h('p', null, t('From {0}', group.owner_name)),
-    name, faces));
+    edit ? h('button.x', { title: t('Remove from group'), ariaLabel: t('Remove from group'), onclick: act(async () => { await save(); await setMember(id, p.id, false); await showGroup(id, true); }) }, svg('close', 16)) : null)));
+  const tools = [group.mine ? btn(t('Edit'), async () => { await save(); await showGroup(id, !edit); }, !edit) : null,
+    edit ? iconBtn('delete', t('Delete group'), remove) : null];
+  box(group.name, showPeople, tools.filter(Boolean), h('main', null,
+    group.mine ? null : h('p', null, t('From {0}', group.owner_name)),
+    edit ? name : null,
+    edit ? h('div.tools', null, btn(t('+ Add people'), async () => { await save(); await addToGroup(group); })) : null,
+    faces));
 }
 async function addToGroup(group) {
   const people = ((await api('GET', 'people?limit=500&filter=named')).items || []);
@@ -2204,7 +2218,7 @@ async function addToGroup(group) {
     button.append(mark);
     return button;
   });
-  box(group.name, async () => { await order; await showGroup(group.id); }, [], h('main', null, h('div.faces', null, cells)));
+  box(group.name, async () => { await order; await showGroup(group.id, true); }, [], h('main', null, h('div.faces', null, cells)));
 }
 async function showPersonGroups(person) {
   closeLayer();
