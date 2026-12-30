@@ -127,6 +127,7 @@
     <string name="settings_off">Fra</string>
     <string name="settings_used">Bruges nu: %1$d MB</string>
     <string name="settings_clear">Ryd cache</string>
+    <string name="settings_cache_photos">(~%1$s billeder)</string>
     <string name="setup_title_upload">Upload fra denne telefon</string>
     <string name="setup_title_screenshots">Skærmbilleder og mobildata</string>
     <string name="setup_title_files">Videoer, Live Photos og filnavne</string>
@@ -487,7 +488,7 @@
     <string name="people_group_delete">Slet gruppe</string>
     <string name="people_group_delete_ask">Slet gruppen “%1$s”? Personer og billeder bliver.</string>
     <string name="people_group_remove">Fjern fra gruppen</string>
-    <string name="recycle_rules_note">Billeder, du sletter i PhotoPack, flyttes til papirkurven. Vælg, hvordan den tømmes. Billeder, som disse regler fjerner, slettes permanent.</string>
+    <string name="recycle_rules_note">Billeder, du sletter i PhotoPack, flyttes til din egen papirkurv. Vælg, hvordan den tømmes. Billeder, som disse regler fjerner, slettes permanent.</string>
     <string name="recycle_rules_older">Slet, når de er ældre end</string>
     <string name="recycle_rules_size">Slet de ældste, når de fylder mere end</string>
     <string name="recycle_rules_count">Slet de ældste, når der er flere end</string>
@@ -502,7 +503,7 @@
     <string name="face_other">Brug en anden konto</string>
     <string name="sync_screenshot_prefix">Sæt "Screenshot - " forrest i navnet på screenshots</string>
     <string name="sync_rename_screenshots">Omdøb allerede uploadede screenshots</string>
-    <string name="recycle_empty">Tøm papirkurv</string>
+    <string name="recycle_empty">Ryd papirkurv</string>
     <string name="recycle_delete_selected">Slet valgte</string>
     <string name="recycle_warning">Advarsel</string>
     <string name="recycle_warning_all">Alle billeder og videoer i papirkurven slettes for evigt og kan aldrig genskabes.</string>
@@ -624,6 +625,7 @@
     <string name="view_intro_settings">Udover din personlige folder kan du have adgang til delte gruppefoldere og andet indhold, du er inviteret til. Vælg, hvad du ønsker at få vist i appen.\nVær opmærksom på, at du kun får vist steder, personer og ansigter baseret på den visning, du har valgt.</string>
     <string name="view_notify">Giv mig besked, når nyt indhold bliver delt med mig</string>
     <string name="folder_name_own">Kun du ser dette navn.</string>
+    <string name="settings_section_storage">Lagring</string>
     <string name="storage_title">Lagerplads</string>
     <string name="storage_allowed">Din administrator har givet dig %1$s, hvoraf %2$s er brugt</string>
     <string name="storage_warn">Advar mig, når min lagerplads næsten er brugt op</string>

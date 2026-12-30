@@ -2848,9 +2848,20 @@ async function showAlbums() {
   state.tab = 'albums';
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
+  cards.append(recycleCard());
   const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
   frame(rowBar(round('add', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
+}
+// The user's own recycle bin always stands last: the photo deleted last, and how many there are.
+function recycleCard() {
+  const cover = h('span.ph.blank'), count = h('small');
+  api('GET', 'recycle').then(({ items }) => {
+    count.textContent = t('Photos: {0}', items.length);
+    const last = items.reduce((a, b) => (a && a.deleted_at >= b.deleted_at ? a : b), null);
+    if (last) cover.append(lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: last.folder_id, path: last.path })));
+  }).catch(() => {});
+  return h('button.album', { onclick: act(showRecycle) }, cover, h('div', null, t('Recycle bin')), count);
 }
 function albumCards(list, q) {
   const made = (a) => String(a.created || a.day || '');
@@ -2985,11 +2996,25 @@ async function renameScreenshots() {
   say(t('Screenshots renamed: {0}', renamed));
   await loadPhotos();
 }
+const uploadFolder = (settings, folders) => (folders.find((f) => f.id === settings.folder) || ownFolder(folders) || folders[0])?.id;
+// Moves the screenshots that lie directly in the folder of the upload into the folder of their own.
+async function moveScreenshots() {
+  await loadPhotos();
+  const settings = store.get('upload', {});
+  const folder = uploadFolder(settings, lib.folders.filter((f) => f.rights.upload));
+  if (!folder) throw new Error(t('You may not upload to any folder yet.'));
+  const path = [folder === settings.folder ? settings.path || '' : '', settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/');
+  const ids = lib.photos.filter((p) => p.screenshot && p.folder_id === folder).map((p) => p.id);
+  let moved = 0;
+  for (let i = 0; i < ids.length; i += 500) moved += Object.keys((await api('POST', 'albums/move', { folder_id: folder, path, create: true, unsorted_only: true, photo_ids: ids.slice(i, i + 500) })).ids || {}).length;
+  say(t('Screenshots moved: {0}', moved));
+  await loadPhotos();
+}
 // Each of the files is a File, or { file, into } with the folders it was dropped in.
 async function upload(files, album) {
   const settings = store.get('upload', {});
   const folders = lib.folders.filter((f) => f.rights.upload);
-  const folder = album ? album.folder_id : (folders.find((f) => f.id === settings.folder) || ownFolder(folders) || folders[0])?.id;
+  const folder = album ? album.folder_id : uploadFolder(settings, folders);
   if (!folder) throw new Error(t('You may not upload to any folder yet.'));
   let ok = 0, failed = 0;
   for (const [i, one] of files.entries()) {
@@ -3499,39 +3524,72 @@ function folderTree(saved, changed) {
   closed();
   return rows;
 }
-// The questions of the upload, in the settings and in the guide of the first login.
-function uploadControls() {
+// Keeps some of the choices of the upload, and leaves the others as they are: they stand in two places in Settings.
+const keepUpload = (some) => store.set('upload', { ...store.get('upload', {}), ...some });
+const sampleName = (label, name) => h('div', null, h('b', null, t(label)), h('br'), name);
+const showNames = (group, body, on) => { group.classList.toggle('on', !!on); body.hidden = !on; };
+// What a choice about names does stands with it in one brown frame.
+function dateNameControls() {
   const saved = store.get('upload', {});
-  const tree = folderTree(saved, () => save());
-  const shots = check(t('Place screenshots in their own folder'), saved.screenshots);
-  const shotFolder = field(t('Name of the folder'), saved.screenshotFolder || 'Screenshots');
   const dated = check(t('Rewrite your images...'), saved.dateInName);
-  const prefixed = check(t('Put "Screenshot - " first in the name of screenshots'), saved.screenshotPrefix);
-  const renamed = check(t('Rename screenshots already uploaded'), saved.renameScreenshots);
   const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg');
   const form = h('select.field', null, NAME_FORMATS.map((f) => h('option', { value: f, selected: f === (saved.nameFormat || 'DateFirst') }, example(f))));
   const after = h('span', null, example(saved.nameFormat || 'DateFirst'));
-  const sample = (label, name) => h('div', null, h('b', null, t(label)), h('br'), name);
-  const names = h('div.namein', null, form, sample('Before:', h('span', null, 'IMG_0042.jpg')), sample('After:', after));
-  const shotNames = h('div.namein', null, sample('Before:', h('span', null, 'IMG_0042.jpg')), sample('After:', h('span', null, SHOT_PREFIX + 'IMG_0042.jpg')), renamed);
-  // What a choice about names does stands with it in one brown frame.
-  const dateGroup = h('div.namegroup', null, dated, names);
-  const shotGroup = h('div.namegroup', null, prefixed, shotNames);
-  const show = (group, body, on) => { group.classList.toggle('on', !!on); body.hidden = !on; };
-  show(dateGroup, names, saved.dateInName);
-  show(shotGroup, shotNames, saved.screenshotPrefix);
-  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, screenshotPrefix: prefixed.box.checked, renameScreenshots: renamed.box.checked, nameFormat: form.value }); show(dateGroup, names, dated.box.checked); after.textContent = example(form.value); };
-  [shots.box, shotFolder, dated.box, form].forEach((e) => { e.onchange = save; });
-  prefixed.box.onchange = () => { show(shotGroup, shotNames, prefixed.box.checked); save(); };
-  renamed.box.onchange = act(async () => { save(); if (renamed.box.checked) await renameScreenshots(); });
-  return [h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dateGroup, shotGroup];
+  const names = h('div.namein', null, form, sampleName('Before:', h('span', null, 'IMG_0042.jpg')), sampleName('After:', after));
+  const group = h('div.namegroup', null, dated, names);
+  showNames(group, names, saved.dateInName);
+  dated.box.onchange = form.onchange = () => { keepUpload({ dateInName: dated.box.checked, nameFormat: form.value }); showNames(group, names, dated.box.checked); after.textContent = example(form.value); };
+  return group;
 }
+function screenshotNameControls() {
+  const saved = store.get('upload', {});
+  const prefixed = check(t('Put "Screenshot - " first in the name of screenshots'), saved.screenshotPrefix);
+  const renamed = check(t('Rename screenshots already uploaded'), saved.renameScreenshots);
+  const names = h('div.namein', null, sampleName('Before:', h('span', null, 'IMG_0042.jpg')), sampleName('After:', h('span', null, SHOT_PREFIX + 'IMG_0042.jpg')), renamed);
+  const group = h('div.namegroup', null, prefixed, names);
+  showNames(group, names, saved.screenshotPrefix);
+  prefixed.box.onchange = () => { showNames(group, names, prefixed.box.checked); keepUpload({ screenshotPrefix: prefixed.box.checked }); };
+  renamed.box.onchange = act(async () => { keepUpload({ renameScreenshots: renamed.box.checked }); if (renamed.box.checked) await renameScreenshots(); });
+  return group;
+}
+function screenshotFolderControls() {
+  const saved = store.get('upload', {});
+  const shots = check(t('Place screenshots in their own folder'), saved.screenshots);
+  const name = field(t('Name of the folder'), saved.screenshotFolder || 'Screenshots');
+  shots.box.onchange = name.onchange = () => keepUpload({ screenshots: shots.box.checked, screenshotFolder: name.value.trim() });
+  return [shots, name];
+}
+// Everything about screenshots, on the page Storage.
+function screenshotControls() {
+  const [shots, name] = screenshotFolderControls();
+  const moved = check(t('Move screenshots already uploaded to this folder'), store.get('upload', {}).moveScreenshots);
+  const below = h('div.stack', { hidden: !shots.box.checked }, h('span.cmd', null, t('Name of the folder')), name, moved);
+  shots.box.addEventListener('change', () => { below.hidden = !shots.box.checked; });
+  moved.box.onchange = act(async () => { keepUpload({ moveScreenshots: moved.box.checked }); if (moved.box.checked) await moveScreenshots(); });
+  return [shots, below, screenshotNameControls()];
+}
+// The questions of the upload: in the guide of the first login those about screenshots stand among them.
+function uploadControls(guide) {
+  const saved = store.get('upload', {});
+  const tree = folderTree(saved, () => keepUpload({ folder: saved.folder, path: saved.path }));
+  return [h('span.cmd', null, t('Where to store your photos')), tree, guide ? screenshotFolderControls() : null, guide ? dateNameControls() : null, guide ? screenshotNameControls() : null].flat().filter(Boolean);
+}
+// Two figures are as much as a guess can say.
+const roughly = (n) => { const unit = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(n, 1))) - 1); return Math.round(n / unit) * unit; };
 function cacheControls() {
   const room = h('select.field.short', null, [250, 500, 1024, 2048, 5120, 10240, 20480, 51200].map((n) => h('option', { value: n, selected: n === store.get('jpgroom', 10240) }, n < 1024 ? n + ' MB' : n / 1024 + ' GB')));
-  room.onchange = () => store.set('jpgroom', Number(room.value));
+  // How many photos that is, by the size of those kept now. Nothing is said while there are none.
+  const about = h('span');
+  const guess = async () => {
+    const kept = await jpgDo('readonly', (s) => s.getAll()).catch(() => []);
+    const each = kept.reduce((sum, x) => sum + x.blob.size, 0) / kept.length;
+    about.textContent = each ? t('(~{0} photos)', roughly(Number(room.value) * 1024 * 1024 / each)) : '';
+  };
+  room.onchange = () => { store.set('jpgroom', Number(room.value)); guess(); };
+  if (convertsHeic) guess();
   const cache = h('select.field.short', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
   cache.onchange = () => store.set('cache', Number(cache.value));
-  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, convertsHeic ? room : null, cache];
+  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, convertsHeic ? h('div.cacheroom', null, room, about) : null, cache];
 }
 function peopleControls() {
   const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }).then((p) => identify(p.min_photos)));
@@ -3674,25 +3732,35 @@ async function tellStorage() {
   dialog('', h('h2', null, t('Warning')), h('span', null, t(sentence, roomSize(room.used), roomSize(room.limit))));
   await api('PUT', 'storage', { told: room.notice }).catch(() => {});
 }
+// A blue button with its icon before its words, half as wide as where it stands.
+const iconWordBtn = (icon, label, run) => h('button.btn.half', { onclick: act(run) }, svg(icon), h('span', null, label));
+// The page of everything that takes up room, opened from its row: nothing to unfold, each part under its heading between
+// two lines (the owner, 2026-12-30).
+function showStorage() {
+  closeLayer();
+  // Only when the administrator has set a limit.
+  const room = h('div.part', { hidden: true });
+  api('GET', 'storage').then((now) => { if (now.limit) { room.append(sectionHead(t('Storage limit')), storageControls(now)); room.hidden = false; } }).catch(() => {});
+  const part = (title, ...content) => h('div.part', null, sectionHead(t(title)), content.flat(Infinity));
+  box(t('Storage'), showSettings, [], h('main.storagepage', null,
+    room,
+    part('Upload', uploadControls()),
+    part('Screenshots', screenshotControls()),
+    part('Cache', cacheControls(), iconWordBtn('delete', t('Clear cache'), async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); })),
+    part('Recycle bin', recycleRulesCard(true), iconWordBtn('delete', t('Empty recycle bin'), () => askPurge(null, () => closeLayer())))));
+}
 function showSettings() {
   closeLayer();
   state.tab = 'settings';
   const sharing = foldRow(t('Sharing'), () => sharingCard(true));
   sharing.hidden = true;
   loadTeam().then(() => { sharing.hidden = !team.albums.length; });
-  // Only when the administrator has set a limit.
-  let room = null;
-  const storage = foldRow(t('Storage'), () => storageControls(room));
-  storage.hidden = true;
-  api('GET', 'storage').then((now) => { room = now; storage.hidden = !room.limit; }).catch(() => {});
   box(t('Settings'), leaveOver, [], h('main', null, h('div.folds', null,
     sharing,
-    foldRow(t('Upload'), () => uploadControls()),
-    storage,
     pageRow(t('View'), showView),
-    foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
+    pageRow(t('Storage'), showStorage),
+    foldRow(t('Files'), () => dateNameControls()),
     foldRow(t('Push messages'), () => pushControls()),
-    foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
     foldRow('Face ID', () => [faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
       btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)]),
@@ -3893,7 +3961,7 @@ function recycleRulesCard(bare) {
   buttons.hidden = warning.hidden = true;
   selects.forEach((s) => { s.onchange = changed; });
   api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
-  return h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
+  return h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to your own recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
     choices.map(([, label], i) => h('div.choice', null, h('span.cmd', null, label), selects[i])), warning, buttons);
 }
 
@@ -3945,7 +4013,7 @@ async function chooseFolder(next) {
 }
 function showGuide(at) {
   const pages = [
-    ['Set up PhotoPack', () => uploadControls()],
+    ['Set up PhotoPack', () => uploadControls(true)],
     ['View', () => viewChoice(t('Choose which photos you want to see in the app. You can change the choice later under "Settings".'))],
     ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Push messages')), pushControls()]],
     ['Recycle bin', () => recycleRulesCard()],
@@ -3965,6 +4033,15 @@ function showGuide(at) {
     h('div.bar.guidebar', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1)))));
 }
 
+// Asked before anything in the recycle bin is deleted for good: the chosen ones, or everything.
+function askPurge(chosen, done) {
+  dialog('', h('h2', null, t('Warning')), h('span', null, t(chosen ? 'The selected photos and videos will be permanently deleted and can never be restored.' : 'All photos and videos in the recycle bin will be permanently deleted and can never be restored.')),
+    atEnd(iconBtn('delete', t('Delete'), async () => {
+      const answer = await api('POST', 'recycle/purge', chosen ? { items: chosen } : { all: true });
+      await done();
+      if (answer.failed.length) say(t('{0} could not be deleted.', answer.failed.length));
+    })));
+}
 async function showRecycle() {
   closeLayer();
   const data = await fetching((main) => box(t('Recycle bin'), leaveOver, [], main), 'squares', api('GET', 'recycle'));
@@ -3981,15 +4058,7 @@ async function showRecycle() {
     if (answer.failed.length) say(t('{0} could not be restored.', answer.failed.length));
   });
   restore.hidden = true;
-  const purge = () => {
-    const chosen = marked.size ? items() : null;
-    dialog('', h('h2', null, t('Warning')), h('span', null, t(chosen ? 'The selected photos and videos will be permanently deleted and can never be restored.' : 'All photos and videos in the recycle bin will be permanently deleted and can never be restored.')),
-      atEnd(iconBtn('delete', t('Delete'), async () => {
-        const answer = await api('POST', 'recycle/purge', chosen ? { items: chosen } : { all: true });
-        await showRecycle();
-        if (answer.failed.length) say(t('{0} could not be deleted.', answer.failed.length));
-      })));
-  };
+  const purge = () => askPurge(marked.size ? items() : null, showRecycle);
   const empty = h('button.purge', { onclick: act(purge) }, t('Empty recycle bin'));
   const main = h('main.recycle');
   const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
