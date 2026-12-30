@@ -1435,14 +1435,19 @@ function viewBox() {
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
-  const box = dialog('', h('div.faces', null,
+  dialog('', h('div.faces.three', null,
     item('share', t('Sharing'), () => { if (state.marked.size) shareBox([...state.marked]); else { closeLayer(); say(t('Select photos to share first.')); } }),
     item('folder_shared', t('Shared items'), () => showShares('mine')), item('location_on', t('Geotags'), showPlaces),
-    item('person', t('People'), showPeople), item('face', t('Face training'), showTraining)));
+    item('person', t('People'), showPeople),
+    // Only for those who may change tags, as in Settings.
+    me.manage_tags ? item('sell', t('Tags'), () => showTags('', leaveOver)) : null),
+  h('div.head.lined', null, h('hr'), h('span', null, t('Face recognition')), h('hr')),
+  h('div.faces.three', null, FACE_WAYS.map(([icon, label, open]) => item(icon, t(label), () => open()))));
 }
 function accountMenu() {
   drop(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
     row('settings', t('Settings'), showSettings), row('delete', t('Recycle bin'), showRecycle), h('hr'), row('logout', t('Log out'), logOut));
+  layer.lastChild.lastChild.classList.add('strong');
 }
 
 // ---- search ----
@@ -2506,10 +2511,11 @@ function streetMap(map, draft) {
 const squash = (s) => s.replace(/\s+/g, '').toLowerCase();
 const holdsTyped = (name, typed) => squash(name).includes(squash(typed));
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
+const trainingButton = (person, back) => h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(() => showTraining(person, back)) }, faceFinder());
 async function showPeople() {
   closeLayer();
-  const training = () => h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder());
-  // The button of Face training is there at once, while the people are still being fetched.
+  const training = () => trainingButton();
+  // The button of Face training is always there, also while the people are being fetched (the owner, 2026-12-30).
   const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [training()], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500&filter=named'), peopleGroups()]));
   state.tab = 'people';
   const name = nameField(t('Group name'), '', async (value) => { const r = await api('POST', 'people-groups', { name: value }); await showGroup(r.id); });
@@ -2518,7 +2524,7 @@ async function showPeople() {
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
   // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
   const none = status.enabled && !people.items.length;
-  box(t('People'), leaveOver, status.faces > 0 ? [training()] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
+  box(t('People'), leaveOver, [training()], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), () => showTraining()))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
   // What is suggested, last on the page.
   if (status.enabled) {
@@ -2655,7 +2661,7 @@ async function showPerson(who, editing) {
     // It opens as the gallery does, and has the filter of the gallery (the owner, 2026-12-30).
     data.items.look = { view: 'actual', sort: 'captured', oldestFirst: false, showScreenshots: true, filter: 'all', media: '', team: '', person: null, personIds: null,
       choices, chosen: Object.fromEntries(KINDS.map((k) => [k, new Set()])), unfolded: new Set() };
-    return showSet(title, data.items, person.back || showPeople, lead, ...tools);
+    return showSet(title, data.items, person.back || showPeople, lead, ...tools, trainingButton(person.name ? person : undefined, () => showPerson(person)));
   }
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
   state.tab = 'set'; redraw = () => {};
@@ -2664,13 +2670,31 @@ async function showPerson(who, editing) {
   currentMain = main; currentList = data.items;
   box(title, person.back || showPeople, tools, main);
 }
+// The three pages that recognise faces. Two of them ask about one person: the one given, or else the one chosen first.
+// Each has the icons of the two others at the top (the owner, 2026-12-30).
+const FACE_WAYS = [['face', 'Face training', (person, back) => showTraining(person, back)],
+  ['group', 'Check faces', (person, back) => (person ? showCheckGrid(person, back) : chooseFaces('Check faces'))],
+  ['swap_horiz', 'Swipe faces', (person, back) => (person ? showSwipe(person, back) : chooseFaces('Swipe faces'))]];
+const otherWays = (now, person, back, before = async () => {}) => FACE_WAYS.filter(([, label]) => label !== now)
+  .map(([icon, label, open]) => round(icon, t(label), async () => { await before(); await open(person, back); }));
+async function chooseFaces(label) {
+  closeLayer();
+  const tools = () => otherWays(label);
+  const people = await fetching((main) => box(t(label), leaveOver, tools(), main), 'faces', api('GET', 'people?limit=500&filter=named'));
+  state.tab = 'people';
+  const open = FACE_WAYS.find((way) => way[1] === label)[2];
+  box(t(label), leaveOver, tools(), people.items.length
+    ? h('main', null, h('div.faces', null, people.items.map((p) => faceButton(p, () => open(p, () => chooseFaces(label))))))
+    : h('div.center', null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), () => showTraining()))));
+}
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));
 const checkFaces = async (person) => (await api('GET', 'people/' + person.id + '/check?limit=30')).face_ids;
 const answerFace = (person, id, yes) => api('POST', 'faces/' + id + '/answer', { person_id: person.id, yes });
 // One face at a time: swipe right for yes, left for no. Every swipe is sent at once.
-async function showSwipe(person) {
-  let queue = await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', checkFaces(person));
+async function showSwipe(person, back = () => showPerson(person)) {
+  const tools = () => otherWays('Swipe faces', person, back);
+  let queue = await fetching((main) => box(t('Swipe faces'), back, tools(), main), 'faces', checkFaces(person));
   const answered = new Set();
   let order = Promise.resolve();
   const stage = h('div.stage');
@@ -2704,13 +2728,13 @@ async function showSwipe(person) {
     if (!queue.length) order = order.then(async () => { queue = (await checkFaces(person)).filter((x) => !answered.has(x)); draw(); }).catch((e) => say(e.message));
     draw();
   };
-  box(t('People'), () => showPerson(person), [], h('main.check', null, checkHead(person), stage,
+  box(t('Swipe faces'), back, tools(), h('main.check', null, checkHead(person), stage,
     h('div.pools', null, pools.no, h('div'), pools.yes)));
   draw();
 }
 // Many faces at once: the cross marks a face that is not the person. Reload sends the marked ones as "no" and the others
 // that have been on the screen as "yes"; leaving sends only the "no".
-async function showCheckGrid(person) {
+async function showCheckGrid(person, back = () => showPerson(person)) {
   const marked = new Set();
   const grid = h('div.faces');
   const onScreen = new Set();
@@ -2730,19 +2754,23 @@ async function showCheckGrid(person) {
       return cell;
     }) : [h('p', null, t('Nothing is left to ask about.'))]));
   };
-  await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', load());
-  box(t('People'), async () => { await send(); await showPerson(person); }, [round('refresh', t('Reload'), async () => { await confirm(); await send(); await load(); })],
+  const tools = () => otherWays('Check faces', person, back, send);
+  await fetching((main) => box(t('Check faces'), back, tools(), main), 'faces', load());
+  box(t('Check faces'), async () => { await send(); await back(); }, [...tools(), round('refresh', t('Reload'), async () => { await confirm(); await send(); await load(); })],
     h('main', null, checkHead(person), grid));
 }
-async function showTraining() {
+async function showTraining(person, back) {
   closeLayer();
-  const data = await fetching((main) => box(t('Face training'), leaveOver, [], main), 'faces', api('GET', 'people/training/next?limit=1'));
+  // Kept from one question to the next; opened by itself, the page knows nobody.
+  const tools = () => otherWays('Face training', person, back);
+  const again = () => showTraining(person, back);
+  const data = await fetching((main) => box(t('Face training'), back || leaveOver, tools(), main), 'faces', api('GET', 'people/training/next?limit=1'));
   state.tab = 'training';
   const item = data.items[0];
-  const show = (content) => box(t('Face training'), leaveOver, [], content);
+  const show = (content) => box(t('Face training'), back || leaveOver, tools(), content);
   if (!item) { show(h('div.center', null, h('p', null, t('Nothing is left to ask about.')))); return; }
   const name = field(t('Name'));
-  const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await showTraining(); };
+  const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await again(); };
   // While a name is typed, the known names that match it stand over the field instead of the suggestions.
   const known = h('div.people-list');
   known.style.cssText = 'display:none;flex:none;min-height:0;width:100%;max-width:420px';
@@ -2766,7 +2794,7 @@ async function showTraining() {
     const chosen = shown;
     sample.replaceChildren(
       // A tap on the large face opens the whole photo, to point at or draw around the right face.
-      h('button.big', photo ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: photo, name: '' }, async (tag) => { if (tag.face_id !== chosen) await api('POST', 'faces/' + chosen + '/unassign'); await showTraining(); })) } : {}, h('span.ph', null, facePic(chosen))),
+      h('button.big', photo ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: photo, name: '' }, async (tag) => { if (tag.face_id !== chosen) await api('POST', 'faces/' + chosen + '/unassign'); await again(); })) } : {}, h('span.ph', null, facePic(chosen))),
       item.face_ids.length > 1 ? h('div.small', null, item.face_ids.map((id) => h('div.one' + (id === shown ? '.on' : ''), null,
         h('button.face', { onclick: () => { shown = id; drawSample(); } }, h('span.ph', null, facePic(id))),
         h('button.x', { title: t('Not the same person: take this face out'), ariaLabel: t('Not the same person: take this face out'), onclick: act(() => takeOut(id)) }, svg('close', 16))))) : '');
@@ -2777,7 +2805,7 @@ async function showTraining() {
     const at = item.face_ids.indexOf(id);
     item.face_ids.splice(at, 1);
     photos.splice(at, 1);
-    if (!item.face_ids.length) { await showTraining(); return; }
+    if (!item.face_ids.length) { await again(); return; }
     if (at === 0) item.photo_id = photos[0] || '';
     if (id === shown) shown = item.face_ids[0];
     drawSample();
@@ -2787,13 +2815,13 @@ async function showTraining() {
     sample,
     item.suggestions.length ? h('div.sugs', null, item.suggestions.map((s) => h('div.sug', null,
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
-      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
+      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await again(); }) }, h('span', null, svg('close')))))) : null,
     known,
     name,
-    h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
-      btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
+    h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await again(); }, true),
+      btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await again(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
-    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
+    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await again(); }) }, t('Ignore person forever')))));
   people = (await api('GET', 'people?filter=names')).items;
   match();
 }
@@ -3801,9 +3829,12 @@ async function placeTag(tag, typed) {
   ready();
   start();
 }
-function showTags(startFilter = '') {
+// Back goes to where the page was opened from: Settings or the menu.
+let leaveTags = showSettings;
+function showTags(startFilter = '', leave = leaveTags) {
+  leaveTags = leave;
   const main = h('main.tagpage');
-  box(t('Tags'), showSettings, [], main);
+  box(t('Tags'), leave, [], main);
   // The search, the sorting and the categories stay while the tags scroll under them (the owner, 2026-12-30).
   const { el: searchBar, input: search } = searchField(t('Search tags'));
   const { tools, sorted } = tagTools(searchBar, () => draw());

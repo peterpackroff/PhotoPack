@@ -1537,6 +1537,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // Above everything, the column included: the whole screen is blurred, and the box shows in its full height.
         if (menuState.isOpen) {
             MenuOverlay(
+                tags = state.me?.manageTags == true,
                 onDismiss = { menuState = menuState.dismissed() },
                 onChoose = { item ->
                     routeRun++
@@ -1581,7 +1582,10 @@ private fun RouteScreen(
         Route.SharedItems -> SharedItemsScreen(services, onBack)
         Route.Geotags -> GeotagsScreen(services, onBack)
         Route.People -> PeopleScreen(services, onBack)
-        Route.FaceTraining -> FaceTrainingScreen(services, onBack)
+        Route.Tags -> TagsPage(services, onBack)
+        Route.FaceTraining -> FaceRecognitionScreen(services, FaceWay.Training, onBack = onBack)
+        Route.CheckFaces -> FaceRecognitionScreen(services, FaceWay.Check, onBack = onBack)
+        Route.SwipeFaces -> FaceRecognitionScreen(services, FaceWay.Swipe, onBack = onBack)
         Route.Settings -> SettingsScreen(services, onBack)
         Route.RecycleBin -> RecycleScreen(services, onBack)
     }

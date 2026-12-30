@@ -376,3 +376,7 @@ label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding
 .cal .months section{content-visibility:auto;contain-intrinsic-size:auto 280px}.cal .months button{height:44px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.cal .months button span{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .cal .end span{background:#0255C9;color:#F9F2E6}.cal .months .in{background:#E0D0C0}.cal .months .from{background:linear-gradient(90deg,transparent 50%,#E0D0C0 50%)}.cal .months .to{background:linear-gradient(270deg,transparent 50%,#E0D0C0 50%)}
 .cal .pair{padding-top:16px;flex:none}
+/* The burger menu: three in a row, and the ways to recognise faces under a heading between two lines. */
+.faces.three{display:grid;grid-template-columns:repeat(3,1fr);padding-top:0}.head.lined{padding:0 22px;font-weight:600}
+.dlg>.head.lined,.dlg>.head.lined+*{margin-top:24px}
+.drop>.r.strong{font-weight:600}

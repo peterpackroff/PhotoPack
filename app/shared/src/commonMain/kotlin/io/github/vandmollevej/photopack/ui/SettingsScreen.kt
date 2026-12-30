@@ -6,7 +6,6 @@ import io.github.vandmollevej.photopack.resources.recycle_empty
 import io.github.vandmollevej.photopack.net.emptyRecycleBin
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import io.github.vandmollevej.photopack.resources.view_near_strip
@@ -78,6 +77,8 @@ import androidx.compose.foundation.combinedClickable
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.RecycleRules
 import io.github.vandmollevej.photopack.net.recycleRules
+import io.github.vandmollevej.photopack.net.recycleUsed
+import io.github.vandmollevej.photopack.net.rulesDeleteNow
 import io.github.vandmollevej.photopack.net.saveRecycleRules
 import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.places_new
@@ -319,7 +320,7 @@ private fun StoragePage(services: AppServices, onBack: () -> Unit) {
 
 /** The heading of a part of a page. Its room is given by the [Stack] it stands in. */
 @Composable
-internal fun PageTitleLine(title: StringResource) = SectionHeading(title, Modifier.titlePart(), 0.dp)
+internal fun PageTitleLine(title: StringResource) = SectionHeading(title, Modifier.titlePart())
 
 /** The room between the frame of an open group and the fields in it. */
 private val FramePadding = 12.dp
@@ -1025,9 +1026,9 @@ internal fun FrontOnly(services: AppServices) {
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */
 @Composable
-internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier, air: Dp = 12.dp) {
+internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier.padding(vertical = 12.dp)) {
     Row(
-        modifier.fillMaxWidth().padding(vertical = air).then(TextSides),
+        modifier.fillMaxWidth().then(TextSides),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
