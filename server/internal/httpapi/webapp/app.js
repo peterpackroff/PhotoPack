@@ -2681,7 +2681,7 @@ async function showTeam(group, sub) {
   const title = sub ? folderTitle(sub) : a.name;
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
-    a.can_mkdir ? round('add', t('New folder'), () => newTeamFolder(a, sub)) : null,
+    a.can_mkdir || (a.can_invite && !sub) ? round('add', t('Add'), () => teamAddMenu(a, sub)) : null,
     a.can_edit && !sub ? btn(t('Rename'), () => renameTeam(a), true) : null,
   ].filter(Boolean);
   const main = h('main');
@@ -2694,9 +2694,37 @@ async function showTeam(group, sub) {
   if (folders.length) main.append(h('div.chips', null, folders.map((f) => h('button.chip', { onclick: act(() => showTeam(group, f.path)) }, folderTitle(f.path)))));
   if (list.length) { const photos = h('div'); main.append(photos); grid(photos, list, albumLook.view); } else if (!folders.length) main.append(h('p', null, t('Nothing here yet')));
 }
+// The plus of a shared album. Somebody is invited to see all of it, so that stands only at its top.
+function teamAddMenu(a, sub) {
+  dialog('', a.can_mkdir ? row('folder', t('New album'), () => newTeamFolder(a, sub)) : null,
+    a.can_invite && !sub ? row('person', t('Invite'), () => teamInviteBox(a)) : null);
+}
+// Invites persons outside the group to see the album. The administrator sees them in the window for permissions.
+async function teamInviteBox(a) {
+  const people = await api('GET', 'team/people?group=' + encodeURIComponent(a.group));
+  if (!people.length) { dialog(t('Invite') + ' · ' + a.name, h('span', null, t('There is nobody to invite.'))); return; }
+  const chosen = new Set();
+  let hours = 0;
+  const send = async () => {
+    await api('POST', 'shares', { kind: 'users', folder_id: a.folder_id, user_ids: [...chosen], expires_in_hours: hours });
+    closeLayer();
+    say(t('Invited'));
+  };
+  const draw = () => {
+    const top = layer.lastChild?.scrollTop || 0;
+    const box = dialog(t('Invite') + ' · ' + a.name, h('small', null, t('Can only view')),
+      ...people.map((name) => row('', name, () => { if (!chosen.delete(name)) chosen.add(name); draw(); }, chosen.has(name))),
+      h('hr'), h('small', null, t('Expires after')),
+      ...LIFETIMES.map(([v, label]) => row('', t(label), () => { hours = v; draw(); }, hours === v)),
+      chosen.size ? primary(btn(t('Invite'), send)) : null);
+    box.classList.add('big');
+    box.scrollTop = top;
+  };
+  draw();
+}
 function newTeamFolder(a, sub) {
-  const name = field(t('Name of the folder'));
-  dialog(t('New folder'), name, atEnd(saveBtn('team-folder', async () => {
+  const name = field(t('Name'));
+  dialog(t('New album'), name, atEnd(saveBtn('team-folder', async () => {
     if (!name.value.trim()) return;
     await api('POST', 'team/folders', { group: a.group, path: [sub, name.value.trim()].filter(Boolean).join('/') });
     closeLayer();
@@ -2782,6 +2810,7 @@ function sharingCard(bare) {
 // ---- sharing ----
 // The button that does it stands at the bottom right of the box.
 const primary = (button) => h('div.foot', null, button);
+const LIFETIMES = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']];
 function shareBox(ids, album) {
   let kind = 'group', hours = 0, group = '', files = null;
   // The phone's own share dialog; a browser without one does not offer the choice.
@@ -2797,7 +2826,7 @@ function shareBox(ids, album) {
       kind === 'group' ? h('div.under', null, (me.groups || []).map((g) => row('', g, () => { group = group === g ? '' : g; draw(); }, group === g))) : null,
       canSend ? choose('others', t('Share with others')) : null, choose('link', t('Share link')),
       row('', t('Shared album'), () => teamShareBox(album ? { source_folder_id: album.folder_id, source_album: album.path } : { photo_ids: ids.slice(0, 500) }, album ? albumTitle(album) : ''))];
-    const times = [[0, 'Never'], [1, '1 hour'], [24, '1 day'], [168, '7 days'], [720, '30 days'], [8760, '1 year']].map(([v, label]) => row('', t(label), () => { hours = v; draw(); }, hours === v));
+    const times = LIFETIMES.map(([v, label]) => row('', t(label), () => { hours = v; draw(); }, hours === v));
     const names = (input) => input.value.split(',').map((s) => s.trim()).filter(Boolean);
     const create = async () => {
       const body = { kind, photo_ids: ids.slice(0, 1000), expires_in_hours: hours };

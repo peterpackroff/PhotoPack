@@ -26,6 +26,7 @@ import (
 
 func (s *Server) teamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/team", s.withUser(s.teamList))
+	mux.HandleFunc("GET /api/v1/team/people", s.withUser(s.teamInvitable))
 	mux.HandleFunc("POST /api/v1/team/share", s.withUser(s.teamShare))
 	mux.HandleFunc("POST /api/v1/team/revoke", s.withUser(s.teamRevoke))
 	mux.HandleFunc("PUT /api/v1/team/auto", s.withUser(s.teamSetAuto))
@@ -232,6 +233,8 @@ type teamAlbumJSON struct {
 	CanUpload bool `json:"can_upload"`
 	CanEdit   bool `json:"can_edit"`
 	CanMkdir  bool `json:"can_mkdir"`
+	// CanInvite is true for a member, who may invite somebody to see the album.
+	CanInvite bool `json:"can_invite"`
 }
 
 type teamAutoJSON struct {
@@ -263,13 +266,13 @@ func (s *Server) myTeamAlbums(r *http.Request, u access.User) ([]store.TeamAlbum
 
 func (s *Server) teamList(w http.ResponseWriter, r *http.Request, u access.User) {
 	fail := func() { writeError(w, http.StatusInternalServerError, "could not read the shared albums") }
-	mine, _, err := s.myTeamAlbums(r, u)
+	mine, rights, err := s.myTeamAlbums(r, u)
 	if err != nil {
 		fail()
 		return
 	}
 	out := []teamAlbumJSON{}
-	for _, a := range mine {
+	for i, a := range mine {
 		s.moveMu.Lock()
 		err := s.reconcile(context.WithoutCancel(r.Context()), a)
 		s.moveMu.Unlock()
@@ -314,7 +317,8 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request, u access.User)
 			return
 		}
 		j := teamAlbumJSON{Group: a.Group, FolderID: a.FolderID, Name: a.Name, Covers: []string{}, Folders: []teamFolderJSON{},
-			CanUpload: who.CanUpload, CanEdit: who.CanEdit, CanMkdir: who.CanMkdir}
+			CanUpload: who.CanUpload, CanEdit: who.CanEdit, CanMkdir: who.CanMkdir,
+			CanInvite: who.Member && rights[i].Rights.Share && s.deps.Shares != nil}
 		for _, p := range page {
 			j.Covers = append(j.Covers, p.ID)
 		}
@@ -341,6 +345,42 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request, u access.User)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"albums": out, "auto": teamAutoJSON{auto.Enabled, auto.Destinations}})
+}
+
+// teamInvitable lists who the user can invite to see a shared album: those who may use PhotoPack, are not in the group and
+// have not been invited already.
+func (s *Server) teamInvitable(w http.ResponseWriter, r *http.Request, u access.User) {
+	a, f, ok := s.myTeamAlbum(w, r, u, r.URL.Query().Get("group"), false)
+	if !ok || !s.shareable(w, r, u, f.ID) {
+		return
+	}
+	fail := func() { writeError(w, http.StatusInternalServerError, "could not list the users") }
+	_, guests, err := s.teamPeople(r.Context(), a)
+	if err != nil {
+		fail()
+		return
+	}
+	out := []string{}
+	if s.deps.Directory != nil {
+		for _, name := range s.deps.Directory.People() {
+			id := strings.ToLower(name)
+			groups, err := s.deps.Directory.GroupsOf(name)
+			if err != nil || id == strings.ToLower(u.ID) || member(access.User{Groups: groups}, a.Group) ||
+				slices.ContainsFunc(guests, func(g teamPersonJSON) bool { return strings.EqualFold(g.User, id) }) {
+				continue
+			}
+			may, err := s.permission(r.Context(), access.User{ID: id, Admin: slices.Contains(groups, "administrators")})
+			if err != nil {
+				fail()
+				return
+			}
+			if may.UseApp {
+				out = append(out, name)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	writeJSON(w, http.StatusOK, out)
 }
 
 // myTeamAlbum finds the shared album that the user sees, and answers itself when there is none, or when the user may not

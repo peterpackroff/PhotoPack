@@ -23,6 +23,8 @@ data class TeamAlbum(
     val canMkdir: Boolean,
     /** False in an album that the user only looks at. */
     val canUpload: Boolean = true,
+    /** Whether the user may invite somebody to see the album. */
+    val canInvite: Boolean = false,
 ) {
     /** The folders right below [sub]; "" is the album itself. */
     fun foldersIn(sub: String): List<TeamFolder> = folders.filter {
@@ -57,6 +59,7 @@ private fun parseTeamAlbum(e: JsonElement): TeamAlbum? {
         canEdit = o["can_edit"].asBool() == true,
         canMkdir = o["can_mkdir"].asBool() == true,
         canUpload = o["can_upload"].asBool() != false,
+        canInvite = o["can_invite"].asBool() == true,
     )
 }
 
@@ -142,3 +145,7 @@ suspend fun PhotoPackApi.renameTeamAlbum(group: String, name: String): AlbumResu
     }
     return albumCall(HttpMethod.Put, "/team/name", body = body) { }
 }
+
+/** The users who can be invited to see the shared album of [group]. */
+suspend fun PhotoPackApi.teamInvitable(group: String): AlbumResult<List<String>> =
+    albumCall(HttpMethod.Get, "/team/people", listOf("group" to group)) { e -> (e as? JsonArray)?.mapNotNull { it.asText() } }

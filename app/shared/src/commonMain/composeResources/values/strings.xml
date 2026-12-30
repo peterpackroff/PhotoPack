@@ -506,7 +506,9 @@
     <string name="team_albums">Shared albums</string>
     <string name="team_albums_other">Albums</string>
     <string name="team_album">Shared album</string>
-    <string name="team_new_folder">New folder</string>
+    <string name="team_invite">Invite</string>
+    <string name="team_only_view">Can only view</string>
+    <string name="team_nobody">There is nobody to invite.</string>
     <string name="team_folder_name">Name of the folder</string>
     <string name="team_none">You have no shared album.</string>
     <string name="team_merge">Merge into existing folder</string>

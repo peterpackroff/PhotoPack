@@ -846,7 +846,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         val box = teamBox
         if (box != null && sharedAlbum != null) {
             SystemBack { teamBox = null }
-            TeamNameBox(services, box, sharedAlbum, openShared?.sub.orEmpty(), onDismiss = { teamBox = null })
+            val sub = openShared?.sub.orEmpty()
+            when (box) {
+                TeamBox.Plus -> TeamPlusBox(sharedAlbum, sub, onDismiss = { teamBox = null }, onBox = { teamBox = it })
+                TeamBox.Invite -> TeamInviteBox(services, sharedAlbum, onDismiss = { teamBox = null })
+                TeamBox.NewFolder, TeamBox.Rename -> TeamNameBox(services, box, sharedAlbum, sub, onDismiss = { teamBox = null })
+            }
         }
 
         if (albumBoxOpen) {
