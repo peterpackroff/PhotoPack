@@ -23,6 +23,7 @@ import io.github.vandmollevej.photopack.domain.markedByDrag
 import kotlin.math.abs
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.kind_live
+import io.github.vandmollevej.photopack.resources.viewer_live
 import io.github.vandmollevej.photopack.resources.kind_photo
 import io.github.vandmollevej.photopack.resources.kind_video
 import io.github.vandmollevej.photopack.resources.team_filter
@@ -373,15 +374,8 @@ private fun PhotoCell(
             if (photo.sharedIn.isNotEmpty()) SharedMark(Modifier.align(Alignment.BottomStart).padding(8.dp))
             // While marking, each photo has a round circle at the top left: a cream ring, or blue with a cream tick when marked.
             if (selecting) MarkCircle(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
-            // A Live Photo has its mark at the bottom right, as big as the mark of a shared one.
-            if (photo.kind == MediaKind.Live) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(8.dp).size(20.dp).background(PhotoPackColors.RoyalBlue, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(ViewerSymbols.Live, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
-                }
-            }
+            // A Live Photo has its mark at the bottom right.
+            if (photo.kind == MediaKind.Live) LiveMark(Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
     }
     if (mode != ViewMode.Detail) {
@@ -397,6 +391,22 @@ private fun PhotoCell(
             Text("${date.day}. ${MonthNames[date.month - 1]} ${date.year}", color = PhotoPackColors.Brown, maxLines = 1)
             photo.place?.let { Text(it, color = PhotoPackColors.Brown, maxLines = 1) }
         }
+    }
+}
+
+/** The mark of a Live Photo: the LIVE field of the large picture, 80 % covering (the owner, 2026-12-29). */
+@Composable
+private fun LiveMark(modifier: Modifier) {
+    Row(
+        modifier
+            .background(PhotoPackColors.Cream.copy(alpha = 0.8f), CircleShape)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape)
+            .padding(horizontal = EdgePadding / 2, vertical = EdgePadding / 4),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4),
+    ) {
+        Icon(ViewerSymbols.Live, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(18.dp))
+        Text(stringResource(Res.string.viewer_live), color = PhotoPackColors.Brown, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 
