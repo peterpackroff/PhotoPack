@@ -72,6 +72,7 @@ func (s *Server) tagAdminRoutes(mux *http.ServeMux) {
 		})
 	}
 	mux.HandleFunc("GET /api/v1/admin/tags", admin(s.tagState))
+	mux.HandleFunc("POST /api/v1/admin/tags/new", admin(s.newTag))
 	mux.HandleFunc("POST /api/v1/admin/tags/change", admin(s.changeTags))
 	mux.HandleFunc("GET /api/v1/admin/tags/runs/{id}", admin(s.tagLog))
 	mux.HandleFunc("POST /api/v1/admin/tags/runs/{id}/undo", admin(s.undoTags))
@@ -95,6 +96,12 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return
 	}
+	// The runs before the tags: who sees that a run is over stops asking, and must have the tags as the run left them.
+	runs, err := s.deps.Store.TagRuns(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the log")
+		return
+	}
 	tags, err := s.deps.Store.Tags(r.Context(), ids)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list tags")
@@ -103,11 +110,6 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 	out, err := s.categorizedTags(r.Context(), ids, tags)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list tags")
-		return
-	}
-	runs, err := s.deps.Store.TagRuns(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not read the log")
 		return
 	}
 	// The log names files; who is not an administrator sees only their own changes.
@@ -123,6 +125,9 @@ const personCategory = "person"
 type adminTagJSON struct {
 	tagJSON
 	Category string `json:"category,omitempty"`
+	// Made says that the tag was made without a photo, so that it can be deleted also when no photo has it.
+	Made  bool            `json:"made,omitempty"`
+	Place *store.TagPlace `json:"place,omitempty"`
 }
 
 // names are the names of the people that the folders have; none when faces are not set up.
@@ -141,8 +146,8 @@ func (s *Server) names(ctx context.Context, folders []string) ([]string, error) 
 	return out, nil
 }
 
-// categorizedTags is every tag with its category, and with them the names made in PhotoPack that no file has as a tag. A
-// name is a person unless it has been given another category.
+// categorizedTags is every tag with its category and place, and with them the tags and names made in PhotoPack that no file
+// has as a tag. A name is a person unless it has been given another category.
 func (s *Server) categorizedTags(ctx context.Context, folders []string, tags []store.TagCount) ([]adminTagJSON, error) {
 	categories, err := s.deps.Store.TagCategories(ctx)
 	if err != nil {
@@ -151,6 +156,18 @@ func (s *Server) categorizedTags(ctx context.Context, folders []string, tags []s
 	names, err := s.names(ctx, folders)
 	if err != nil {
 		return nil, err
+	}
+	places, err := s.deps.Store.TagPlaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	created, err := s.deps.Store.TagsMade(ctx)
+	if err != nil {
+		return nil, err
+	}
+	made := map[string]bool{}
+	for _, n := range created {
+		made[strings.ToLower(n)] = true
 	}
 	seen := map[string]bool{}
 	person := map[string]bool{}
@@ -165,12 +182,16 @@ func (s *Server) categorizedTags(ctx context.Context, folders []string, tags []s
 			category = personCategory
 		}
 		seen[key] = true
-		out = append(out, adminTagJSON{tagJSON{name, count}, category})
+		t := adminTagJSON{tagJSON: tagJSON{name, count}, Category: category, Made: made[key]}
+		if p, ok := places[key]; ok && category == placeCategory {
+			t.Place = &p
+		}
+		out = append(out, t)
 	}
 	for _, t := range tags {
 		add(t.Name, t.Count)
 	}
-	for _, n := range names {
+	for _, n := range append(created, names...) {
 		if !seen[strings.ToLower(n)] {
 			add(n, 0)
 		}
@@ -199,6 +220,10 @@ func mergedTags(have, from []string, to string) []string {
 	return out
 }
 
+func hadTag(have []string, tag string) bool {
+	return slices.ContainsFunc(have, func(t string) bool { return strings.EqualFold(t, tag) })
+}
+
 // checkTagRights says for each photo of the items why the user may not change it, if so.
 func (s *Server) checkTagRights(r *http.Request, u access.User, items []store.TagItem) error {
 	check := &changeCheck{s: s, r: r, u: u, byFolder: map[string]error{}}
@@ -222,6 +247,8 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 		From     []string `json:"from"`
 		To       string   `json:"to"`
 		Category string   `json:"category"`
+		// Place is where "to" is, when it is a place; without it "to" keeps the location it has or gets that of "from".
+		Place *store.TagPlace `json:"place"`
 	}
 	if !decodeBigJSON(w, r, &req) {
 		return
@@ -237,6 +264,10 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 	}
 	if req.Category != "" && !slices.Contains(tagCategories, req.Category) {
 		writeError(w, http.StatusBadRequest, "there is no such category")
+		return
+	}
+	if req.Place != nil && (req.To == "" || req.Category != placeCategory || !validTagPlace(req.Place)) {
+		writeError(w, http.StatusBadRequest, "only a place has a location: a position and a radius of 10 m to 100 km")
 		return
 	}
 	folders, err := s.visibleFolderIDs(r, u)
@@ -262,7 +293,16 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(f, n) })
 	})
 	join := rename && req.To != "" && named && (req.Category == "" || req.Category == personCategory)
-	if rename && len(ids) == 0 && !join {
+	anyMade := false
+	for _, f := range req.From {
+		made, err := s.isMade(r.Context(), f)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list tags")
+			return
+		}
+		anyMade = anyMade || made
+	}
+	if rename && len(ids) == 0 && !join && !anyMade {
 		writeError(w, http.StatusNotFound, "no photo has these tags")
 		return
 	}
@@ -289,6 +329,18 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 	if err := s.categorize(r.Context(), req.From, req.To, req.Category); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save the category")
 		return
+	}
+	if req.To != "" {
+		if err := s.movePlace(r.Context(), req.From, req.To, req.Place); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save the location")
+			return
+		}
+	}
+	if rename {
+		if err := s.moveMade(r.Context(), req.From, req.To); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save the tag")
+			return
+		}
 	}
 	if len(ids) == 0 {
 		writeJSON(w, http.StatusOK, map[string]string{"run_id": ""})
@@ -322,9 +374,14 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 		if it.State != store.TagItemPending {
 			return it
 		}
-		return s.writeTagItem(ctx, run.ID, it, func(have []string) ([]string, error) {
+		it = s.writeTagItem(ctx, run.ID, it, func(have []string) ([]string, error) {
 			return mergedTags(have, run.From, run.To), nil
 		})
+		// Tags that are merged into a place give their photos its tag, and so its location.
+		if it.State == store.TagItemDone && len(run.From) > 1 && run.To != "" && !hadTag(it.Before, run.To) {
+			s.locateTagged(ctx, u.ID, []string{it.PhotoID}, []string{run.To})
+		}
+		return it
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"run_id": run.ID})
 }
@@ -537,6 +594,12 @@ func (s *Server) undoTags(w http.ResponseWriter, r *http.Request, u access.User)
 	if err := s.deps.Store.SetTagRunState(r.Context(), run.ID, store.TagRunUndoing); err != nil {
 		writeError(w, http.StatusInternalServerError, "it could not be done")
 		return
+	}
+	// A tag that was renamed gets back its category and its place with its name.
+	if len(run.From) == 1 && run.To != "" {
+		if err := s.nameBack(r.Context(), run.From[0], run.To); err != nil {
+			log.Printf("tags: giving a tag back what it had: %v", err)
+		}
 	}
 	started = true
 	s.runTags(r.Context(), run.ID, store.TagRunUndone, items, func(ctx context.Context, it store.TagItem) store.TagItem {

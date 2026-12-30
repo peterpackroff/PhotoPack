@@ -31,6 +31,9 @@ data class Photo(
     val sharedIn: List<String> = emptyList(),
     /** The city or place where it was taken, when the server knows it. */
     val place: String? = null,
+    /** Where on the earth it was taken, in degrees; both or neither. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     /** Apple's HEIC format, which the server cannot read: a sharp picture of it is made on the phone. */
     val heic: Boolean = false,
     /** The name of the file. */
