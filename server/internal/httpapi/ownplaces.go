@@ -39,12 +39,14 @@ var permissionsCSSFile string
 // The window follows DSM's own design. Line endings as the browser reads them, so that the hash of the policy fits.
 var permissionsPageCSS = strings.ReplaceAll(permissionsCSSFile, "\r\n", "\n")
 
+// cspHash allows exactly this script or style in a page.
+func cspHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
+
 var permissionsPolicy = func() string {
-	hash := func(s string) string {
-		sum := sha256.Sum256([]byte(s))
-		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-	}
-	return "default-src 'none'; connect-src 'self'; style-src " + hash(permissionsPageCSS) + "; script-src " + hash(inlineScript(permissionsPageJS)) +
+	return "default-src 'none'; connect-src 'self'; style-src " + cspHash(permissionsPageCSS) + "; script-src " + cspHash(inlineScript(permissionsPageJS)) +
 		"; img-src data:; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
 }()
 
@@ -73,6 +75,9 @@ func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/invite", admin(s.inviteList))
 	mux.HandleFunc("PUT /api/v1/admin/invite", admin(s.setInvite))
 	mux.HandleFunc("POST /api/v1/admin/invite", admin(s.invite))
+	mux.HandleFunc("PUT /api/v1/admin/app/android", admin(s.putAndroidApp))
+	mux.HandleFunc("GET /api/v1/app/android", s.withUser(s.androidApp))
+	mux.HandleFunc("GET /app", s.appPage)
 }
 
 // permission returns what the user may do: an administrator may do everything.

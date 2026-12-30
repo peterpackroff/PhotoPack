@@ -85,10 +85,13 @@ func (s *Server) setInvite(w http.ResponseWriter, r *http.Request, _ access.User
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func inviteText(name string) string {
+func inviteText(name, appLink string) string {
 	text := "Hi " + name + ",\n\nYou are invited to test the PhotoPack app.\n"
 	if androidTestLink != "" {
 		text += "\nAndroid: " + androidTestLink + "\nOpen the link on your phone, signed in to Google with this mail address.\n"
+	}
+	if appLink != "" {
+		text += "\nAndroid without Google Play: " + appLink + "\nThe link is yours alone. Log in with your user on the server, and allow your phone to install the app.\n"
 	}
 	if iosTestLink != "" {
 		text += "\niPhone: " + iosTestLink + "\n"
@@ -127,7 +130,20 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, u access.User) {
 		writeError(w, http.StatusConflict, "set up the mail server in PhotoPack first")
 		return
 	}
-	if err := notify.SendMail(r.Context(), setup, list[i].Email, "Test PhotoPack", inviteText(list[i].Name)); err != nil {
+	appLink := ""
+	if s.hasAndroidApp() {
+		key, err := s.newAppKey(r, req.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not send the invitation")
+			return
+		}
+		base, err := s.deps.Store.Meta(r.Context(), publicURLKey)
+		if err != nil || base == "" {
+			base = derivedBase(r)
+		}
+		appLink = base + "/app?key=" + key
+	}
+	if err := notify.SendMail(r.Context(), setup, list[i].Email, "Test PhotoPack", inviteText(list[i].Name, appLink)); err != nil {
 		writeError(w, http.StatusBadGateway, "the mail could not be sent")
 		return
 	}
