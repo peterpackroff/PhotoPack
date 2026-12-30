@@ -77,7 +77,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.menu_sharing
-import io.github.vandmollevej.photopack.resources.settings_section_notifications
 import io.github.vandmollevej.photopack.resources.setup_done
 import io.github.vandmollevej.photopack.resources.setup_later
 import io.github.vandmollevej.photopack.resources.setup_next
@@ -112,10 +111,10 @@ import androidx.compose.ui.draw.clip
 // The layout is the owner's (see docs/DESIGN.md): a box like the other boxes, with the page number, the bold intro and a
 // couple of questions, all at the left. Under the box a fixed line with "Set up later" (plain text) and Next.
 
-private enum class Step { Folder, Upload, View, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, Sharing, After }
+private enum class Step { Folder, Upload, Deletion, View, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, Sharing, After }
 
 private val Pages = listOf(
-    listOf(Step.Folder, Step.Upload),
+    listOf(Step.Folder, Step.Upload, Step.Deletion),
     listOf(Step.View),
     listOf(Step.Screenshots, Step.Network),
     listOf(Step.Live, Step.Video, Step.Name, Step.Conflicts),
@@ -210,31 +209,32 @@ internal fun SetupScreen(services: AppServices) {
                     Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     pages[at].forEach { step ->
                         when (step) {
-                            Step.View -> ViewChoice(services, Res.string.view_intro, askNow = true)
+                            Step.View -> ViewChoice(services, Res.string.view_intro)
                             Step.Folder -> FolderChoice(library.folders, albums.albums, settings, sync::choose)
                             Step.Upload -> UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, settings, sync::choose)
+                            Step.Deletion -> ServerDeletionChoice(settings, sync::choose)
                             Step.Screenshots -> ScreenshotChoice(settings, sync::choose)
-                            Step.Network -> NetworkChoice(settings, sync::choose)
+                            Step.Network -> NetworkChoice(settings, video = false, sync::choose)
                             Step.Name -> {
                                 NameChoice(settings, sync::choose)
                                 ScreenshotNameChoice(settings, sync::choose)
                             }
                             Step.Live -> LiveChoice(settings, sync::choose)
-                            Step.Video -> VideoChoice(settings, sync::choose)
+                            Step.Video -> NetworkChoice(settings, video = true, sync::choose)
                             Step.Conflicts -> ConflictRows(settings, sync::choose)
                             Step.Face -> {
                                 FaceChoice(settings, sync::choose)
-                                SectionHeading(Res.string.settings_section_notifications)
-                                SharedMessages(services)
+                                Stack { MessageParts(services, reminders = false) }
                             }
                             Step.Sharing -> TeamAutoChoice(services)
                             Step.After -> AfterSetup(library.me)
                             Step.Remove -> {
                                 RemoveChoice(sync.library, settings, sync::choose)
+                                RemoveLimits(sync.library, settings, sync::choose)
                                 CacheChoice(services.cache)
                                 ClearUploaded(sync)
                                 SectionHeading(Res.string.menu_recycle_bin)
-                                RecycleRulesChoice(services)
+                                RecycleRulesChoice(services, used = null)
                                 SectionHeading(Res.string.menu_people)
                                 MinPhotos(services)
                                 FrontOnly(services)
@@ -259,7 +259,7 @@ internal fun SetupScreen(services: AppServices) {
             Text(
                 stringResource(Res.string.setup_later),
                 color = PhotoPackColors.Brown,
-                modifier = Modifier.clickable { sync.choose(settings.copy(setupSeen = true, enabled = false)) }.padding(vertical = 12.dp),
+                modifier = Modifier.clickable { sync.choose(settings.withoutUpload().copy(setupSeen = true)) }.padding(vertical = 12.dp),
             )
             Spacer(Modifier.weight(1f))
             val last = at == pages.lastIndex

@@ -185,6 +185,7 @@ func Open(path string) (*Store, error) {
 		func() error { _, err := db.Exec(messageSchema); return err },
 		func() error { _, err := db.Exec(ownLogSchema); return err },
 		func() error { return migrateOwnLog(db) },
+		func() error { _, err := db.Exec(securitySchema); return err },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {

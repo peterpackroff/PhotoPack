@@ -29,6 +29,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.doubleOrNull
 
 /** What the server says about itself. */
@@ -95,6 +98,20 @@ private sealed interface Fetched {
  */
 class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     private val base = session.baseUrl.trimEnd('/') + "/photopack/api/v1"
+
+    private val mutableUntrusted = MutableStateFlow(false)
+
+    /** The server shows no photos on this phone, because the user has not trusted it. Any answer can say so. */
+    val untrusted: StateFlow<Boolean> = mutableUntrusted.asStateFlow()
+
+    /** Asks again whether this phone may show the photos. False when it may not, or when the server could not be asked. */
+    suspend fun trustedNow(): Boolean = (folders() is ApiResult.Ok).also { if (it) mutableUntrusted.value = false }
+
+    private fun refusesDevice(status: Int, body: ByteArray): Boolean =
+        (status == 403 && NOT_TRUSTED in body.decodeToString()).also { if (it) mutableUntrusted.value = true }
+
+    private fun problemOf(reply: Fetched.Reply, probe: Boolean = false): Problem? =
+        if (refusesDevice(reply.status, reply.body)) Problem.DeviceNotTrusted else problemForStatus(reply.status, probe)
 
     /**
      * Who answers at `/photopack`. Needs no login, which makes it the test for "is PhotoPack there at all": whatever
@@ -285,7 +302,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
             200 -> if (reply.body.isEmpty()) ThumbnailResult.None else ThumbnailResult.Bytes(reply.body)
             // Not found (or not allowed: the server does not tell them apart), no thumbnail for this type, cannot be decoded.
             404, 415, 422 -> ThumbnailResult.None
-            else -> ThumbnailResult.Failed(problemForStatus(reply.status) ?: Problem.Unexpected)
+            else -> ThumbnailResult.Failed(problemOf(reply) ?: Problem.Unexpected)
         }
     }
 
@@ -356,7 +373,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
             is Fetched.Reply -> fetched
         }
         onStatus(reply.status)?.let { return ApiResult.Ok(it) }
-        problemForStatus(reply.status)?.let { return ApiResult.Failed(it) }
+        problemOf(reply)?.let { return ApiResult.Failed(it) }
         val parsed = try {
             Json.parseToJsonElement(reply.body.decodeToString())
         } catch (e: CancellationException) {
@@ -384,7 +401,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
             is Fetched.Failed -> return ApiResult.Failed(fetched.problem)
             is Fetched.Reply -> fetched
         }
-        problemForStatus(reply.status, probe)?.let { return ApiResult.Failed(it) }
+        problemOf(reply, probe)?.let { return ApiResult.Failed(it) }
         val parsed = try {
             Json.parseToJsonElement(reply.body.decodeToString())
         } catch (e: CancellationException) {
@@ -428,7 +445,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
                 setBody(body)
             }
         }
-        response.status.value to response.body<ByteArray>()
+        (response.status.value to response.body<ByteArray>()).also { (status, answer) -> refusesDevice(status, answer) }
     } catch (e: CancellationException) {
         currentCoroutineContext().ensureActive()
         null
@@ -449,7 +466,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
             }
             setBody(FileBody(file, size))
         }
-        response.status.value to response.body<ByteArray>()
+        (response.status.value to response.body<ByteArray>()).also { (status, answer) -> refusesDevice(status, answer) }
     } catch (e: CancellationException) {
         currentCoroutineContext().ensureActive()
         null
@@ -458,6 +475,9 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     }
 
     companion object {
+        /** What the server says on a device that is not trusted, whatever is asked for. */
+        private const val NOT_TRUSTED = "this device is not trusted"
+
         /** The most the server gives in one page. */
         const val PAGE_SIZE = 500
         private const val SLOW_MILLIS = 180_000L

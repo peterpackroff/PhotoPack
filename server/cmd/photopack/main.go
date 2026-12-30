@@ -20,9 +20,10 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/httpapi"
+	"github.com/Vandmollevej/PhotoPack/server/internal/ipplace"
 	"github.com/Vandmollevej/PhotoPack/server/internal/metasync"
-	"github.com/Vandmollevej/PhotoPack/server/internal/notify"
 	"github.com/Vandmollevej/PhotoPack/server/internal/modelfetch"
+	"github.com/Vandmollevej/PhotoPack/server/internal/notify"
 	"github.com/Vandmollevej/PhotoPack/server/internal/people"
 	"github.com/Vandmollevej/PhotoPack/server/internal/rename"
 	"github.com/Vandmollevej/PhotoPack/server/internal/scan"
@@ -116,6 +117,9 @@ func main() {
 		defer closeFaces()
 		deps.People, deps.Faces, deps.Models = svc, job, models
 	}
+	// Where the log-ins of the users came from is looked up in a list that lies here.
+	deps.Places = ipplace.New(cfg.DataDir)
+	go deps.Places.Keep(ctx)
 	api := httpapi.New(cfg, deps)
 	// What users give their photos is written into the files, also what was given before this was built.
 	if cfg.WriteFiles {

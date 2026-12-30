@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.sync
 
+import io.github.vandmollevej.photopack.domain.MediaKind
+import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.net.ExistingFile
 import io.github.vandmollevej.photopack.net.MemorySecureStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,10 +30,10 @@ class SyncTest {
     @Test
     fun aPhotoGoesWhenOneLimitIsPassed() {
         assertEquals(listOf("1", "10", "50"), removed(SyncSettings(remove = true)))
-        assertEquals(listOf("50"), removed(SyncSettings(remove = true, useLimits = true, maxDays = 30)))
-        assertEquals(listOf("10", "50"), removed(SyncSettings(remove = true, useLimits = true, maxCount = 1)))
-        assertEquals(listOf("50"), removed(SyncSettings(remove = true, useLimits = true, maxGigabytes = 2)))
-        assertEquals(listOf("10", "50"), removed(SyncSettings(remove = true, useLimits = true, maxDays = 30, maxCount = 1)))
+        assertEquals(listOf("50"), removed(SyncSettings(useLimits = true, maxDays = 30)))
+        assertEquals(listOf("10", "50"), removed(SyncSettings(useLimits = true, maxCount = 1)))
+        assertEquals(listOf("50"), removed(SyncSettings(useLimits = true, maxGigabytes = 2)))
+        assertEquals(listOf("10", "50"), removed(SyncSettings(useLimits = true, maxDays = 30, maxCount = 1)))
     }
 
     @Test
@@ -45,8 +48,9 @@ class SyncTest {
         val d = SyncSettings.load(store)
         assertEquals(false, d.remove)
         assertEquals(false, d.dateInName)
-        assertEquals(true, d.mobileData)
-        val chosen = d.copy(enabled = true, useLimits = true, maxGigabytes = 50, folderId = "f", setupSeen = true)
+        assertEquals(true, d.photosWifi && d.photosMobile && d.videosWifi && d.videosMobile)
+        assertEquals("", d.screenshotStart)
+        val chosen = d.copy(videosMobile = false, usedTexts = listOf("Old "), galleryColumns = 5, useLimits = true, maxGigabytes = 50, folderId = "f", setupSeen = true)
         chosen.save(store)
         assertEquals(chosen, SyncSettings.load(store))
     }
@@ -61,6 +65,85 @@ class SyncTest {
         val store = MemorySecureStore()
         store.write("settings.sync", """{"setupSeen":true}""")
         assertEquals(false, SyncSettings.load(store).screenshotsApart)
+    }
+
+    private fun loaded(json: String) = SyncSettings.load(MemorySecureStore().apply { write("settings.sync", json) })
+
+    private fun ways(s: SyncSettings) = listOf(s.photosWifi, s.photosMobile, s.videosWifi, s.videosMobile)
+
+    @Test
+    fun whatWasChosenBeforePhotosAndVideosWereApartGoesOn() {
+        assertEquals(listOf(true, true, true, true), ways(loaded("""{"setupSeen":true}""")))
+        assertEquals(listOf(false, false, false, false), ways(loaded("""{"enabled":false,"mobileData":true,"videos":true}""")))
+        assertEquals(listOf(true, false, true, false), ways(loaded("""{"enabled":true,"mobileData":false,"videos":true}""")))
+        assertEquals(listOf(true, true, false, false), ways(loaded("""{"enabled":true,"mobileData":true,"videos":false}""")))
+        assertEquals(listOf(true, true, true, false), ways(loaded("""{"enabled":true,"mobileData":true,"videos":true,"videosOnlyWifi":true}""")))
+        // The new choices count when they are there, whatever stands beside them.
+        assertEquals(listOf(false, true, false, true), ways(loaded("""{"enabled":true,"photosWifi":false,"photosMobile":true,"videosWifi":false,"videosMobile":true}""")))
+    }
+
+    @Test
+    fun removalAndLimitsFromBeforeRemoveTheSamePhotos() {
+        val limited = loaded("""{"remove":true,"useLimits":true,"maxDays":30}""")
+        assertEquals(false, limited.remove)
+        assertEquals(listOf("50"), removed(limited))
+        assertEquals(listOf("1", "10", "50"), removed(loaded("""{"remove":true}""")))
+        // A limit without the removal did nothing.
+        assertEquals(emptyList(), removed(loaded("""{"remove":false,"useLimits":true,"maxDays":30}""")))
+    }
+
+    @Test
+    fun anOffKindIsNeverSent() {
+        val s = SyncSettings(photosWifi = true, photosMobile = false, videosWifi = false, videosMobile = false)
+        assertEquals(true, s.maySend(video = false, onWifi = true))
+        assertEquals(false, s.maySend(video = false, onWifi = false))
+        assertEquals(false, s.maySend(video = true, onWifi = true))
+        assertEquals(true, s.uploads)
+        assertEquals(false, s.withoutUpload().uploads)
+    }
+
+    @Test
+    fun theTextBeforeScreenshotsIsMadeSafe() {
+        fun start(text: String) = SyncSettings(screenshotPrefix = true, screenshotText = text).screenshotStart
+        assertEquals("Screenshot - ", SyncSettings(screenshotPrefix = true).screenshotStart)
+        assertEquals("", SyncSettings(screenshotText = "a ").screenshotStart)
+        assertEquals("a_b ", start(" a/b "))
+        assertEquals("", start("  "))
+        for (text in listOf("", "Screenshot - ", "Skærm ")) assertEquals("DateFirst" to text, partsOf(formOf("DateFirst", text)))
+    }
+
+    @Test
+    fun aNewTextTakesThePlaceOfTheOneBefore() {
+        val used = SyncSettings().afterText("Screenshot - ").afterText("Skærm ").afterText("Skærm ").afterText("Skærm - ").usedTexts
+        assertEquals(listOf("Skærm ", "Skærm - "), used)
+        assertEquals("IMG_1.jpg", withoutText("Skærm - IMG_1.jpg", used))
+        assertEquals("IMG_1.jpg", withoutText("Screenshot - IMG_1.jpg", used))
+        assertEquals("IMG_1.jpg", withoutText("IMG_1.jpg", used))
+        assertEquals("Skærm .jpg", withoutText("Skærm .jpg", used))
+    }
+
+    private fun there(taken: Long, width: Int, height: Int, size: Long) =
+        ExistingFile("other", size, Photo("p", taken, MediaKind.Photo, width, height), "", "")
+
+    @Test
+    fun aConflictIsSettledAsChosen() {
+        val mine = LocalAsset("1", "a.jpg", 100, 10, "", width = 40, height = 30)
+        fun of(choice: ConflictChoice, there: ExistingFile) = outcome(choice, mine, 10, there)
+        val older = there(taken = 50, width = 20, height = 10, size = 99)
+        val newer = there(taken = 150, width = 80, height = 60, size = 5)
+        val unknown = ExistingFile("other", 5, null, "", "")
+        assertEquals(Outcome.Both, of(ConflictChoice.KeepBoth, older))
+        assertEquals(Outcome.Replace, of(ConflictChoice.Overwrite, newer))
+        assertEquals(Outcome.Skip, of(ConflictChoice.Ignore, older))
+        assertEquals(Outcome.Replace, of(ConflictChoice.KeepNewest, older))
+        assertEquals(Outcome.Skip, of(ConflictChoice.KeepNewest, newer))
+        assertEquals(Outcome.Both, of(ConflictChoice.KeepNewest, unknown))
+        // The most pixels, whatever the bytes say; with as many the most bytes.
+        assertEquals(Outcome.Replace, of(ConflictChoice.KeepBest, older))
+        assertEquals(Outcome.Skip, of(ConflictChoice.KeepBest, newer))
+        assertEquals(Outcome.Replace, of(ConflictChoice.KeepBest, there(100, 40, 30, 5)))
+        assertEquals(Outcome.Skip, of(ConflictChoice.KeepBest, there(100, 40, 30, 50)))
+        assertEquals(Outcome.Both, of(ConflictChoice.KeepBest, there(100, 30, 40, 10)))
     }
 
     @Test

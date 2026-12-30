@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS notify_user(
   folder_sent INTEGER NOT NULL DEFAULT 0,
   unshared_since INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS notify_choice(
+  user_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  way TEXT NOT NULL,
+  is_on INTEGER NOT NULL,
+  PRIMARY KEY(user_id, kind, way)
+);
 CREATE TABLE IF NOT EXISTS notify_queue(
   user_id TEXT NOT NULL,
   folder_id TEXT NOT NULL,
@@ -73,6 +80,84 @@ VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET folder_days=exclu
 unshared_days=excluded.unshared_days, email_on=excluded.email_on, email=excluded.email, lang=excluded.lang, folder_sent=excluded.folder_sent, unshared_since=excluded.unshared_since`,
 		n.UserID, n.FolderDays, n.Unshared, n.UnsharedOver, n.UnsharedDays, n.Email, n.Address, n.Lang, n.FolderSent, n.UnsharedSince)
 	return err
+}
+
+// The kinds of messages that a user chooses between, for the phone and by mail each for itself.
+const (
+	NotifyShared   = "shared"   // something has been shared with the user
+	NotifyFolders  = "folders"  // new photos in the chosen folders
+	NotifyUnshared = "unshared" // new photos of the user that are not shared
+	NotifyStorage  = "storage"  // the storage is almost full
+	NotifyBin      = "bin"      // the recycle bin is almost full
+	NotifyLogin    = "login"    // a log-in from a new device; only by mail
+)
+
+// NotifyChoices is what a user is told: by the kind of message.
+type NotifyChoices struct{ Push, Mail map[string]bool }
+
+// Two of the choices for the phone lie where they lay before the choices stood together. The first is "0" when it is off, the
+// second is "1" when it is off.
+const (
+	sharedChoice     = "view_notify:"
+	storageOffChoice = "storage_warn_off:"
+)
+
+// NotifyChoicesOf returns the choices of a user. What has not been chosen follows the settings of before.
+func (s *Store) NotifyChoicesOf(ctx context.Context, n NotifySettings) (NotifyChoices, error) {
+	c := NotifyChoices{
+		Push: map[string]bool{NotifyShared: true, NotifyFolders: true, NotifyUnshared: n.Unshared, NotifyStorage: true, NotifyBin: true},
+		Mail: map[string]bool{NotifyShared: n.Email, NotifyFolders: n.Email, NotifyUnshared: n.Email && n.Unshared,
+			NotifyStorage: false, NotifyBin: false, NotifyLogin: true},
+	}
+	shared, err := s.Meta(ctx, sharedChoice+n.UserID)
+	if err != nil {
+		return c, err
+	}
+	storageOff, err := s.Meta(ctx, storageOffChoice+n.UserID)
+	if err != nil {
+		return c, err
+	}
+	c.Push[NotifyShared], c.Push[NotifyStorage] = shared != "0", storageOff != "1"
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, way, is_on FROM notify_choice WHERE user_id = ?`, n.UserID)
+	if err != nil {
+		return c, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, way string
+		var on bool
+		if err := rows.Scan(&kind, &way, &on); err != nil {
+			return c, err
+		}
+		if way == "mail" {
+			c.Mail[kind] = on
+		} else {
+			c.Push[kind] = on
+		}
+	}
+	return c, rows.Err()
+}
+
+// SaveNotifyChoices keeps what is given, and leaves the rest.
+func (s *Store) SaveNotifyChoices(ctx context.Context, userID string, c NotifyChoices) error {
+	for way, choices := range map[string]map[string]bool{"push": c.Push, "mail": c.Mail} {
+		for kind, on := range choices {
+			if old := map[string]string{NotifyShared: sharedChoice, NotifyStorage: storageOffChoice}[kind]; way == "push" && old != "" {
+				value := "0"
+				if on == (kind == NotifyShared) {
+					value = "1"
+				}
+				if err := s.SetMeta(ctx, old+userID, value); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO notify_choice(user_id, kind, way, is_on) VALUES(?,?,?,?)`, userID, kind, way, on); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Store) userIDs(ctx context.Context, query string) ([]string, error) {

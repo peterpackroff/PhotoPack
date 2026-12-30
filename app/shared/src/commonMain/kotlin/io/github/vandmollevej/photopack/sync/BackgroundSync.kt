@@ -7,7 +7,6 @@ import io.github.vandmollevej.photopack.net.LoginPhase
 import io.github.vandmollevej.photopack.net.PhotoPackApi
 import io.github.vandmollevej.photopack.net.SecureStore
 import io.github.vandmollevej.photopack.net.createHttpClient
-import io.github.vandmollevej.photopack.net.recycleUsed
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -26,7 +25,6 @@ suspend fun syncOnce(store: SecureStore, library: PhotoLibrary, dataFolder: Stri
     val ledger = ledgerIn(dataFolder)
     var offline = false
     var failed = false
-    var binBytes: Long? = null
     val http = createHttpClient(store)
     try {
         coroutineScope {
@@ -35,12 +33,11 @@ suspend fun syncOnce(store: SecureStore, library: PhotoLibrary, dataFolder: Stri
             val session = state?.session
             if (state?.phase == LoginPhase.LoggedIn && session != null) {
                 val api = PhotoPackApi(http, session)
-                if (settings.enabled) {
+                if (settings.uploads) {
                     val engine = SyncEngine(api, library, ledger, { settings }, ::nowMillis)
                     engine.run(mayRemove = false)
                     failed = engine.state.value.problem != null
                 }
-                binBytes = api.recycleUsed()
             } else {
                 offline = true
             }
@@ -50,7 +47,7 @@ suspend fun syncOnce(store: SecureStore, library: PhotoLibrary, dataFolder: Stri
     } finally {
         http.close()
     }
-    val round = Round(if (settings.enabled) notBackedUp(library, ledger, settings) else 0, offline, failed, binBytes)
+    val round = Round(if (settings.uploads) notBackedUp(library, ledger, settings) else 0, offline, failed)
     val language = store.read(LanguageKey) ?: deviceLanguage()
     dueNotices(store, round, nowMillis()).forEach { show(it, noticeText(it, language)) }
 }
@@ -59,6 +56,6 @@ suspend fun syncOnce(store: SecureStore, library: PhotoLibrary, dataFolder: Stri
 private suspend fun notBackedUp(library: PhotoLibrary, ledger: Ledger, settings: SyncSettings): Int {
     if (library.access() == PhotoAccess.None) return 0
     return library.assets().count {
-        ledger[it.id] == null && (!settings.onlyNew || it.id !in ledger.old.orEmpty()) && (!it.isVideo || settings.videos)
+        ledger[it.id] == null && (!settings.onlyNew || it.id !in ledger.old.orEmpty()) && settings.sends(it.isVideo)
     }
 }

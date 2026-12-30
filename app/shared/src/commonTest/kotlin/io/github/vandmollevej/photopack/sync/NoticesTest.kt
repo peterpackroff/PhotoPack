@@ -5,7 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 private const val DAY = 24L * 60 * 60 * 1000
-private const val GB = 1024L * 1024 * 1024
 
 private class MapStore : SecureStore {
     val values = mutableMapOf<String, String>()
@@ -30,11 +29,10 @@ class NoticesTest {
     }
 
     @Test
-    fun aFullBinIsToldOnce() {
+    fun theChoicesFromBeforeAreRead() {
         val store = MapStore()
-        assertEquals(emptyList(), dueNotices(store, Round(waiting = 0, binBytes = 3 * GB), 0))
-        assertEquals(listOf(Notice.BinFull), dueNotices(store, Round(waiting = 0, binBytes = 4 * GB), 0))
-        assertEquals(emptyList(), dueNotices(store, Round(waiting = 0, binBytes = 5 * GB), 0))
+        store.write("settings.notices", "7,1,0,1,1,5,80")
+        assertEquals(NoticeSettings(7, failed = true, offline = false), NoticeSettings.load(store))
     }
 
     @Test

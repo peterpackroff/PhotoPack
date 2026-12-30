@@ -743,7 +743,7 @@ paths:
       tags: [photos]
       summary: The room that the administrator has given the caller (Quota in DSM), and what the caller's uploads take
       responses:
-        "200": { description: "limit and used in bytes (limit 0 is none), warn, warn_at (percent) and notice: warning, full or empty, what the caller has not been told yet" }
+        "200": { description: "limit, used and bin in bytes (limit 0 is none; used counts the recycle bin, which is bin), warn, warn_at (percent) and notice: warning, full or empty, what the caller has not been told yet" }
     put:
       tags: [photos]
       summary: Choose when to be warned, or note that the notice has been seen
@@ -1628,7 +1628,7 @@ paths:
       tags: [photos]
       summary: The folders that the user is told about when new photos come, and what the server can send to
       responses:
-        "200": { description: "folders [{folder_id, path}], web_key (for browsers), android (Firebase values, when set up), iphone (true when set up), folder_days, unshared, unshared_over, unshared_days, mail (true when mail can be sent), email_on, email" }
+        "200": { description: "folders [{folder_id, path}], web_key (for browsers), android (Firebase values, when set up), iphone (true when set up), folder_days, unshared, unshared_over, unshared_days, mail (true when mail can be sent), email_on, email, push {shared, folders, unshared, storage, bin} and mail_on {the same, and login}" }
     put:
       tags: [photos]
       summary: Replace the folders (path "" is the attached folder; a folder takes what is below it with it)
@@ -1668,9 +1668,43 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, properties: { folder_days: { type: integer, enum: [0, 1, 2, 3, 5, 7, 14, 30] }, unshared: { type: boolean }, unshared_over: { type: integer, enum: [10, 25, 50, 75, 100, 500] }, unshared_days: { type: integer, enum: [0, 1, 2, 3, 5, 7, 14, 30] }, email_on: { type: boolean }, email: { type: string }, lang: { type: string } } }
+            schema: { type: object, properties: { folder_days: { type: integer, enum: [0, 1, 2, 3, 5, 7, 14, 30] }, unshared: { type: boolean }, unshared_over: { type: integer, enum: [10, 25, 50, 75, 100, 500] }, unshared_days: { type: integer, enum: [0, 1, 2, 3, 5, 7, 14, 30] }, email_on: { type: boolean }, email: { type: string }, lang: { type: string }, push: { type: object, additionalProperties: { type: boolean } }, mail_on: { type: object, additionalProperties: { type: boolean } } } }
       responses:
         "204": { description: Saved }
+  /security:
+    get:
+      tags: [settings]
+      summary: The devices of the user, the latest log-ins, and whether photos are shown on trusted devices only
+      description: |
+        An app names itself in the header X-PhotoPack-Device and its phone in X-PhotoPack-Device-Name (percent-encoded); a browser gets a cookie.
+        While trusted_only is on, other devices get 403 "this device is not trusted" for everything but GET /me.
+      responses:
+        "200": { description: "trusted_only, devices [{id, name, at, place, home, trusted, current}], logins [{at, device, place, home}]; place is a town, or empty" }
+    put:
+      tags: [settings]
+      summary: Show photos on trusted devices only, or on all. Turning it on trusts the device it is done from
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [trusted_only], properties: { trusted_only: { type: boolean } } }
+      responses:
+        "200": { description: "as for get" }
+  /security/devices/{id}:
+    put:
+      tags: [settings]
+      summary: Trust a device of the user, or no longer
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [trusted], properties: { trusted: { type: boolean } } }
+      responses:
+        "200": { description: "as for get" }
+        "404": { description: No such device }
+        "409": { description: It is the last trusted device while trusted_only is on }
   /admin/mail:
     get:
       tags: [photos]

@@ -55,7 +55,6 @@ import io.github.vandmollevej.photopack.domain.FooterItem
 import io.github.vandmollevej.photopack.domain.FooterTool
 import io.github.vandmollevej.photopack.domain.MAX_ALBUMS
 import io.github.vandmollevej.photopack.resources.album_empty
-import io.github.vandmollevej.photopack.resources.album_loading
 import io.github.vandmollevej.photopack.resources.album_moved
 import io.github.vandmollevej.photopack.resources.album_no_write
 import io.github.vandmollevej.photopack.resources.album_none
@@ -156,8 +155,6 @@ import io.github.vandmollevej.photopack.library.LibraryState
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.sort
-import io.github.vandmollevej.photopack.resources.sort_date
-import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.album_new
 import io.github.vandmollevej.photopack.resources.camera
 import io.github.vandmollevej.photopack.resources.camera_photo
@@ -178,6 +175,9 @@ private val ButtonWidth = 96.dp
 
 /** Where the left column is kept on the phone. */
 private const val FooterKey = "photopack.footer"
+
+/** Set once the phone has been asked for leave to show messages. */
+private const val NOTICES_ASKED = "notices.asked"
 private const val RecentViewedKey = "recentViewed"
 private const val AlbumSortKey = "album-sort"
 
@@ -207,7 +207,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var openShared by remember { mutableStateOf<SharedPlace?>(null) }
     var teamBox by remember { mutableStateOf<TeamBox?>(null) }
     // What the filter box of an open album shows of it, and how.
-    var albumView by remember { mutableStateOf(LibraryView()) }
+    // The gallery opens as chosen under Settings; what is changed in it afterwards does not change that choice.
+    val gallery by services.sync.settings.collectAsState()
+    var albumView by remember { mutableStateOf(LibraryView(mode = gallery.galleryMode)) }
     var albumViewOpen by remember { mutableStateOf(false) }
     var albumSort by remember { mutableStateOf(AlbumOrder.of(services.store.read(AlbumSortKey))) }
     var selection by remember { mutableStateOf(Selection()) }
@@ -230,7 +232,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var pageSharing by remember { mutableStateOf<Set<String>?>(null) }
     var period by remember { mutableStateOf<Zoom?>(null) }
     var jumpTo by remember { mutableStateOf<String?>(null) }
-    var view by remember { mutableStateOf(LibraryView()) }
+    var view by remember { mutableStateOf(LibraryView(mode = gallery.galleryMode)) }
+    LaunchedEffect(gallery.galleryMode) {
+        view = view.copy(mode = gallery.galleryMode)
+        albumView = albumView.copy(mode = gallery.galleryMode)
+    }
     // What the plus box works on: the marked photos, or the one that is open.
     var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
@@ -387,11 +393,13 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         storageAsked = now
         if (room?.notice != null) storageNotice = room
     }
-    // The address of the phone can change, so it is given again at every start when folders are chosen.
+    // The address of the phone can change, so it is given again at every start when any message is wanted, once the phone has
+    // been asked for leave after the setup.
     val tellPhone = rememberTellPhone(services)
     LaunchedEffect(services) {
+        if (services.store.read(NOTICES_ASKED) == null) return@LaunchedEffect
         val saved = services.api.notifications()
-        if (saved != null && (saved.folders.isNotEmpty() || saved.unshared || services.store.read(VIEW_PUSH_KEY) == "1")) tellPhone(saved.android) {}
+        if (saved != null && saved.push.isNotEmpty()) tellPhone(saved.android) {}
     }
     // A tap on a notification opens its folder.
     val wanted by PushOpen.wanted.collectAsState()
@@ -1325,9 +1333,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         if (syncSettings.setupSeen) SyncPrompts(services)
         val askNotices = rememberAskNotices()
         LaunchedEffect(syncSettings.setupSeen) {
-            if (syncSettings.setupSeen && services.store.read("notices.asked") == null) {
-                services.store.write("notices.asked", "1")
-                askNotices()
+            if (syncSettings.setupSeen && services.store.read(NOTICES_ASKED) == null) {
+                services.store.write(NOTICES_ASKED, "1")
+                val saved = services.api.notifications()
+                // Giving the address asks for leave too, but not where there is no address to give.
+                if (saved != null && saved.push.isNotEmpty() && saved.android != null) tellPhone(saved.android) {} else {
+                    askNotices()
+                    if (saved != null && saved.push.isNotEmpty()) tellPhone(null) {}
+                }
             }
         }
         // Told again at every start, also for a setup from before the server kept it.
@@ -1523,6 +1536,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         // Above everything, the column included: the whole screen is blurred, and the box shows in its full height.
         if (menuState.isOpen) {
             MenuOverlay(
+                tags = state.me?.manageTags == true,
                 onDismiss = { menuState = menuState.dismissed() },
                 onChoose = { item ->
                     routeRun++
@@ -1567,7 +1581,10 @@ private fun RouteScreen(
         Route.SharedItems -> SharedItemsScreen(services, onBack)
         Route.Geotags -> GeotagsScreen(services, onBack)
         Route.People -> PeopleScreen(services, onBack)
-        Route.FaceTraining -> FaceTrainingScreen(services, onBack)
+        Route.Tags -> TagsPage(services, onBack)
+        Route.FaceTraining -> FaceRecognitionScreen(services, FaceWay.Training, onBack = onBack)
+        Route.CheckFaces -> FaceRecognitionScreen(services, FaceWay.Check, onBack = onBack)
+        Route.SwipeFaces -> FaceRecognitionScreen(services, FaceWay.Swipe, onBack = onBack)
         Route.Settings -> SettingsScreen(services, onBack)
         Route.RecycleBin -> RecycleScreen(services, onBack)
     }
@@ -1669,13 +1686,6 @@ private fun AlbumViewButton(open: Boolean, view: LibraryView, onClick: () -> Uni
 internal fun ViewIcons(mode: ViewMode, onChoose: (ViewMode) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         ViewMode.entries.forEach { each ->
-            val icon = when (each) {
-                ViewMode.Filled -> ViewSymbols.Matrix
-                ViewMode.Adapted -> ViewSymbols.Portrait
-                ViewMode.ActualSize -> ViewSymbols.Mosaic
-                ViewMode.Squares -> ViewSymbols.Date
-                ViewMode.Detail -> ViewSymbols.Detail
-            }
             val on = each == mode
             Box(
                 Modifier.size(PillHeight)
@@ -1685,7 +1695,7 @@ internal fun ViewIcons(mode: ViewMode, onChoose: (ViewMode) -> Unit) {
                     .clickable(role = Role.Tab) { onChoose(each) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = stringResource(viewLabel(each)), tint = PhotoPackColors.Brown, modifier = Modifier.size(24.dp))
+                Icon(each.icon(), contentDescription = stringResource(viewLabel(each)), tint = PhotoPackColors.Brown, modifier = Modifier.size(24.dp))
             }
         }
     }

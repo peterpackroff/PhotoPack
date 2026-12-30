@@ -33,6 +33,7 @@ import io.github.vandmollevej.photopack.resources.problem_unreachable
 import io.github.vandmollevej.photopack.resources.problem_wrong_code
 import io.github.vandmollevej.photopack.resources.problem_wrong_credentials
 import org.jetbrains.compose.resources.StringResource
+import io.github.vandmollevej.photopack.resources.untrusted_device
 
 /** The one plain sentence that tells the user what went wrong. There is one for every [Problem]. Used by the login and by the library. */
 internal fun Problem.sentence(): StringResource = when (this) {
@@ -57,6 +58,7 @@ internal fun Problem.sentence(): StringResource = when (this) {
     Problem.PhotoPackMissing -> Res.string.problem_photopack_missing
     Problem.PhotoPackDown -> Res.string.problem_photopack_down
     Problem.HomeNetworkOnly -> Res.string.problem_home_network_only
+    Problem.DeviceNotTrusted -> Res.string.untrusted_device
     Problem.LoginCheckFailed -> Res.string.problem_login_check_failed
     Problem.ServerFailed -> Res.string.problem_server_failed
     Problem.ServerTooOld -> Res.string.problem_server_too_old

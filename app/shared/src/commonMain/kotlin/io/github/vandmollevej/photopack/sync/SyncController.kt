@@ -29,8 +29,12 @@ class SyncController(
     var editing = false
         set(value) {
             field = value
+            textBefore = settings.value.screenshotText
             if (!value) wake.trySend(Unit)
         }
+
+    /** The text before the names of screenshots when Settings was opened: the only one of those typed that was in use. */
+    private var textBefore = mutableSettings.value.screenshotText
 
     /** The own camera has taken something: a round runs at once. */
     fun cameraTaken() {
@@ -40,14 +44,15 @@ class SyncController(
     fun photoIdOf(assetId: String): String? = ledger[assetId]?.photoId?.takeIf { it.isNotEmpty() }
 
     /** Saves a choice and lets the sync follow it. */
-    fun choose(next: SyncSettings) {
+    fun choose(wanted: SyncSettings) {
         val before = mutableSettings.value
+        val next = if (wanted.screenshotText == before.screenshotText) wanted else wanted.afterText(if (editing) textBefore else before.screenshotText)
         next.save(store)
         mutableSettings.value = next
         // Nothing is scheduled before the setup is done with, though the upload is on to begin with.
-        val on = next.setupSeen && next.enabled
-        if ((before.setupSeen && before.enabled) != on || before.mobileData != next.mobileData) {
-            library.schedule(on, next.mobileData)
+        val on = next.setupSeen && next.uploads
+        if ((before.setupSeen && before.uploads) != on || before.usesMobile != next.usesMobile) {
+            library.schedule(on, next.usesMobile)
         }
         wake.trySend(Unit)
     }
@@ -58,7 +63,7 @@ class SyncController(
             engine.run(mayRemove = !editing, holdScreenshots = editing)
             // What the reminder counts its days from.
             val state = engine.state.value
-            if (settings.value.setupSeen && settings.value.enabled && state.problem == null && state.waiting == 0) backedUp(store, nowMillis())
+            if (settings.value.setupSeen && settings.value.uploads && state.problem == null && state.waiting == 0) backedUp(store, nowMillis())
             withTimeoutOrNull(ROUND_MILLIS) { wake.receive() }
         }
     }

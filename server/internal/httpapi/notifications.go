@@ -55,6 +55,9 @@ type notificationsJSON struct {
 	Mail         bool   `json:"mail"` // whether messages can be sent by mail
 	EmailOn      bool   `json:"email_on"`
 	Email        string `json:"email"`
+	// What the user is told, by the kind of message.
+	Push   map[string]bool `json:"push"`
+	MailOn map[string]bool `json:"mail_on"`
 }
 
 // allowedNotify keeps the choices that the user may still read, and finds the sub-folders below them that DSM denies.
@@ -112,13 +115,19 @@ func (s *Server) getNotifications(w http.ResponseWriter, r *http.Request, u acce
 		writeError(w, http.StatusInternalServerError, "could not read the notifications")
 		return
 	}
+	chosen, err := s.deps.Store.NotifyChoicesOf(r.Context(), settings)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the notifications")
+		return
+	}
 	setup, err := s.deps.Store.MailSetupOf(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not read the notifications")
 		return
 	}
-	out := notificationsJSON{Folders: choices, FolderDays: settings.FolderDays, Unshared: settings.Unshared, UnsharedOver: settings.UnsharedOver,
-		UnsharedDays: settings.UnsharedDays, Mail: setup.OK, EmailOn: settings.Email, Email: settings.Address}
+	out := notificationsJSON{Folders: choices, FolderDays: settings.FolderDays, Unshared: chosen.Push[store.NotifyUnshared], UnsharedOver: settings.UnsharedOver,
+		UnsharedDays: settings.UnsharedDays, Mail: setup.OK, EmailOn: chosen.Mail[store.NotifyShared] || chosen.Mail[store.NotifyFolders] || chosen.Mail[store.NotifyUnshared],
+		Email: settings.Address, Push: chosen.Push, MailOn: chosen.Mail}
 	if out.Mail && out.Email == "" {
 		out.Email = s.accountEmail(r.Context(), u)
 	}
@@ -221,9 +230,6 @@ func (s *Server) notifyShared(ctx context.Context, sh shares.Share) {
 			with = err == nil && slices.ContainsFunc(groups, func(g string) bool { return slices.Contains(sh.Groups, strings.ToLower(g)) })
 		}
 		if !with {
-			continue
-		}
-		if no, err := s.deps.Store.Meta(ctx, viewNotifyKey(id)); err != nil || no == "0" {
 			continue
 		}
 		go s.deps.Notifications.Notifier.Shared(id, sh.OwnerName, sh.Title)

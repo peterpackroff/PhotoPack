@@ -6,6 +6,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.ui.LocalReachable
+import io.github.vandmollevej.photopack.ui.LocalStandardColumns
 import io.github.vandmollevej.photopack.ui.OverlayTrigger
 import io.github.vandmollevej.photopack.ui.veiled
 import io.github.vandmollevej.photopack.ui.WindowVeil
@@ -29,8 +30,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import io.github.vandmollevej.photopack.ui.FaceGate
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +65,7 @@ import io.github.vandmollevej.photopack.ui.decodeImage
 import io.github.vandmollevej.photopack.ui.memoryBytes
 import io.github.vandmollevej.photopack.ui.uprightJpeg
 import io.github.vandmollevej.photopack.ui.rememberCacheFolder
+import io.github.vandmollevej.photopack.ui.UntrustedScreen
 
 /**
  * The root of the app, shared by Android and iPhone. It shows the login until DSM has accepted it, then the app.
@@ -159,6 +159,15 @@ fun App(secureStore: SecureStore) {
                     }
                 }
             }
+            // A phone that is not trusted keeps no pictures either.
+            val untrusted by api.untrusted.collectAsState()
+            LaunchedEffect(untrusted) {
+                if (untrusted) {
+                    cache.clear()
+                    thumbnails.forget()
+                    places.clear()
+                }
+            }
             // Kept outside the language: a change of it must not lock the app.
             val locked = remember { mutableStateOf(true) }
             // A password that was just typed is followed by Face ID too, also for who is not asked every time.
@@ -176,8 +185,17 @@ fun App(secureStore: SecureStore) {
                             }
                         },
                     ) {
-                        CompositionLocalProvider(LocalReachable provides { api.info() is ApiResult.Ok }) {
-                            CompositionLocalProvider(LocalMapStyle provides services.sync.settings.collectAsState().value.mapStyle) {
+                        if (untrusted) {
+                            UntrustedScreen(
+                                onRetry = { if (api.trustedNow()) library.reload() },
+                                onLogOut = logOut,
+                            )
+                        } else {
+                            CompositionLocalProvider(
+                                LocalReachable provides { api.info() is ApiResult.Ok },
+                                LocalMapStyle provides services.sync.settings.collectAsState().value.mapStyle,
+                                LocalStandardColumns provides services.sync.settings.collectAsState().value.galleryColumns,
+                            ) {
                                 AppShell(services = services, startRoute = reopen, onLogout = logOut)
                             }
                         }

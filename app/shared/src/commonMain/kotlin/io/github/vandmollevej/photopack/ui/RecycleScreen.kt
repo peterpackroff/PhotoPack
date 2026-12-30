@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import io.github.vandmollevej.photopack.resources.sort
 import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.sort_deleted
 import io.github.vandmollevej.photopack.resources.geotags_sort_date
@@ -62,7 +61,6 @@ import io.github.vandmollevej.photopack.net.recycledThumbnail
 import io.github.vandmollevej.photopack.net.restore
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.empty_screen
-import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.problem_unexpected
 import io.github.vandmollevej.photopack.resources.recycle_not_restored
@@ -71,6 +69,7 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -247,7 +246,12 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
 
 /** Asked before anything in the recycle bin is deleted for good: the marked ones, or everything. */
 @Composable
-internal fun PurgeBox(onlyMarked: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit) {
+internal fun PurgeBox(onlyMarked: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit) =
+    ForeverBox(if (onlyMarked) Res.string.recycle_warning_selected else Res.string.recycle_warning_all, onDismiss, onDelete)
+
+/** The warning before photos are deleted for good; [text] says which. */
+@Composable
+internal fun ForeverBox(text: StringResource, onDismiss: () -> Unit, onDelete: () -> Unit) {
     BoxOverlay(onDismiss, bar = { IconPill(SearchSymbols.Delete, Res.string.action_delete, onDelete) }) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -258,7 +262,7 @@ internal fun PurgeBox(onlyMarked: Boolean, onDismiss: () -> Unit, onDelete: () -
                 modifier = TextSides,
             )
             Text(
-                stringResource(if (onlyMarked) Res.string.recycle_warning_selected else Res.string.recycle_warning_all),
+                stringResource(text),
                 color = PhotoPackColors.Brown,
                 modifier = TextSides,
             )

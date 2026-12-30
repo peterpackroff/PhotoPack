@@ -1,18 +1,13 @@
 package io.github.vandmollevej.photopack.ui
 
 import io.github.vandmollevej.photopack.resources.settings_cache_photos
-import androidx.compose.runtime.CompositionLocalProvider
 import io.github.vandmollevej.photopack.net.ViewChoices
 import io.github.vandmollevej.photopack.net.ViewFolder
 import io.github.vandmollevej.photopack.net.view
 import io.github.vandmollevej.photopack.net.saveView
-import io.github.vandmollevej.photopack.net.notifications
-import io.github.vandmollevej.photopack.resources.view_notify
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import io.github.vandmollevej.photopack.resources.recycle_rules_photos
-import io.github.vandmollevej.photopack.resources.settings_off
 import io.github.vandmollevej.photopack.resources.sync_delete_from_server
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
@@ -55,8 +50,6 @@ import io.github.vandmollevej.photopack.resources.sync_conflicts_ask
 import io.github.vandmollevej.photopack.resources.sync_rename_uploaded
 import io.github.vandmollevej.photopack.resources.sync_rename_screenshots
 import io.github.vandmollevej.photopack.resources.sync_screenshot_prefix
-import io.github.vandmollevej.photopack.resources.sync_videos
-import io.github.vandmollevej.photopack.resources.sync_videos_wifi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,15 +76,12 @@ import io.github.vandmollevej.photopack.resources.sync_access_limited
 import io.github.vandmollevej.photopack.resources.sync_all
 import io.github.vandmollevej.photopack.resources.sync_date_in_name
 import io.github.vandmollevej.photopack.resources.sync_delete_silently
-import io.github.vandmollevej.photopack.resources.sync_enabled
 import io.github.vandmollevej.photopack.resources.sync_folder
 import io.github.vandmollevej.photopack.resources.sync_keep_live
-import io.github.vandmollevej.photopack.resources.sync_mobile_data
 import io.github.vandmollevej.photopack.resources.sync_move_screenshots
 import io.github.vandmollevej.photopack.resources.sync_no_folder
 import io.github.vandmollevej.photopack.resources.sync_only_new
 import io.github.vandmollevej.photopack.resources.sync_remove
-import io.github.vandmollevej.photopack.resources.sync_remove_all
 import io.github.vandmollevej.photopack.resources.sync_remove_limits
 import io.github.vandmollevej.photopack.resources.sync_remove_live
 import io.github.vandmollevej.photopack.resources.sync_remove_scope
@@ -122,6 +112,16 @@ import io.github.vandmollevej.photopack.domain.inside
 import io.github.vandmollevej.photopack.resources.sync_delete_on_server
 import io.github.vandmollevej.photopack.resources.sync_no
 import io.github.vandmollevej.photopack.resources.sync_yes
+import io.github.vandmollevej.photopack.resources.conflict_auto
+import io.github.vandmollevej.photopack.resources.conflict_keep_best
+import io.github.vandmollevej.photopack.resources.conflict_overwrite
+import io.github.vandmollevej.photopack.resources.settings_cache_newest
+import io.github.vandmollevej.photopack.resources.settings_cache_size
+import io.github.vandmollevej.photopack.resources.sync_screenshot_text
+import io.github.vandmollevej.photopack.resources.upload_on_mobile
+import io.github.vandmollevej.photopack.resources.upload_on_wifi
+import io.github.vandmollevej.photopack.resources.upload_photos_auto
+import io.github.vandmollevej.photopack.resources.upload_videos_auto
 
 // The choices of the upload, each used both by the setup at the first login and by Settings, so that the two say the same.
 // Nothing new in look: brown text, the fields of the login and the mark of the app.
@@ -134,7 +134,7 @@ private fun Line(text: StringResource) = Text(stringResource(text), color = Phot
 internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.labelPart().then(TextSides))
 
 @Composable
-private fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
+internal fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
     // One block, so that a question stands by its own answers and apart from those of the question before it.
     Stack(Modifier.headingPart()) {
         FieldLabel(title)
@@ -238,7 +238,7 @@ internal fun FolderRow(
     }
 }
 
-/** Upload on or off, with the permission of the phone, and what happens to photos deleted on the phone. */
+/** The permission of the phone, and which of its photos are uploaded. */
 @Composable
 internal fun UploadChoice(
     access: PhotoAccess,
@@ -258,13 +258,19 @@ internal fun UploadChoice(
     if (access == PhotoAccess.None && !denied) {
         PillButton(Res.string.sync_access_ask, onAskAccess, Modifier.fillMaxWidth())
     }
-    CheckRow(Res.string.sync_enabled, settings.enabled, enabled = access != PhotoAccess.None) { choose(settings.copy(enabled = it)) }
     AllOrNew(Res.string.sync_scope, settings.onlyNew) { choose(settings.copy(onlyNew = it)) }
-    TwoChoices(Res.string.sync_delete_on_server, Res.string.sync_yes, Res.string.sync_no, !settings.deleteOnServer) {
-        choose(settings.copy(deleteOnServer = !it))
-    }
-    CheckRow(Res.string.sync_delete_from_server, settings.deleteFromServer) { choose(settings.copy(deleteFromServer = it)) }
 }
+
+/** Whether what is deleted on the phone, outside PhotoPack and in it, is deleted on the server too. */
+@Composable
+internal fun ServerDeletionChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
+    YesOrNo(Res.string.sync_delete_on_server, settings.deleteOnServer) { choose(settings.copy(deleteOnServer = it)) }
+    YesOrNo(Res.string.sync_delete_from_server, settings.deleteFromServer) { choose(settings.copy(deleteFromServer = it)) }
+}
+
+@Composable
+private fun YesOrNo(question: StringResource, yes: Boolean, onChoose: (Boolean) -> Unit) =
+    TwoChoices(question, Res.string.sync_yes, Res.string.sync_no, !yes) { onChoose(!it) }
 
 /**
  * That PhotoPack has all the photos: a square box in the light colour with a white tick in a brown circle at its side. A tap
@@ -305,60 +311,61 @@ internal fun ScreenshotChoice(settings: SyncSettings, choose: (SyncSettings) -> 
     CheckRow(Res.string.sync_move_screenshots, settings.moveScreenshots) { choose(settings.copy(moveScreenshots = it)) }
 }
 
+/** Where photos, or with [video] the videos, are uploaded by themselves. With neither ticked they never are. */
 @Composable
-internal fun NetworkChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    CheckRow(Res.string.sync_mobile_data, settings.mobileData) { choose(settings.copy(mobileData = it)) }
+internal fun NetworkChoice(settings: SyncSettings, video: Boolean, choose: (SyncSettings) -> Unit) = Stack(Modifier.headingPart()) {
+    FieldLabel(if (video) Res.string.upload_videos_auto else Res.string.upload_photos_auto)
+    CheckRow(Res.string.upload_on_wifi, if (video) settings.videosWifi else settings.photosWifi) {
+        choose(if (video) settings.copy(videosWifi = it) else settings.copy(photosWifi = it))
+    }
+    CheckRow(Res.string.upload_on_mobile, if (video) settings.videosMobile else settings.photosMobile) {
+        choose(if (video) settings.copy(videosMobile = it) else settings.copy(photosMobile = it))
+    }
 }
 
 @Composable
 internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    NameGroup(
-        settings.dateInName,
-        head = { CheckRow(Res.string.sync_date_in_name, settings.dateInName, framed = settings.dateInName) { choose(settings.copy(dateInName = it)) } },
-    ) {
-        NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
-        Example(Res.string.sync_before, EXAMPLE_NAME)
-        Example(Res.string.sync_after, settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))
-        CheckRow(Res.string.sync_rename_uploaded, settings.renameUploaded) { choose(settings.copy(renameUploaded = it)) }
-    }
+    CheckRow(Res.string.sync_date_in_name, settings.dateInName) { choose(settings.copy(dateInName = it)) }
+    if (!settings.dateInName) return
+    NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
+    BeforeAfter(settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))
+    CheckRow(Res.string.sync_rename_uploaded, settings.renameUploaded) { choose(settings.copy(renameUploaded = it)) }
 }
 
-/** The word first in the name of screenshots: in Settings it stands with the other choices about them. */
+/** The user's own text first in the name of screenshots: it stands with the other choices about them. */
 @Composable
 internal fun ScreenshotNameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    NameGroup(
-        settings.screenshotPrefix,
-        head = { CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix, framed = settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) } },
-    ) {
-        Example(Res.string.sync_before, EXAMPLE_NAME)
-        Example(Res.string.sync_after, SyncSettings.SCREENSHOT_PREFIX + EXAMPLE_NAME)
-        CheckRow(Res.string.sync_rename_screenshots, settings.renameScreenshots) { choose(settings.copy(renameScreenshots = it)) }
+    CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) }
+    if (!settings.screenshotPrefix) return
+    var text by remember { mutableStateOf(settings.screenshotText) }
+    Stack(Modifier.headingPart()) {
+        FieldLabel(Res.string.sync_screenshot_text)
+        LoginField(
+            value = text,
+            onValueChange = {
+                text = it
+                choose(settings.copy(screenshotText = it))
+            },
+            label = Res.string.sync_screenshot_text,
+            enabled = true,
+            keyboardType = KeyboardType.Text,
+        )
     }
+    BeforeAfter(settings.screenshotStart + EXAMPLE_NAME)
+    CheckRow(Res.string.sync_rename_screenshots, settings.renameScreenshots) { choose(settings.copy(renameScreenshots = it)) }
 }
 
-/** A choice about names and, when it is on, what it does: all in one brown frame, so that they are seen to belong together. */
+/** How a name is before and after the change. */
 @Composable
-private fun NameGroup(on: Boolean, head: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().then(if (on) Modifier.border(1.dp, PhotoPackColors.Brown, RoundedCornerShape(22.dp)).padding(bottom = 12.dp) else if (LocalEvenRoom.current) Modifier.rowPart() else Modifier),
-) {
-    head()
-    if (on) {
-        CompositionLocalProvider(LocalTickInset provides 0.dp) {
-            Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-        }
-    }
-}
+private fun BeforeAfter(after: String) = Text(
+    "${stringResource(Res.string.sync_before)} $EXAMPLE_NAME\n${stringResource(Res.string.sync_after)} $after",
+    color = PhotoPackColors.Brown,
+    modifier = TextSides,
+)
 
 @Composable
 internal fun LiveChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     CheckRow(Res.string.sync_keep_live, settings.keepLive) { choose(settings.copy(keepLive = it)) }
-}
-
-/** Whether videos are uploaded, and whether they wait for Wi-Fi. */
-@Composable
-internal fun VideoChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    CheckRow(Res.string.sync_videos, settings.videos) { choose(settings.copy(videos = it)) }
-    CheckRow(Res.string.sync_videos_wifi, settings.videosOnlyWifi, enabled = settings.videos) { choose(settings.copy(videosOnlyWifi = it)) }
 }
 
 private const val EXAMPLE_NAME = "IMG_0042.jpg"
@@ -380,35 +387,59 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
     }
 }
 
-@Composable
-private fun Example(label: StringResource, name: String) = Stack(Modifier.headingPart()) {
-    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
-    Text(name, color = PhotoPackColors.Brown, modifier = TextSides)
-}
-
 /** What happens to a photo whose name is taken on the server by another file. */
 @Composable
 internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = Stack(Modifier.headingPart()) {
     Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
     listOf(
         ConflictPolicy.Ask to Res.string.sync_conflicts_ask,
+        ConflictPolicy.Auto to Res.string.conflict_auto,
         ConflictPolicy.KeepBoth to Res.string.conflict_keep_both,
         ConflictPolicy.KeepNewest to Res.string.conflict_keep_newest,
+        ConflictPolicy.KeepBest to Res.string.conflict_keep_best,
+        ConflictPolicy.Overwrite to Res.string.conflict_overwrite,
         ConflictPolicy.Ignore to Res.string.conflict_ignore,
     ).forEach { (policy, label) ->
         CheckRow(label, settings.onConflict == policy) { choose(settings.copy(onConflict = policy)) }
     }
 }
 
-/** Whether uploaded photos are removed from the phone, which ones, and how much stays (requirement R20). */
+/** Whether uploaded photos are removed from the phone at once (requirement R20). */
 @Composable
 internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    val hasLivePhotos = library.hasLivePhotos
-    CheckRow(Res.string.sync_remove, settings.remove) { choose(settings.copy(remove = it)) }
-    if (settings.remove) {
-        AllOrNew(Res.string.sync_remove_scope, settings.removeOnlyNew) { choose(settings.copy(removeOnlyNew = it)) }
-    }
+    YesOrNo(Res.string.sync_remove, settings.remove) { choose(settings.copy(remove = it)) }
+    if (settings.remove) RemoveDetails(library, settings, choose)
+}
+
+/** How much of what is uploaded stays on the phone (requirement R20). */
+@Composable
+internal fun RemoveLimits(library: PhotoLibrary, settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     CheckRow(Res.string.sync_remove_limits, settings.useLimits) { choose(settings.copy(useLimits = it)) }
+    if (!settings.useLimits) return
+    // The maximums come when the square is ticked.
+    val notSet = stringResource(Res.string.sync_not_set)
+    val days = stringResource(Res.string.sync_days, 0)
+    val oneDay = stringResource(Res.string.sync_one_day)
+    LimitChoice(Res.string.sync_limit_days, DAYS, settings.maxDays, { if (it == 0) notSet else if (it == 1) oneDay else days.replace("0", it.toString()) }) {
+        choose(settings.copy(maxDays = it, useLimits = true))
+    }
+    LimitChoice(Res.string.sync_limit_images, IMAGES, settings.maxCount, { if (it == 0) notSet else it.toString() }) {
+        choose(settings.copy(maxCount = it, useLimits = true))
+    }
+    LimitChoice(Res.string.sync_limit_videos, VIDEOS, settings.maxVideos, { if (it == 0) notSet else it.toString() }) {
+        choose(settings.copy(maxVideos = it, useLimits = true))
+    }
+    LimitChoice(Res.string.sync_limit_storage, GIGABYTES, settings.maxGigabytes, { if (it == 0) notSet else "$it GB" }) {
+        choose(settings.copy(maxGigabytes = it, useLimits = true))
+    }
+    // The setup has both on one page: it is asked once.
+    if (!settings.remove) RemoveDetails(library, settings, choose)
+}
+
+/** Which photos may be removed, and the leave to do it without asking. */
+@Composable
+private fun RemoveDetails(library: PhotoLibrary, settings: SyncSettings, choose: (SyncSettings) -> Unit) {
+    AllOrNew(Res.string.sync_remove_scope, settings.removeOnlyNew) { choose(settings.copy(removeOnlyNew = it)) }
     // The permission is given in the Settings of the phone, so it is read again while this is open.
     var granted by remember { mutableStateOf(library.mayDeleteWithoutAsking()) }
     LaunchedEffect(library) {
@@ -422,30 +453,10 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
             Icon(SearchSymbols.CheckCircle, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize))
             Box(Modifier.weight(1f)) { Line(Res.string.sync_delete_silently_granted) }
         }
-    } else if (settings.remove && library.canDeleteWithoutAsking()) {
+    } else if (library.canDeleteWithoutAsking()) {
         PillButton(Res.string.sync_delete_silently, library::askToDeleteWithoutAsking, Modifier.fillMaxWidth())
     }
-    // The maximums come when the square is ticked.
-    if (settings.useLimits) {
-        val notSet = stringResource(Res.string.sync_not_set)
-        val days = stringResource(Res.string.sync_days, 0)
-        val oneDay = stringResource(Res.string.sync_one_day)
-        LimitChoice(Res.string.sync_limit_days, DAYS, settings.maxDays, { if (it == 0) notSet else if (it == 1) oneDay else days.replace("0", it.toString()) }) {
-            choose(settings.copy(maxDays = it, useLimits = true))
-        }
-        LimitChoice(Res.string.sync_limit_images, IMAGES, settings.maxCount, { if (it == 0) notSet else it.toString() }) {
-            choose(settings.copy(maxCount = it, useLimits = true))
-        }
-        LimitChoice(Res.string.sync_limit_videos, VIDEOS, settings.maxVideos, { if (it == 0) notSet else it.toString() }) {
-            choose(settings.copy(maxVideos = it, useLimits = true))
-        }
-        LimitChoice(Res.string.sync_limit_storage, GIGABYTES, settings.maxGigabytes, { if (it == 0) notSet else "$it GB" }) {
-            choose(settings.copy(maxGigabytes = it, useLimits = true))
-        }
-    }
-    if (!settings.remove) return
-    if (!(settings.useLimits && settings.hasLimit)) Line(Res.string.sync_remove_all)
-    if (hasLivePhotos && !settings.keepLive) Line(Res.string.sync_remove_live)
+    if (library.hasLivePhotos && !settings.keepLive) Line(Res.string.sync_remove_live)
 }
 
 // 0 is "Not set", which is no limit.
@@ -510,15 +521,18 @@ internal fun CacheChoice(cache: CacheController) {
     CacheNewestChoice(cache)
 }
 
-/** How many of the newest photos are kept ready. No heading: the value says what it is (the owner, 2026-12-29). */
+/** How many of the newest photos are kept ready. */
 @Composable
 internal fun CacheNewestChoice(cache: CacheController) {
     val settings by cache.settings.collectAsState()
     val scope = rememberCoroutineScope()
     val photos = CacheSettings.NEWEST_CHOICES.associateWith { stringResource(Res.string.recycle_rules_photos, it) }
-    Dropdown(settings.newest, CacheSettings.NEWEST_CHOICES, { photos[it] ?: it.toString() }, {
-        scope.launch { cache.choose(settings.copy(newest = it)) }
-    }, Modifier.fillMaxWidth(0.5f))
+    Stack(Modifier.headingPart()) {
+        FieldLabel(Res.string.settings_cache_newest)
+        Dropdown(settings.newest, CacheSettings.NEWEST_CHOICES, { photos[it] ?: it.toString() }, {
+            scope.launch { cache.choose(settings.copy(newest = it)) }
+        }, Modifier.fillMaxWidth(0.5f))
+    }
 }
 
 /** How much room the pictures kept on the phone may take. */
@@ -538,6 +552,7 @@ internal fun CacheSizeChoice(cache: CacheController) {
         stringResource(Res.string.settings_gigabytes, megabytes / 1024)
     }
     Stack(Modifier.headingPart()) {
+        FieldLabel(Res.string.settings_cache_size)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DropdownField(size(settings.maxMegabytes), open, Modifier.weight(1f)) { open = !open }
             // How many photos that is, by the size of those already kept.
@@ -553,7 +568,7 @@ internal fun CacheSizeChoice(cache: CacheController) {
     }
 }
 
-/** Removes what is uploaded from the phone, now. A row across the page under Settings, a pill as the others on Storage. */
+/** Removes what is uploaded from the phone, now. The dark button last under Settings, and a pill as the others on Storage. */
 @Composable
 internal fun ClearUploaded(sync: SyncController, pill: Boolean = false) {
     val scope = rememberCoroutineScope()
@@ -582,36 +597,22 @@ internal fun ClearUploaded(sync: SyncController, pill: Boolean = false) {
     }
 }
 
-/** Set when the user has wanted to be told of new shared things on this phone. */
-internal const val VIEW_PUSH_KEY = "view.push"
-
 /**
- * What is shown in the app: a tick for every folder the user may read, and whether to be told of new shared things. The
- * same in Settings and in the setup, under the words of each (the owner, 2026-12-30). Every tick is kept at once.
+ * What is shown in the app: a tick for every folder the user may read. The same in Settings and in the setup, under the
+ * words of each (the owner, 2026-12-30). Every tick is kept at once.
  */
 @Composable
-internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Boolean = false, renames: Boolean = false) {
+internal fun ViewChoice(services: AppServices, intro: StringResource, renames: Boolean = false) {
     var view by remember { mutableStateOf<ViewChoices?>(null) }
     var renaming by remember { mutableStateOf<ViewFolder?>(null) }
     val scope = rememberCoroutineScope()
-    val ask = rememberAskNotices()
-    val tell = rememberTellPhone(services)
-    // The phone is told of its address at the next start of the app, once the user has wanted the messages.
-    fun wantMessages() {
-        services.store.write(VIEW_PUSH_KEY, "1")
-        ask()
-    }
-    LaunchedEffect(services) {
-        view = services.api.view()
-        // In the setup the square is ticked from the start, so the phone is asked for leave here.
-        if (askNow && view?.notify == true) wantMessages()
-    }
+    LaunchedEffect(services) { view = services.api.view() }
 
-    fun keep(wanted: ViewChoices, reload: Boolean) {
+    fun keep(wanted: ViewChoices) {
         val before = view
         view = wanted
         scope.launch {
-            if (!services.api.saveView(wanted)) view = before else if (reload) services.library.reload()
+            if (!services.api.saveView(wanted)) view = before else services.library.reload()
         }
     }
 
@@ -623,7 +624,7 @@ internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Bo
                 Row(
                     Modifier.rowPart().weight(1f).heightIn(min = PillHeight)
                         .toggleable(folder.shown, role = Role.Checkbox) { on ->
-                            keep(kept.copy(folders = kept.folders.map { if (it.id == folder.id) it.copy(shown = on) else it }), reload = true)
+                            keep(kept.copy(folders = kept.folders.map { if (it.id == folder.id) it.copy(shown = on) else it }))
                         }
                         .padding(start = TextInset, end = if (renames) 12.dp else TextInset),
                     verticalAlignment = Alignment.CenterVertically,
@@ -644,13 +645,6 @@ internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Bo
                 renaming = null
                 scope.launch { services.api.view()?.let { view = it } }
             })
-        }
-    }
-    CheckRow(Res.string.view_notify, kept.notify, framed = true) { on ->
-        keep(kept.copy(notify = on), reload = false)
-        if (on) {
-            wantMessages()
-            scope.launch { services.api.notifications()?.let { tell(it.android) {} } }
         }
     }
 }
