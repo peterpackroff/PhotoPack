@@ -198,8 +198,21 @@ func (s *Server) peopleList(w http.ResponseWriter, r *http.Request, u access.Use
 	filter := r.URL.Query().Get("filter")
 	switch filter {
 	case "", "all", "named", "unnamed":
+	case "names":
+		// Every name, also those that no face has now: what there is to choose from when a name is typed.
+		names, err := s.deps.People.Names(r.Context(), readable)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list people")
+			return
+		}
+		out := make([]personJSON, len(names))
+		for i, p := range names {
+			out[i] = toPersonJSON(p)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"items": out, "total": len(out)})
+		return
 	default:
-		writeError(w, http.StatusBadRequest, "filter must be all, named or unnamed")
+		writeError(w, http.StatusBadRequest, "filter must be all, named, unnamed or names")
 		return
 	}
 	limit, ok := intParam(w, r, "limit", 100, 1, 500)
@@ -441,6 +454,8 @@ type trainingJSON struct {
 	Suggestions []suggestionJSON `json:"suggestions"`
 	// PhotoID is the photo of the first face, so that the user can point at the right face on the whole picture.
 	PhotoID string `json:"photo_id"`
+	// PhotoIDs are the photos of the faces, in the same order.
+	PhotoIDs []string `json:"photo_ids"`
 }
 
 func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
@@ -469,10 +484,14 @@ func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, u access.U
 		if t.FaceIDs == nil {
 			t.FaceIDs = []string{}
 		}
-		if len(t.FaceIDs) > 0 {
-			if face, err := s.deps.People.VisibleFace(r.Context(), readable, t.FaceIDs[0]); err == nil {
-				t.PhotoID = face.PhotoID
+		t.PhotoIDs = make([]string, len(t.FaceIDs))
+		for j, id := range t.FaceIDs {
+			if face, err := s.deps.People.VisibleFace(r.Context(), readable, id); err == nil {
+				t.PhotoIDs[j] = face.PhotoID
 			}
+		}
+		if len(t.PhotoIDs) > 0 {
+			t.PhotoID = t.PhotoIDs[0]
 		}
 		for _, sg := range it.Suggest {
 			t.Suggestions = append(t.Suggestions, suggestionJSON{PersonID: sg.PersonID, Name: sg.Name, Similarity: float64(sg.Similarity), CoverFace: sg.CoverFace})
@@ -484,12 +503,13 @@ func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, u access.U
 
 func (s *Server) personName(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
 	var req struct {
-		Name string `json:"name"`
+		Name  string   `json:"name"`
+		Faces []string `json:"faces"` // the faces that the user was shown
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	res, err := s.deps.People.Name(r.Context(), readable, u.ID, r.PathValue("id"), req.Name)
+	res, err := s.deps.People.Name(r.Context(), readable, u.ID, r.PathValue("id"), req.Name, req.Faces...)
 	if err != nil {
 		peopleError(w, err)
 		return
@@ -503,7 +523,8 @@ func (s *Server) personName(w http.ResponseWriter, r *http.Request, u access.Use
 
 func (s *Server) personMerge(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
 	var req struct {
-		Into string `json:"into"`
+		Into  string   `json:"into"`
+		Faces []string `json:"faces"` // the faces that the user was shown
 	}
 	if !decodeJSON(w, r, &req) || req.Into == "" {
 		if req.Into == "" {
@@ -511,7 +532,7 @@ func (s *Server) personMerge(w http.ResponseWriter, r *http.Request, u access.Us
 		}
 		return
 	}
-	if err := s.deps.People.Merge(r.Context(), readable, u.ID, r.PathValue("id"), req.Into); err != nil {
+	if err := s.deps.People.Merge(r.Context(), readable, u.ID, r.PathValue("id"), req.Into, req.Faces...); err != nil {
 		peopleError(w, err)
 		return
 	}

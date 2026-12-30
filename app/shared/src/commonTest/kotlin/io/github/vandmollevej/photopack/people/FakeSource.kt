@@ -104,14 +104,14 @@ internal class FakeSource : PeopleSource {
         return trainingReply?.invoke() ?: PeopleResult.Ok(queue.take(limit))
     }
 
-    override suspend fun name(groupId: String, name: String): PeopleResult<NameResult> {
+    override suspend fun name(groupId: String, name: String, faces: List<String>): PeopleResult<NameResult> {
         calls += "name:$groupId:$name"
         val reply = nameReply(groupId, name)
         if (reply is PeopleResult.Ok) queue.removeAll { it.personId == groupId }
         return reply
     }
 
-    override suspend fun merge(groupId: String, intoId: String): PeopleResult<Unit> {
+    override suspend fun merge(groupId: String, intoId: String, faces: List<String>): PeopleResult<Unit> {
         calls += "merge:$groupId:$intoId"
         gate?.await()
         val reply = answerReply()

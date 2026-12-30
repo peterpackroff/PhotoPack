@@ -95,6 +95,13 @@ CREATE TABLE IF NOT EXISTS preferences(
   user TEXT PRIMARY KEY,
   min_photos INTEGER NOT NULL
 );
+-- The photos that a name has been on, so that a name without faces is only seen by those who could see it.
+CREATE TABLE IF NOT EXISTS name_places(
+  person_id TEXT NOT NULL,
+  folder_id TEXT NOT NULL,
+  photo_id TEXT NOT NULL,
+  PRIMARY KEY(person_id, photo_id)
+);
 -- The groups of people that users make. Nothing but their owner changes them: not a new version, and not wiping the faces.
 CREATE TABLE IF NOT EXISTS groups_of_people(
   id TEXT PRIMARY KEY,
@@ -122,7 +129,8 @@ CREATE TABLE IF NOT EXISTS decisions(
 
 // DB is the database of faces.
 type DB struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
 }
 
 // Open opens (and creates) the database file at path.
@@ -153,7 +161,7 @@ func Open(path string) (*DB, error) {
 			return nil, fmt.Errorf("update schema: %w", err)
 		}
 	}
-	return &DB{db: db}, nil
+	return &DB{db: db, path: path}, nil
 }
 
 // Close closes the database.

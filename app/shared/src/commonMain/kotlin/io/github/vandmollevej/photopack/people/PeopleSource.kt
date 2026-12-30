@@ -47,9 +47,9 @@ interface PeopleSource {
 
     suspend fun training(limit: Int): PeopleResult<List<TrainingItem>>
 
-    suspend fun name(groupId: String, name: String): PeopleResult<NameResult>
+    suspend fun name(groupId: String, name: String, faces: List<String> = emptyList()): PeopleResult<NameResult>
 
-    suspend fun merge(groupId: String, intoId: String): PeopleResult<Unit>
+    suspend fun merge(groupId: String, intoId: String, faces: List<String> = emptyList()): PeopleResult<Unit>
 
     suspend fun reject(groupId: String, notPersonId: String): PeopleResult<Unit>
 
@@ -93,9 +93,9 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
 
     override suspend fun training(limit: Int) = api.trainingNext(limit)
 
-    override suspend fun name(groupId: String, name: String) = api.nameGroup(groupId, name)
+    override suspend fun name(groupId: String, name: String, faces: List<String>) = api.nameGroup(groupId, name, faces)
 
-    override suspend fun merge(groupId: String, intoId: String) = api.mergeGroup(groupId, intoId)
+    override suspend fun merge(groupId: String, intoId: String, faces: List<String>) = api.mergeGroup(groupId, intoId, faces)
 
     override suspend fun reject(groupId: String, notPersonId: String) = api.rejectGroup(groupId, notPersonId)
 

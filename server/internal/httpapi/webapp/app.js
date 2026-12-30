@@ -2264,7 +2264,7 @@ async function showTraining() {
   const show = (content) => box(t('Face training'), leaveOver, [], content);
   if (!item) { show(h('div.center', null, h('p', null, t('Nothing is left to ask about.')))); return; }
   const name = field(t('Name'));
-  const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value }); await showTraining(); };
+  const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await showTraining(); };
   // While a name is typed, the known names that match it stand over the field instead of the suggestions.
   const known = h('div.people-list');
   known.style.cssText = 'display:none;flex:none;min-height:0;width:100%;max-width:420px';
@@ -2278,11 +2278,35 @@ async function showTraining() {
   };
   name.oninput = match;
   name.onkeydown = (e) => { if (e.key === 'Enter') act(() => save(name.value.trim()))(); };
+  // The face that is shown large (the one tapped among the small ones, else the leftmost) and the faces that get the name.
+  const sample = h('div.sample');
+  const photos = item.photo_ids || [];
+  let shown = item.face_ids[0];
+  const drawSample = () => {
+    const at = item.face_ids.indexOf(shown);
+    const photo = photos[at] || (at === 0 ? item.photo_id : '');
+    const chosen = shown;
+    sample.replaceChildren(
+      // A tap on the large face opens the whole photo, to point at or draw around the right face.
+      h('button.big', photo ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: photo, name: '' }, async (tag) => { if (tag.face_id !== chosen) await api('POST', 'faces/' + chosen + '/unassign'); await showTraining(); })) } : {}, h('span.ph', null, facePic(chosen))),
+      item.face_ids.length > 1 ? h('div.small', null, item.face_ids.map((id) => h('div.one' + (id === shown ? '.on' : ''), null,
+        h('button.face', { onclick: () => { shown = id; drawSample(); } }, h('span.ph', null, facePic(id))),
+        h('button.x', { title: t('Not the same person: take this face out'), ariaLabel: t('Not the same person: take this face out'), onclick: act(() => takeOut(id)) }, svg('close', 12))))) : '');
+  };
+  // No other face takes the place of one that is taken out: the name is given to what is left.
+  const takeOut = async (id) => {
+    await api('POST', 'faces/' + id + '/unassign');
+    const at = item.face_ids.indexOf(id);
+    item.face_ids.splice(at, 1);
+    photos.splice(at, 1);
+    if (!item.face_ids.length) { await showTraining(); return; }
+    if (at === 0) item.photo_id = photos[0] || '';
+    if (id === shown) shown = item.face_ids[0];
+    drawSample();
+  };
+  drawSample();
   show(h('div.center', null,
-    h('div.faces', null, item.face_ids.map((id, i) => h('button.face', i === 0 && item.photo_id
-      // The first face opens the whole photo, to point at or draw around the right face; the others are taken out.
-      ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: item.photo_id, name: '' }, async (tag) => { if (tag.face_id !== id) await api('POST', 'faces/' + id + '/unassign'); await showTraining(); })) }
-      : { title: t('Not the same person: take this face out'), onclick: act(async () => { await api('POST', 'faces/' + id + '/unassign'); await showTraining(); }) }, h('span.ph', null, facePic(id))))),
+    sample,
     item.suggestions.length ? h('div.sugs', null, item.suggestions.map((s) => h('div.sug', null,
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
       h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
@@ -2292,7 +2316,7 @@ async function showTraining() {
       btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
     h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
-  people = (await api('GET', 'people?limit=500')).items.filter((x) => x.name);
+  people = (await api('GET', 'people?filter=names')).items;
   match();
 }
 
@@ -3314,7 +3338,7 @@ async function peopleOnPhoto(p, added) {
   holdPlace(img, p);
   picture(thumb(p.id, 'large')).then((u) => { img.onload = null; img.src = u; img.classList.remove('wait'); }).catch((e) => say(e.message));
   await load();
-  const people = await api('GET', 'people?limit=500');
+  const people = await api('GET', 'people?filter=names');
   known.replaceChildren(...people.items.filter((x) => x.name).map((x) => h('button.person-row', { onclick: act(() => add(x.name)) }, h('span.ph', null, facePic(x.cover_face_id)), h('span.chip', null, x.name))));
   match();
   // The window in its full height: the large picture, the names in a list that rolls, the name field at the bottom.

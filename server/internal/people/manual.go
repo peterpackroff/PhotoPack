@@ -2,12 +2,7 @@ package people
 
 import (
 	"context"
-	"database/sql"
-	"errors"
-	"strings"
 	"time"
-
-	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
 // StateManual is a person that a user put on a photo by hand, where no face was found. It is stored as a face, so that
@@ -97,15 +92,8 @@ func (s *Service) TagPerson(ctx context.Context, readable []string, user string,
 	if err := s.ensureIndex(ctx); err != nil {
 		return Tag{}, err
 	}
-	in, args := inList(readable)
-	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	args = append(append([]any{scope, strings.ToLower(name)}, args...), hiddenArgs...)
-	var person string
-	err = s.db.db.QueryRowContext(ctx, `
-SELECT p.id FROM people p WHERE p.scope = ? AND LOWER(p.name) = ?
-  AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+`)
-ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&person)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	person, err := s.findNamed(ctx, readable, scope, name, "", true)
+	if err != nil {
 		return Tag{}, err
 	}
 
@@ -147,6 +135,9 @@ SELECT ?, id FROM people WHERE id = ? AND name IS NOT NULL`, face.ID, face.Perso
 	if err := deleteEmptyPeople(ctx, tx); err != nil {
 		return Tag{}, err
 	}
+	if err := rememberPlaces(ctx, tx, person); err != nil {
+		return Tag{}, err
+	}
 	if err := s.db.log(ctx, tx, user, "tag", tag.FaceID, person, ""); err != nil {
 		return Tag{}, err
 	}
@@ -154,11 +145,6 @@ SELECT ?, id FROM people WHERE id = ? AND name IS NOT NULL`, face.ID, face.Perso
 		return Tag{}, err
 	}
 	s.ix.built = false
-	if r.FaceID != "" {
-		if err := s.learnLocked(ctx, scope); err != nil {
-			return tag, err
-		}
-	}
 	return tag, nil
 }
 

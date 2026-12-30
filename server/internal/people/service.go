@@ -7,8 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
-	"fmt"
-	"log"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,11 +44,6 @@ type Service struct {
 	now   func() time.Time
 
 	cropDir string // where the small pictures of the faces are kept ("" when they are not)
-
-	// LearnInBackground lets a name or a merge be answered before the groups that look like that person are joined with
-	// it, so that the next face is shown at once. Set it before the service is used.
-	LearnInBackground bool
-	learning          sync.WaitGroup
 }
 
 // NewService creates the service on a database.
@@ -327,8 +320,9 @@ func (s *Service) Forget(ctx context.Context, photoIDs []string) error {
 	return nil
 }
 
-// Consolidate joins groups of faces that are alike, so one person does not stay in many groups. Two groups become one when
-// they are alike enough (mergeThreshold), unless they are two named people, or a user has said that they are not the same.
+// Consolidate joins groups of faces that are alike, so one person does not stay in many groups. Two groups without a name
+// become one when they are alike enough (mergeThreshold), unless a user has said that they are not the same. A named
+// person is left alone: only a user puts faces in one.
 // It looks at the groups that changed since the last time only.
 func (s *Service) Consolidate(ctx context.Context) error {
 	s.mu.Lock()
@@ -347,13 +341,13 @@ func (s *Service) Consolidate(ctx context.Context) error {
 		}
 		delete(s.dirty, id)
 		g := s.ix.profiles[id]
-		if g == nil || g.confirmed+g.auto == 0 {
+		if g == nil || g.named || g.confirmed+g.auto == 0 {
 			continue
 		}
 		var bestID string
 		var best float32 = mergeThreshold
 		for pid, p := range s.ix.byScope[g.scope] {
-			if pid == id || p.confirmed+p.auto == 0 || (g.named && p.named) {
+			if pid == id || p.named || p.confirmed+p.auto == 0 {
 				continue
 			}
 			if sc := facecv.Similarity(&g.mean, &p.mean); sc >= best {
@@ -365,8 +359,8 @@ func (s *Service) Consolidate(ctx context.Context) error {
 		}
 		p := s.ix.profiles[bestID]
 		from, into := g, p
-		// A group with a name is kept; of two groups without names the bigger is kept.
-		if g.named || (!p.named && g.confirmed+g.auto > p.confirmed+p.auto) {
+		// Of the two groups the bigger is kept.
+		if g.confirmed+g.auto > p.confirmed+p.auto {
 			from, into = p, g
 		}
 		rejected, err := s.pairRejected(ctx, from.id, into.id)
@@ -728,7 +722,8 @@ type TrainingItem struct {
 	Suggest  []Suggestion
 }
 
-const sampleFaces = 5
+// sampleFaces is how many faces of a group are shown at a time. A name is given to the shown faces only.
+const sampleFaces = 4
 
 // skipFor is how long a group that was skipped is left alone.
 const skipFor = 24 * time.Hour
@@ -896,15 +891,60 @@ func (s *Service) confirmSample(ctx context.Context, tx execer, readable []strin
 
 // NameResult says what naming a person did.
 type NameResult struct {
-	PersonID   string // the person that now has the name: the one asked for, or the one that it was joined with
-	MergedInto string // set when a person with that name already existed and the two became one
+	PersonID   string // the person that now has the name
+	MergedInto string // set when a person with that name already existed and the faces went to that one
 }
 
-// Name gives a person (or a group of faces) a name. When another person that the user can see already has the same
-// name (capital letters do not count), the two become one. Every face that was shown to the user is confirmed, and the
-// groups that look like the named person are joined with it.
-func (s *Service) Name(ctx context.Context, readable []string, user, personID, name string) (NameResult, error) {
-	// An answer is carried through also when the app goes away before the server is done learning from it.
+// shownFaces is the faces of a group that a user's answer is about: those that the app says it showed, or, when it does
+// not say, the ones that the server shows. Nothing that the user has not seen is in it.
+func (s *Service) shownFaces(ctx context.Context, readable []string, user, groupID string, faces []string) ([]string, error) {
+	if len(faces) == 0 {
+		front, err := s.FrontOnly(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		return s.sampleOf(ctx, readable, groupID, sampleFaces, front)
+	}
+	if len(faces) > sampleFaces {
+		faces = faces[:sampleFaces]
+	}
+	var out []string
+	for _, id := range faces {
+		f, err := s.VisibleFace(ctx, readable, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if f.PersonID == groupID {
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return nil, ErrNotFound
+	}
+	return out, nil
+}
+
+// moveFaces puts the shown faces in a person, as what the user has said.
+func moveFaces(ctx context.Context, x execer, faces []string, into string) error {
+	for _, id := range faces {
+		if _, err := x.ExecContext(ctx, `DELETE FROM rejections WHERE face_id = ? AND person_id = ?`, id, into); err != nil {
+			return err
+		}
+		if _, err := x.ExecContext(ctx, `UPDATE faces SET person_id = ?, state = ? WHERE id = ?`, into, StateConfirmed, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Name gives a name. A person that has a name already is renamed, with every face. Of a group without a name only the
+// shown faces (faces; see shownFaces) get the name: the others stay in the group and are asked about later. When a person
+// that the user can see already has the name (capital letters do not count), the faces go to that one.
+func (s *Service) Name(ctx context.Context, readable []string, user, personID, name string, faces ...string) (NameResult, error) {
+	// An answer is carried through also when the app goes away before the server is done with it.
 	ctx = context.WithoutCancel(ctx)
 	clean, err := cleanName(name)
 	if err != nil {
@@ -919,17 +959,14 @@ func (s *Service) Name(ctx context.Context, readable []string, user, personID, n
 	if err := s.ensureIndex(ctx); err != nil {
 		return NameResult{}, err
 	}
-
-	// Is there a person with this name that the user can see, in the same scope?
-	in, args := inList(readable)
-	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	args = append(append([]any{p.Scope, strings.ToLower(clean), personID}, args...), hiddenArgs...)
-	var other string
-	err = s.db.db.QueryRowContext(ctx, `
-SELECT p.id FROM people p WHERE p.ignored = 0 AND p.scope = ? AND LOWER(p.name) = ? AND p.id != ?
-  AND EXISTS (SELECT 1 FROM faces f WHERE f.person_id = p.id AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+hidden+`)
-ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&other)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var shown []string
+	if p.Name == "" {
+		if shown, err = s.shownFaces(ctx, readable, user, personID, faces); err != nil {
+			return NameResult{}, err
+		}
+	}
+	other, err := s.findNamed(ctx, readable, p.Scope, clean, personID, false)
+	if err != nil {
 		return NameResult{}, err
 	}
 
@@ -938,44 +975,64 @@ ORDER BY p.created_at, p.id LIMIT 1`, args...).Scan(&other)
 		return NameResult{}, err
 	}
 	defer tx.Rollback()
-	if err := s.confirmSample(ctx, tx, readable, personID); err != nil {
-		return NameResult{}, err
+	target := personID
+	if other != "" {
+		target = other
 	}
-	res := NameResult{PersonID: personID}
-	if other == "" {
-		if _, err := tx.ExecContext(ctx, `UPDATE people SET name = ? WHERE id = ?`, clean, personID); err != nil {
-			return NameResult{}, err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE group_members SET name = ? WHERE person_id = ?`, clean, personID); err != nil {
-			return NameResult{}, err
+	res := NameResult{PersonID: target, MergedInto: other}
+	if p.Name != "" {
+		if other != "" {
+			if err := mergeTx(ctx, tx, personID, other); err != nil {
+				return NameResult{}, err
+			}
 		}
 	} else {
-		if err := mergeTx(ctx, tx, personID, other); err != nil {
+		if other == "" {
+			// When faces stay behind, the name goes to a new person that only the shown faces are put in.
+			var all int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces WHERE person_id = ? AND state != ?`, personID, StateIgnored).Scan(&all); err != nil {
+				return NameResult{}, err
+			}
+			if all > len(shown) {
+				target = newID()
+				res.PersonID = target
+				if _, err := tx.ExecContext(ctx, `INSERT INTO people(id, scope, created_at) VALUES(?, ?, ?)`, target, p.Scope, s.now().Unix()); err != nil {
+					return NameResult{}, err
+				}
+			}
+		}
+		if err := moveFaces(ctx, tx, shown, target); err != nil {
 			return NameResult{}, err
 		}
-		res = NameResult{PersonID: other, MergedInto: other}
+		if err := deleteEmptyPeople(ctx, tx); err != nil {
+			return NameResult{}, err
+		}
 	}
-	if err := s.db.log(ctx, tx, user, "name", "", res.PersonID, ""); err != nil {
+	if other == "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE people SET name = ? WHERE id = ?`, clean, target); err != nil {
+			return NameResult{}, err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE group_members SET name = ? WHERE person_id = ?`, clean, target); err != nil {
+			return NameResult{}, err
+		}
+	}
+	if err := rememberPlaces(ctx, tx, target); err != nil {
+		return NameResult{}, err
+	}
+	if err := s.db.log(ctx, tx, user, "name", "", target, ""); err != nil {
 		return NameResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		s.ix.built = false
 		return NameResult{}, err
 	}
-	// The profiles of the two are made again from what the user confirmed.
-	s.refreshLocked(ctx, personID, res.PersonID)
-	if s.LearnInBackground {
-		s.learnLater(p.Scope)
-		return res, nil
-	}
-	if err := s.learnLocked(ctx, p.Scope); err != nil {
-		return res, err
-	}
+	s.refreshLocked(ctx, personID, target)
 	return res, nil
 }
 
-// Merge makes two people one: the faces of from go to into, which keeps its name.
-func (s *Service) Merge(ctx context.Context, readable []string, user, from, into string) error {
+// Merge is the user's yes to "is this that person?". Of a group without a name only the shown faces go to the person; a
+// person that has a name goes there with every face. into keeps its name.
+func (s *Service) Merge(ctx context.Context, readable []string, user, from, into string, faces ...string) error {
 	ctx = context.WithoutCancel(ctx) // as in Name
 	if from == into {
 		return nil
@@ -993,15 +1050,30 @@ func (s *Service) Merge(ctx context.Context, readable []string, user, from, into
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var shown []string
+	if a.Name == "" {
+		if shown, err = s.shownFaces(ctx, readable, user, from, faces); err != nil {
+			return err
+		}
+	}
 	tx, err := s.db.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := s.confirmSample(ctx, tx, readable, from); err != nil {
-		return err
+	if a.Name != "" {
+		if err := mergeTx(ctx, tx, from, into); err != nil {
+			return err
+		}
+	} else {
+		if err := moveFaces(ctx, tx, shown, into); err != nil {
+			return err
+		}
+		if err := deleteEmptyPeople(ctx, tx); err != nil {
+			return err
+		}
 	}
-	if err := mergeTx(ctx, tx, from, into); err != nil {
+	if err := rememberPlaces(ctx, tx, into); err != nil {
 		return err
 	}
 	if err := s.db.log(ctx, tx, user, "merge", "", into, from); err != nil {
@@ -1011,11 +1083,7 @@ func (s *Service) Merge(ctx context.Context, readable []string, user, from, into
 		return err
 	}
 	s.refreshLocked(ctx, from, into)
-	if s.LearnInBackground {
-		s.learnLater(a.Scope)
-		return nil
-	}
-	return s.learnLocked(ctx, a.Scope)
+	return nil
 }
 
 // Reject says that a group of faces is not a named person: none of its faces will be placed in that person again.
@@ -1227,112 +1295,6 @@ func (s *Service) refreshLocked(ctx context.Context, ids ...string) {
 	}
 }
 
-// joining is a group without a name that looks like a named person.
-type joining struct{ group, person string }
-
-// matchesLocked lists the groups without a name that the profiles say are a named person. It must be called with s.mu held.
-func (s *Service) matchesLocked(ctx context.Context, scope string) ([]joining, error) {
-	if err := s.ensureIndex(ctx); err != nil {
-		return nil, err
-	}
-	rejected := map[[2]string]bool{}
-	rows, err := s.db.db.QueryContext(ctx, `
-SELECT DISTINCT f.person_id, r.person_id FROM rejections r JOIN faces f ON f.id = r.face_id
-WHERE f.scope = ? AND f.person_id IS NOT NULL`, scope)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var a, b string
-		if err := rows.Scan(&a, &b); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		rejected[[2]string{a, b}] = true
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	var out []joining
-	for gid, g := range s.ix.byScope[scope] {
-		if g.named || g.confirmed+g.auto == 0 {
-			continue
-		}
-		var bestID string
-		var best float32 = joinThreshold
-		for pid, p := range s.ix.byScope[scope] {
-			if !p.named || p.confirmed == 0 || rejected[[2]string{gid, pid}] {
-				continue
-			}
-			if sc := p.score(&g.mean); sc >= best {
-				bestID, best = pid, sc
-			}
-		}
-		if bestID != "" {
-			out = append(out, joining{gid, bestID})
-		}
-	}
-	return out, nil
-}
-
-func (s *Service) learnLocked(ctx context.Context, scope string) error {
-	matches, err := s.matchesLocked(ctx, scope)
-	if err != nil {
-		return err
-	}
-	for _, m := range matches {
-		if err := s.mergeInto(ctx, m.group, m.person); err != nil {
-			return fmt.Errorf("learning from the answers: %w", err)
-		}
-	}
-	return nil
-}
-
-// learnLater learns from an answer after it has been given. The lock is let go between the groups, so that the user's
-// next request does not wait for all of them.
-func (s *Service) learnLater(scope string) {
-	s.learning.Add(1)
-	go func() {
-		defer s.learning.Done()
-		ctx := context.Background()
-		s.mu.Lock()
-		matches, err := s.matchesLocked(ctx, scope)
-		s.mu.Unlock()
-		for _, m := range matches {
-			if err != nil {
-				break
-			}
-			err = s.joinIfStill(ctx, m)
-		}
-		if err != nil {
-			log.Printf("faces: learning from the answers: %v", err)
-		}
-	}()
-}
-
-// joinIfStill joins one group with a person, unless another answer has changed one of them in the meantime.
-func (s *Service) joinIfStill(ctx context.Context, m joining) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.ensureIndex(ctx); err != nil {
-		return err
-	}
-	g, p := s.ix.profiles[m.group], s.ix.profiles[m.person]
-	if g == nil || p == nil || g.named || !p.named || p.confirmed == 0 || g.confirmed+g.auto == 0 || p.score(&g.mean) < joinThreshold {
-		return nil
-	}
-	rejected, err := s.pairRejected(ctx, m.group, m.person)
-	if err != nil || rejected {
-		return err
-	}
-	return s.mergeInto(ctx, m.group, m.person)
-}
-
-// WaitLearning returns when the learning that runs after the answers is done.
-func (s *Service) WaitLearning() { s.learning.Wait() }
-
 // IgnorePerson hides a person or a group for good: it is never asked about and never listed. Its faces stay together, so
 // that new photos of the same face join it and are not asked about either.
 func (s *Service) IgnorePerson(ctx context.Context, readable []string, user, personID string) error {
@@ -1431,6 +1393,9 @@ func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, p
 	if err := deleteEmptyPeople(ctx, tx); err != nil {
 		return err
 	}
+	if err := rememberPlaces(ctx, tx, personID); err != nil {
+		return err
+	}
 	if err := s.db.log(ctx, tx, user, "yes", faceID, personID, ""); err != nil {
 		return err
 	}
@@ -1438,7 +1403,7 @@ func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, p
 		return err
 	}
 	s.ix.built = false
-	return s.learnLocked(ctx, scope)
+	return nil
 }
 
 // ResetChoices takes back what this user has said: names, yes and no, and ignored faces and persons. What other users have

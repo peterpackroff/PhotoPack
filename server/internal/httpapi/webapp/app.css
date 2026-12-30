@@ -269,3 +269,10 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 .card:has(.field,.sfield,.btn)>:is(h3,span,label,p,small,.textlink),.dlg:has(.field)>:is(h3,span,label,p,b,strong,small),.cmd{padding-left:22px;padding-right:22px}
 /* "Ignore person forever" never rides up with the keyboard of a phone, where it would be hit instead of Save. */
 @media (pointer:coarse){.center:has(input.field:focus) .ignore{visibility:hidden}}
+/* Face training: the large face, and the small faces that get the name in front of its lower part (the app's measures). */
+.sample{display:flex;flex-direction:column;align-items:center;width:100%;flex:none}
+.sample button{background:none;border:0;padding:0}
+.sample .big{width:70%;max-width:294px}.sample .big .ph{display:block;width:100%;aspect-ratio:1;border-radius:50%}
+.sample .small{display:flex;gap:4px;margin-top:-70px;position:relative}
+.sample .one{position:relative;width:76px;height:76px}.sample .one .face{width:100%;height:100%}.sample .one .face .ph{display:block;width:76px;height:76px;border:3px solid #FFFFFF;border-radius:50%}.sample .one.on .face .ph{border-color:#0255C9}
+.sample .one .x{position:absolute;top:0;right:0;width:24px;height:24px;border-radius:50%;border:1px solid #E0D0C0;background:#F9F2E6;display:flex;align-items:center;justify-content:center}

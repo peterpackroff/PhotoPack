@@ -58,6 +58,8 @@ data class TrainingItem(
     val suggestions: List<NameSuggestion>,
     /** The photo of the first face; null when the server does not say. */
     val photoId: String? = null,
+    /** The photos of the faces, in the same order; empty when the server does not say. */
+    val photoIds: List<String> = emptyList(),
 )
 
 /** One face of a person, as the user sees it. [confirmed] means that a user has said that the face is this person. */
@@ -145,6 +147,7 @@ private fun parseTraining(e: JsonElement): TrainingItem? {
         photos = o["photos"].asInt() ?: 0,
         suggestions = suggestions,
         photoId = o["photo_id"].asText()?.ifEmpty { null },
+        photoIds = o["photo_ids"].asIds(),
     )
 }
 
@@ -248,23 +251,38 @@ suspend fun PhotoPackApi.trainingNext(limit: Int = 5): PeopleResult<List<Trainin
         ((e as? JsonObject)?.get("items") as? JsonArray)?.mapNotNull(::parseTraining)
     }
 
-/** Gives a group of faces (or a person) a name. When a person with that name exists, the two become one. */
-suspend fun PhotoPackApi.nameGroup(personId: String, name: String): PeopleResult<NameResult> =
+/** Every name that is kept, also those that no face has now: what there is to choose from when a name is typed. */
+suspend fun PhotoPackApi.peopleNames(): PeopleResult<List<Person>> =
+    peopleCall(HttpMethod.Get, "/people", listOf("filter" to "names")) { e ->
+        ((e as? JsonObject)?.get("items") as? JsonArray)?.mapNotNull(::parsePerson)
+    }
+
+/**
+ * Gives a person a name. Of a group of faces only [faces], the ones that were shown, get it. When a person with that name
+ * exists, they go to that one.
+ */
+suspend fun PhotoPackApi.nameGroup(personId: String, name: String, faces: List<String> = emptyList()): PeopleResult<NameResult> =
     peopleCall(
         HttpMethod.Post,
         "/people/${personId.encodeURLPathPart()}/name",
-        body = buildJsonObject { put("name", JsonPrimitive(name)) },
+        body = buildJsonObject {
+            put("name", JsonPrimitive(name))
+            if (faces.isNotEmpty()) put("faces", JsonArray(faces.map(::JsonPrimitive)))
+        },
     ) { e ->
         val o = e as? JsonObject ?: return@peopleCall null
         NameResult(o["person_id"].asText() ?: return@peopleCall null, o["merged_into"].asText())
     }
 
-/** Says that a group of faces is the same person as [intoId]. */
-suspend fun PhotoPackApi.mergeGroup(personId: String, intoId: String): PeopleResult<Unit> =
+/** Says that the shown [faces] of a group are the same person as [intoId]. */
+suspend fun PhotoPackApi.mergeGroup(personId: String, intoId: String, faces: List<String> = emptyList()): PeopleResult<Unit> =
     peopleCall(
         HttpMethod.Post,
         "/people/${personId.encodeURLPathPart()}/merge",
-        body = buildJsonObject { put("into", JsonPrimitive(intoId)) },
+        body = buildJsonObject {
+            put("into", JsonPrimitive(intoId))
+            if (faces.isNotEmpty()) put("faces", JsonArray(faces.map(::JsonPrimitive)))
+        },
     ) { }
 
 /** Says that a group of faces is not [notPersonId]. */

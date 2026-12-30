@@ -214,12 +214,12 @@ func (ix *index) reload(ctx context.Context, d *DB, id string) error {
 	return nil
 }
 
-// best finds the person in a scope that a face is most like, leaving out the people that are not allowed (the user has
-// said that the face is not that person).
+// best finds the group without a name in a scope that a face is most like, leaving out the groups that are not allowed
+// (the user has said that the face is not in it). A named person is never found: only a user puts a face in one.
 func (ix *index) best(scope string, e *vec, not map[string]bool) (id string, score float32) {
 	score = -2
 	for pid, p := range ix.byScope[scope] {
-		if not[pid] || (p.confirmed == 0 && p.auto == 0) {
+		if not[pid] || p.named || (p.confirmed == 0 && p.auto == 0) {
 			continue
 		}
 		if s := p.score(e); s > score || (s == score && pid < id) {
@@ -276,13 +276,11 @@ func rejectedPeople(ctx context.Context, x execer, faceID string) (map[string]bo
 	return out, rows.Err()
 }
 
-// placeNew puts a new face in a person: the most alike one if it is alike enough, else a new group. It writes the person
+// placeNew puts a new face in a group without a name: the most alike one if it is alike enough, else a new group. It writes the person
 // when a group is made, and updates the profile. The face's own row is written by the caller (with the person returned).
 func (ix *index) placeNew(ctx context.Context, x execer, f *Face, now int64) (string, error) {
 	id, s := ix.best(f.Scope, &f.Emb, nil)
 	if id != "" && s >= joinThreshold {
-		// Only a group that nobody has named grows by what the program places in it: the profile of a person that users have
-		// confirmed is made of what they confirmed.
 		ix.profiles[id].add(&f.Emb, false)
 		return id, nil
 	}

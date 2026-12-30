@@ -288,11 +288,14 @@ func TestNamingOneGroupTeachesTheOthers(t *testing.T) {
 	if len(got) != 1 || got[0].Name != "Xena" || got[0].Faces != 7 {
 		t.Fatalf("after the answer: %+v", got)
 	}
-	// What the user said is learned: a new face like Y is placed in Xena without anybody asking.
+	// A new face like Y is not placed in Xena by the program: it is asked about, with Xena suggested.
 	e.record("open", "g", near(4))
+	if err := e.svc.Consolidate(ctx); err != nil {
+		t.Fatal(err)
+	}
 	got = e.people(open, "")
-	if len(got) != 1 || got[0].Faces != 8 {
-		t.Fatalf("a new face like Y must go to Xena: %+v", got)
+	if len(got) != 2 || got[0].Name != "Xena" || got[0].Faces != 7 {
+		t.Fatalf("a new face like Y must wait for a yes: %+v", got)
 	}
 }
 
@@ -334,7 +337,7 @@ func TestADifferentAnswerIsRemembered(t *testing.T) {
 	if len(items) != 1 || len(items[0].Suggest) != 0 {
 		t.Errorf("Xena must not be suggested again: %+v", items)
 	}
-	// Naming X again (the learning runs after every answer) does not join them.
+	// Naming X again does not join them.
 	if _, err := e.svc.Name(ctx, open, "u", gx.ID, "Xena"); err != nil {
 		t.Fatal(err)
 	}
@@ -737,24 +740,72 @@ func TestANameOutlivesANewReadingThatFindsNothing(t *testing.T) {
 	}
 }
 
-// The server answers a name before it has learned from it; what is learned is the same.
-func TestLearningAfterTheAnswer(t *testing.T) {
+// A name is given to the shown faces only; the rest of the group is asked about again.
+func TestOnlyTheShownFacesGetTheName(t *testing.T) {
 	e := newEnv(t)
-	e.svc.LearnInBackground = true
-	e.record("open", "g", at(0, 10, 0.95))
-	e.record("open", "g", at(1, 11, 0.95))
-	got := e.people(open, "")
-	if _, err := e.svc.Name(context.Background(), open, "u", got[0].ID, "Anna"); err != nil {
+	for i := 0; i < 7; i++ {
+		e.record("open", "g", at(0, 10+i, 0.95))
+	}
+	items, err := e.svc.Training(ctx, open, 5, 1, false)
+	if err != nil || len(items) != 1 || len(items[0].Faces) != 4 {
+		t.Fatalf("training: %+v %v", items, err)
+	}
+	// The user takes one of the four away with its cross, and saves the other three.
+	if err := e.svc.Unassign(ctx, open, "u", items[0].Faces[3]); err != nil {
 		t.Fatal(err)
 	}
-	e.svc.WaitLearning()
+	res, err := e.svc.Name(ctx, open, "u", items[0].PersonID, "Anna", items[0].Faces[:3]...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anna, err := e.svc.Person(ctx, open, res.PersonID)
+	if err != nil || anna.Name != "Anna" || anna.Faces != 3 {
+		t.Fatalf("Anna has the three faces that were saved: %+v %v", anna, err)
+	}
 	named := 0
 	for _, p := range e.people(open, "") {
-		if p.Name == "Anna" {
-			named++
+		if p.Name != "" {
+			named += p.Faces
 		}
 	}
-	if named != 1 {
-		t.Errorf("one person must be called Anna: %+v", e.people(open, ""))
+	if named != 3 {
+		t.Errorf("no other face may have a name: %+v", e.people(open, ""))
+	}
+}
+
+func TestTheOldLinksAreTakenAwayOnceAndTheNamesStay(t *testing.T) {
+	e := newEnv(t)
+	for i := 0; i < 3; i++ {
+		e.record("open", "g", at(0, 10+i, 0.95))
+	}
+	g := e.people(open, "")[0]
+	res, err := e.svc.Name(ctx, open, "u", g.ID, "Øjvind")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.ResetLinksOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := e.people(open, "")
+	if len(got) != 1 || got[0].Name != "" || got[0].Faces != 3 {
+		t.Fatalf("after the reset: %+v", got)
+	}
+	names, err := e.svc.Names(ctx, open)
+	if err != nil || len(names) != 1 || names[0].Name != "Øjvind" || names[0].ID != res.PersonID {
+		t.Fatalf("the name stays: %+v %v", names, err)
+	}
+	if other, _ := e.svc.Names(ctx, priv); len(other) != 0 {
+		t.Errorf("a user who never could see the photos does not see the name: %+v", other)
+	}
+	// The name is typed again: the faces go to the person that was there, also with other capital letters.
+	again, err := e.svc.Name(ctx, open, "u", got[0].ID, "øjvind")
+	if err != nil || again.PersonID != res.PersonID {
+		t.Fatalf("the same person is used: %+v %v", again, err)
+	}
+	if err := e.svc.ResetLinksOnce(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.people(open, "named"); len(got) != 1 {
+		t.Errorf("a second time does nothing: %+v", got)
 	}
 }

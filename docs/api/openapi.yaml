@@ -1227,6 +1227,8 @@ paths:
                   next_cursor: { type: string }
         "404":
           $ref: "#/components/responses/NotFound"
+  # Names are given to the faces that were shown only: "faces" (at most 4) in the body of name and merge. A group gives 4
+  # faces at a time, with photo_ids in the same order. GET /people?filter=names lists every name that is kept.
   /people/training/next:
     get:
       tags: [people]

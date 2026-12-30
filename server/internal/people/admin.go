@@ -116,7 +116,7 @@ func (s *Service) Wipe(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, q := range []string{`DELETE FROM rejections`, `DELETE FROM faces`, `DELETE FROM people`, `DELETE FROM analyzed`, `DELETE FROM decisions`} {
+	for _, q := range []string{`DELETE FROM rejections`, `DELETE FROM faces`, `DELETE FROM people`, `DELETE FROM analyzed`, `DELETE FROM decisions`, `DELETE FROM name_places`} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
 		}

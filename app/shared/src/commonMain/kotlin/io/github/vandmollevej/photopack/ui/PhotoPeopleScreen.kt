@@ -57,7 +57,7 @@ import io.github.vandmollevej.photopack.net.PictureBox
 import io.github.vandmollevej.photopack.net.ThumbFit
 import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.net.addPhotoPerson
-import io.github.vandmollevej.photopack.net.people
+import io.github.vandmollevej.photopack.net.peopleNames
 import io.github.vandmollevej.photopack.net.photoPeople
 import io.github.vandmollevej.photopack.net.unassignFace
 import io.github.vandmollevej.photopack.people.FaceImageLoader
@@ -107,7 +107,7 @@ internal fun PhotoPeopleScreen(photo: Photo, services: AppServices, faces: FaceI
     LaunchedEffect(version) {
         val result = services.api.photoPeople(photo.id)
         if (result is PeopleResult.Ok) tags = result.value else say(result)
-        (services.api.people(null) as? PeopleResult.Ok)?.let { page -> known = page.value.people.filter { it.name != null } }
+        (services.api.peopleNames() as? PeopleResult.Ok)?.let { names -> known = names.value.filter { it.name != null } }
     }
 
     fun add(who: String) {

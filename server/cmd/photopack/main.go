@@ -190,7 +190,6 @@ func startFaces(ctx context.Context, cfg config.Config, st *store.Store) (*peopl
 		return nil, nil, nil, nil
 	}
 	svc := people.NewService(db)
-	svc.LearnInBackground = true
 	job := people.NewAnalyzer(svc, st, nil, people.AnalyzerOptions{
 		Workers:     cfg.FaceWorkers,
 		CropDir:     filepath.Join(cfg.DataDir, "faces"),
@@ -237,9 +236,15 @@ func startFaces(ctx context.Context, cfg config.Config, st *store.Store) (*peopl
 			}
 		}
 	}()
-	go job.Run(ctx)
+	go func() {
+		// The links of before are taken away once, before new photos are read.
+		if err := svc.ResetLinksOnce(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("faces: the old links could not be taken away: %v", err)
+		}
+		job.Run(ctx)
+	}()
 	log.Printf("faces: ready (models: %s)", models.Status().State)
-	return svc, job, models, func() { svc.WaitLearning(); db.Close() }
+	return svc, job, models, func() { db.Close() }
 }
 
 // startNotifications makes what tells users of new photos. Browsers need nothing from outside; iPhones and Android

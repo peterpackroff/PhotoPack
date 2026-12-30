@@ -160,7 +160,7 @@ class TrainingController(
         val clean = text.trim()
         if (clean.isEmpty()) return
         answer(saving = true) { item ->
-            val result = source.name(item.personId, clean)
+            val result = source.name(item.personId, clean, item.faceIds)
             if (result is PeopleResult.Ok) {
                 // Naming it something else than what was suggested says that it is not those people.
                 item.suggestions.filter { it.personId != result.value.personId }.forEach { source.reject(item.personId, it.personId) }
@@ -170,7 +170,7 @@ class TrainingController(
     }
 
     /** "Yes, this is [suggestion]": the group is joined with that person. */
-    fun accept(suggestion: NameSuggestion) = answer { item -> source.merge(item.personId, suggestion.personId) }
+    fun accept(suggestion: NameSuggestion) = answer { item -> source.merge(item.personId, suggestion.personId, item.faceIds) }
 
     /** "No, this is not [suggestion]": the suggestion goes, and the group is not suggested that person again. */
     fun refuse(suggestion: NameSuggestion) {
@@ -183,15 +183,42 @@ class TrainingController(
         scope.launch { source.reject(item.personId, suggestion.personId) }
     }
 
-    /** "This face is not the same person as the rest": it leaves the group, and the group is asked about again without it. */
-    fun takeOut(faceId: String) = answer { source.unassign(faceId) }
+    /**
+     * "This face is not the same person as the rest": it leaves the group. The faces that are left stay as they are shown;
+     * no other face takes its place, so a name is given to what the user sees. With none left the next group is asked for.
+     */
+    fun takeOut(faceId: String) {
+        val current = mutableState.value
+        val item = current.item ?: return
+        if (current.busy || current.phase != TrainingPhase.Asking) return
+        val at = item.faceIds.indexOf(faceId)
+        if (at < 0) return
+        val left = item.faceIds.filter { it != faceId }
+        if (left.isEmpty()) {
+            answer { source.unassign(faceId) }
+            return
+        }
+        mutableState.update { it.copy(busy = true, saving = false, message = null, problem = null) }
+        scope.launch {
+            when (val result = source.unassign(faceId)) {
+                is PeopleResult.Ok -> {
+                    val photos = item.photoIds.filterIndexed { i, _ -> i != at }
+                    val next = item.copy(faceIds = left, photoIds = photos, photoId = photos.firstOrNull() ?: item.photoId, faces = item.faces - 1)
+                    mutableState.update { it.copy(item = next, busy = false) }
+                }
+                PeopleResult.NotSetUp -> mutableState.update { it.copy(phase = TrainingPhase.NotSetUp, busy = false) }
+                is PeopleResult.Failed -> mutableState.update {
+                    it.copy(busy = false, message = result.message, problem = if (result.message == null) result.problem else null)
+                }
+            }
+        }
+    }
 
     /**
      * The user has pointed at a face on the whole photo and named it. When that was another face than the one that was
-     * shown, the shown one leaves the group.
+     * shown large, the shown one leaves the group.
      */
-    fun framed(faceId: String) = answer { item ->
-        val shown = item.faceIds.firstOrNull()
+    fun framed(faceId: String, shown: String? = mutableState.value.item?.faceIds?.firstOrNull()) = answer {
         if (shown == null || shown == faceId) PeopleResult.Ok(Unit) else source.unassign(shown)
     }
 

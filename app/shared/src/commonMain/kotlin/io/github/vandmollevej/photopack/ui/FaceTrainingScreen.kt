@@ -9,7 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalDensity
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.Person
-import io.github.vandmollevej.photopack.net.people
+import io.github.vandmollevej.photopack.net.peopleNames
 import io.github.vandmollevej.photopack.resources.viewer_add_person
 import io.github.vandmollevej.photopack.domain.Photo
 import androidx.compose.foundation.background
@@ -99,13 +99,13 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
     }
     val state by controller.state.collectAsState()
 
-    // The photo of the shown face, while the user points at the right face on it.
-    var framing by remember { mutableStateOf<String?>(null) }
+    // The photo of the face that is shown large, and that face, while the user points at the right face on the photo.
+    var framing by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
     ScreenFrame(title = Res.string.menu_face_training, onBack = onBack) {
         val item = state.item
         when {
-            state.phase == TrainingPhase.Asking && item != null -> Question(state, item, services, faces, controller, onFrame = { framing = item.photoId })
+            state.phase == TrainingPhase.Asking && item != null -> Question(state, item, services, faces, controller, onFrame = { photoId, face -> framing = photoId to face })
             else -> Column(
                 Modifier.fillMaxSize().padding(EdgePadding),
                 Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -131,7 +131,7 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
             }
         }
     }
-    framing?.let { photoId ->
+    framing?.let { (photoId, shown) ->
         PhotoPeopleScreen(
             Photo(photoId, takenAtEpochMillis = 0),
             services,
@@ -139,7 +139,7 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
             onBack = { framing = null },
             onAdded = { tag ->
                 framing = null
-                controller.framed(tag.faceId)
+                controller.framed(tag.faceId, shown)
             },
         )
     }
@@ -152,13 +152,13 @@ private val SampleOverlap = 70.dp
 /** One group of faces and the ways to answer. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Question(state: TrainingState, item: TrainingItem, services: AppServices, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController, onFrame: () -> Unit) {
+private fun Question(state: TrainingState, item: TrainingItem, services: AppServices, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController, onFrame: (String, String?) -> Unit) {
     var typed by remember(item.personId) { mutableStateOf("") }
     val canAnswer = !state.busy
     // The names to choose from while typing.
     var known by remember { mutableStateOf(emptyList<Person>()) }
     LaunchedEffect(item.personId) {
-        (services.api.people(null) as? PeopleResult.Ok)?.let { page -> known = page.value.people.filter { it.name != null } }
+        (services.api.peopleNames() as? PeopleResult.Ok)?.let { names -> known = names.value.filter { it.name != null } }
     }
     // The keyboard takes half the screen: the field and Save are scrolled up above it, the names over them.
     val answerInView = remember { BringIntoViewRequester() }
@@ -172,12 +172,16 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // The small faces lie in front of the lower part of the clearest face.
+        // The face that is shown large: the one that was tapped among the small ones, else the leftmost.
+        var tapped by remember(item.personId) { mutableStateOf<String?>(null) }
+        val shown = tapped?.takeIf { it in item.faceIds } ?: item.faceIds.firstOrNull()
+        val shownPhoto = item.photoIds.getOrNull(item.faceIds.indexOf(shown))?.ifEmpty { null }
+            ?: item.photoId.takeIf { shown == item.faceIds.firstOrNull() }
+        // The small faces lie in front of the lower part of the large face.
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(-SampleOverlap),
         ) {
-            // The clearest face.
             // A tap shows the whole photo, to point at or draw around the right face when there are two on the picture.
             val frameLabel = stringResource(Res.string.viewer_add_person)
             Box(
@@ -185,29 +189,27 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
                     .widthIn(max = 420.dp)
                     .fillMaxWidth(0.7f)
                     .semantics { contentDescription = frameLabel }
-                    .clickable(enabled = canAnswer && item.photoId != null, role = Role.Button, onClick = onFrame),
+                    .clickable(enabled = canAnswer && shownPhoto != null, role = Role.Button) { shownPhoto?.let { onFrame(it, shown) } },
             ) {
-                FaceCircle(item.faceIds.firstOrNull(), faces, Modifier.fillMaxWidth())
+                FaceCircle(shown, faces, Modifier.fillMaxWidth())
             }
-            // The other faces of the group, so the user sees that they are one person. The cross says that a face is not.
+            // The faces that get the name. A tap shows one large; its cross takes it away.
             if (item.faceIds.size > 1) {
                 val takeOutLabel = stringResource(Res.string.training_take_out)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    item.faceIds.drop(1).forEach { id ->
-                        Box(
-                            Modifier
-                                .size(SampleSize)
-                                .semantics { contentDescription = takeOutLabel }
-                                .clickable(enabled = canAnswer, role = Role.Button) { controller.takeOut(id) },
-                        ) {
-                            FaceCircle(id, faces, Modifier.fillMaxSize().border(3.dp, Color.White, CircleShape))
+                    item.faceIds.forEach { id ->
+                        Box(Modifier.size(SampleSize).clickable(enabled = canAnswer, role = Role.Button) { tapped = id }) {
+                            val edge = if (id == shown) PhotoPackColors.RoyalBlue else Color.White
+                            FaceCircle(id, faces, Modifier.fillMaxSize().border(3.dp, edge, CircleShape))
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
                                     .size(24.dp)
                                     .clip(CircleShape)
                                     .background(PhotoPackColors.Cream)
-                                    .border(1.dp, PhotoPackColors.Edge, CircleShape),
+                                    .border(1.dp, PhotoPackColors.Edge, CircleShape)
+                                    .semantics { contentDescription = takeOutLabel }
+                                    .clickable(enabled = canAnswer, role = Role.Button) { controller.takeOut(id) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(12.dp))
