@@ -395,7 +395,8 @@ private object StackScope : ColumnScope {
 /**
  * The column of every box (docs/DESIGN.md, "The room between the parts"): [LineSpace] between boxes, [SectionSpace] seen
  * over and under a line and a heading, none between the lines of a list, and no line at the top. Change it here and
- * nowhere else. [above] is the room there already is over the stack, under the cross; null when nothing stands over it.
+ * nowhere else. What is narrower than the box stands at its left (the owner, 2026-12-30).
+ * [above] is the room there already is over the stack, under the cross; null when nothing stands over it.
  */
 @Composable
 internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -439,7 +440,7 @@ internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @C
             var y = 0
             placed.forEachIndexed { i, p ->
                 y += gaps[i]
-                p!!.place((parts[i].align ?: Alignment.CenterHorizontally).align(p.width, width, layoutDirection), y)
+                p!!.place((parts[i].align ?: Alignment.Start).align(p.width, width, layoutDirection), y)
                 y += p.height
             }
         }
