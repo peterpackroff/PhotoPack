@@ -145,6 +145,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.Problem
@@ -320,7 +321,7 @@ private fun StoragePage(services: AppServices, onBack: () -> Unit) {
 
 /** The heading of a part of a page. Its room is given by the [Stack] it stands in. */
 @Composable
-internal fun PageTitleLine(title: StringResource) = SectionHeading(title, Modifier.titlePart())
+internal fun PageTitleLine(title: StringResource) = SectionHeading(title, Modifier.titlePart(), 0.dp)
 
 /** The room between the frame of an open group and the fields in it. */
 private val FramePadding = 12.dp
@@ -1026,9 +1027,9 @@ internal fun FrontOnly(services: AppServices) {
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */
 @Composable
-internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier.padding(vertical = 12.dp)) {
+internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier, air: Dp = 12.dp) {
     Row(
-        modifier.fillMaxWidth().then(TextSides),
+        modifier.fillMaxWidth().padding(vertical = air).then(TextSides),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
