@@ -196,13 +196,13 @@ internal fun SetupScreen(services: AppServices) {
                         .padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text("${at + 1}/${pages.size}", color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+                    Text("${at + 1}/${pages.size}", color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     val title = when {
                         Step.Sharing in pages[at] -> Res.string.menu_sharing
                         Step.After in pages[at] -> Titles.last()
                         else -> Titles[at]
                     }
-                    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+                    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     pages[at].forEach { step ->
                         when (step) {
                             Step.Folder -> FolderChoice(library.folders, albums.albums, settings, sync::choose)
@@ -348,7 +348,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(stringResource(Res.string.my_folder_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+                Text(stringResource(Res.string.my_folder_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(Res.string.my_folder_intro), color = PhotoPackColors.Brown)
                 if (asked.canChoose) {
                     Text(stringResource(Res.string.my_folder_in), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
@@ -396,7 +396,7 @@ private fun Welcome(onStart: () -> Unit) {
             Modifier.align(Alignment.Center).padding(horizontal = BoxSides).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(stringResource(Res.string.welcome_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+            Text(stringResource(Res.string.welcome_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
             Text(stringResource(Res.string.welcome_what), color = PhotoPackColors.Brown, modifier = TextSides)
             Text(stringResource(Res.string.welcome_safe), color = PhotoPackColors.Brown, modifier = TextSides)
             // The first thing to choose.
@@ -429,7 +429,7 @@ private fun About(onClose: () -> Unit) = BoxOverlay(onClose) {
     // The year of today, so that nobody has to change it.
     val year = remember { rfc3339(nowMillis()).take(4) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(Res.string.about_version, appVersion()), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+        Text(stringResource(Res.string.about_version, appVersion()), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
         Text(stringResource(Res.string.about_copyright, year), color = PhotoPackColors.Brown, modifier = TextSides)
         Text(stringResource(Res.string.about_owned), color = PhotoPackColors.Brown, modifier = TextSides)
         Text(stringResource(Res.string.about_no_copy), color = PhotoPackColors.Brown, modifier = TextSides)
@@ -447,7 +447,7 @@ private fun SetupHelp(space: Boolean, onClose: () -> Unit) = BoxOverlay(onClose)
             HelpSection(Res.string.setup_help_clear_title, Res.string.setup_help_clear)
             if (convertsHeic) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(Res.string.action_convert), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+                    Text(stringResource(Res.string.action_convert), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     TextWithPlus(stringResource(Res.string.setup_help_convert))
                 }
             }
@@ -463,6 +463,6 @@ private fun SetupHelp(space: Boolean, onClose: () -> Unit) = BoxOverlay(onClose)
 
 @Composable
 private fun HelpSection(title: StringResource, text: StringResource) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
     Text(stringResource(text), color = PhotoPackColors.Brown, modifier = TextSides)
 }

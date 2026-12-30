@@ -160,6 +160,7 @@ internal fun LoginField(
 internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean = true, framed: Boolean = false, onCheckedChange: (Boolean) -> Unit) {
     Row(
         Modifier
+            .rowPart()
             .fillMaxWidth()
             .heightIn(min = PillHeight)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)

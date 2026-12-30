@@ -633,7 +633,7 @@ private fun ColumnScope.TagLog(services: AppServices, now: TagAdmin, idle: Boole
                 },
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(run.date + "  " + run.user, color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+                Text(run.date + "  " + run.user, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                 Text(what, color = PhotoPackColors.Brown, modifier = TextSides)
                 Text(stringResource(Res.string.tag_admin_changed, word, run.changed, run.total), color = PhotoPackColors.Brown, modifier = TextSides)
                 if (run.failed > 0) Text(stringResource(Res.string.tag_admin_failed, run.failed), color = PhotoPackColors.Brown, modifier = TextSides)
@@ -718,7 +718,7 @@ internal fun SectionHeading(title: StringResource) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
-        Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+        Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
         HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
     }
 }

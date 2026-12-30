@@ -97,7 +97,7 @@ internal class PhotoActionList(
 internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList) {
     // No cross: the plus closes it, and so does a touch outside (the owner, 2026-12-29).
     BoxOverlay(onDismiss, cross = false) {
-        Column(Modifier.fillMaxWidth()) {
+        Stack(Modifier.rowPart().fillMaxWidth()) {
             Row(Modifier.fillMaxWidth()) {
                 actions.onPerson?.let { TopAction(Symbols.Person, stringResource(Res.string.action_person), Modifier.weight(1f), it) }
                 TopAction(Symbols.LocationOn, stringResource(Res.string.action_location), Modifier.weight(1f), actions.onLocation)
@@ -130,7 +130,7 @@ internal fun PlusActions(onDismiss: () -> Unit, actions: PhotoActionList) {
 
 @Composable
 private fun TopAction(icon: ImageVector, title: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.clickable(role = Role.Button, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown)
         Text(title, color = PhotoPackColors.Brown)
     }

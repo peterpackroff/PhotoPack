@@ -3,6 +3,13 @@ package io.github.vandmollevej.photopack.ui
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.Measured
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.ParentDataModifier
+import androidx.compose.ui.layout.VerticalAlignmentLine
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -275,14 +282,13 @@ internal fun BoxOverlay(
                         if (title != null) Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
                     }
                 }
-                Column(
+                Stack(
                     Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = tall)
                         // A box with a list of its own scrolls that list instead.
                         .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(ButtonGap),
+                    above = if (cross || title != null) ButtonGap else null,
                     content = content,
                 )
             }
@@ -334,10 +340,100 @@ internal val LineSpace = 12.dp
 /** Where an ordinary box starts, under the safe area: below the buttons at the top of a screen. */
 private val BoxTop = TopButtonSize + EdgePadding
 
-/** The line between two parts, with its room above and below. Where the room is given by the layout, [space] is 0. */
+/** The line between two parts. Its room is given by what stands around it ([Stack]). */
 @Composable
-internal fun BoxDivider(space: Dp = LineSpace) {
-    HorizontalDivider(Modifier.padding(vertical = space), color = PhotoPackColors.Edge)
+internal fun BoxDivider() {
+    HorizontalDivider(Modifier.linePart(), color = PhotoPackColors.Edge)
+}
+
+/** The room seen over and under a line and a heading: twice that between two boxes (the owner, 2026-12-30). */
+private val SectionSpace = 24.dp
+
+/** What a part of a box is, as far as the room around it goes. A part with no mark is a box. */
+private enum class Kind {
+    Box,
+
+    /** A line of a list: 44 high with its text in the middle, so it has [LineSpace] of room in itself. */
+    Row,
+    Line,
+    Heading,
+}
+
+private data class Part(val kind: Kind = Kind.Box, val weight: Float = 0f, val fill: Boolean = true, val align: Alignment.Horizontal? = null)
+
+private class PartData(private val change: (Part) -> Part) : ParentDataModifier {
+    override fun Density.modifyParentData(parentData: Any?): Any = change(parentData as? Part ?: Part())
+}
+
+/** A line of a list, or a list of them. */
+internal fun Modifier.rowPart(): Modifier = then(PartData { it.copy(kind = Kind.Row) })
+
+internal fun Modifier.headingPart(): Modifier = then(PartData { it.copy(kind = Kind.Heading) })
+
+private fun Modifier.linePart(): Modifier = then(PartData { it.copy(kind = Kind.Line) })
+
+private object StackScope : ColumnScope {
+    override fun Modifier.weight(weight: Float, fill: Boolean): Modifier = then(PartData { it.copy(weight = weight, fill = fill) })
+
+    override fun Modifier.align(alignment: Alignment.Horizontal): Modifier = then(PartData { it.copy(align = alignment) })
+
+    override fun Modifier.alignBy(alignmentLineBlock: (Measured) -> Int): Modifier = this
+
+    override fun Modifier.alignBy(alignmentLine: VerticalAlignmentLine): Modifier = this
+}
+
+/**
+ * The column of every box (docs/DESIGN.md, "The room between the parts"): [LineSpace] between boxes, [SectionSpace] seen
+ * over and under a line and a heading, none between the lines of a list, and no line at the top. Change it here and
+ * nowhere else. [above] is the room there already is over the stack, under the cross; null when nothing stands over it.
+ */
+@Composable
+internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @Composable ColumnScope.() -> Unit) {
+    Layout({ StackScope.content() }, modifier) { all, constraints ->
+        fun part(m: Measurable) = m.parentData as? Part ?: Part()
+        // Never a line where the content starts (the owner, 2026-12-30).
+        val measurables = all.dropWhile { part(it).kind == Kind.Line }
+        val parts = measurables.map { part(it) }
+        fun air(p: Part) = if (p.kind == Kind.Row) LineSpace else 0.dp
+        fun section(p: Part) = p.kind == Kind.Line || p.kind == Kind.Heading
+        val gaps = IntArray(parts.size) { i ->
+            val now = parts[i]
+            val gap = if (i == 0) {
+                if (above == null) 0.dp else SectionSpace - above - air(now)
+            } else {
+                val before = parts[i - 1]
+                (if (section(before) || section(now)) SectionSpace else LineSpace) - air(before) - air(now)
+            }
+            gap.roundToPx().coerceAtLeast(0)
+        }
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placed = arrayOfNulls<Placeable>(parts.size)
+        var used = gaps.sum()
+        measurables.forEachIndexed { i, m ->
+            if (parts[i].weight == 0f) {
+                val left = if (constraints.hasBoundedHeight) (constraints.maxHeight - used).coerceAtLeast(0) else constraints.maxHeight
+                placed[i] = m.measure(loose.copy(maxHeight = left)).also { used += it.height }
+            }
+        }
+        val weights = parts.sumOf { it.weight.toDouble() }.toFloat()
+        val rest = if (constraints.hasBoundedHeight) (constraints.maxHeight - used).coerceAtLeast(0) else 0
+        measurables.forEachIndexed { i, m ->
+            if (parts[i].weight > 0f) {
+                val share = (rest * parts[i].weight / weights).toInt()
+                val fixed = if (!constraints.hasBoundedHeight) loose else loose.copy(minHeight = if (parts[i].fill) share else 0, maxHeight = share)
+                placed[i] = m.measure(fixed).also { used += it.height }
+            }
+        }
+        val width = maxOf(constraints.minWidth, placed.maxOfOrNull { it!!.width } ?: 0).coerceAtMost(constraints.maxWidth)
+        layout(width, used.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            var y = 0
+            placed.forEachIndexed { i, p ->
+                y += gaps[i]
+                p!!.place((parts[i].align ?: Alignment.CenterHorizontally).align(p.width, width, layoutDirection), y)
+                y += p.height
+            }
+        }
+    }
 }
 
 /** The symbol of a menu item. */

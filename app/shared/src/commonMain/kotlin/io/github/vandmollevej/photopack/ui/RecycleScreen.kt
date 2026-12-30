@@ -251,7 +251,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                     stringResource(Res.string.recycle_warning),
                     color = PhotoPackColors.Brown,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     modifier = TextSides,
                 )
                 Text(

@@ -494,7 +494,7 @@ private fun PlaceRow(
             Text(years(first, last), color = PhotoPackColors.Brown)
             if (unfolded != null) FoldArrow(unfolded, onFold)
         }
-        BoxDivider(0.dp)
+        BoxDivider()
     }
 }
 

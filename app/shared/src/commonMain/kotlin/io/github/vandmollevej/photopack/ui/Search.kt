@@ -290,14 +290,12 @@ internal fun SortMenu(
     // Opened from the sorting icon at the top, the box is as wide as the large ones and hangs right under the icon (the
     // owner, 2026-12-29).
     BoxOverlay(onDismiss, header = header, cross = false, narrow = header == null, attached = header != null) {
-        Column(Modifier.fillMaxWidth()) {
+        Stack(Modifier.rowPart().fillMaxWidth()) {
             if (periods != null) {
                 periods()
-                Spacer(Modifier.height(LineSpace))
             }
             if (views != null) {
                 views()
-                Spacer(Modifier.height(LineSpace))
             }
             if (part != SortPart.Filter) {
                 // Added and Captured stand on one line; a tap on the chosen one turns the order round.
@@ -336,7 +334,7 @@ internal fun SortMenu(
                     if (list && shared) {
                         @Composable
                         fun pick(value: String, label: String, depth: Int) {
-                            Box(Modifier.padding(start = TopIconSize * depth)) {
+                            Box(Modifier.rowPart().padding(start = TopIconSize * depth)) {
                                 MenuRow(label, filter = view.filter == filter && view.team == value) {
                                     onView(view.copy(filter = filter, team = value))
                                     onDismiss()
@@ -383,9 +381,8 @@ internal fun SortMenu(
 /** The name of a part of a box, as high and as large as the lines under it. */
 @Composable
 internal fun MenuHeading(title: String) {
-    Box(Modifier.fillMaxWidth().height(PillHeight), contentAlignment = Alignment.CenterStart) {
-        Text(title, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
-    }
+    // The same heading in every box (the owner, 2026-12-30). Its room is given by [Stack].
+    Text(title, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().fillMaxWidth())
 }
 
 /** The mark of a choice, everywhere in the app: a square with a thin line, and a thick tick when chosen; never filled. */
@@ -441,7 +438,7 @@ internal fun MenuRow(
     val ink = PhotoPackColors.Brown
     Row(
         // Cut with the corners of the tick box: a round pill would cut off the box at the left end.
-        Modifier.fillMaxWidth().height(PillHeight).clip(RoundedCornerShape(2.dp))
+        Modifier.rowPart().fillMaxWidth().height(PillHeight).clip(RoundedCornerShape(2.dp))
             .clickable(role = Role.Button, onClick = onClick).semantics { selected = chosen == true || filter == true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -738,7 +735,7 @@ internal fun FilterBox(
                 }
             }
         }
-        BoxDivider(0.dp)
+        BoxDivider()
         Column(Modifier.fillMaxWidth()) {
             ArrowRow(stringResource(Res.string.sort_date), sort.ascending.takeIf { sort.by == AlbumSort.Date }) { onSort(AlbumSort.Date) }
             ArrowRow(stringResource(Res.string.sort_name), sort.ascending.takeIf { sort.by == AlbumSort.Name }) { onSort(AlbumSort.Name) }
@@ -778,7 +775,7 @@ internal fun ArrowSortBox(anchor: Rect, orders: List<String>, chosen: Int, ascen
 @Composable
 private fun ArrowRow(name: String, ascending: Boolean?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = ascending != null },
+        Modifier.rowPart().fillMaxWidth().height(PillHeight).clickable(role = Role.Button, onClick = onClick).semantics { selected = ascending != null },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -893,7 +890,7 @@ private fun <T> Cells(row: List<T>, columns: Int, cell: @Composable (T) -> Unit)
 private fun FoundRow(title: String, count: Int, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(LineSpace)) {
         Text("$title · $count", color = PhotoPackColors.Brown, modifier = TextSides)
-        BoxDivider(0.dp)
+        BoxDivider()
     }
 }
 
@@ -1016,7 +1013,7 @@ internal fun SearchPage(
             stringResource(Res.string.search_recents),
             color = brown,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

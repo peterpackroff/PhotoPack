@@ -609,7 +609,7 @@ internal fun ShortcutGrid(
 private fun ShortcutRow(name: String, modifier: Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LineSpace)) {
         Text(name, color = PhotoPackColors.Brown)
-        BoxDivider(0.dp)
+        BoxDivider()
     }
 }
 

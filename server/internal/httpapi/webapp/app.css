@@ -313,3 +313,20 @@ main.tagpage{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}mai
 .tagchips{gap:12px;flex:none}.tagchips>.chip{font-size:12px;padding:0 12px;cursor:pointer}
 .box>.bar[hidden]{display:none}.box>.bar>.btn:only-child{flex:1;margin:0}
 .tagbox{position:fixed;z-index:20;left:16px;right:16px;top:50%;transform:translateY(-50%);max-width:480px;max-height:calc(100% - 32px);margin:0 auto;overflow:auto;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:12px}.tagbox>*{flex:none}.tagbox>.tagcats{padding-top:12px;padding-bottom:12px}
+
+/* The room between the parts of every box, and its headings (docs/DESIGN.md, "The room between the parts"; the owner,
+   2026-12-30): 12 between boxes, 24 seen over and under a line and a heading, none between the lines of a list (44 high,
+   so 12 of it is in them), and no line at the top. Change it here and nowhere else. */
+h1,h2,h3,h4,b,strong,th{font-weight:600}
+:where(.dlg,.drop){gap:0}
+:is(.dlg,.drop)>*{flex-shrink:0}
+:is(.dlg,.drop)>:is(.r,label){min-height:44px}
+.under>:is(.r,label){min-height:44px}
+:is(.dlg,.drop)>:where(*)+:where(*){margin-top:12px}
+:is(.dlg,.drop)>:where(.r,label,.under)+:where(*),:is(.dlg,.drop)>:where(*)+:where(.r,label,.under){margin-top:0}
+:is(.dlg,.drop)>:where(*)+:where(hr,small,h4),:is(.dlg,.drop)>:where(hr,small,h4)+:where(*){margin-top:24px}
+:is(.dlg,.drop)>:where(.r,label,.under)+:where(hr,small,h4),:is(.dlg,.drop)>:where(hr,small,h4)+:where(.r,label,.under){margin-top:12px}
+:is(.dlg,.drop)>.top+:not(.r,label,.under){margin-top:24px}
+:is(.dlg,.drop)>.top+:is(.r,label,.under){margin-top:12px}
+:is(.dlg,.drop)>.top+hr,:is(.dlg,.drop)>hr:first-child{display:none}
+:is(.dlg,.drop)>:is(small,h4){display:block;min-height:0;margin-bottom:0;font-weight:600;font-size:inherit}

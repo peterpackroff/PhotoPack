@@ -358,14 +358,14 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
 
 @Composable
 private fun Example(label: StringResource, name: String) = Column {
-    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
     Text(name, color = PhotoPackColors.Brown, modifier = TextSides)
 }
 
 /** What happens to a photo whose name is taken on the server by another file. */
 @Composable
 internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = Column {
-    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold, modifier = TextSides)
+    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
     listOf(
         ConflictPolicy.Ask to Res.string.sync_conflicts_ask,
         ConflictPolicy.KeepBoth to Res.string.conflict_keep_both,
@@ -392,7 +392,7 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TickBox(settings.useLimits)
-        Text(stringResource(Res.string.sync_remove_limits), color = PhotoPackColors.Brown, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.sync_remove_limits), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
     }
     // The permission is given in the Settings of the phone, so it is read again while this is open.
     var granted by remember { mutableStateOf(library.mayDeleteWithoutAsking()) }

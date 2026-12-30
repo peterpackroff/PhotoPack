@@ -327,12 +327,7 @@ fun SharingScreen(
             else -> null
         },
     ) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EdgePadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            BoxDivider()
+        Stack(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EdgePadding), above = EdgePadding) {
             if (done != null) {
                 if (link == null) {
                     Line(stringResource(Res.string.share_done))
@@ -361,7 +356,7 @@ fun SharingScreen(
                 MenuHeading(stringResource(Res.string.share_with))
                 MenuRow(stringResource(Res.string.share_kind_group), chosen = kind == "group", iconSlot = false) { kind = "group" }
                 if (kind == "group") {
-                    Column(Modifier.padding(start = 32.dp)) {
+                    Column(Modifier.rowPart().padding(start = 32.dp)) {
                         library.me?.groups.orEmpty().forEach { g -> MenuRow(g, chosen = group == g, iconSlot = false) { group = g.takeIf { it != group } } }
                     }
                 }
@@ -373,7 +368,7 @@ fun SharingScreen(
 
                 if (kind == "link") {
                     BoxDivider()
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Stack {
                         ShareField(password, { password = it }, Res.string.share_password, hidden = true)
                         CheckLine(Res.string.share_allow_download, allowDownload) { allowDownload = it }
                         // A one-time download is a download, so it is only offered when download is allowed.
@@ -400,7 +395,7 @@ fun SharingScreen(
 @Composable
 private fun CheckLine(label: StringResource, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(PillHeight).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        Modifier.rowPart().fillMaxWidth().height(PillHeight).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
