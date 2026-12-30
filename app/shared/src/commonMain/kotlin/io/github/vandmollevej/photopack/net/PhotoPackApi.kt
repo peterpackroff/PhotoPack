@@ -165,11 +165,11 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     suspend fun places(): ApiResult<PlacesSummary> = getJson("/places") { parsePlaces(it) }
 
     /** [places] with the server's own text too, which the app keeps to show the list at once the next time. */
-    internal suspend fun placesWithText(person: String? = null): ApiResult<Pair<PlacesSummary, String>> =
-        getJson("/places", query = listOfNotNull(person?.let { "person" to it })) { element -> parsePlaces(element)?.let { it to element.toString() } }
+    internal suspend fun placesWithText(): ApiResult<Pair<PlacesSummary, String>> =
+        getJson("/places") { element -> parsePlaces(element)?.let { it to element.toString() } }
 
     /** Where the pins of the map go (requirement R61), with the server's own text to keep. */
-    internal suspend fun mapPoints(person: String? = null): ApiResult<Pair<List<MapPoint>, String>> = getJson("/places/map", query = listOfNotNull(person?.let { "person" to it })) { element ->
+    internal suspend fun mapPoints(): ApiResult<Pair<List<MapPoint>, String>> = getJson("/places/map") { element ->
         (element as? JsonArray)?.let { list -> list.mapNotNull(::parseMapPoint) to element.toString() }
     }
 

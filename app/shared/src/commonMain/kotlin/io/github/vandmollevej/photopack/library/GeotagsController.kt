@@ -119,8 +119,6 @@ data class GeotagsState(
     val open: OpenPlace? = null,
     /** The days that the photos are of, or null for every day. */
     val period: Period? = null,
-    /** The person that the places and photos are narrowed to, or null for everybody. */
-    val person: String? = null,
     val photos: List<Photo> = emptyList(),
     val photosPhase: GeotagsPhase = GeotagsPhase.Ready,
     val photosProblem: Problem? = null,
@@ -224,15 +222,6 @@ class GeotagsController(
         photosJob?.cancel()
         countriesJob?.cancel()
         citiesJob?.cancel()
-    }
-
-    /** Narrows the list, the pins and the photos to one person, or (null) takes that away. */
-    fun choosePerson(id: String?) {
-        if (mutableState.value.person == id) return
-        mutableState.update { it.copy(person = id, summary = if (id == null) cache?.summary() else null, points = if (id == null) cache?.points() else null, photos = emptyList()) }
-        loadPoints()
-        loadSummary()
-        loadPhotos()
     }
 
     /** Lists the photos of a place, in every period. */
@@ -400,14 +389,13 @@ class GeotagsController(
         summaryJob?.cancel()
         val job = scope.launch {
             mutableState.update { it.copy(phase = GeotagsPhase.Loading, problem = null) }
-            val person = mutableState.value.person
-            when (val result = api.placesWithText(person)) {
+            when (val result = api.placesWithText()) {
                 is ApiResult.Failed -> {
                     mutableState.update { it.copy(phase = GeotagsPhase.Failed, problem = result.problem) }
                     if (result.problem == Problem.SessionEnded) onSessionEnded()
                 }
                 is ApiResult.Ok -> {
-                    if (person == null) cache?.keepSummary(result.value.second)
+                    cache?.keepSummary(result.value.second)
                     mutableState.update { it.copy(phase = GeotagsPhase.Ready, summary = result.value.first) }
                 }
             }
@@ -420,12 +408,11 @@ class GeotagsController(
         pointsJob?.cancel()
         val job = scope.launch {
             mutableState.update { it.copy(pointsProblem = null) }
-            val person = mutableState.value.person
-            when (val result = api.mapPoints(person)) {
+            when (val result = api.mapPoints()) {
                 // The pins that were kept stay on the map; the reason is said.
                 is ApiResult.Failed -> mutableState.update { it.copy(pointsProblem = result.problem) }
                 is ApiResult.Ok -> {
-                    if (person == null) cache?.keepPoints(result.value.second)
+                    cache?.keepPoints(result.value.second)
                     mutableState.update { it.copy(points = result.value.first) }
                 }
             }
@@ -483,7 +470,6 @@ class GeotagsController(
             from = period?.from,
             to = period?.to,
             area = open.area,
-            person = mutableState.value.person,
         )
 
     private companion object {

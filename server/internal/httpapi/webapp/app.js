@@ -1548,11 +1548,10 @@ async function addLocation(ids) {
   });
 }
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
-let placesPerson = null;
 async function showPlaces() {
   closeLayer();
-  const [data, own, icons] = await fetching((main) => box(t('Geotags'), leaveOver, [], main), 'lines', Promise.all([placesPerson ? api('GET', 'places?person=' + placesPerson) : allPlaces(), ownPlaces(), symbols()]));
-  const { el: searchBar, input: search } = searchField(t('Search'), (close) => [personChoices(placesPerson, (p) => { close(); placesPerson = p ? p.id : null; return showPlaces(); })], !!placesPerson);
+  const [data, own, icons] = await fetching((main) => box(t('Geotags'), leaveOver, [], main), 'lines', Promise.all([allPlaces(), ownPlaces(), symbols()]));
+  const { el: searchBar, input: search } = searchField(t('Search'));
   const rows = h('div');
   const folded = {};
   let geoOrder = { by: 'count', up: false }; // the country with the most photos first, until an order is chosen
@@ -1589,7 +1588,7 @@ async function showPlaces() {
     h('button.btn.o', { onclick: act(showMap) }, svg('location_on'), t('Map')), create], h('main', null, rows));
 }
 async function showPlace(country, place, from, to) {
-  let query = PLACE_PARAMS(country, place) + (placesPerson ? '&person=' + placesPerson : '');
+  let query = PLACE_PARAMS(country, place);
   if (from) query += '&from=' + from + 'T00:00:00Z';
   if (to) query += '&to=' + to + 'T23:59:59Z';
   const data = await fetching((main) => box(t('Geotags'), showPlaces, [], main), 'squares', api('GET', 'photos?limit=500&' + query));
@@ -1727,7 +1726,7 @@ function mainPlace(items) {
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 }
 async function showMap() {
-  const [points, own, icons] = await Promise.all([api('GET', 'places/map' + (placesPerson ? '?person=' + placesPerson : '')), ownPlaces(), symbols()]);
+  const [points, own, icons] = await Promise.all([api('GET', 'places/map'), ownPlaces(), symbols()]);
   const map = h('div.map', null, h('canvas'));
   state.tab = 'geotags';
   box(t('Geotags'), leaveOver, [h('button.btn.o', { onclick: act(showPlaces) }, svg('format_list_bulleted'), t('List'))], map);

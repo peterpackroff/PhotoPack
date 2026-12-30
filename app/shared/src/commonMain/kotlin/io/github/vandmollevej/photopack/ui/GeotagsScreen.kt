@@ -1,6 +1,5 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -269,13 +268,6 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                     onRetry = controller::retry,
                 )
                 state.open == null -> PlacesList(
-                    persons = { close ->
-                        PersonChoices(services, state.person) { person ->
-                            selection = Selection()
-                            controller.choosePerson(person?.id)
-                            close()
-                        }
-                    },
                     state = state,
                     icons = icons,
                     query = query,
@@ -358,7 +350,6 @@ private fun years(first: String, last: String): String {
 
 @Composable
 private fun PlacesList(
-    persons: @Composable ColumnScope.(close: () -> Unit) -> Unit,
     state: GeotagsState,
     icons: IconSet?,
     query: String,
@@ -387,7 +378,7 @@ private fun PlacesList(
             Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.weight(1f)) {
-                        SearchField(query, onQueryChange, Res.string.geotags_search, filtered = state.person != null, menu = persons)
+                        SearchField(query, onQueryChange, Res.string.geotags_search)
                     }
                     SortButton(sorting, onSort)
                 }
