@@ -85,6 +85,7 @@ type Analysis struct {
 // Engine finds faces and describes them. It never changes after it is loaded, so several goroutines may use it.
 type Engine struct {
 	yunet, sface   *onnx.Model
+	eyes           *onnx.Model
 	yIn, sIn, sOut string
 	opt            Options
 }
@@ -120,6 +121,11 @@ func loadModel(path, wantSum string) (*onnx.Model, error) {
 
 func newEngine(yunet, sface *onnx.Model, opt Options) (*Engine, error) {
 	e := &Engine{yunet: yunet, sface: sface, opt: opt.withDefaults()}
+	eyes, err := loadEyes()
+	if err != nil {
+		return nil, err
+	}
+	e.eyes = eyes
 	if in := yunet.InputNames(); len(in) == 1 {
 		e.yIn = in[0]
 	} else {
@@ -165,9 +171,12 @@ func (e *Engine) Analyze(img image.Image, orientation int) (*Analysis, error) {
 		for i, p := range r.pts {
 			lm[i] = [2]float32{p[0] * fx, p[1] * fy}
 		}
-		// Only a clear face seen from the front is kept: not backs of heads, profiles, dark or blurred finds. The user can
-		// still point at any other face in the photo and say who it is.
-		if f.Pose = pose(lm, f.W, f.H, f.Score); f.Pose != PoseFront || !clear(up, f.X, f.Y, f.W, f.H) {
+		// Only a clear face seen from the front with open eyes is kept: not backs of heads, profiles, bent heads, dark or
+		// blurred finds. The user can still point at any other face in the photo and say who it is.
+		f.Pose = pose(lm, f.W, f.H, f.Score)
+		if ok, err := e.usable(up, f, lm); err != nil {
+			return nil, err
+		} else if !ok {
 			continue
 		}
 		var pts [5][2]float64
@@ -211,8 +220,14 @@ func (e *Engine) Poses(img image.Image, orientation int) (*Analysis, error) {
 		for i, p := range r.pts {
 			f.Landmarks[i] = [2]float32{p[0] * fx, p[1] * fy}
 		}
-		if f.Pose = pose(f.Landmarks, f.W, f.H, f.Score); f.Pose == PoseFront && !clear(up, f.X, f.Y, f.W, f.H) {
-			f.Pose = PoseSide
+		if f.Pose = pose(f.Landmarks, f.W, f.H, f.Score); f.Pose == PoseFront {
+			ok, err := e.usable(up, f, f.Landmarks)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				f.Pose = PoseSide
+			}
 		}
 		res.Faces = append(res.Faces, f)
 	}

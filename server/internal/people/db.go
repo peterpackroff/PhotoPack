@@ -163,7 +163,7 @@ func Open(path string) (*DB, error) {
 	}
 	d := &DB{db: db, path: path}
 	// Faces that passed an older, looser rule are judged again, once: with pose 0 the analyzer looks at them anew.
-	const rule = "pose_rule_2"
+	const rule = "pose_rule_3"
 	done, err := d.Setting(context.Background(), rule)
 	if err == nil && done == "" {
 		if _, err = db.Exec(`UPDATE faces SET pose = ? WHERE pose = ? AND state = ?`, facecv.PoseUnknown, facecv.PoseFront, StateAuto); err == nil {

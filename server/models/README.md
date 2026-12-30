@@ -7,13 +7,14 @@ the pure Go runner in `server/internal/onnx`. See `docs/PEOPLE-AND-FACE-TRAINING
 |------|--------------|---------|------|---------|
 | `face_detection_yunet_2026may.onnx` | YuNet: finds faces and five landmarks | MIT (`licenses/YuNet-LICENSE.txt`) | 229,738 bytes | `ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0` |
 | `face_recognition_sface_2021dec.onnx` | SFace: turns an aligned face into 128 numbers | Apache 2.0 (`licenses/SFace-LICENSE.txt`) | 38,696,353 bytes | `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` |
+| `open_closed_eye.onnx` (in `internal/facecv/`, built into the program) | open-closed-eye-0001 (OpenVINO Open Model Zoo): tells closed or lowered eyes | Apache 2.0 | 46,164 bytes | `4daa100034482525a26c9afb9297c16580a531189e66e3d2b2ac7d32becfd593` |
 
 ## The package does not carry them
 
 The two files are 39 MB, and the `.spk` has to stay under 10 MB (the tool that puts packages on the NAS takes about that
 much; `spk/check-spk.sh` fails the build above 10,000,000 bytes, and when a `.onnx` file is inside). So:
 
-- The files are **not in git** and **not in the `.spk`**. The `.spk` carries only the two licence texts (`share/models/`).
+- The two large files are **not in git** and **not in the `.spk`**. The `.spk` carries only the two licence texts (`share/models/`).
 - **The server fetches them itself**, at the start when they are not there, unless an administrator
   has switched face recognition off, and again every hour after a failure. `internal/modelfetch` does it: a plain HTTPS GET
   from one fixed commit of the OpenCV Zoo (`facecv.ModelSource`, Git LFS through `media.githubusercontent.com`), nothing

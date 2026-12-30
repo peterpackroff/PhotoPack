@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 	"testing"
+
+	"github.com/Vandmollevej/PhotoPack/server/internal/onnx"
 )
 
 func TestPose(t *testing.T) {
@@ -59,5 +61,20 @@ func TestClearLeavesOutDarkAndBlurred(t *testing.T) {
 		if got := clear(picture(c.shade), 0, 0, 100, 100); got != c.want {
 			t.Errorf("%s: clear %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestTheEyeModelRunsInThisProgram(t *testing.T) {
+	m, err := loadEyes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := m.Run(map[string]*onnx.Tensor{m.InputNames()[0]: onnx.NewTensor(1, 3, eyeSide, eyeSide)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := out[m.OutputNames()[0]].Data
+	if len(v) != 2 || v[0]+v[1] < 0.99 || v[0]+v[1] > 1.01 {
+		t.Errorf("the answer is %v, want two shares that add up to 1", v)
 	}
 }

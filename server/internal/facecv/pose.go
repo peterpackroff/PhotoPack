@@ -12,7 +12,7 @@ import (
 const (
 	PoseUnknown = 0
 	PoseNone    = 1 // no face: two eyes, a nose and a mouth are not all there where a face has them
-	PoseSide    = 2 // a face that cannot be used: in profile, turned away, too dark or too blurred
+	PoseSide    = 2 // a face that cannot be used: in profile, turned away, bent, eyes closed, too dark or too blurred
 	PoseFront   = 3 // a clear face seen from the front, the only kind the program uses by itself
 )
 

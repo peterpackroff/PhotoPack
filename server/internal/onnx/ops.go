@@ -396,6 +396,9 @@ func opBinary(op string, a, b *Tensor) (*Tensor, error) {
 		case "Sub":
 			return x - y
 		}
+		if op == "Div" {
+			return x / y
+		}
 		return x * y
 	}
 	if sameShape(a.Shape, b.Shape) {
@@ -409,9 +412,13 @@ func opBinary(op string, a, b *Tensor) (*Tensor, error) {
 			for i := range out.Data {
 				out.Data[i] = a.Data[i] - b.Data[i]
 			}
-		default:
+		case "Mul":
 			for i := range out.Data {
 				out.Data[i] = a.Data[i] * b.Data[i]
+			}
+		default:
+			for i := range out.Data {
+				out.Data[i] = f(a.Data[i], b.Data[i])
 			}
 		}
 		return out, nil
@@ -662,4 +669,38 @@ func transpose2D(d []float32, rows, cols int) []float32 {
 		}
 	}
 	return t
+}
+
+func opExp(x *Tensor) *Tensor {
+	out := NewTensor(x.Shape...)
+	for i, v := range x.Data {
+		out.Data[i] = float32(math.Exp(float64(v)))
+	}
+	return out
+}
+
+// opReduceSum adds up along one axis and keeps it with size 1 (what the models here ask for).
+func opReduceSum(n *nodeProto, x *Tensor) (*Tensor, error) {
+	axes := n.intsAttr("axes", nil)
+	if len(axes) != 1 || n.intAttr("keepdims", 1) != 1 {
+		return nil, fmt.Errorf("only a sum along one kept axis is supported")
+	}
+	axis := int(axes[0])
+	if axis < 0 {
+		axis += len(x.Shape)
+	}
+	if axis < 0 || axis >= len(x.Shape) {
+		return nil, fmt.Errorf("the axis %d is not in %v", axes[0], x.Shape)
+	}
+	shape := append([]int(nil), x.Shape...)
+	shape[axis] = 1
+	inner := 1
+	for _, d := range x.Shape[axis+1:] {
+		inner *= d
+	}
+	out := NewTensor(shape...)
+	for i, v := range x.Data {
+		out.Data[i/(inner*x.Shape[axis])*inner+i%inner] += v
+	}
+	return out, nil
 }
