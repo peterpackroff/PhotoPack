@@ -76,3 +76,11 @@ func TestTheAddressOfThePhoneIsOnlyBelievedFromThisNas(t *testing.T) {
 		t.Fatalf("junk: %q", got.Address)
 	}
 }
+
+func TestATokenWithADotOrASlashIsAToken(t *testing.T) {
+	for _, token := range []string{"iUahVw8TG.Uhc", "D6O1rDD2mgM/2"} {
+		if got, ok := CredentialsFrom(request("127.0.0.1:1", "id=SESSION-ID_01", map[string]string{"X-SYNO-TOKEN": token})); !ok || got.Token != token {
+			t.Fatalf("%q: %v", token, ok)
+		}
+	}
+}

@@ -21,6 +21,10 @@ const (
 // long). Anything else is refused before it goes near a program or a request to DSM.
 var secretPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,256}$`)
 
+// DSM's SynoToken may also hold "." and "/" (Synology's Calendar guide shows "iUahVw8TG.Uhc"); about one login in three did
+// not get in without them.
+var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9_./-]{8,256}$`)
+
 // CredentialsFrom reads the DSM session that a request carries. It is false when there is none, or when it does not look
 // like one. The session is only taken from the cookie and the header, never from the address, because addresses end up in
 // logs.
@@ -30,7 +34,7 @@ func CredentialsFrom(r *http.Request) (access.Session, bool) {
 		return access.Session{}, false
 	}
 	token := r.Header.Get(tokenHeader)
-	if token != "" && !secretPattern.MatchString(token) {
+	if token != "" && !tokenPattern.MatchString(token) {
 		return access.Session{}, false
 	}
 	return access.Session{SID: c.Value, Token: token, Address: clientAddress(r)}, true
