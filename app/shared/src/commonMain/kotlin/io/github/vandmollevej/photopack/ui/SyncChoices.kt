@@ -126,13 +126,25 @@ private fun Line(text: StringResource) = Text(stringResource(text), color = Phot
 
 /** The words over a field or a set of choices: a little heavier than body text, and close to what is under them. */
 @Composable
-internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
+private fun FieldLabel(text: String) = Text(text, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.labelPart().then(TextSides))
+
+/**
+ * Words with the field or the choices under them, as one: the only way to set words over a field. The words stand close to
+ * their own field, and there is clearly more room to what is before and after (see [Room]).
+ */
+@Composable
+internal fun FieldGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Stack(Modifier.groupPart().then(modifier)) {
+    FieldLabel(title)
+    content()
+}
+
+@Composable
+internal fun FieldGroup(title: StringResource, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    FieldGroup(stringResource(title), modifier, content)
 
 @Composable
 private fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
-    // One block, so that a question stands by its own answers and apart from those of the question before it.
-    Stack(Modifier.headingPart()) {
-        FieldLabel(title)
+    FieldGroup(title) {
         // Where there are two to choose between, they share one pill (the owner, 2026-12-30).
         PillChoice(listOf(stringResource(first), stringResource(second)), if (secondChosen) 1 else 0, { onChoose(it == 1) }, Modifier.fillMaxWidth())
     }
@@ -142,14 +154,16 @@ private fun TwoChoices(title: StringResource, first: StringResource, second: Str
 private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) =
     TwoChoices(title, Res.string.sync_all, Res.string.sync_only_new, onlyNew, onChoose)
 
-// One block, so that the heading stands right above its folder, as above every other choice.
 @Composable
 internal fun FolderChoice(
     folders: List<LibraryFolder>,
     albums: List<Album>,
     settings: SyncSettings,
     choose: (SyncSettings) -> Unit,
-) = Column { FolderTree(folders, albums, settings, choose) }
+) = FieldGroup(Res.string.sync_folder) {
+    // The folders follow each other as the lines of a list.
+    Column(Modifier.rowPart()) { FolderTree(folders, albums, settings, choose) }
+}
 
 /**
  * The folder of the server that new photos go to (requirement R62), however deep. Closed it shows the chosen one; a tap
@@ -162,7 +176,6 @@ private fun FolderTree(
     settings: SyncSettings,
     choose: (SyncSettings) -> Unit,
 ) {
-    FieldLabel(Res.string.sync_folder)
     val writable = folders.filter { it.rights.upload }
     if (writable.isEmpty()) {
         Line(Res.string.sync_no_folder)
@@ -277,9 +290,7 @@ internal fun ScreenshotChoice(settings: SyncSettings, choose: (SyncSettings) -> 
     CheckRow(Res.string.sync_screenshots, settings.screenshotsApart) { choose(settings.copy(screenshotsApart = it)) }
     if (!settings.screenshotsApart) return
     var name by remember { mutableStateOf(settings.screenshotFolder) }
-    // The name of a field stands right above it.
-    Stack(Modifier.headingPart()) {
-        FieldLabel(Res.string.sync_screenshot_folder)
+    FieldGroup(Res.string.sync_screenshot_folder) {
         LoginField(
             value = name,
             onValueChange = {
@@ -322,13 +333,13 @@ internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) 
 
 /** A choice about names and, when it is on, what it does: all in one brown frame, so that they are seen to belong together. */
 @Composable
-private fun NameGroup(on: Boolean, head: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().then(if (on) Modifier.border(1.dp, PhotoPackColors.Brown, RoundedCornerShape(22.dp)).padding(bottom = 12.dp) else Modifier),
+private fun NameGroup(on: Boolean, head: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Stack(
+    Modifier.fillMaxWidth().then(if (on) Modifier.border(1.dp, PhotoPackColors.Brown, RoundedCornerShape(22.dp)).padding(bottom = 12.dp) else Modifier.rowPart()),
 ) {
     head()
     if (on) {
         CompositionLocalProvider(LocalTickInset provides 0.dp) {
-            Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+            Stack(Modifier.groupPart().fillMaxWidth().padding(start = 31.dp, end = 12.dp), content = content)
         }
     }
 }
@@ -353,7 +364,7 @@ private const val EXAMPLE_STAMP = "2026-12-28_14.30.05"
 private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(22.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Room.List)) {
         DropdownField(chosen.apply(EXAMPLE_STAMP, EXAMPLE_NAME), open) { open = !open }
         if (open) {
             DropList(NameFormat.entries, chosen, { it.apply(EXAMPLE_STAMP, EXAMPLE_NAME) }, {
@@ -365,15 +376,13 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
 }
 
 @Composable
-private fun Example(label: StringResource, name: String) = Stack(Modifier.headingPart()) {
-    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
+private fun Example(label: StringResource, name: String) = FieldGroup(label) {
     Text(name, color = PhotoPackColors.Brown, modifier = TextSides)
 }
 
 /** What happens to a photo whose name is taken on the server by another file. */
 @Composable
-internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = Stack(Modifier.headingPart()) {
-    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
+internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = FieldGroup(Res.string.sync_conflicts) {
     listOf(
         ConflictPolicy.Ask to Res.string.sync_conflicts_ask,
         ConflictPolicy.KeepBoth to Res.string.conflict_keep_both,
@@ -393,7 +402,7 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
         AllOrNew(Res.string.sync_remove_scope, settings.removeOnlyNew) { choose(settings.copy(removeOnlyNew = it)) }
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = PillHeight)
+        Modifier.rowPart().fillMaxWidth().heightIn(min = PillHeight)
             .toggleable(value = settings.useLimits, role = Role.Checkbox) { choose(settings.copy(useLimits = it)) }
             .padding(horizontal = TextInset),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -471,9 +480,7 @@ internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, l
     var open by remember { mutableStateOf(false) }
     // A number from before there was a picker takes the nearest one in the list.
     val at = values.indexOfFirst { it >= value }.let { if (it < 0) values.lastIndex else it }
-    // More air above than between the words and their field.
-    Stack(Modifier.headingPart()) {
-        FieldLabel(title)
+    FieldGroup(title) {
         DropdownField(label(values[at]), modifier = Modifier.fillMaxWidth(0.5f)) { open = true }
     }
     if (!open) return
@@ -519,7 +526,6 @@ internal fun CacheNewestChoice(cache: CacheController) {
 internal fun CacheSizeChoice(cache: CacheController) {
     val settings by cache.settings.collectAsState()
     val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
 
     @Composable
     fun size(megabytes: Int) = if (megabytes < 1024) {
@@ -527,16 +533,10 @@ internal fun CacheSizeChoice(cache: CacheController) {
     } else {
         stringResource(Res.string.settings_gigabytes, megabytes / 1024)
     }
-    Stack(Modifier.headingPart()) {
-        DropdownField(size(settings.maxMegabytes), open, Modifier.fillMaxWidth(0.5f)) { open = !open }
-        if (open) {
-            val sizes = CacheSettings.MAX_CHOICES.associateWith { size(it) }
-            DropList(CacheSettings.MAX_CHOICES, settings.maxMegabytes, { sizes[it].orEmpty() }, {
-                scope.launch { cache.choose(settings.copy(maxMegabytes = it)) }
-                open = false
-            })
-        }
-    }
+    val sizes = (CacheSettings.MAX_CHOICES + settings.maxMegabytes).associateWith { size(it) }
+    Dropdown(settings.maxMegabytes, CacheSettings.MAX_CHOICES, { sizes[it].orEmpty() }, {
+        scope.launch { cache.choose(settings.copy(maxMegabytes = it)) }
+    }, Modifier.fillMaxWidth(0.5f))
 }
 
 /** Removes what is uploaded from the phone, now. */
@@ -605,7 +605,7 @@ internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Bo
 
     Text(stringResource(intro), color = PhotoPackColors.Brown, modifier = TextSides)
     val kept = view ?: return
-    Column {
+    Column(Modifier.rowPart()) {
         kept.folders.forEach { folder ->
             Row(
                 Modifier.rowPart().fillMaxWidth().heightIn(min = PillHeight)

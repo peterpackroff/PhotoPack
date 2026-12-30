@@ -104,7 +104,7 @@ internal fun NotificationChoice(services: AppServices) {
         ) { open = if (isOpen) open - key else open + key }
         if (isOpen) inside.forEach { folder(folderId, it.path, it.name, depth + 1) }
     }
-    Column {
+    Column(Modifier.rowPart()) {
         library.folders.forEach { folder(it.id, "", it.name, 0) }
     }
     if (denied) Text(stringResource(Res.string.notify_denied), color = PhotoPackColors.Brown, modifier = TextSides)

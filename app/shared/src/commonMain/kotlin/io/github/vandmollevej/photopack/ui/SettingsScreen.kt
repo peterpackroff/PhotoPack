@@ -175,10 +175,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     val faceLock = rememberFaceLock(onLeave = {})
     if (viewOpen) {
         ScreenFrame(Res.string.settings_section_view, { viewOpen = false }) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            Stack(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
                 ViewChoice(services, Res.string.view_intro_settings)
                 StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
             }
@@ -227,7 +224,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                     stringResource(Res.string.settings_clear),
                     color = PhotoPackColors.Brown,
                     textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.padding(horizontal = TextInset).align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
+                    modifier = Modifier.rowPart().padding(horizontal = TextInset).align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
                         scope.launch {
                             cache.clear()
                             services.thumbnails.forget()
@@ -287,8 +284,7 @@ private fun FoldRow(title: StringResource, content: @Composable ColumnScope.() -
 
 /** The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring. */
 @Composable
-private fun StripChoice(cropped: Boolean, choose: (Boolean) -> Unit) {
-    FieldLabel(Res.string.settings_photo_strip)
+private fun StripChoice(cropped: Boolean, choose: (Boolean) -> Unit) = FieldGroup(Res.string.settings_photo_strip) {
     StripSample(Res.string.strip_original, !cropped, listOf(85, 48, 85, 99, 48, 85, 64)) { choose(false) }
     StripSample(Res.string.strip_cropped, cropped, listOf(48, 48, 48, 54, 48, 48, 48)) { choose(true) }
 }
@@ -356,10 +352,10 @@ internal fun RecycleRulesChoice(services: AppServices) {
             is ApiResult.Failed -> problem = result.problem
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Stack {
         Text(stringResource(Res.string.recycle_rules_note), color = PhotoPackColors.Brown, modifier = TextSides)
         problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-        val kept = saved ?: return@Column
+        val kept = saved ?: return@Stack
         val off = stringResource(Res.string.settings_off)
         val days = RULE_DAYS.associateWith { if (it == 0) off else stringResource(Res.string.recycle_rules_days, it) }
         val sizes = RULE_GIGABYTES.associateWith { if (it == 0) off else stringResource(Res.string.settings_gigabytes, it) }
@@ -372,7 +368,7 @@ internal fun RecycleRulesChoice(services: AppServices) {
             chosen = chosen.copy(photos = it)
         }
         if (failed) Text(stringResource(Res.string.recycle_rules_not_saved), color = PhotoPackColors.Brown, modifier = TextSides)
-        if (chosen == kept) return@Column
+        if (chosen == kept) return@Stack
         if (chosen.on) Text(stringResource(Res.string.recycle_rules_warning), color = PhotoPackColors.Brown, modifier = TextSides)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuietPill(
@@ -707,19 +703,20 @@ internal fun MinPhotos(services: AppServices) {
         }
     }
     chosen?.let { number ->
-        Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
-        Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
-            scope.launch {
-                when (val result = services.api.setMinPhotos(next)) {
-                    is PeopleResult.Ok -> {
-                        chosen = next
-                        problem = null
+        FieldGroup(stringResource(Res.string.settings_min_photos, number)) {
+            Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
+                scope.launch {
+                    when (val result = services.api.setMinPhotos(next)) {
+                        is PeopleResult.Ok -> {
+                            chosen = next
+                            problem = null
+                        }
+                        is PeopleResult.Failed -> problem = result.problem
+                        else -> Unit
                     }
-                    is PeopleResult.Failed -> problem = result.problem
-                    else -> Unit
                 }
-            }
-        })
+            })
+        }
     }
     problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
 }

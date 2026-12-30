@@ -50,8 +50,7 @@ internal fun PushChoice(services: AppServices) {
     val gigabytes = BIN_GIGABYTES.associateWith { stringResource(Res.string.settings_gigabytes, it) }
 
     Stack {
-        Stack(Modifier.headingPart()) {
-            FieldLabel(Res.string.push_remind)
+        FieldGroup(Res.string.push_remind) {
             Dropdown(chosen.remindDays, REMIND_DAYS, {
                 when (it) {
                     0 -> off
@@ -67,12 +66,10 @@ internal fun PushChoice(services: AppServices) {
         SharedMessages(services)
         CheckRow(Res.string.push_bin, chosen.bin) { choose(chosen.copy(bin = it), on = it) }
         if (chosen.bin) {
-            Stack(Modifier.headingPart()) {
-                FieldLabel(Res.string.push_bin_limit)
+            FieldGroup(Res.string.push_bin_limit) {
                 Dropdown(chosen.binGigabytes, BIN_GIGABYTES, { gigabytes[it] ?: it.toString() }, { choose(chosen.copy(binGigabytes = it)) }, Modifier.fillMaxWidth(0.5f))
             }
-            Stack(Modifier.headingPart()) {
-                FieldLabel(Res.string.push_bin_percent)
+            FieldGroup(Res.string.push_bin_percent) {
                 Dropdown(chosen.binPercent, BIN_PERCENT, { "$it %" }, { choose(chosen.copy(binPercent = it)) }, Modifier.fillMaxWidth(0.5f))
             }
         }

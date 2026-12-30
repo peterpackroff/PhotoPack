@@ -344,8 +344,26 @@ internal fun BottomBar(content: @Composable RowScope.() -> Unit) {
     )
 }
 
+/**
+ * The only rooms there are between parts that stand over each other, in every box, in Settings and in the setup
+ * (docs/DESIGN.md, "The room between the parts"). [Stack] gives them; nothing sets a room of its own.
+ */
+internal object Room {
+    /** From the words over a field down to their own field. */
+    val Label = 8.dp
+
+    /** Between two boxes, fields or texts. */
+    val Part = 12.dp
+
+    /** Over and under a line, a heading, and words with their field, so that nobody doubts what the words belong to. */
+    val Section = 24.dp
+
+    /** From a dropdown to its open list. */
+    val List = 4.dp
+}
+
 /** The room above and below a line, the same everywhere in the app (the owner, 2026-12-28). */
-internal val LineSpace = 12.dp
+internal val LineSpace = Room.Part
 
 /** Where an ordinary box starts, under the safe area: below the buttons at the top of a screen. */
 private val BoxTop = TopButtonSize + EdgePadding
@@ -356,17 +374,32 @@ internal fun BoxDivider() {
     HorizontalDivider(Modifier.linePart(), color = PhotoPackColors.Edge)
 }
 
-/** The room seen over and under a line and a heading: twice that between two boxes (the owner, 2026-12-30). */
-private val SectionSpace = 24.dp
-
 /** What a part of a box is, as far as the room around it goes. A part with no mark is a box. */
-private enum class Kind {
+internal enum class Kind {
     Box,
 
     /** A line of a list: 44 high with its text in the middle, so it has [LineSpace] of room in itself. */
     Row,
     Line,
     Heading,
+
+    /** The words over a field: far from what is before them, close to their own field. */
+    Label,
+
+    /** Words with their field, as one. */
+    Group,
+}
+
+/** The room to set between two parts. What a line of a list has in itself is taken off, so that the room seen is the same. */
+internal fun roomBetween(before: Kind, now: Kind): Dp {
+    fun air(kind: Kind) = if (kind == Kind.Row) Room.Part else 0.dp
+    fun apart(kind: Kind) = kind != Kind.Box && kind != Kind.Row
+    val seen = when {
+        before == Kind.Label -> Room.Label
+        apart(before) || apart(now) -> Room.Section
+        else -> Room.Part
+    }
+    return (seen - air(before) - air(now)).coerceAtLeast(0.dp)
 }
 
 private data class Part(val kind: Kind = Kind.Box, val weight: Float = 0f, val fill: Boolean = true, val align: Alignment.Horizontal? = null)
@@ -379,6 +412,12 @@ private class PartData(private val change: (Part) -> Part) : ParentDataModifier 
 internal fun Modifier.rowPart(): Modifier = then(PartData { it.copy(kind = Kind.Row) })
 
 internal fun Modifier.headingPart(): Modifier = then(PartData { it.copy(kind = Kind.Heading) })
+
+/** The words over a field; [FieldLabel] has it. */
+internal fun Modifier.labelPart(): Modifier = then(PartData { it.copy(kind = Kind.Label) })
+
+/** Words with their field; [FieldGroup] has it. */
+internal fun Modifier.groupPart(): Modifier = then(PartData { it.copy(kind = Kind.Group) })
 
 private fun Modifier.linePart(): Modifier = then(PartData { it.copy(kind = Kind.Line) })
 
@@ -393,8 +432,8 @@ private object StackScope : ColumnScope {
 }
 
 /**
- * The column of every box (docs/DESIGN.md, "The room between the parts"): [LineSpace] between boxes, [SectionSpace] seen
- * over and under a line and a heading, none between the lines of a list, and no line at the top. Change it here and
+ * The column of every box (docs/DESIGN.md, "The room between the parts"): the rooms of [Room],
+ * none between the lines of a list, and no line at the top. Change it here and
  * nowhere else. What is narrower than the box stands at its left (the owner, 2026-12-30).
  * [above] is the room there already is over the stack, under the cross; null when nothing stands over it.
  */
@@ -406,14 +445,11 @@ internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @C
         val measurables = all.dropWhile { part(it).kind == Kind.Line }
         val parts = measurables.map { part(it) }
         fun air(p: Part) = if (p.kind == Kind.Row) LineSpace else 0.dp
-        fun section(p: Part) = p.kind == Kind.Line || p.kind == Kind.Heading
         val gaps = IntArray(parts.size) { i ->
-            val now = parts[i]
             val gap = if (i == 0) {
-                if (above == null) 0.dp else SectionSpace - above - air(now)
+                if (above == null) 0.dp else Room.Section - above - air(parts[i])
             } else {
-                val before = parts[i - 1]
-                (if (section(before) || section(now)) SectionSpace else LineSpace) - air(before) - air(now)
+                roomBetween(parts[i - 1].kind, parts[i].kind)
             }
             gap.roundToPx().coerceAtLeast(0)
         }

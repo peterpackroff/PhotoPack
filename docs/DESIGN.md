@@ -130,6 +130,8 @@ The owner's choices:
   - 24, as seen, over and under every line and every heading.
   - The lines of a list (44 high, so 12 of the room is in them) follow each other with no room between them.
   - Never a line where the content of a box or a screen starts.
+  - The words over a field are no such heading: 8 down to their own field, and 24 to what is before the words and after the field (the owner, 2026-12-29 and 2026-12-30).
+  - These are the only rooms, also in Settings and in the setup. In the app they are `Room` (`Label` 8, `Part` 12, `Section` 24) and are given by `Stack` alone; words over a field are always a `FieldGroup`. On the web they are `--label`, `--part` and `--section`, given by the classes `.parts` (the column), `.choice` (words with their field) and `.cmd` (the words). Never `spacedBy`, `gap` or a margin of its own between such parts.
   - A heading is body size, weight 600. Nothing in the app or on the web is bolder than 600.
   - In the app: the content of a box is a `Stack` (`MenuBox.kt`); a list line is marked `rowPart()`; `MenuHeading` is the heading; `BoxDivider()` is the line. On the web: the block at the end of `app.css`.
 - **The size of every overlay** (the owner, 2026-12-29): as the Geotags box. In the app `EdgePadding` from each edge of the safe area and down to the bottom or the bar (`BoxOverlay`, `BigBox`); a box opened by a button at the top starts under that button. On the web as `.box`: 24 px from the edges (8 on a phone), at most 1200 px wide. Only a small box beside the button that opened it is narrower.

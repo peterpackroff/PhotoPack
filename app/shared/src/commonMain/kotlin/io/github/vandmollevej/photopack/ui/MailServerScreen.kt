@@ -1,7 +1,5 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,7 +18,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.MailSetup
 import io.github.vandmollevej.photopack.net.mailSetup
 import io.github.vandmollevej.photopack.net.setMailSetup
@@ -73,8 +70,8 @@ internal fun MailServerSettings(services: AppServices) {
         }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val setup = kept ?: return@Column
+    Stack(Modifier.fillMaxWidth()) {
+        val setup = kept ?: return@Stack
         MailField(host, { host = it }, stringResource(Res.string.mail_server_host)) { if (host != setup.host) save("host", host) }
         MailField(port, { port = it }, stringResource(Res.string.mail_port), KeyboardType.Number) {
             val number = port.toIntOrNull()

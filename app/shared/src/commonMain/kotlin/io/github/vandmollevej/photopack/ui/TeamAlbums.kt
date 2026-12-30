@@ -338,12 +338,11 @@ internal fun TeamAutoChoice(services: AppServices) {
     // Only the groups that have an album now are kept.
     val chosen = albums.mapNotNull { album -> team.auto.destinations[album.group]?.let { album.group to it } }.toMap()
     val off = stringResource(Res.string.team_off)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Stack {
         CheckRow(Res.string.team_auto, team.auto.enabled) { save(TeamAuto(it, chosen)) }
         if (team.auto.enabled) {
             albums.forEach { album ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(album.name, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+                FieldGroup(album.name) {
                     Dropdown(
                         chosen[album.group].orEmpty(),
                         listOf("", ".") + album.folders.map { it.path },

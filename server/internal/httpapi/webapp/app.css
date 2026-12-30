@@ -244,7 +244,7 @@ main.pages .icons>*{scroll-snap-align:start}
 .cell.gone .c{z-index:1}
 button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;text-decoration:underline;text-align:left}
 /* The words over a field are a little heavier than body text, close to their field and well apart from the one before. */
-.cmd{font-weight:600}.choice{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.cmd{font-weight:600}.choice{display:flex;flex-direction:column;align-items:stretch;gap:0}.choice[hidden]{display:none}
 .pair{display:flex;gap:12px}.pair>.btn{flex:1}.pair[hidden]{display:none}
 .marks{display:flex;gap:24px;padding:12px 24px 0;flex:none}.marks>span{display:flex;flex-direction:column;align-items:center;gap:4px}.placepic{border-radius:50%;object-fit:cover;flex:none;display:block}.marks .c{overflow:hidden}
 .box main.recycle.none{flex:1;display:flex;align-items:center;justify-content:center}
@@ -279,7 +279,7 @@ i.tick.filter{color:#62200C;overflow:visible}i.tick.filter svg{flex:none}
 .c.over{position:relative;z-index:16;pointer-events:none;outline:0}
 @media (max-width:700px){.drop.wide{left:8px;right:8px!important}}
 /* The setup of the first login, and a file held over the page. */
-main.guide{width:100%;max-width:640px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+main.guide{width:100%;max-width:640px;margin:0 auto;padding:24px}
 .guidebar{justify-content:space-between}.guidebar>:first-child{margin-left:0}
 .square{border:1px solid #62200C;border-radius:0;background:none;color:#0255C9;font-size:17px;padding:12px 16px;margin-top:32px;flex:none}
 .dropping{position:fixed;inset:0;pointer-events:none;z-index:40}
@@ -290,7 +290,7 @@ select.field.short{width:50%}
 /* The arrow of every dropdown: thin, down when closed and up when open. */
 select.field{-webkit-appearance:none;appearance:none;padding-right:50px;background:#F9F2E6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.5 -.5 15 9' fill='none' stroke='%2362200C' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M0 0l7 8 7-8'/%3E%3C/svg%3E") no-repeat right 22px center/15px 9px}
 select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.5 -.5 15 9' fill='none' stroke='%2362200C' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M0 8 7 0l7 8'/%3E%3C/svg%3E")}
-.stack{display:flex;flex-direction:column;gap:6px}.stack[hidden]{display:none}.stack .field{width:100%;flex:none}
+.stack .field{width:100%;flex:none}
 /* Text beside fields starts where their straight line begins. */
 .card:has(.field,.sfield,.btn)>:is(h3,span,label,p,small,.textlink),.dlg:has(.field)>:is(h3,span,label,p,b,strong,small),.cmd{padding-left:22px;padding-right:22px}
 /* "Ignore person forever" never rides up with the keyboard of a phone, where it would be hit instead of Save. */
@@ -309,9 +309,9 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 /* An open group of Settings: two brown boxes, 12 between them, and 24 down to the next group (the owner, 2026-12-30). */
 .fold-group>.card.foldbody{border:1px solid #62200C;border-radius:22px;padding:12px}.fold-group:has(>.foldbody:not([hidden])):not(:last-child){margin-bottom:12px}
 .fold-group>.foldbody label:has(>input[type=checkbox]):not(.namegroup label){padding-left:10px;padding-right:22px}.fold-group>.foldbody .namegroup:not(.on)>label{padding-left:10px}
-.storage{display:flex;flex-direction:column;gap:12px}.storage>span{padding:0 10px}.fold-group>.foldbody .storage>label{min-height:0;padding:0 10px}.storage>.namein{gap:8px;padding:0 0 0 19px}.storage .namein .field.short{width:50%}
-.namegroup{display:flex;flex-direction:column;gap:6px}.namegroup.on{border:1px solid #62200C;border-radius:22px;padding:0 0 12px}.namegroup>label{padding:0 22px;min-height:44px}.namein{display:flex;flex-direction:column;gap:12px;padding:0 12px 0 31px}.namein[hidden]{display:none}.namein .field{width:100%;flex:none}.namegroup:not(.on)>label{padding-left:0}
-.card.teamauto{gap:12px}.picks{display:flex;flex-direction:column;gap:12px}.picks[hidden]{display:none}.picks>label{flex-direction:column;align-items:stretch;gap:8px}.picks span{padding:0 22px}.picks>label>span{font-weight:600}
+.storage>span{padding:0 10px}.storage>.namein{padding:0 0 0 19px}.storage .namein .field.short{width:50%}
+.namegroup{display:flex;flex-direction:column}.namegroup.on{border:1px solid #62200C;border-radius:22px;padding:0 0 12px}.namegroup>label{padding:0 22px;min-height:44px}.namein{padding:0 12px 0 31px}.namein .choice>span{padding:0 22px}.namein .field{width:100%;flex:none}.namegroup:not(.on)>label{padding-left:0}
+.picks span{padding:0 22px}
 /* The page of all tags: the categories on top, the tags as chips, the button for the marked ones in the bar. */
 .tagcats{display:flex;justify-content:space-between;flex:none;padding:0 22px}.tagcats .cat{display:flex;flex-direction:column;align-items:center;gap:4px}.tagcats .c{background:#E0D0C0;border-color:#E0D0C0}.tagcats .c.on{background:#62200C;border-color:#62200C;color:#F9F2E6}
 /* The tag window: search and sorting on one line, the sorting list under its button. */
@@ -338,9 +338,21 @@ h1,h2,h3,h4,b,strong,th{font-weight:600}
 :is(.dlg,.drop)>.top+:is(.r,label,.under){margin-top:12px}
 :is(.dlg,.drop)>.top+hr,:is(.dlg,.drop)>hr:first-child{display:none}
 :is(.dlg,.drop)>:is(small,h4){display:block;min-height:0;margin-bottom:0;font-weight:600;font-size:inherit}
-/* The questions of Settings are headings too: 24 over and under them. */
-.choice{gap:24px;margin-top:24px}
-.choice:first-child{margin-top:12px}
+/* The same rooms in Settings and in the setup, with three fixed classes: .parts is the column, .choice is words with their
+   field, .cmd is the words. 8 from the words to their own field, 12 between parts, 24 over and under a .choice and a
+   heading. Lines of a list (44 high) and what holds only such lines (.rowlist) have 12 in themselves. No other class sets
+   a room between parts. */
+:root{--label:8px;--part:12px;--section:24px}
+.parts{display:flex;flex-direction:column;gap:0}.parts[hidden]{display:none}.parts>*{flex-shrink:0}
+.parts>:where(p){margin:0}
+.parts>:where(*)+:where(*){margin-top:var(--part)}
+.parts>:where(.r,.rowlist,.textlink,.namegroup:not(.on),label:has(>input[type=checkbox]))+:where(*),.parts>:where(*)+:where(.r,.rowlist,.textlink,.namegroup:not(.on),label:has(>input[type=checkbox])){margin-top:0}
+.parts>:where(*)+:where(.choice,.title,h3),.parts>:where(.choice,.title,h3)+:where(*){margin-top:var(--section)}
+.parts>:where(.r,.rowlist,.textlink,.viewchoice,.namegroup:not(.on),label:has(>input[type=checkbox]))+:where(.choice,.title,h3),.parts>:where(.choice,.title,h3)+:where(.r,.rowlist,.textlink,.namegroup:not(.on),label:has(>input[type=checkbox])){margin-top:var(--part)}
+.choice>:where(*)+:where(*){margin-top:var(--part)}
+.choice>:where(.cmd)+:where(*){margin-top:var(--label)}
+.choice>:where(.cmd)+:where(.rowlist){margin-top:0}
+.namegroup>.namein{margin-top:var(--part)}
 .foldbody label{min-height:44px}
 /* The view: the text breaks where the sentences do. A check box stands at the first line of its text. */
 .viewchoice>span{white-space:pre-line}.viewchoice .r{min-height:44px;padding:0 22px}.viewchoice label{padding-left:22px}.btn.foldrow.strong{font-weight:600}

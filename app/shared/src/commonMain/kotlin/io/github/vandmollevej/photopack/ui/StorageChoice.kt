@@ -63,8 +63,7 @@ internal fun StorageChoice(services: AppServices, storage: Storage, onChange: (S
     CheckRow(Res.string.storage_warn, storage.warn) { choose(storage.copy(warn = it)) }
     if (storage.warn) {
         // What belongs to the tick stands in a little under it.
-        Column(Modifier.fillMaxWidth().padding(start = 19.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(Res.string.push_bin_percent), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+        FieldGroup(Res.string.push_bin_percent, Modifier.fillMaxWidth().padding(start = 19.dp)) {
             Dropdown(storage.warnAt, WARN_PERCENT, { "$it %" }, { choose(storage.copy(warnAt = it)) }, Modifier.fillMaxWidth(0.5f))
         }
     }

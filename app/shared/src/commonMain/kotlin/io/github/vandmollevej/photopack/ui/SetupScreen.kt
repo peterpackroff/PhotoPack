@@ -189,7 +189,7 @@ internal fun SetupScreen(services: AppServices) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, top = EdgePadding)) {
             val shape = RoundedCornerShape(28.dp)
             key(at) {
-                Column(
+                Stack(
                     Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
@@ -197,7 +197,6 @@ internal fun SetupScreen(services: AppServices) {
                         .clip(shape)
                         .verticalScroll(rememberScrollState())
                         .padding(EdgePadding),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text("${at + 1}/${pages.size}", color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     val title = when {
@@ -207,7 +206,7 @@ internal fun SetupScreen(services: AppServices) {
                         // The titles know nothing of the page of the view, which stands second.
                         else -> Titles[if (at == 0) 0 else at - 1]
                     }
-                    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+                    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
                     pages[at].forEach { step ->
                         when (step) {
                             Step.View -> ViewChoice(services, Res.string.view_intro, askNow = true)
@@ -344,7 +343,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
     Column(Modifier.fillMaxSize().background(PhotoPackColors.Cream).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding()) {
         Column(Modifier.weight(1f).fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, top = EdgePadding)) {
             val shape = RoundedCornerShape(28.dp)
-            Column(
+            Stack(
                 Modifier
                     .weight(1f, fill = false)
                     .fillMaxWidth()
@@ -352,16 +351,16 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
                     .clip(shape)
                     .verticalScroll(rememberScrollState())
                     .padding(EdgePadding),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(stringResource(Res.string.my_folder_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(Res.string.my_folder_intro), color = PhotoPackColors.Brown)
+                Text(stringResource(Res.string.my_folder_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
+                Text(stringResource(Res.string.my_folder_intro), color = PhotoPackColors.Brown, modifier = TextSides)
                 if (asked.canChoose) {
-                    Text(stringResource(Res.string.my_folder_in), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
-                    Column { places[""].orEmpty().forEach { place(it, 0) } }
+                    FieldGroup(Res.string.my_folder_in) {
+                        Column(Modifier.rowPart()) { places[""].orEmpty().forEach { place(it, 0) } }
+                    }
                 }
-                Text(stringResource(Res.string.my_folder_goes, where), color = PhotoPackColors.Brown)
-                if (refused) Text(stringResource(Res.string.my_folder_refused), color = PhotoPackColors.Brown)
+                Text(stringResource(Res.string.my_folder_goes, where), color = PhotoPackColors.Brown, modifier = TextSides)
+                if (refused) Text(stringResource(Res.string.my_folder_refused), color = PhotoPackColors.Brown, modifier = TextSides)
             }
         }
         Row(Modifier.fillMaxWidth().padding(EdgePadding), verticalAlignment = Alignment.CenterVertically) {
@@ -434,7 +433,7 @@ private fun Welcome(onStart: () -> Unit) {
 private fun About(onClose: () -> Unit) = BoxOverlay(onClose) {
     // The year of today, so that nobody has to change it.
     val year = remember { rfc3339(nowMillis()).take(4) }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Stack {
         Text(stringResource(Res.string.about_version, appVersion()), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
         Text(stringResource(Res.string.about_copyright, year), color = PhotoPackColors.Brown, modifier = TextSides)
         Text(stringResource(Res.string.about_owned), color = PhotoPackColors.Brown, modifier = TextSides)
@@ -445,19 +444,18 @@ private fun About(onClose: () -> Unit) = BoxOverlay(onClose) {
 
 @Composable
 private fun SetupHelp(space: Boolean, onClose: () -> Unit) = BoxOverlay(onClose) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Stack {
         if (space) {
             HelpSection(Res.string.setup_help_remove_title, Res.string.setup_help_remove)
             HelpSection(Res.string.setup_help_limit_title, Res.string.setup_help_limit)
             HelpSection(Res.string.setup_help_cache_title, Res.string.setup_help_cache)
             HelpSection(Res.string.setup_help_clear_title, Res.string.setup_help_clear)
             if (convertsHeic) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(Res.string.action_convert), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+                FieldGroup(Res.string.action_convert) {
                     TextWithPlus(stringResource(Res.string.setup_help_convert))
                 }
             }
-            return@Column
+            return@Stack
         }
         HelpSection(Res.string.setup_help_folder_title, Res.string.setup_help_folder)
         HelpSection(Res.string.setup_help_access_title, Res.string.setup_help_access)
@@ -468,7 +466,6 @@ private fun SetupHelp(space: Boolean, onClose: () -> Unit) = BoxOverlay(onClose)
 }
 
 @Composable
-private fun HelpSection(title: StringResource, text: StringResource) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+private fun HelpSection(title: StringResource, text: StringResource) = FieldGroup(title) {
     Text(stringResource(text), color = PhotoPackColors.Brown, modifier = TextSides)
 }

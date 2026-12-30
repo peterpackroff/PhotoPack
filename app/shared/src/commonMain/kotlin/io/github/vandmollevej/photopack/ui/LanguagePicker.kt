@@ -48,7 +48,7 @@ private val ListShape = RoundedCornerShape(24.dp)
 @Composable
 internal fun <T> Dropdown(chosen: T, options: List<T>, label: (T) -> String, onChoose: (T) -> Unit, modifier: Modifier = Modifier.fillMaxWidth(), lead: (@Composable (T) -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Room.List)) {
         Row(
             Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape).border(1.dp, PhotoPackColors.Edge, CircleShape)
                 .clickable(role = Role.DropdownList) { open = !open }.padding(horizontal = TextInset),

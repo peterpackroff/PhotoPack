@@ -88,7 +88,7 @@ internal fun SharedMessages(services: AppServices) {
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Stack {
         CheckRow(Res.string.push_shared, shared) {
             keepShared(it)
             if (it) ask() else scope.launch { services.api.setNotifications(emptyList()) }
@@ -101,7 +101,7 @@ internal fun SharedMessages(services: AppServices) {
             })
             NotificationChoice(services)
         }
-        if (kept == null) return@Column
+        if (kept == null) return@Stack
         CheckRow(Res.string.push_unshared, kept.unshared) {
             saved = kept.copy(unshared = it)
             send { put("unshared", it) }
@@ -121,7 +121,7 @@ internal fun SharedMessages(services: AppServices) {
             })
         }
         // Only when the administrator has set up a mail server that works.
-        if (!kept.mail) return@Column
+        if (!kept.mail) return@Stack
         fun keepAddress() {
             val typed = address.trim()
             if (typed == kept.email) return
