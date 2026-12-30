@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.net
 
+import io.github.vandmollevej.photopack.people.FilterChoice
+import io.github.vandmollevej.photopack.people.PersonFilters
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.request.HttpRequestData
@@ -51,6 +53,24 @@ class PeopleApiTest {
         assertFalse(assertIs<PeopleResult.Ok<Boolean>>(api.frontOnly()).value)
         val page = api(body = """{"items":[],"next_cursor":null,"total":42}""").people(cursor = null)
         assertEquals(42, assertIs<PeopleResult.Ok<PeoplePage>>(page).value.total)
+    }
+
+    @Test
+    fun theFiltersOfAPersonPointAtThePhotos() = runTest {
+        var request: HttpRequestData? = null
+        val api = api(
+            body = """{"photos":["a","b","c"],"people":[{"id":"p2","name":"Mads","cover_face_id":"f2","in":[0,2]}],
+                "places":[{"id":"DK/Aabenraa","name":"Aabenraa","in":[1]},{"id":"","name":"","in":[0,2,9]}],
+                "albums":[{"id":"home/2026/07","name":"07","path":"2026/07","in":[1]}],"tags":[]}""",
+            seen = { request = it },
+        )
+        val filters = assertIs<PeopleResult.Ok<PersonFilters>>(api.personFilters("p1")).value
+        assertEquals("/photopack/api/v1/people/p1/filters", request?.url?.encodedPath)
+        assertEquals(listOf(FilterChoice("p2", "Mads", setOf("a", "c"), "f2")), filters.people)
+        assertEquals(listOf(setOf("b"), setOf("a", "c")), filters.places.map { it.photos })
+        assertEquals("", filters.places.last().id)
+        assertEquals("2026/07", filters.albums.single().path)
+        assertTrue(filters.tags.isEmpty())
     }
 
     @Test

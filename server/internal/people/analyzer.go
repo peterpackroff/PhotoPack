@@ -64,7 +64,7 @@ type Progress struct {
 
 // AnalyzerOptions tune the background job. Zero values mean the defaults.
 type AnalyzerOptions struct {
-	Workers  int           // photos read at the same time (default 2)
+	Workers  int           // photos read at the same time (default 1)
 	Interval time.Duration // how often the folders are looked at again (default 10 minutes)
 	CropDir  string        // where the small pictures of the faces are kept ("" keeps none)
 	CropSize int           // their side in pixels (default 192)
@@ -77,7 +77,7 @@ type AnalyzerOptions struct {
 
 // Analyzer reads the photos in the background, one folder after the other, and hands what it finds to the Service. It
 // runs only for folders that have a mode, only when an administrator has switched face recognition on, and not while
-// it is paused. It is meant to be slow and polite: a few photos at a time, each on a thread of low priority.
+// it is paused. It is meant to be slow and polite: one photo at a time unless told otherwise, on a thread of low priority.
 type Analyzer struct {
 	svc *Service
 	lib Library
@@ -95,7 +95,7 @@ type Analyzer struct {
 // NewAnalyzer creates the job. eng may be nil: the models are then handed over later, with SetEngine.
 func NewAnalyzer(svc *Service, lib Library, eng Engine, opt AnalyzerOptions) *Analyzer {
 	if opt.Workers <= 0 {
-		opt.Workers = 2
+		opt.Workers = 1
 	}
 	if opt.Interval <= 0 {
 		opt.Interval = 10 * time.Minute
