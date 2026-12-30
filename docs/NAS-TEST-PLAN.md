@@ -2,7 +2,7 @@
 
 The package was installed on a real Synology (DSM 7.4, x86_64) for the first time on 2026-12-26, on the home network only. What was tried is written under the steps as "Result (2026-12-26): ...", and what was not tried is said too. Before a wider test (more users, rights, remote access), check every item that is left and write the result next to it.
 
-**The package is closed to the internet.** The nginx file lets only private addresses (the home network) in to `/photopack/` and refuses everything else with 403 (`spk/test-nginx.sh` tests this with a real nginx, `spk/check-spk.sh` checks that the lines are in the finished package). The steps below that need the internet (mobile data, a domain name with a forwarded port, QuickConnect) cannot work until the `allow` and `deny` lines are taken out of `spk/package/nginx/photopack-dsm.conf`, and the check of them out of `spk/check-spk.sh`. That is the owner's decision, see `OPEN-DECISIONS.md`.
+**The package is open from everywhere since 2026-12-30**, by the owner's decision. The limit to the home network described below was in place for the first test and has been taken out. Access from outside has not been tried yet.
 
 **What the home-network limit was seen to do on the real NAS.** The owner's DDNS name has only an IPv4 address, which is the public address of the router. A request from a computer on the home network to that name goes out to the router and back in (the router "hairpins" it), and the NAS saw it from a private address and let it in. So a phone on the home Wi-Fi that uses the DDNS name gets in. The other half, that a request from a non-private address is refused, was not tried on the NAS: it would take a connection from outside, which was not allowed, and the test computer has no IPv6 address to try with. It is tried with a real nginx (`spk/test-nginx.sh`), and DSM's nginx accepted the `allow` and `deny` lines (it would not have started with a directive that it does not know).
 
@@ -12,7 +12,7 @@ The owner said yes to a first test on his own NAS, on the home network only. Wha
 
 - Allowed: install the package (Package Center → Manual Install), give the package user `PhotoPack` read access (never write) to the one shared folder that the app shows, attach that folder and scan it (reading only), log in at DSM on the home network with the owner's own account (the owner types the password himself), and use the app on the home network.
 - Not allowed without a new yes: test users or test folders, any change to anybody's rights, anything from outside (mobile data, a domain name, QuickConnect, port forwarding, router settings), other settings of the NAS, and any change to the files of the photo folders.
-- While the package runs it must not be reachable from outside: the nginx file lets only private addresses in.
+- While the package runs it must not be reachable from outside: the nginx file lets only private addresses in. (Ended 2026-12-30.)
 
 The results are written under the steps below as "Result (date): ...", without names, addresses or folder names of the owner.
 

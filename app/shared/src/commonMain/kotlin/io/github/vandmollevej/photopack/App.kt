@@ -159,9 +159,11 @@ fun App(secureStore: SecureStore) {
                 }
             }
             // Kept outside the language: a change of it must not lock the app.
-            val locked = remember { mutableStateOf(!typed) }
+            val locked = remember { mutableStateOf(true) }
+            // A password that was just typed is followed by Face ID too, also for who is not asked every time.
+            val atLogin = remember { mutableStateOf(typed) }
             Translated(choice) {
-                FaceGate(sync, locked, onOtherAccount = logOut) {
+                FaceGate(sync, locked, atLogin, onOtherAccount = logOut) {
                     // Blurred behind a window of its own; the boxes inside the app blur what is behind them themselves.
                     Box(
                         Modifier.fillMaxSize().veiled(WindowVeil.open > 0).pointerInput(Unit) {

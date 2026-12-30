@@ -578,7 +578,14 @@ function showLogin() {
     e.preventDefault();
     try {
       const fields = { method: 'login', account: account.value, passwd: password.value, format: 'sid', enable_syno_token: 'yes' };
-      if (code.value.trim()) fields.otp_code = code.value.trim();
+      // "Remember me": DSM trusts this computer after a code, and does not ask for one here again. Face ID is still asked.
+      const trusted = 'pp.device.' + account.value.trim().toLowerCase();
+      const device = localStorage.getItem(trusted);
+      if (device) Object.assign(fields, { device_name: 'PhotoPack web', device_id: device });
+      if (code.value.trim()) {
+        fields.otp_code = code.value.trim();
+        if (remember.box.checked) Object.assign(fields, { enable_device_token: 'yes', device_name: 'PhotoPack web' });
+      }
       const answer = await dsm(fields);
       if (!answer.success) {
         const n = answer.error && answer.error.code;
@@ -587,6 +594,7 @@ function showLogin() {
       }
       token = answer.data.synotoken || '';
       const keep = remember.box.checked;
+      if (keep && answer.data.did) localStorage.setItem(trusted, answer.data.did);
       (keep ? localStorage : sessionStorage).setItem('pp.token', token);
       cookie(answer.data.sid, keep ? '; Max-Age=2592000' : '');
       await showStart();

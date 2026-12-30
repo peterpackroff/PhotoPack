@@ -45,18 +45,18 @@ expect fun rememberFaceLock(onLeave: () -> Unit): FaceLock
 
 /** Lays a lock over [content] until Face ID has recognised the user, when that is chosen for every time. */
 @Composable
-internal fun FaceGate(sync: SyncController, lock: MutableState<Boolean>, onOtherAccount: () -> Unit, content: @Composable () -> Unit) {
+internal fun FaceGate(sync: SyncController, lock: MutableState<Boolean>, atLogin: MutableState<Boolean>, onOtherAccount: () -> Unit, content: @Composable () -> Unit) {
     val settings by sync.settings.collectAsState()
     var locked by lock
     val wanted by rememberUpdatedState(settings.setupSeen && settings.faceEvery)
     val face = rememberFaceLock(onLeave = { if (wanted) locked = true })
-    val on = wanted && face.available
+    val on = (wanted || atLogin.value) && face.available
     // Choosing it in Settings does not lock the app at once.
     LaunchedEffect(on) { if (!on) locked = false }
     Box(Modifier.fillMaxSize()) {
         content()
         if (on && locked) {
-            LaunchedEffect(face.foreground) { if (face.foreground) face.ask { if (it) locked = false } }
+            LaunchedEffect(face.foreground) { if (face.foreground) face.ask { if (it) { locked = false; atLogin.value = false } } }
             Box(
                 Modifier.fillMaxSize().background(PhotoPackColors.Cream).pointerInput(Unit) { detectTapGestures { } },
                 contentAlignment = Alignment.Center,
@@ -66,7 +66,7 @@ internal fun FaceGate(sync: SyncController, lock: MutableState<Boolean>, onOther
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     PhotoPackLogo(Modifier.align(Alignment.CenterHorizontally))
-                    PillButton(Res.string.face_log_in, { face.ask { if (it) locked = false } }, Modifier.fillMaxWidth())
+                    PillButton(Res.string.face_log_in, { face.ask { if (it) { locked = false; atLogin.value = false } } }, Modifier.fillMaxWidth())
                     QuietPill(Res.string.face_other, onOtherAccount, Modifier.fillMaxWidth())
                 }
             }
