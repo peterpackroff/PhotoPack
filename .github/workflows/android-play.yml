@@ -39,7 +39,7 @@ jobs:
           export PHOTOPACK_KEYSTORE_FILE="$RUNNER_TEMP/upload.p12"
           echo "$KEYSTORE_BASE64" | base64 -d > "$PHOTOPACK_KEYSTORE_FILE"
           chmod +x ./gradlew
-          ./gradlew :shared:testDebugUnitTest :androidApp:bundleRelease
+          ./gradlew :shared:testDebugUnitTest :androidApp:bundleRelease :androidApp:assembleRelease
           jarsigner -verify "androidApp/build/outputs/bundle/release/androidApp-release.aab"
 
       - uses: actions/upload-artifact@v4
@@ -47,3 +47,10 @@ jobs:
           name: photopack-android-release-${{ github.run_number }}
           path: app/androidApp/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photopack-android-apk-${{ github.run_number }}
+          path: app/androidApp/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 1
