@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
@@ -209,5 +210,79 @@ func (s *Service) regroupLocked(ctx context.Context) error {
 		s.ix.built = false
 		return err
 	}
+	return nil
+}
+
+// JoinNames gives every person that the user can see with one of the names of from the name to. Persons of the same scope
+// become one, with every face and every photo that the name has been on.
+func (s *Service) JoinNames(ctx context.Context, readable []string, user string, from []string, to string) error {
+	ctx = context.WithoutCancel(ctx) // as in Name
+	clean, err := cleanName(to)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names, err := s.Names(ctx, readable)
+	if err != nil {
+		return err
+	}
+	among := func(name string) bool {
+		return strings.EqualFold(name, clean) || slices.ContainsFunc(from, func(f string) bool { return strings.EqualFold(f, name) })
+	}
+	// Who has the name already is the one that the others go into.
+	slices.SortStableFunc(names, func(a, b Person) int {
+		rank := func(p Person) int {
+			if strings.EqualFold(p.Name, clean) {
+				return 0
+			}
+			return 1
+		}
+		return rank(a) - rank(b)
+	})
+	into := map[string]string{}
+	var changed []string
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, p := range names {
+		if !among(p.Name) {
+			continue
+		}
+		changed = append(changed, p.ID)
+		target, ok := into[p.Scope]
+		if !ok {
+			into[p.Scope] = p.ID
+			if _, err := tx.ExecContext(ctx, `UPDATE people SET name = ? WHERE id = ?`, clean, p.ID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE group_members SET name = ? WHERE person_id = ?`, clean, p.ID); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO name_places(person_id, folder_id, photo_id) SELECT ?, folder_id, photo_id FROM name_places WHERE person_id = ?`, target, p.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM name_places WHERE person_id = ?`, p.ID); err != nil {
+			return err
+		}
+		if err := mergeTx(ctx, tx, p.ID, target); err != nil {
+			return err
+		}
+		if err := rememberPlaces(ctx, tx, target); err != nil {
+			return err
+		}
+		if err := s.db.log(ctx, tx, user, "merge", "", target, p.ID); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.ix.built = false
+		return err
+	}
+	s.refreshLocked(ctx, changed...)
 	return nil
 }

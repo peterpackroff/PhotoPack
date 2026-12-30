@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS photo_tags(
 CREATE INDEX IF NOT EXISTS photo_tags_tag ON photo_tags(tag);
 -- The icon of a tag, one for everybody, as the tags themselves are. The tag is kept in lower case.
 CREATE TABLE IF NOT EXISTS tag_icons(tag TEXT PRIMARY KEY, icon TEXT NOT NULL);
+-- The main category of a tag (places, holidays, events or persons), by the tag in lower case.
+CREATE TABLE IF NOT EXISTS tag_category(tag TEXT PRIMARY KEY, category TEXT NOT NULL);
 `
 
 // migrateTags makes the table of tags and adds the column that says that a file has been read for them. The scanner
@@ -153,6 +155,34 @@ WHERE photos.folder_id IN (`+marks(len(folderIDs))+`) AND photo_tags.tag IN (`+m
 		out = append(out, id)
 	}
 	return out, rows.Err()
+}
+
+// TagCategories returns the category of every tag that has one, by the tag in lower case.
+func (s *Store) TagCategories(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT tag, category FROM tag_category`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var tag, category string
+		if err := rows.Scan(&tag, &category); err != nil {
+			return nil, err
+		}
+		out[tag] = category
+	}
+	return out, rows.Err()
+}
+
+// SetTagCategory gives a tag its category; an empty one takes it away.
+func (s *Store) SetTagCategory(ctx context.Context, tag, category string) error {
+	if category == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM tag_category WHERE tag = ?`, strings.ToLower(tag))
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO tag_category(tag, category) VALUES(?, ?)`, strings.ToLower(tag), category)
+	return err
 }
 
 // TagIcons returns the icon of every tag that has one, by the tag in lower case.

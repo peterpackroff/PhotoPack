@@ -100,9 +100,10 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 		writeError(w, http.StatusInternalServerError, "could not list tags")
 		return
 	}
-	out := make([]tagJSON, len(tags))
-	for i, t := range tags {
-		out[i] = tagJSON{t.Name, t.Count}
+	out, err := s.categorizedTags(r.Context(), ids, tags)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list tags")
+		return
 	}
 	runs, err := s.deps.Store.TagRuns(r.Context())
 	if err != nil {
@@ -112,6 +113,70 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 	// The log names files; who is not an administrator sees only their own changes.
 	runs = slices.DeleteFunc(runs, func(run store.TagRun) bool { return !ownRun(u, run) })
 	writeJSON(w, http.StatusOK, map[string]any{"tags": out, "runs": runs, "write_files": s.cfg.WriteFiles})
+}
+
+// The main categories a tag can have, each by the name of its icon.
+var tagCategories = []string{"location_on", "beach_access", "celebration", "person"}
+
+const personCategory = "person"
+
+type adminTagJSON struct {
+	tagJSON
+	Category string `json:"category,omitempty"`
+}
+
+// names are the names of the people that the folders have; none when faces are not set up.
+func (s *Server) names(ctx context.Context, folders []string) ([]string, error) {
+	if s.deps.People == nil {
+		return nil, nil
+	}
+	people, err := s.deps.People.Names(ctx, folders)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(people))
+	for i, p := range people {
+		out[i] = p.Name
+	}
+	return out, nil
+}
+
+// categorizedTags is every tag with its category, and with them the names made in PhotoPack that no file has as a tag. A
+// name is a person unless it has been given another category.
+func (s *Server) categorizedTags(ctx context.Context, folders []string, tags []store.TagCount) ([]adminTagJSON, error) {
+	categories, err := s.deps.Store.TagCategories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.names(ctx, folders)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	person := map[string]bool{}
+	for _, n := range names {
+		person[strings.ToLower(n)] = true
+	}
+	out := []adminTagJSON{}
+	add := func(name string, count int) {
+		key := strings.ToLower(name)
+		category := categories[key]
+		if category == "" && person[key] {
+			category = personCategory
+		}
+		seen[key] = true
+		out = append(out, adminTagJSON{tagJSON{name, count}, category})
+	}
+	for _, t := range tags {
+		add(t.Name, t.Count)
+	}
+	for _, n := range names {
+		if !seen[strings.ToLower(n)] {
+			add(n, 0)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b adminTagJSON) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out, nil
 }
 
 // mergedTags returns have with the tags of from replaced by to ("" for none). A list without any of them stays as it is.
@@ -150,11 +215,13 @@ func (s *Server) checkTagRights(r *http.Request, u access.User, items []store.Ta
 }
 
 // changeTags merges, renames or deletes tags: the tags in "from" become "to", and are taken away when "to" is empty. The
-// files are written in the background; the answer names the run.
+// files are written in the background; the answer names the run. "category" is the main category "to" gets; when it is
+// "person", names made in PhotoPack are renamed and become one too. Without a change of the name no file is written.
 func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
-		From []string `json:"from"`
-		To   string   `json:"to"`
+		From     []string `json:"from"`
+		To       string   `json:"to"`
+		Category string   `json:"category"`
 	}
 	if !decodeBigJSON(w, r, &req) {
 		return
@@ -168,7 +235,38 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 		writeError(w, http.StatusBadRequest, "a tag is 1 to 64 characters without control characters")
 		return
 	}
-	if !s.cfg.WriteFiles {
+	if req.Category != "" && !slices.Contains(tagCategories, req.Category) {
+		writeError(w, http.StatusBadRequest, "there is no such category")
+		return
+	}
+	folders, err := s.visibleFolderIDs(r, u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
+	// Only a category is given when the one tag keeps its name.
+	rename := req.To == "" || len(req.From) > 1 || req.From[0] != req.To
+	var ids []string
+	if rename {
+		if ids, err = s.deps.Store.Tagged(r.Context(), folders, req.From); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list photos")
+			return
+		}
+	}
+	names, err := s.names(r.Context(), folders)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	named := slices.ContainsFunc(req.From, func(f string) bool {
+		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(f, n) })
+	})
+	join := rename && req.To != "" && named && (req.Category == "" || req.Category == personCategory)
+	if rename && len(ids) == 0 && !join {
+		writeError(w, http.StatusNotFound, "no photo has these tags")
+		return
+	}
+	if len(ids) > 0 && !s.cfg.WriteFiles {
 		writeError(w, http.StatusConflict, "writing into the files is switched off")
 		return
 	}
@@ -182,18 +280,18 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 			s.tagMu.Unlock()
 		}
 	}()
-	folders, err := s.visibleFolderIDs(r, u)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not list folders")
-		return
+	if join {
+		if err := s.deps.People.JoinNames(r.Context(), folders, u.ID, req.From, req.To); err != nil {
+			peopleError(w, err)
+			return
+		}
 	}
-	ids, err := s.deps.Store.Tagged(r.Context(), folders, req.From)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not list photos")
+	if err := s.categorize(r.Context(), req.From, req.To, req.Category); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save the category")
 		return
 	}
 	if len(ids) == 0 {
-		writeError(w, http.StatusNotFound, "no photo has these tags")
+		writeJSON(w, http.StatusOK, map[string]string{"run_id": ""})
 		return
 	}
 	items := make([]store.TagItem, len(ids))
@@ -229,6 +327,34 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 		})
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"run_id": run.ID})
+}
+
+// categorize moves the category from the tags of from to to, which gets category when one is chosen.
+func (s *Server) categorize(ctx context.Context, from []string, to, category string) error {
+	if to == "" {
+		return nil
+	}
+	have, err := s.deps.Store.TagCategories(ctx)
+	if err != nil {
+		return err
+	}
+	if category == "" {
+		category = have[strings.ToLower(to)]
+	}
+	for _, f := range from {
+		if category == "" {
+			category = have[strings.ToLower(f)]
+		}
+		if !strings.EqualFold(f, to) {
+			if err := s.deps.Store.SetTagCategory(ctx, f, ""); err != nil {
+				return err
+			}
+		}
+	}
+	if category == "" {
+		return nil
+	}
+	return s.deps.Store.SetTagCategory(ctx, to, category)
 }
 
 // runTags handles the items one at a time, in the background and while no folder is being read. The caller holds tagMu;

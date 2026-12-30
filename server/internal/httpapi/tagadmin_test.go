@@ -112,3 +112,20 @@ func TestAUserWhoMayManageTagsChangesThem(t *testing.T) {
 		t.Fatalf("%+v %+v", tags, runs)
 	}
 }
+
+func TestATagGetsACategoryWithoutAnyFileBeingWritten(t *testing.T) {
+	h, _ := filesLibrary(t, true)
+	if rec := postAs(h, "/api/v1/tags", "parent", `{"photo_ids":["ph-a.jpg"],"tags":["Beach"]}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if rec := postAs(h, "/api/v1/admin/tags/change", "admin", `{"from":["Beach"],"to":"Beach","category":"nothing"}`); rec.Code != http.StatusBadRequest {
+		t.Fatal("an unknown category", rec.Code)
+	}
+	if rec := postAs(h, "/api/v1/admin/tags/change", "admin", `{"from":["Beach"],"to":"Beach","category":"beach_access"}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	rec := get(h, "/api/v1/admin/tags", "admin")
+	if !strings.Contains(rec.Body.String(), `"category":"beach_access"`) || strings.Contains(rec.Body.String(), `"from"`) {
+		t.Fatal(rec.Body.String())
+	}
+}
