@@ -118,7 +118,9 @@ UNION ALL SELECT ?, ?, NULL, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELE
 		return "", err
 	}
 	// The change is made; a log that is too long is made shorter the next time if it cannot be now.
-	_ = s.trimLog(ctx, e.User, set.Size)
+	if e.User != "" && logOf == e.User {
+		_ = s.trimLog(ctx, e.User, set.Size)
+	}
 	return batch, nil
 }
 
