@@ -3174,9 +3174,7 @@ function notifyTree(changed) {
       draw();
       await save();
     };
-    const el = row('folder', name, under.length ? unfold : choose, above || chosen.has(k), under.length > 0 && (isOpen ? 'open' : 'fold'));
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { el.firstChild.onclick = act(choose); }
+    const el = folderLine(name, depth, above || chosen.has(k), choose, isOpen, under.length ? unfold : null);
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1)) : [])];
   };
   const draw = () => rows.replaceChildren(...lib.folders.flatMap((f) => line(f.id, '', f.name, 0)));
@@ -3289,6 +3287,15 @@ function datedName(format, iso, name) {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) + ' ' + date + name.slice(dot) : name + ' ' + date;
 }
+// One folder in a list to choose from: a tap anywhere on the line runs "run", and only the arrow unfolds. "unfold" is
+// null for a folder with nothing in it.
+function folderLine(name, depth, on, run, isOpen, unfold) {
+  const line = row('folder', name, run, on);
+  line.children[0].style.marginLeft = depth * 34 + 'px';
+  if (!unfold) return line;
+  const label = t(isOpen ? 'Fold' : 'Unfold');
+  return h('div.folderline', { onclick: act(run) }, line, h('button.fold', { title: label, ariaLabel: label, onclick: act(unfold) }, foldArrow(isOpen)));
+}
 // The folder that new photos go to, however deep: closed it shows the chosen one, a tap unfolds the folders below, and
 // the arrow of a folder unfolds what is in it. The choice is written into "saved".
 // The user's own PhotoPack folder is where new photos go until another is chosen.
@@ -3308,10 +3315,8 @@ function folderTree(saved, changed) {
     const key = id + '/' + path, under = inside(id, path), isOpen = open.has(key);
     const unfold = () => { if (isOpen) open.delete(key); else open.add(key); draw(); };
     const choose = () => { saved.folder = id; saved.path = path; changed(); draw(); };
-    // The whole line unfolds a folder with folders in it, and then the mark chooses it.
-    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0 && (isOpen ? 'open' : 'fold'));
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { if (may) el.firstChild.onclick = act(choose); }
+    // A folder that may not be chosen unfolds by a tap on the line.
+    const el = folderLine(name, depth, saved.folder === id && saved.path === path, may ? choose : unfold, isOpen, under.length ? unfold : null);
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
   };
   const draw = () => rows.replaceChildren(...folders.flatMap((f) => line(f.id, '', f.name, 0, true)));
@@ -3727,10 +3732,7 @@ async function chooseFolder(next) {
     const isOpen = open.has(place.path);
     const unfold = async () => { if (isOpen) open.delete(place.path); else { if (!under.has(place.path)) await load(place.path); open.add(place.path); } draw(); };
     const choose = () => { chosen = place.path; problem.textContent = ''; draw(); };
-    // As in the list of upload folders: the line unfolds, and the mark chooses.
-    const el = row('folder', !depth && place.name === 'home' ? t('Home') : place.name, unfold, chosen === place.path, isOpen ? 'open' : 'fold');
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    el.firstChild.onclick = act(choose);
+    const el = folderLine(!depth && place.name === 'home' ? t('Home') : place.name, depth, chosen === place.path, choose, isOpen, unfold);
     return [el, ...(isOpen ? under.get(place.path).flatMap((p) => line(p, depth + 1)) : [])];
   };
   const draw = () => {
@@ -4132,25 +4134,31 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const link = (text) => h('span.link.right', null, text);
   const people = h('div.who');
   api('GET', 'photos/' + encodeURIComponent(p.id) + '/people').then((r) => people.replaceChildren(...[...new Set(r.items.map((t) => t.name).filter(Boolean))].map((n) => h('span.name', null, n)))).catch(() => {});
-  const tags = h('div.tagrow', { onclick: (e) => e.stopPropagation() });
-  // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
-  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...all.sort((a, b) => b.count - a.count).map((tag) => {
-    const on = (p.tags || []).some((x) => x.toLowerCase() === tag.name.toLowerCase());
-    return h('button.c.small' + (on ? '.on' : '') + (tag.icon ? '' : '.named'), { title: tag.name, ariaLabel: tag.name, onclick: act(async () => {
-      if (on) return;
-      const r = await api('POST', 'tags', { photo_ids: [p.id], tags: [tag.name] });
+  // The tags of this photo, each with its whole name; the cross takes it off the photo.
+  const tags = h('div.tagrow');
+  const drawTags = (all, icons) => tags.replaceChildren(...(p.tags || []).map((name) => {
+    const icon = all.find((x) => x.name.toLowerCase() === name.toLowerCase())?.icon;
+    const remove = h('button', { title: t('Remove {0}', name), ariaLabel: t('Remove {0}', name), onclick: act(async () => {
+      const r = await api('POST', 'tags/remove', { photo_ids: [p.id], tags: [name] });
       if ((r.failed || []).length) { say(t('The tag could not be saved.')); return; }
       Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
       redrawn();
       loadPhotos();
-    }) }, tag.icon ? icons.icon(tag.icon, 24) : tag.name);
-  }))).catch(() => {});
+    }) }, svg('close', 18));
+    return h('span.owntag', { title: name }, icon && icons ? icons.icon(icon, 24) : h('span', null, name), remove);
+  }), h('span.link', null, t('+ Add tags')));
+  drawTags([], null);
+  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => drawTags(all, icons)).catch(() => {});
 
   const caption = field(t('Caption'), edits.caption ?? p.caption ?? '');
   caption.hidden = edits.caption === null || newCaption(edits) === null;
   const captionText = p.caption ? h('span.grow', null, p.caption) : link(t('+ Add a caption'));
   captionText.hidden = !caption.hidden;
+  // The name of the file can be typed in after "Edit name".
   const name = field(t('File name'), edits.name ?? edits.stem());
+  name.hidden = newName(edits) === null;
+  const nameText = h('span.grow', null, edits.stem());
+  const nameRow = h('div.daterow', { hidden: !name.hidden, onclick: () => { name.hidden = false; nameRow.hidden = true; name.focus(); } }, nameText, h('span.link', null, t('Edit name')));
   // Save shows only when something was changed.
   const save = act(async () => {
     if (!await saveEdits(edits)) return;
@@ -4163,17 +4171,21 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const changed = () => { saveBar.hidden = newName(edits) === null && newCaption(edits) === null; };
   caption.oninput = () => { edits.caption = caption.value; changed(); };
   name.oninput = () => { edits.name = name.value; changed(); };
-  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
+  caption.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
+  name.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    if (newName(edits) !== null) { saveButton.click(); return; }
+    edits.name = null; name.value = edits.stem(); name.hidden = true; nameRow.hidden = false; changed();
+  };
   changed();
-  const taken = new Date(p.taken_at);
-  const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
+  const when = day(p.taken_at) + ' • ' + clock(p.taken_at);
   return [h('div.details', null,
     card(() => addToAlbum([p.id]), svg('folder', 26), link(t('Move to album'))),
     card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, t('+ Add person'))),
-    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link(t('+ Add a location'))),
-    card(() => tagBox([p.id]), svg('sell', 26), tags, link(t('+ Add tags'))),
+    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? [h('span.grow', null, p.place), h('span.link', null, t('Adjust location'))] : link(t('+ Add a location'))),
+    card(() => tagBox([p.id]), svg('sell', 26), tags),
     card(() => { caption.hidden = false; captionText.hidden = true; caption.focus(); }, svg('edit', 26), captionText, caption),
-    h('div.card', null, h('div.daterow', { onclick: act(() => dateBox([p.id], p)) }, h('span.grow', null, when), h('span.link', null, t('Adjust date'))), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null),
+    h('div.card.datecard', null, h('div.daterow', { onclick: act(() => dateBox([p.id], p)) }, h('span.grow', null, when), h('span.link', null, t('Adjust date'))), nameRow, name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null),
     card(() => copyPhoto(p.id), svg('content_copy', 26), link(t('Copy'))),
     card(() => bulk('photos/duplicate', { photo_ids: [p.id] }), svg('library_add', 26), link(t('Duplicate'))),
     card(() => downloadPhotos([p]), svg('download', 26), link(t('Download'))),

@@ -448,6 +448,8 @@
     <string name="details_add_caption">+ Tilføj billedtekst</string>
     <string name="details_caption">Billedtekst</string>
     <string name="details_name">Filnavn</string>
+    <string name="details_edit_name">Ret navn</string>
+    <string name="details_adjust_location">Ret lokation</string>
     <string name="details_screenshot">Skærmbillede</string>
     <string name="details_not_saved">Det kunne ikke gemmes.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -456,15 +458,6 @@
     <string name="tags_add_icon">+ Tilføj ikon</string>
     <string name="tags_remove">Fjern %1$s</string>
     <string name="album_new_plus">+ Nyt album</string>
-    <string-array name="viewer_weekdays">
-        <item>Mandag</item>
-        <item>Tirsdag</item>
-        <item>Onsdag</item>
-        <item>Torsdag</item>
-        <item>Fredag</item>
-        <item>Lørdag</item>
-        <item>Søndag</item>
-    </string-array>
     <string name="settings_section_language">Sprog</string>
     <string name="settings_min_photos">Find %1$d ens ansigter, før personen foreslås</string>
     <string name="settings_front_only">Foreslå kun ansigter set forfra</string>

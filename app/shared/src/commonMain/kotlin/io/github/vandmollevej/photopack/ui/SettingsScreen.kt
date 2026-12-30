@@ -253,7 +253,7 @@ private fun StoragePage(services: AppServices, onBack: () -> Unit) {
     var notDeleted by remember { mutableStateOf<Int?>(null) }
     ScreenFrame(Res.string.settings_section_storage, onBack) {
         // Squares stand where the words do, as there is no frame round them.
-        CompositionLocalProvider(LocalTickInset provides TextInset) {
+        CompositionLocalProvider(LocalTickInset provides TextInset, LocalEvenRoom provides true) {
             Stack(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
                 // Only when the administrator has set a limit.
                 storage?.takeIf { it.limit > 0 }?.let { room ->
@@ -264,7 +264,7 @@ private fun StoragePage(services: AppServices, onBack: () -> Unit) {
                 Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
                 syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
                 FolderChoice(library.folders, albums.albums, chosen, sync::choose)
-                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
+                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, chosen, sync::choose)
                 NetworkChoice(chosen, sync::choose)
                 PageTitleLine(Res.string.settings_section_screenshots)
                 ScreenshotChoice(chosen, sync::choose)
@@ -302,7 +302,7 @@ private fun StoragePage(services: AppServices, onBack: () -> Unit) {
                         modifier = TextSides,
                     )
                 }
-                IconWordPill(SearchSymbols.Delete, Res.string.recycle_empty, { emptying = true }, Modifier.headingPart())
+                IconWordPill(SearchSymbols.Delete, Res.string.recycle_empty, { emptying = true })
             }
         }
     }
