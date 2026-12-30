@@ -355,17 +355,18 @@ private fun StripSample(name: StringResource, chosen: Boolean, widths: List<Int>
 /** What stands above an opened photo about its place, each with an example. */
 @Composable
 private fun PlaceChoice(chosen: PlaceShown, choose: (PlaceShown) -> Unit) {
-    Column {
-        FieldLabel(Res.string.view_place)
-        listOf(
-            Triple(PlaceShown.Town, Res.string.view_place_town, "Gråsten"),
-            Triple(PlaceShown.Street, Res.string.view_place_street, "Torvet, Gråsten"),
-            Triple(PlaceShown.Full, Res.string.view_place_full, "Torvet 1, 6300 Gråsten, Denmark"),
-        ).forEach { (shown, name, example) ->
-            TickChoice(shown == chosen, { choose(shown) }) {
-                Column {
-                    Text(stringResource(name), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
-                    Text(example, color = PhotoPackColors.Brown)
+    FieldGroup(Res.string.view_place) {
+        Column(Modifier.rowPart()) {
+            listOf(
+                Triple(PlaceShown.Town, Res.string.view_place_town, "Gråsten"),
+                Triple(PlaceShown.Street, Res.string.view_place_street, "Torvet, Gråsten"),
+                Triple(PlaceShown.Full, Res.string.view_place_full, "Torvet 1, 6300 Gråsten, Denmark"),
+            ).forEach { (shown, name, example) ->
+                TickChoice(shown == chosen, { choose(shown) }) {
+                    Column {
+                        Text(stringResource(name), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+                        Text(example, color = PhotoPackColors.Brown)
+                    }
                 }
             }
         }
@@ -378,8 +379,7 @@ private val SamplePlace = PlacePosition(54.9205, 9.5935)
 /** The three ways to draw the map, each as a small map: a tap chooses, and the chosen one has the brown ring. */
 @Composable
 private fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FieldLabel(Res.string.view_map)
+    FieldGroup(Res.string.view_map) {
         listOf(
             MapStyle.Simple to Res.string.view_map_simple,
             MapStyle.Streets to Res.string.view_map_streets,
@@ -395,8 +395,7 @@ private fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle
 /** Where the photos near an opened one lie on its map: in squares below it, or in a strip at the bottom. */
 @Composable
 private fun NearChoice(services: AppServices, strip: Boolean, choose: (Boolean) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FieldLabel(Res.string.view_near)
+    FieldGroup(Res.string.view_near) {
         Row {
             Sample(Res.string.view_near_below, !strip, { choose(false) }) {
                 Column(Modifier.size(130.dp, 180.dp).border(1.dp, PhotoPackColors.Edge)) {
