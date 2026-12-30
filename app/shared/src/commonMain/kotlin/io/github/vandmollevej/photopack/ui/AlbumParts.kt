@@ -68,8 +68,9 @@ private const val ThumbRetryMillis = 30_000L
 @Composable
 internal fun Thumb(photoId: String?, thumbnails: ThumbnailLoader<ImageBitmap>, modifier: Modifier) {
     var answered by remember(photoId) { mutableStateOf(false) }
-    val image by produceState<ImageBitmap?>(initialValue = null, photoId, thumbnails) {
-        value = photoId?.let { thumbnails.load(it, ThumbSize.Medium, ThumbFit.Square) }
+    val inMemory = remember(photoId, thumbnails) { photoId?.let { thumbnails.ready(it, ThumbSize.Medium, ThumbFit.Square) } }
+    val image by produceState(inMemory, photoId, thumbnails) {
+        value = inMemory ?: photoId?.let { thumbnails.load(it, ThumbSize.Medium, ThumbFit.Square) }
         // A request can fail while the server is busy, as when the phone is sending new photos to it, so it is asked
         // again for as long as the tile is on the screen: a tile that gave up stayed empty. A picture that does not
         // exist is remembered by the loader, and asking for it again costs nothing.
@@ -123,6 +124,8 @@ internal fun AlbumGrid(
     onOpenShared: (TeamAlbum) -> Unit = {},
     /** What the albums are ordered by; a new order starts at the top. */
     order: Any? = null,
+    /** The recycle bin of the user, which always stands last. */
+    last: (@Composable () -> Unit)? = null,
 ) {
     val state = remember(order) { LazyGridState() }
     Box(modifier) {
@@ -148,6 +151,7 @@ internal fun AlbumGrid(
             items(albums, key = { it.key }) { album ->
                 AlbumTile(album, thumbnails, Modifier.clickable(role = Role.Button) { onOpen(album) }, label(album))
             }
+            if (last != null) item(key = "recycle-bin") { last() }
         }
         ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()))
     }

@@ -95,12 +95,14 @@ func main() {
 		deps.Auth = dsm.NewAuthenticator(dsm.CGIRunner{Path: cfg.AuthCGI}, dsm.OSGroups, dsm.Options{AdminGroup: cfg.AdminGroup})
 		station := dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{OwnShare: "/var/packages/PhotoPack/shares/PhotoPack"})
 		station.FollowOwn(ctx, st)
+		station.MoveBins()
 		deps.Access = shares.WithShareRight(station, share)
 		deps.Trash = station
 		deps.Private = station
 		deps.Mailbox = station
 		deps.Accounts = station
 		deps.Quotas = station
+		deps.OwnShare = station.Share()
 		log.Printf("DSM login: on (%s, rights from %s)", cfg.AuthCGI, cfg.DSMURL)
 	} else {
 		log.Printf("DSM login: off, because %s is not on this machine, so the API stays closed", cfg.AuthCGI)

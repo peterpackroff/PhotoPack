@@ -152,10 +152,14 @@ var events = map[string]func(*change) store.Activity{
 		return store.Activity{Event: "Removed {0} from a photo|Removed {0} from {n} photos", Args: []string{c.list("tags")}, Count: c.count("tagged")}
 	},
 	"POST /api/v1/tags/icon": named("Changed the icon of the tag {0}", "name"),
+	"POST /api/v1/admin/tags/new": named("Made the tag {0}", "name"),
 	"POST /api/v1/admin/tags/change": func(c *change) store.Activity {
 		a := store.Activity{Event: "Deleted the tags {0} everywhere", Args: []string{c.list("from")}}
 		if to := c.text("to"); to != "" {
 			a = store.Activity{Event: "Changed the tags {0} to {1}", Args: []string{c.list("from"), to}}
+			if c.list("from") == to {
+				a = store.Activity{Event: "Changed the tag {0}", Args: []string{to}}
+			}
 		}
 		if id, _ := c.res["run_id"].(string); id != "" {
 			a.Undo = "admin/tags/runs/" + id + "/undo"

@@ -48,6 +48,9 @@ class FolderFileStore(private val folder: String) : FileStore {
     }
 }
 
+// What ThumbnailLoader puts after the id of the photo: the size, the fit and the turn.
+private val PictureKind = Regex("-[a-z]+-[a-z]+(-[0-9]+)?$")
+
 /**
  * The thumbnails kept on the phone, never more than [maxBytes] of them. The pictures of the newest photos ([pin]) are the
  * last to go; of the others the one used longest ago goes first.
@@ -55,6 +58,8 @@ class FolderFileStore(private val folder: String) : FileStore {
 class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
     private val lock = Mutex()
     private var entries: LinkedHashMap<String, Long>? = null // name to size, oldest use first
+    // Kept along the way: adding up many thousand sizes at every read made scrolling jerk.
+    private var total = 0L
     private var pinned: List<String> = emptyList() // newest photo first
     private var pinnedSet: Set<String> = emptySet()
     private val mutableUsed = MutableStateFlow(0L)
@@ -65,7 +70,7 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
     suspend fun get(name: String): ByteArray? = locked { kept ->
         val size = kept.remove(name) ?: return@locked null
         val data = files.read(name)
-        if (data != null) kept[name] = size // used now: last in line to go
+        if (data != null) kept[name] = size else total -= size // used now: last in line to go
         data
     }
 
@@ -73,10 +78,14 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
 
     /** Keeps a picture, if there is room for it without throwing out a picture that matters more. */
     suspend fun put(name: String, data: ByteArray): Boolean = locked { kept ->
-        kept.remove(name)?.let { files.delete(name) }
+        kept.remove(name)?.let {
+            total -= it
+            files.delete(name)
+        }
         if (!makeRoom(kept, data.size.toLong(), name)) return@locked false
         if (!files.write(name, data)) return@locked false
         kept[name] = data.size.toLong()
+        total += data.size
         true
     }
 
@@ -95,7 +104,7 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
     /** Throws out the pictures whose names start so: those of one photo whose file has changed. */
     suspend fun remove(prefix: String) = locked { kept ->
         kept.keys.filter { it.startsWith(prefix) }.forEach {
-            kept.remove(it)
+            total -= kept.remove(it) ?: 0L
             files.delete(it)
         }
     }
@@ -103,6 +112,13 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
     suspend fun clear() = locked { kept ->
         kept.keys.forEach(files::delete)
         kept.clear()
+        total = 0
+    }
+
+    /** What the pictures of one photo take on average, of those kept now; 0 when nothing is kept. */
+    suspend fun perPhoto(): Long = locked { kept ->
+        val photos = kept.keys.distinctBy { it.replace(PictureKind, "") }.size
+        if (photos == 0) 0 else kept.values.sum() / photos
     }
 
     /** Reads what the folder holds, so that [used] is right before anything has been asked for. */
@@ -110,7 +126,7 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
 
     private fun makeRoom(kept: LinkedHashMap<String, Long>, needed: Long, name: String?): Boolean {
         if (needed > maxBytes) return false
-        var total = kept.values.sum()
+        if (total + needed <= maxBytes) return true
         fun drop(victim: String) {
             total -= kept.remove(victim) ?: return
             files.delete(victim)
@@ -133,10 +149,11 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
         lock.withLock {
             val kept = entries ?: LinkedHashMap<String, Long>().also { map ->
                 files.list().forEach { (name, size) -> map[name] = size }
+                total = map.values.sum()
                 entries = map
             }
             val result = work(kept)
-            mutableUsed.value = kept.values.sum()
+            mutableUsed.value = total
             result
         }
     }

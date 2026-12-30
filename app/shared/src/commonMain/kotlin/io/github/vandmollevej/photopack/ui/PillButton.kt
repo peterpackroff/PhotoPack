@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.Color
 import io.github.vandmollevej.photopack.resources.saving
@@ -232,18 +233,23 @@ internal fun rememberPicture(vararg keys: Any?, load: suspend () -> ImageBitmap?
  * by the loader, and asking for it again costs nothing.
  */
 @Composable
-internal fun rememberThumbnail(vararg keys: Any?, load: suspend () -> ImageBitmap?): State<Picture> =
-    produceState(Picture(null, true), *keys) {
+internal fun rememberThumbnail(vararg keys: Any?, ready: () -> ImageBitmap? = { null }, load: suspend () -> ImageBitmap?): State<Picture> {
+    // A picture that is in memory is there from the first frame, so that a list that is scrolled does not flicker.
+    val picture = remember(*keys) { mutableStateOf(ready()?.let { Picture(it, false) } ?: Picture(null, true)) }
+    LaunchedEffect(*keys) {
+        if (picture.value.image != null) return@LaunchedEffect
         var image = load()
-        value = Picture(image, false)
+        picture.value = Picture(image, false)
         var wait = 2_000L
         while (image == null) {
             delay(wait)
             wait = minOf(wait * 2, 30_000L)
             image = load()
-            if (image != null) value = Picture(image, false)
+            if (image != null) picture.value = Picture(image, false)
         }
     }
+    return picture
+}
 
 /**
  * The gradient that runs over the place of a picture while it is fetched: See You Cal's skeleton, in the app's two
@@ -276,3 +282,25 @@ internal fun Modifier.loadingGradient(loading: Boolean): Modifier {
 }
 
 private const val GradientMillis = 1400L
+
+/** A blue pill with its icon before its words: half as wide as where it stands, and wider when the words need it. */
+@Composable
+internal fun IconWordPill(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .layout { measurable, constraints ->
+                val placed = measurable.measure(constraints.copy(minWidth = constraints.maxWidth / 2))
+                layout(placed.width, placed.height) { placed.place(0, 0) }
+            }
+            .height(PillHeight)
+            .clip(CircleShape)
+            .background(PhotoPackColors.RoyalBlue)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(icon, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(24.dp))
+        Text(stringResource(label), color = PhotoPackColors.Cream, maxLines = 1)
+    }
+}

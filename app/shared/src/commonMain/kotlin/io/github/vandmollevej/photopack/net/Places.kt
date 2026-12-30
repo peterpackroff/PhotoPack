@@ -6,6 +6,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sqrt
 
 // What PhotoPack says about where the photos are (requirements R61 and R66). The server makes the places on the NAS from the
 // position in each picture, so the app only shows them.
@@ -217,8 +220,43 @@ data class OwnPlace(
     val picture: String = "",
 )
 
-/** An address with where it is. [country] is known only for the last used ones. */
-data class Address(val text: String, val country: String, val position: PlacePosition)
+/**
+ * An address with where it is. [place] is the town of the position, as the photos taken there say it, and [street] the road
+ * without a number; both are empty when the server does not know them, and for the last used ones.
+ */
+data class Address(
+    val text: String,
+    val country: String,
+    val position: PlacePosition,
+    val place: String = "",
+    val street: String = "",
+    val countryName: String = "",
+) {
+    /** "Torvet, Gråsten", or only the town where there is no street. */
+    val streetAndTown: String get() = listOf(street, place).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { text }
+
+    /** "Torvet 1, 6300 Gråsten, Denmark". */
+    val full: String get() = if (countryName.isEmpty() || street.isEmpty()) text else "$text, $countryName"
+
+    /** What is kept as the place of a photo: its town, or the address where no town is near. At most 100 characters. */
+    val kept: String get() = place.ifEmpty { text }.take(100).trim()
+}
+
+private const val METRES_PER_DEGREE = 111_195.0
+
+/** How far apart two places are, in metres. Near enough for the kilometres round a photo. */
+internal fun metresBetween(a: PlacePosition, b: PlacePosition): Double {
+    val north = (a.latitude - b.latitude) * METRES_PER_DEGREE
+    val east = (a.longitude - b.longitude) * METRES_PER_DEGREE * cos(a.latitude * PI / 180)
+    return sqrt(north * north + east * east)
+}
+
+/** The box that holds the circle of [metres] round a place. */
+internal fun areaAround(at: PlacePosition, metres: Double): MapArea {
+    val north = metres / METRES_PER_DEGREE
+    val east = north / cos(at.latitude * PI / 180).coerceAtLeast(0.01)
+    return MapArea(at.latitude - north, at.longitude - east, at.latitude + north, at.longitude + east)
+}
 
 /** The places people made, the addresses used last (by anyone), and whether this user may make places. */
 data class OwnPlaces(val places: List<OwnPlace>, val addresses: List<Address>, val canCreate: Boolean)
@@ -231,6 +269,9 @@ internal fun parseAddress(element: JsonElement): Address? {
         o["address"].asText() ?: return null,
         o["country"].asText().orEmpty(),
         PlacePosition(o.number("latitude") ?: return null, o.number("longitude") ?: return null),
+        place = o["place"].asText().orEmpty(),
+        street = o["street"].asText().orEmpty(),
+        countryName = o["country_name"].asText().orEmpty(),
     )
 }
 

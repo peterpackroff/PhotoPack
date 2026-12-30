@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 
 /** What the server says about itself. */
 data class ServerInfo(val name: String, val version: String, val api: String)
@@ -560,6 +561,8 @@ internal fun parsePhoto(e: JsonElement): Photo? {
         sharedByMe = o["shared_by_me"].asBool() == true,
         sharedIn = (o["shared_in"] as? JsonArray)?.mapNotNull { it.asText() }.orEmpty(),
         place = o["place"].asText()?.takeIf { it.isNotBlank() },
+        latitude = (o["latitude"] as? JsonPrimitive)?.doubleOrNull,
+        longitude = (o["longitude"] as? JsonPrimitive)?.doubleOrNull,
         heic = o["name"].asText().orEmpty().lowercase().let { it.endsWith(".heic") || it.endsWith(".heif") },
         name = o["name"].asText().orEmpty(),
     )

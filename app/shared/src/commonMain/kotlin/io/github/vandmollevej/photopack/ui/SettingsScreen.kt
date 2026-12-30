@@ -1,5 +1,28 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.problem_unexpected
+import io.github.vandmollevej.photopack.resources.recycle_not_deleted
+import io.github.vandmollevej.photopack.resources.recycle_empty
+import io.github.vandmollevej.photopack.net.emptyRecycleBin
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import io.github.vandmollevej.photopack.resources.view_near_strip
+import io.github.vandmollevej.photopack.resources.view_near_below
+import io.github.vandmollevej.photopack.resources.view_near
+import io.github.vandmollevej.photopack.resources.view_map_houses
+import io.github.vandmollevej.photopack.resources.view_map_streets
+import io.github.vandmollevej.photopack.resources.view_map_simple
+import io.github.vandmollevej.photopack.resources.view_map
+import io.github.vandmollevej.photopack.resources.view_place_full
+import io.github.vandmollevej.photopack.resources.view_place_street
+import io.github.vandmollevej.photopack.resources.view_place_town
+import io.github.vandmollevej.photopack.resources.view_place
+import io.github.vandmollevej.photopack.sync.PlaceShown
+import io.github.vandmollevej.photopack.sync.MapStyle
+import io.github.vandmollevej.photopack.net.PlacePosition
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import io.github.vandmollevej.photopack.net.Storage
@@ -140,6 +163,7 @@ import io.github.vandmollevej.photopack.resources.settings_section_files
 import io.github.vandmollevej.photopack.resources.settings_section_notifications
 import io.github.vandmollevej.photopack.resources.settings_section_remove
 import io.github.vandmollevej.photopack.resources.settings_section_screenshots
+import io.github.vandmollevej.photopack.resources.settings_section_storage
 import io.github.vandmollevej.photopack.resources.settings_section_upload
 import io.github.vandmollevej.photopack.resources.settings_used
 import io.github.vandmollevej.photopack.resources.sync_status
@@ -147,6 +171,7 @@ import io.github.vandmollevej.photopack.resources.tags_search
 import io.github.vandmollevej.photopack.net.minPhotos
 import io.github.vandmollevej.photopack.net.setMinPhotos
 import io.github.vandmollevej.photopack.resources.settings_min_photos
+import io.github.vandmollevej.photopack.resources.settings_not_read
 import io.github.vandmollevej.photopack.resources.settings_front_only
 import io.github.vandmollevej.photopack.resources.settings_section_language
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
@@ -160,19 +185,11 @@ import org.jetbrains.compose.resources.stringResource
 /** Settings: the upload from the phone, how much room the pictures kept on the phone may take, and how many of the newest photos are kept ready. */
 @Composable
 internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
-    val cache = services.cache
-    val used by cache.cache.used.collectAsState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(cache) { cache.cache.open() }
     val sync = services.sync
     val chosen by sync.settings.collectAsState()
-    val syncState by sync.engine.state.collectAsState()
     val library by services.library.state.collectAsState()
-    val photos = rememberPhotoAccess(sync.library)
     val albums by services.albums.state.collectAsState()
     LaunchedEffect(services.albums) { services.albums.refresh() }
-    var storage by remember { mutableStateOf<Storage?>(null) }
-    LaunchedEffect(services) { storage = services.api.storage() }
     DisposableEffect(sync) {
         sync.editing = true
         onDispose { sync.editing = false }
@@ -181,6 +198,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     var tagsOpen by remember { mutableStateOf(false) }
     var viewOpen by remember { mutableStateOf(false) }
     var logOpen by remember { mutableStateOf(false) }
+    var storageOpen by remember { mutableStateOf(false) }
     val faceLock = rememberFaceLock(onLeave = {})
     if (viewOpen) {
         ScreenFrame(Res.string.settings_section_view, { viewOpen = false }) {
@@ -190,8 +208,15 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
             ) {
                 ViewChoice(services, Res.string.view_intro_settings, renames = true)
                 StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
+                PlaceChoice(chosen.placeShown) { sync.choose(chosen.copy(placeShown = it)) }
+                MapChoice(services, chosen.mapStyle) { sync.choose(chosen.copy(mapStyle = it)) }
+                NearChoice(services, chosen.mapStrip) { sync.choose(chosen.copy(mapStrip = it)) }
             }
         }
+        return
+    }
+    if (storageOpen) {
+        StoragePage(services) { storageOpen = false }
         return
     }
     if (tagsOpen) {
@@ -208,43 +233,15 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (albums.team.albums.isNotEmpty()) FoldRow(Res.string.menu_sharing) { TeamAutoChoice(services) }
-            FoldRow(Res.string.settings_section_upload) {
-                Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
-                syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-                FolderChoice(library.folders, albums.albums, chosen, sync::choose)
-                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, chosen, sync::choose)
-                NetworkChoice(chosen, sync::choose)
-            }
-            // Only when the administrator has set a limit.
-            storage?.takeIf { it.limit > 0 }?.let { room -> FoldRow(Res.string.storage_title) { StorageChoice(services, room) { storage = it } } }
-            FoldRow(Res.string.settings_section_screenshots) { ScreenshotChoice(chosen, sync::choose) }
+            PageRow(Res.string.settings_section_view) { viewOpen = true }
+            PageRow(Res.string.settings_section_storage) { storageOpen = true }
             FoldRow(Res.string.settings_section_files) {
                 if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
                 VideoChoice(chosen, sync::choose)
                 NameChoice(chosen, sync::choose)
                 ConflictRows(chosen, sync::choose)
             }
-            PageRow(Res.string.settings_section_view) { viewOpen = true }
-            FoldRow(Res.string.settings_section_remove) { RemoveChoice(sync.library, chosen, sync::choose) }
-            FoldRow(Res.string.menu_recycle_bin) { RecycleRulesChoice(services) }
             FoldRow(Res.string.settings_section_notifications) { PushChoice(services) }
-            FoldRow(Res.string.settings_section_cache) {
-                if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = FrameTickInset))
-                CacheSizeChoice(cache)
-                CacheNewestChoice(cache)
-                Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = FrameTickInset))
-                Text(
-                    stringResource(Res.string.settings_clear),
-                    color = PhotoPackColors.Brown,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.padding(horizontal = FrameTickInset).clickable(role = Role.Button) {
-                        scope.launch {
-                            cache.clear()
-                            services.thumbnails.forget()
-                        }
-                    }.padding(vertical = 12.dp),
-                )
-            }
             if (faceLock.available) FoldRow(Res.string.face_heading) { FaceChoice(chosen, sync::choose) }
             FoldRow(Res.string.settings_section_language) { LanguagePicker() }
             FoldRow(Res.string.menu_people) {
@@ -261,6 +258,100 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
         }
     }
 }
+
+/**
+ * The page of everything that takes up room, opened from its row: nothing to unfold, each part under its heading between
+ * two lines (the owner, 2026-12-30).
+ */
+@Composable
+private fun StoragePage(services: AppServices, onBack: () -> Unit) {
+    val cache = services.cache
+    val used by cache.cache.used.collectAsState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(cache) { cache.cache.open() }
+    val sync = services.sync
+    val chosen by sync.settings.collectAsState()
+    val syncState by sync.engine.state.collectAsState()
+    val library by services.library.state.collectAsState()
+    val albums by services.albums.state.collectAsState()
+    val photos = rememberPhotoAccess(sync.library)
+    var storage by remember { mutableStateOf<Storage?>(null) }
+    LaunchedEffect(services) { storage = services.api.storage() }
+    var emptying by remember { mutableStateOf(false) }
+    // How many of the deleted photos could not be deleted for good; zero or less: the server could not be asked.
+    var notDeleted by remember { mutableStateOf<Int?>(null) }
+    ScreenFrame(Res.string.settings_section_storage, onBack) {
+        // Squares stand where the words do, as there is no frame round them.
+        CompositionLocalProvider(LocalTickInset provides TextInset, LocalEvenRoom provides true) {
+            Stack(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
+                // Only when the administrator has set a limit.
+                storage?.takeIf { it.limit > 0 }?.let { room ->
+                    PageTitleLine(Res.string.storage_title)
+                    StorageChoice(services, room) { storage = it }
+                }
+                PageTitleLine(Res.string.settings_section_upload)
+                Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
+                syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
+                FolderChoice(library.folders, albums.albums, chosen, sync::choose)
+                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, chosen, sync::choose)
+                NetworkChoice(chosen, sync::choose)
+                PageTitleLine(Res.string.settings_section_screenshots)
+                ScreenshotChoice(chosen, sync::choose)
+                ScreenshotNameChoice(chosen, sync::choose)
+                PageTitleLine(Res.string.settings_section_remove)
+                RemoveChoice(sync.library, chosen, sync::choose)
+                ClearUploaded(sync, pill = true)
+                PageTitleLine(Res.string.settings_section_cache)
+                if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown, modifier = TextSides)
+                CacheSizeChoice(cache)
+                CacheNewestChoice(cache)
+                val megabytes = (used / (1024 * 1024)).toInt()
+                val now = stringResource(Res.string.settings_used, megabytes)
+                Text(
+                    buildAnnotatedString {
+                        append(now)
+                        // The number and its unit, which stand last in every language.
+                        addStyle(SpanStyle(fontWeight = FontWeight.Bold), now.indexOf(megabytes.toString()).coerceAtLeast(0), now.length)
+                    },
+                    color = PhotoPackColors.Brown,
+                    modifier = TextSides,
+                )
+                IconWordPill(SearchSymbols.Delete, Res.string.settings_clear, {
+                    scope.launch {
+                        cache.clear()
+                        services.thumbnails.forget()
+                    }
+                })
+                PageTitleLine(Res.string.menu_recycle_bin)
+                RecycleRulesChoice(services)
+                notDeleted?.let {
+                    Text(
+                        if (it > 0) stringResource(Res.string.recycle_not_deleted, it) else stringResource(Res.string.problem_unexpected),
+                        color = PhotoPackColors.Brown,
+                        modifier = TextSides,
+                    )
+                }
+                IconWordPill(SearchSymbols.Delete, Res.string.recycle_empty, { emptying = true })
+            }
+        }
+    }
+    if (emptying) {
+        Popup(onDismissRequest = { emptying = false }, properties = PopupProperties(focusable = true)) {
+            WindowVeil.Register()
+            PurgeBox(onlyMarked = false, onDismiss = { emptying = false }) {
+                emptying = false
+                scope.launch {
+                    val failed = services.api.emptyRecycleBin()
+                    notDeleted = if (failed == 0) null else failed ?: 0
+                }
+            }
+        }
+    }
+}
+
+/** The heading of a part of a page. Its room is given by the [Stack] it stands in. */
+@Composable
+private fun PageTitleLine(title: StringResource) = SectionHeading(title, Modifier.titlePart(), 0.dp)
 
 /** The room between the frame of an open group and the fields in it. */
 private val FramePadding = 12.dp
@@ -336,6 +427,121 @@ private fun StripSample(name: StringResource, chosen: Boolean, widths: List<Int>
     }
 }
 
+/** What stands above an opened photo about its place, each with an example. */
+@Composable
+private fun PlaceChoice(chosen: PlaceShown, choose: (PlaceShown) -> Unit) {
+    Column {
+        FieldLabel(Res.string.view_place)
+        listOf(
+            Triple(PlaceShown.Town, Res.string.view_place_town, "Gråsten"),
+            Triple(PlaceShown.Street, Res.string.view_place_street, "Torvet, Gråsten"),
+            Triple(PlaceShown.Full, Res.string.view_place_full, "Torvet 1, 6300 Gråsten, Denmark"),
+        ).forEach { (shown, name, example) ->
+            TickChoice(shown == chosen, { choose(shown) }) {
+                Column {
+                    Text(stringResource(name), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+                    Text(example, color = PhotoPackColors.Brown)
+                }
+            }
+        }
+    }
+}
+
+/** The place that the samples of the map show. */
+private val SamplePlace = PlacePosition(54.9205, 9.5935)
+
+/** The three ways to draw the map, each as a small map: a tap chooses, and the chosen one has the brown ring. */
+@Composable
+private fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(Res.string.view_map)
+        listOf(
+            MapStyle.Simple to Res.string.view_map_simple,
+            MapStyle.Streets to Res.string.view_map_streets,
+            MapStyle.Houses to Res.string.view_map_houses,
+        ).forEach { (style, name) ->
+            Sample(name, style == chosen, { choose(style) }) {
+                SampleMap(services, Modifier.fillMaxWidth().height(120.dp).border(1.dp, PhotoPackColors.Edge), style, 16.0)
+            }
+        }
+    }
+}
+
+/** Where the photos near an opened one lie on its map: in squares below it, or in a strip at the bottom. */
+@Composable
+private fun NearChoice(services: AppServices, strip: Boolean, choose: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(Res.string.view_near)
+        Row {
+            Sample(Res.string.view_near_below, !strip, { choose(false) }) {
+                Column(Modifier.size(130.dp, 180.dp).border(1.dp, PhotoPackColors.Edge)) {
+                    SampleMap(services, Modifier.fillMaxWidth().height(90.dp), LocalMapStyle.current, 15.0)
+                    Column(Modifier.padding(4.dp).clipToBounds(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(2) { line ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                repeat(3) { at ->
+                                    val first = line == 0 && at == 2
+                                    Box(
+                                        Modifier.size(39.dp).background(PhotoPackColors.Edge)
+                                            .then(if (first) Modifier.border(2.dp, PhotoPackColors.RoyalBlue) else Modifier),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Sample(Res.string.view_near_strip, strip, { choose(true) }) {
+                Column(Modifier.size(130.dp, 180.dp).border(1.dp, PhotoPackColors.Edge)) {
+                    SampleMap(services, Modifier.fillMaxWidth().height(136.dp), LocalMapStyle.current, 15.0)
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(5) { at ->
+                            if (at == 2) {
+                                Box(Modifier.size(24.dp, 32.dp).background(PhotoPackColors.Edge).border(2.dp, PhotoPackColors.RoyalBlue))
+                            } else {
+                                Box(Modifier.size(20.dp, 26.dp).background(PhotoPackColors.Edge))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SampleMap(services: AppServices, modifier: Modifier, style: MapStyle, zoom: Double) = StreetMap(
+    loadTile = services.api::tile,
+    view = StreetView(SamplePlace, zoom),
+    onView = {},
+    modifier = modifier,
+    circle = false,
+    pin = if (zoom < 16) null else MapPin(SamplePlace, {}, {}, {}),
+    style = style,
+    still = true,
+)
+
+/** A sample with its name over it, in a brown ring when it is the chosen one. */
+@Composable
+private fun Sample(name: StringResource, chosen: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(TextInset)
+    Column(
+        Modifier.clip(shape)
+            .border(1.dp, if (chosen) PhotoPackColors.Brown else Color.Transparent, shape)
+            .semantics { selected = chosen }
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(name), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = 12.dp))
+        content()
+    }
+}
+
 private fun Modifier.fadedEnds() = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
     drawContent()
     val fade = (48.dp.toPx() / size.width).coerceAtMost(0.5f)
@@ -371,10 +577,10 @@ internal fun RecycleRulesChoice(services: AppServices) {
             is ApiResult.Failed -> problem = result.problem
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Stack {
         Text(stringResource(Res.string.recycle_rules_note), color = PhotoPackColors.Brown, modifier = TextSides)
         problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-        val kept = saved ?: return@Column
+        val kept = saved ?: return@Stack
         val off = stringResource(Res.string.settings_off)
         val days = RULE_DAYS.associateWith { if (it == 0) off else stringResource(Res.string.recycle_rules_days, it) }
         val sizes = RULE_GIGABYTES.associateWith { if (it == 0) off else stringResource(Res.string.settings_gigabytes, it) }
@@ -387,7 +593,7 @@ internal fun RecycleRulesChoice(services: AppServices) {
             chosen = chosen.copy(photos = it)
         }
         if (failed) Text(stringResource(Res.string.recycle_rules_not_saved), color = PhotoPackColors.Brown, modifier = TextSides)
-        if (chosen == kept) return@Column
+        if (chosen == kept) return@Stack
         if (chosen.on) Text(stringResource(Res.string.recycle_rules_warning), color = PhotoPackColors.Brown, modifier = TextSides)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuietPill(
@@ -788,14 +994,17 @@ private fun TagRunEntry(services: AppServices, run: TagRun, may: Boolean, confir
 internal fun MinPhotos(services: AppServices) {
     val scope = rememberCoroutineScope()
     var chosen by remember { mutableStateOf<Int?>(null) }
+    var notRead by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Problem?>(null) }
     LaunchedEffect(services.api) {
         when (val result = services.api.minPhotos()) {
             is PeopleResult.Ok -> chosen = result.value
-            is PeopleResult.Failed -> problem = result.problem
+            is PeopleResult.Failed -> notRead = true
             else -> Unit
         }
     }
+    // Said once for both choices about people: [FrontOnly] is read from the same answer.
+    if (notRead) Text(stringResource(Res.string.settings_not_read), color = PhotoPackColors.Brown, modifier = TextSides)
     chosen?.let { number ->
         Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
         Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
@@ -816,7 +1025,7 @@ internal fun MinPhotos(services: AppServices) {
 
 private val MinPhotosChoices = listOf(1, 2, 3, 4, 5, 10, 20)
 
-/** Whether profiles are left out of the faces that are suggested. */
+/** Whether profiles are left out of the faces that are suggested. Stands under [MinPhotos], which says it when they cannot be read. */
 @Composable
 internal fun FrontOnly(services: AppServices) {
     val scope = rememberCoroutineScope()
@@ -825,7 +1034,6 @@ internal fun FrontOnly(services: AppServices) {
     LaunchedEffect(services.api) {
         when (val result = services.api.frontOnly()) {
             is PeopleResult.Ok -> on = result.value
-            is PeopleResult.Failed -> problem = result.problem
             else -> Unit
         }
     }
@@ -848,9 +1056,9 @@ internal fun FrontOnly(services: AppServices) {
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */
 @Composable
-internal fun SectionHeading(title: StringResource) {
+internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier, air: Dp = 12.dp) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp).then(TextSides),
+        modifier.fillMaxWidth().padding(vertical = air).then(TextSides),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
