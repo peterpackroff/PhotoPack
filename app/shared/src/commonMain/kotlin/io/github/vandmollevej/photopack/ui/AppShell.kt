@@ -1191,7 +1191,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     }
                     is ApiResult.Failed -> getString(result.problem.sentence())
                 }
-                library.reload()
+                library.reload(ids)
                 revision++
                 albums.reread()
             }

@@ -7,10 +7,14 @@ import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.net.mockClient
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TestTimeSource
 
 class ThumbnailLoaderTest {
     private val session = Session("https://nas.example.net:5001", "peter", "SID-ABCD1234", null)
@@ -35,7 +39,10 @@ class ThumbnailLoaderTest {
         decode = { bytes -> bytes.decodeToString().takeIf { it != "garbage" } },
         weigh = { it.length },
         budgetBytes = budget,
+        clock = clock,
     )
+
+    private val clock = TestTimeSource()
 
     @Test
     fun aPictureIsFetchedOnceAndThenKept() = runTest {
@@ -64,6 +71,33 @@ class ThumbnailLoaderTest {
         assertNull(l.load("video", ThumbSize.Medium, ThumbFit.Square))
         assertNull(l.load("video", ThumbSize.Medium, ThumbFit.Square))
         assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun aPhotoWithoutAThumbnailIsAskedForAgainLater() = runTest {
+        val server = Server()
+        val l = loader(server)
+        assertNull(l.load("video", ThumbSize.Medium, ThumbFit.Square))
+        clock += 2.minutes
+        assertNull(l.load("video", ThumbSize.Medium, ThumbFit.Square))
+        assertEquals(2, server.requests.size)
+    }
+
+    @Test
+    fun twoWhoAskAtTheSameTimeMakeOneRequest() = runTest {
+        val server = Server()
+        val l = loader(server)
+        val both = List(2) { async { l.load("abc", ThumbSize.Medium, ThumbFit.Square) } }.awaitAll()
+        assertEquals(listOf<String?>("abc", "abc"), both)
+        assertEquals(1, server.requests.size)
+    }
+
+    @Test
+    fun aPictureInMemoryIsReadyAtOnce() = runTest {
+        val l = loader(Server())
+        assertNull(l.ready("abc", ThumbSize.Medium, ThumbFit.Square))
+        l.load("abc", ThumbSize.Medium, ThumbFit.Square)
+        assertEquals("abc", l.ready("abc", ThumbSize.Medium, ThumbFit.Square))
     }
 
     @Test

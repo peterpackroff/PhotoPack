@@ -233,18 +233,23 @@ internal fun rememberPicture(vararg keys: Any?, load: suspend () -> ImageBitmap?
  * by the loader, and asking for it again costs nothing.
  */
 @Composable
-internal fun rememberThumbnail(vararg keys: Any?, load: suspend () -> ImageBitmap?): State<Picture> =
-    produceState(Picture(null, true), *keys) {
+internal fun rememberThumbnail(vararg keys: Any?, ready: () -> ImageBitmap? = { null }, load: suspend () -> ImageBitmap?): State<Picture> {
+    // A picture that is in memory is there from the first frame, so that a list that is scrolled does not flicker.
+    val picture = remember(*keys) { mutableStateOf(ready()?.let { Picture(it, false) } ?: Picture(null, true)) }
+    LaunchedEffect(*keys) {
+        if (picture.value.image != null) return@LaunchedEffect
         var image = load()
-        value = Picture(image, false)
+        picture.value = Picture(image, false)
         var wait = 2_000L
         while (image == null) {
             delay(wait)
             wait = minOf(wait * 2, 30_000L)
             image = load()
-            if (image != null) value = Picture(image, false)
+            if (image != null) picture.value = Picture(image, false)
         }
     }
+    return picture
+}
 
 /**
  * The gradient that runs over the place of a picture while it is fetched: See You Cal's skeleton, in the app's two

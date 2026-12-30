@@ -369,3 +369,10 @@ label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding
 .cacheroom{display:flex;align-items:center;gap:8px}.cacheroom>*{flex:1;min-width:0}.btn.wordbtn{align-self:flex-start;padding:0 22px;white-space:nowrap}
 .folds .dd{align-items:stretch}.folds .dd>.btn{justify-content:flex-start;padding:0 22px}.folds .dd>.btn>svg:last-child{margin-left:auto}
 .box>div.setpage{flex:none;padding:0 24px 24px}main>.setpage{margin-top:28px}
+/* The days of a place: the line in its filter, and the date picker, as in the app. */
+.r.dates button{height:44px;background:none;border:0;padding:0;display:flex;align-items:center;cursor:pointer;text-align:left}.r.dates button:first-child{flex:1}.r.dates button:last-child{min-width:44px;justify-content:flex-end}
+.cal{flex:1 1 auto;min-height:0;width:100%;max-width:358px;display:flex;flex-direction:column}.cal .says{display:flex;align-items:center;height:44px;font-size:22px;white-space:nowrap;border-bottom:1px solid #E0D0C0;flex:none}.cal .says span{flex:1}.cal .says button{width:44px;height:44px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.cal .says button[hidden]{display:none}
+.cal .week{display:grid;grid-template-columns:repeat(7,1fr);flex:none}.cal>.week span{height:44px;display:flex;align-items:center;justify-content:center}.cal .months{flex:1;min-height:0;overflow:auto;position:relative}.cal strong{display:block;padding:16px 12px 8px;font-weight:700}
+.cal .months section{content-visibility:auto;contain-intrinsic-size:auto 280px}.cal .months button{height:44px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.cal .months button span{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.cal .end span{background:#0255C9;color:#F9F2E6}.cal .months .in{background:#E0D0C0}.cal .months .from{background:linear-gradient(90deg,transparent 50%,#E0D0C0 50%)}.cal .months .to{background:linear-gradient(270deg,transparent 50%,#E0D0C0 50%)}
+.cal .pair{padding-top:16px;flex:none}

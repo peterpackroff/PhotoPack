@@ -46,7 +46,8 @@
     <string name="geotags_changed_many">Der Ort von %1$s Fotos wurde geändert.</string>
     <string name="geotags_not_changed">%1$s Fotos konnten nicht geändert werden. Möglicherweise fehlt dir die Berechtigung.</string>
     <string name="geotags_loading_photos">Fotos werden geladen…</string>
-    <string name="geotags_all_time">Gesamter Zeitraum</string>
+    <string name="geotags_dates">Startdatum – Enddatum</string>
+    <string name="geotags_clear_dates">Daten entfernen</string>
     <string name="geotags_ok">OK</string>
     <string name="geotags_search_city">Stadt suchen</string>
     <string name="geotags_no_city">Keine Stadt gefunden.</string>
