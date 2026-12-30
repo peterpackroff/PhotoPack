@@ -346,6 +346,8 @@ const TEXTS = {
   'Delete': ['Slet', 'Supprimer', 'Eliminar', 'Löschen'],
   'Date': ['Dato', 'Date', 'Fecha', 'Datum'],
   'Adjust date': ['Ret dato', 'Modifier la date', 'Ajustar fecha', 'Datum anpassen'],
+  'Adjust location': ['Ret lokation', 'Modifier le lieu', 'Ajustar ubicación', 'Standort anpassen'],
+  'Edit name': ['Ret navn', 'Modifier le nom', 'Editar nombre', 'Name ändern'],
   'Person': ['Person', 'Personne', 'Persona', 'Person'],
   'Location': ['Placering', 'Lieu', 'Ubicación', 'Standort'],
   'Move to album': ['Flyt til album', 'Déplacer vers un album', 'Mover a un álbum', 'In Album verschieben'],

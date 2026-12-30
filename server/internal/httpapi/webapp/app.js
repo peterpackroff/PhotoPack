@@ -4063,25 +4063,31 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const link = (text) => h('span.link.right', null, text);
   const people = h('div.who');
   api('GET', 'photos/' + encodeURIComponent(p.id) + '/people').then((r) => people.replaceChildren(...[...new Set(r.items.map((t) => t.name).filter(Boolean))].map((n) => h('span.name', null, n)))).catch(() => {});
-  const tags = h('div.tagrow', { onclick: (e) => e.stopPropagation() });
-  // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
-  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...all.sort((a, b) => b.count - a.count).map((tag) => {
-    const on = (p.tags || []).some((x) => x.toLowerCase() === tag.name.toLowerCase());
-    return h('button.c.small' + (on ? '.on' : '') + (tag.icon ? '' : '.named'), { title: tag.name, ariaLabel: tag.name, onclick: act(async () => {
-      if (on) return;
-      const r = await api('POST', 'tags', { photo_ids: [p.id], tags: [tag.name] });
+  // The tags of this photo, each with its whole name; the cross takes it off the photo.
+  const tags = h('div.tagrow');
+  const drawTags = (all, icons) => tags.replaceChildren(...(p.tags || []).map((name) => {
+    const icon = all.find((x) => x.name.toLowerCase() === name.toLowerCase())?.icon;
+    const remove = h('button', { title: t('Remove {0}', name), ariaLabel: t('Remove {0}', name), onclick: act(async () => {
+      const r = await api('POST', 'tags/remove', { photo_ids: [p.id], tags: [name] });
       if ((r.failed || []).length) { say(t('The tag could not be saved.')); return; }
       Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
       redrawn();
       loadPhotos();
-    }) }, tag.icon ? icons.icon(tag.icon, 24) : tag.name);
-  }))).catch(() => {});
+    }) }, svg('close', 18));
+    return h('span.owntag', { title: name }, icon && icons ? icons.icon(icon, 24) : h('span', null, name), remove);
+  }), h('span.link', null, t('+ Add tags')));
+  drawTags([], null);
+  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => drawTags(all, icons)).catch(() => {});
 
   const caption = field(t('Caption'), edits.caption ?? p.caption ?? '');
   caption.hidden = edits.caption === null || newCaption(edits) === null;
   const captionText = p.caption ? h('span.grow', null, p.caption) : link(t('+ Add a caption'));
   captionText.hidden = !caption.hidden;
+  // The name of the file can be typed in after "Edit name".
   const name = field(t('File name'), edits.name ?? edits.stem());
+  name.hidden = newName(edits) === null;
+  const nameText = h('span.grow', null, edits.stem());
+  const nameRow = h('div.daterow', { hidden: !name.hidden, onclick: () => { name.hidden = false; nameRow.hidden = true; name.focus(); } }, nameText, h('span.link', null, t('Edit name')));
   // Save shows only when something was changed.
   const save = act(async () => {
     if (!await saveEdits(edits)) return;
@@ -4094,17 +4100,21 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const changed = () => { saveBar.hidden = newName(edits) === null && newCaption(edits) === null; };
   caption.oninput = () => { edits.caption = caption.value; changed(); };
   name.oninput = () => { edits.name = name.value; changed(); };
-  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
+  caption.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
+  name.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    if (newName(edits) !== null) { saveButton.click(); return; }
+    edits.name = null; name.value = edits.stem(); name.hidden = true; nameRow.hidden = false; changed();
+  };
   changed();
-  const taken = new Date(p.taken_at);
-  const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
+  const when = day(p.taken_at) + ' • ' + clock(p.taken_at);
   return [h('div.details', null,
     card(() => addToAlbum([p.id]), svg('folder', 26), link(t('Move to album'))),
     card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, t('+ Add person'))),
-    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link(t('+ Add a location'))),
-    card(() => tagBox([p.id]), svg('sell', 26), tags, link(t('+ Add tags'))),
+    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? [h('span.grow', null, p.place), h('span.link', null, t('Adjust location'))] : link(t('+ Add a location'))),
+    card(() => tagBox([p.id]), svg('sell', 26), tags),
     card(() => { caption.hidden = false; captionText.hidden = true; caption.focus(); }, svg('edit', 26), captionText, caption),
-    h('div.card', null, h('div.daterow', { onclick: act(() => dateBox([p.id], p)) }, h('span.grow', null, when), h('span.link', null, t('Adjust date'))), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null),
+    h('div.card.datecard', null, h('div.daterow', { onclick: act(() => dateBox([p.id], p)) }, h('span.grow', null, when), h('span.link', null, t('Adjust date'))), nameRow, name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null),
     card(() => copyPhoto(p.id), svg('content_copy', 26), link(t('Copy'))),
     card(() => bulk('photos/duplicate', { photo_ids: [p.id] }), svg('library_add', 26), link(t('Duplicate'))),
     card(() => downloadPhotos([p]), svg('download', 26), link(t('Download'))),
