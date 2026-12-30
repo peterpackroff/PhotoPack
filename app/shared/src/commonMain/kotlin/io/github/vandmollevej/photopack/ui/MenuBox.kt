@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -97,6 +100,9 @@ internal val BoxShape = RoundedCornerShape(28.dp)
 
 /** How much the screen behind an open box is blurred (see docs/DESIGN.md). */
 internal val BackgroundBlur = 20.dp
+
+/** The white glow round the button that opened an overlay (the owner, 2026-12-30). */
+private val TriggerGlow = Shadow(radius = 24.dp, color = Color.White, spread = 8.dp)
 
 /** The one way anything behind an overlay is blurred. */
 internal fun Modifier.veiled(on: Boolean): Modifier = if (on) blur(BackgroundBlur) else this
@@ -219,6 +225,9 @@ internal fun BoxOverlay(
                 Modifier
                     .offset { IntOffset((trigger.at.left - origin.x).roundToInt(), (trigger.at.top - origin.y).roundToInt()) }
                     .size(trigger.at.width.toDp(), trigger.at.height.toDp())
+                    .dropShadow(CircleShape, TriggerGlow)
+                    // Solid under the button, so that the glow does not shine through its see-through blue.
+                    .background(PhotoPackColors.RoyalBlue, CircleShape)
             }
             trigger.blue(place, onDismiss)
         }
