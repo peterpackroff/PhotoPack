@@ -7,10 +7,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +49,8 @@ internal fun ScreenFrame(
     action: (@Composable () -> Unit)? = null,
     // A name from the photos (a place, a tag) that is shown in place of [title].
     name: String? = null,
+    // The keyboard lies over the page and moves nothing of it.
+    underKeyboard: Boolean = false,
     content: @Composable () -> Unit = {},
 ) {
     SystemBack(onBack)
@@ -51,7 +60,13 @@ internal fun ScreenFrame(
             .fillMaxSize()
             .background(PhotoPackColors.Cream)
             .pointerInput(Unit) { detectTapGestures { } }
-            .safeDrawingPadding(),
+            .then(
+                if (underKeyboard) {
+                    Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).consumeWindowInsets(WindowInsets.ime)
+                } else {
+                    Modifier.safeDrawingPadding()
+                },
+            ),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(EdgePadding),

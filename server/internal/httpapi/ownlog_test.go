@@ -93,6 +93,10 @@ func TestTheOwnLogIsKeptAsTheUserChooses(t *testing.T) {
 	if tags, _ := settled(t, h); len(tags) != 1 || tags[0].Name != "Strand" || undoOffered() {
 		t.Fatalf("%+v", tags)
 	}
+	// The page of tags is told, so that the bar with the log is not there.
+	if page := get(h, "/api/v1/admin/tags", "admin").Body.String(); !strings.Contains(page, `"log":false`) {
+		t.Fatal(page)
+	}
 	for _, body := range []string{`{"size":7}`, `{"size":-1}`} {
 		if rec := sendAs(h, "PUT", "/api/v1/log", "admin", body); rec.Code != http.StatusBadRequest {
 			t.Fatal(body, rec.Code)

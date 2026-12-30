@@ -564,11 +564,8 @@
     <string name="tag_admin_undo_question">Redonner aux photos les tags qu’elles avaient ?</string>
     <string name="tag_admin_yes">Oui</string>
     <string name="tag_admin_log">Journal</string>
-    <string name="tag_admin_deleted">Supprimé : %1$s</string>
-    <string name="tag_admin_changed">%1$s : %2$d modifiés sur %3$d</string>
     <string name="tag_admin_failed">%1$d en échec</string>
     <string name="tag_admin_running">en cours</string>
-    <string name="tag_admin_done">terminé</string>
     <string name="tag_admin_stopped">arrêté</string>
     <string name="tag_admin_undoing">annulation en cours</string>
     <string name="tag_admin_undone">annulé</string>
@@ -636,4 +633,13 @@
     <string name="log_files">%1$d fichiers de « %2$s » ont été renommés</string>
     <string name="log_files_one">%1$d fichier de « %2$s » a été renommé</string>
     <string name="log_undo_names">Rendre aux fichiers leurs anciens noms ? Le renommage automatique des nouveaux fichiers de ce dossier sera aussi arrêté.</string>
+    <string name="places_radius">Rayon</string>
+    <string name="tag_make">+ Créer un tag</string>
+    <string name="tag_make_place">+ Créer un lieu</string>
+    <string name="tag_make_holiday">+ Créer des vacances</string>
+    <string name="tag_make_event">+ Créer un événement</string>
+    <string name="tag_make_person">+ Créer une personne</string>
+    <string name="tag_new_holiday">Nouvelles vacances</string>
+    <string name="tag_new_event">Nouvel événement</string>
+    <string name="tag_new_person">Nouvelle personne</string>
 </resources>
