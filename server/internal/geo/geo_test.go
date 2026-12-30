@@ -1,9 +1,6 @@
 package geo
 
 import (
-	"bytes"
-	"compress/gzip"
-	"io"
 	"reflect"
 	"testing"
 )
@@ -47,7 +44,8 @@ func TestAPositionIsInTheCountryWhoseBorderHasItInside(t *testing.T) {
 		"inside AA":                                    {55, 12, Place{Country: "AA"}},
 		"in the hole of AA, which is BB":               {55, 15, Place{Country: "BB"}},
 		"inside CC":                                    {55, 25, Place{Country: "CC"}},
-		"the biggest city is taken, not the nearest":   {52.001, 15.04, Place{Country: "AA", City: "Bigtown"}},
+		"the nearest town, not the biggest":            {52.001, 15.049, Place{Country: "AA", City: "Smalltown"}},
+		"the edge of the big city is the big city":     {52, 15.03, Place{Country: "AA", City: "Bigtown"}},
 		"a village far from the big city":              {59.01, 19.01, Place{Country: "AA", City: "Farville"}},
 		"a city on the other side of the border":       {52, 19.98, Place{Country: "AA"}},
 		"on the other side, the city is the other one": {52, 20.02, Place{Country: "CC", City: "Borderburg"}},
@@ -117,32 +115,6 @@ func TestDataThatCannotBeWrittenIsRefused(t *testing.T) {
 	}
 }
 
-func gunzip(t *testing.T, file []byte) []byte {
-	t.Helper()
-	zr, err := gzip.NewReader(bytes.NewReader(file))
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := io.ReadAll(zr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
-func gzipBytes(t *testing.T, raw []byte) []byte {
-	t.Helper()
-	var out bytes.Buffer
-	zw := gzip.NewWriter(&out)
-	if _, err := zw.Write(raw); err != nil {
-		t.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return out.Bytes()
-}
-
 // Damaged data is an error and never a crash or a huge allocation: a program that reads it starts the server.
 func TestDamagedDataIsAnErrorAndNeverACrash(t *testing.T) {
 	file, err := Encode(smallWorld())
@@ -151,17 +123,17 @@ func TestDamagedDataIsAnErrorAndNeverACrash(t *testing.T) {
 	}
 	for name, data := range map[string][]byte{
 		"empty":       nil,
-		"not gzip":    []byte("hello"),
-		"wrong magic": gzipBytes(t, []byte("NOTGEO and then something")),
-		"only magic":  gzipBytes(t, []byte(magic)),
+		"not ours":    []byte("hello"),
+		"wrong magic": []byte("NOTGEO and then something"),
+		"only magic":  []byte(magic),
 	} {
 		if _, err := Decode(data); err == nil {
 			t.Errorf("%s was read", name)
 		}
 	}
-	raw := gunzip(t, file)
+	raw := file
 	for n := 0; n < len(raw); n++ { // cut off at every length: never read as whole
-		if _, err := Decode(gzipBytes(t, raw[:n])); err == nil {
+		if _, err := Decode(raw[:n]); err == nil {
 			t.Errorf("data cut off after %d of %d bytes was read", n, len(raw))
 		}
 	}
@@ -169,7 +141,7 @@ func TestDamagedDataIsAnErrorAndNeverACrash(t *testing.T) {
 		for _, b := range []byte{0x00, 0x7F, 0xFF} {
 			spoiled := append([]byte(nil), raw...)
 			spoiled[i] = b
-			Decode(gzipBytes(t, spoiled))
+			Decode(spoiled)
 		}
 	}
 }
