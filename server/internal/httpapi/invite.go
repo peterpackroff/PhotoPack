@@ -201,6 +201,13 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, u access.User) {
 		writeError(w, http.StatusConflict, "the user may not use PhotoPack")
 		return
 	}
+	if may, err := s.deps.Store.PermissionOf(r.Context(), req.ID); err != nil {
+		failed()
+		return
+	} else if !may.UseApp && !s.isAdmin(list[i].Name) {
+		writeError(w, http.StatusConflict, "the user may not use PhotoPack")
+		return
+	}
 	if !validAddress(list[i].Email) {
 		writeError(w, http.StatusConflict, "the user has no mail address")
 		return

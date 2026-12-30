@@ -106,25 +106,25 @@ var events = map[string]func(*change) store.Activity{
 		if n == 0 {
 			return store.Activity{}
 		}
-		return store.Activity{Event: "Moved photos to {0} in {1}", Args: []string{c.text("path"), c.where}, Count: n}
+		return store.Activity{Event: "Moved a photo to {0} in {1}|Moved {n} photos to {0} in {1}", Args: []string{c.text("path"), c.where}, Count: n}
 	},
-	"POST /api/v1/photos/rename":         counted("Renamed photos in {0}", "renamed"),
-	"POST /api/v1/photos/{id}/name":      one("Renamed photos in {0}"),
-	"POST /api/v1/photos/{id}/caption":   one("Changed the caption of photos in {0}"),
-	"POST /api/v1/photos/{id}/edit":      one("Edited photos in {0}"),
+	"POST /api/v1/photos/rename":         counted("Renamed a photo in {0}|Renamed {n} photos in {0}", "renamed"),
+	"POST /api/v1/photos/{id}/name":      one("Renamed a photo in {0}|Renamed {n} photos in {0}"),
+	"POST /api/v1/photos/{id}/caption":   one("Changed the caption of a photo in {0}|Changed the caption of {n} photos in {0}"),
+	"POST /api/v1/photos/{id}/edit":      one("Edited a photo in {0}|Edited {n} photos in {0}"),
 	"POST /api/v1/photos/{id}/people":    said(facesChanged),
-	"POST /api/v1/photos/delete":         counted("Deleted photos in {0}", "deleted"),
-	"POST /api/v1/photos/favorite":       counted("Changed favorites in {0}", "changed"),
-	"POST /api/v1/photos/duplicate":      counted("Copied photos in {0}", "changed"),
-	"POST /api/v1/photos/date":           counted("Changed the date of photos in {0}", "changed"),
-	"POST /api/v1/duplicates/resolve":    counted("Deleted duplicates in {0}", "deleted"),
+	"POST /api/v1/photos/delete":         counted("Deleted a photo in {0}|Deleted {n} photos in {0}", "deleted"),
+	"POST /api/v1/photos/favorite":       counted("Changed a favorite in {0}|Changed {n} favorites in {0}", "changed"),
+	"POST /api/v1/photos/duplicate":      counted("Copied a photo in {0}|Copied {n} photos in {0}", "changed"),
+	"POST /api/v1/photos/date":           counted("Changed the date of a photo in {0}|Changed the date of {n} photos in {0}", "changed"),
+	"POST /api/v1/duplicates/resolve":    counted("Deleted a duplicate in {0}|Deleted {n} duplicates in {0}", "deleted"),
 	"POST /api/v1/duplicates/ignore":     said("Changed which photos are duplicates"),
 	"POST /api/v1/duplicates/unignore":   said("Changed which photos are duplicates"),
-	"PUT /api/v1/folders/{id}/files":     one("Uploaded photos to {0}"),
-	"POST /api/v1/recycle/restore":       counted("Restored photos in {0}", "restored"),
-	"POST /api/v1/recycle/purge":         counted("Deleted photos in the recycle bin for good", "purged"),
+	"PUT /api/v1/folders/{id}/files":     one("Uploaded a photo to {0}|Uploaded {n} photos to {0}"),
+	"POST /api/v1/recycle/restore":       counted("Restored a photo from the recycle bin|Restored {n} photos from the recycle bin", "restored"),
+	"POST /api/v1/recycle/purge":         counted("Deleted a photo in the recycle bin for good|Deleted {n} photos in the recycle bin for good", "purged"),
 	"PUT /api/v1/recycle/rules":          said("Changed the rules of the recycle bin"),
-	"POST /api/v1/geotags":               counted("Changed the place of photos in {0}", "changed"),
+	"POST /api/v1/geotags":               counted("Changed the place of a photo in {0}|Changed the place of {n} photos in {0}", "changed"),
 	"POST /api/v1/geotags/{id}/undo":     said("Undid a change of places"),
 	"POST /api/v1/myplaces":              named("Made the place {0}", "name"),
 	"PUT /api/v1/notifications":          said("Changed own notifications"),
@@ -140,10 +140,13 @@ var events = map[string]func(*change) store.Activity{
 		if n == 0 {
 			return store.Activity{}
 		}
-		return store.Activity{Event: "Added the tags {0}", Args: []string{c.list("tags")}, Count: n}
+		return store.Activity{Event: "Added {0} to a photo|Added {0} to {n} photos", Args: []string{c.list("tags")}, Count: n}
 	},
 	"POST /api/v1/tags/remove": func(c *change) store.Activity {
-		return store.Activity{Event: "Removed the tags {0}", Args: []string{c.list("tags")}, Count: c.count("tagged")}
+		if c.count("tagged") == 0 {
+			return store.Activity{}
+		}
+		return store.Activity{Event: "Removed {0} from a photo|Removed {0} from {n} photos", Args: []string{c.list("tags")}, Count: c.count("tagged")}
 	},
 	"POST /api/v1/tags/icon": named("Changed the icon of the tag {0}", "name"),
 	"POST /api/v1/admin/tags/change": func(c *change) store.Activity {
@@ -221,9 +224,9 @@ var events = map[string]func(*change) store.Activity{
 		if n == 0 {
 			return store.Activity{}
 		}
-		return store.Activity{Event: "Shared photos in {0}", Args: []string{c.where}, Count: n}
+		return store.Activity{Event: "Shared a photo in {0}|Shared {n} photos in {0}", Args: []string{c.where}, Count: n}
 	},
-	"POST /api/v1/team/revoke": counted("Took shared photos back", "changed"),
+	"POST /api/v1/team/revoke": counted("Took a shared photo back|Took {n} shared photos back", "changed"),
 	"PUT /api/v1/team/auto":    said("Changed the automatic sharing"),
 	"POST /api/v1/team/folders": func(c *change) store.Activity {
 		return store.Activity{Event: "Made the folder {0} in {1}", Args: []string{c.text("path"), c.where}}
@@ -238,13 +241,13 @@ var events = map[string]func(*change) store.Activity{
 	"DELETE /api/v1/admin/team": func(c *change) store.Activity {
 		return store.Activity{Event: "Removed the shared album {0}", Args: []string{c.r.URL.Query().Get("group")}}
 	},
-	"PUT /api/v1/admin/rules":       said("Changed access for everyone"),
-	"PUT /api/v1/admin/permissions": named("Changed the permissions of {0}", "id"),
-	"PUT /api/v1/admin/invite":      said("Turned invitations to test on or off"),
-	"POST /api/v1/admin/invite":     named("Invited {0} to test the app", "id"),
+	"PUT /api/v1/admin/rules":        said("Changed access for everyone"),
+	"PUT /api/v1/admin/permissions":  named("Changed the permissions of {0}", "id"),
+	"PUT /api/v1/admin/invite":       said("Turned invitations to test on or off"),
+	"POST /api/v1/admin/invite":      named("Invited {0} to test the app", "id"),
 	"PUT /api/v1/admin/invite/texts": said("Changed the text of the test mails"),
-	"PUT /api/v1/admin/app/android": said("Uploaded the Android app"),
-	"PUT /api/v1/admin/mail":        said("Changed the mail server"),
+	"PUT /api/v1/admin/app/android":  said("Uploaded the Android app"),
+	"PUT /api/v1/admin/mail":         said("Changed the mail server"),
 	"POST /api/v1/admin/mail/test": func(c *change) store.Activity {
 		if ok, _ := c.res["ok"].(bool); !ok {
 			return store.Activity{Event: "A test mail could not be sent"}

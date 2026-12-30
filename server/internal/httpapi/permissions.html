@@ -10,9 +10,28 @@
 </form>
 
 <div id="app" hidden>
+<div class="tabs"><button type="button" data-tab="permissions">Permissions</button><button type="button" data-tab="mail">Mail server</button><button type="button" data-tab="test">Test mail</button><button type="button" data-tab="log">Log</button></div>
+<div id="permissions">
+<table><thead><tr><th>Name</th><th>Use PhotoPack</th><th>Create new places</th><th>Edit shared photos</th><th>Create new tags</th><th>Manage tags</th><th>Name people</th></tr></thead><tbody id="users"></tbody></table>
+<table><thead><tr><th>Group</th><th>Shared folder</th><th>Read</th><th>Upload</th><th>Rename and tag</th><th>Create folders</th><th>Share links</th><th>Administrator</th></tr></thead><tbody id="groups"></tbody></table>
+</div>
+<div id="mail" hidden>
+<div class="f"><span>Server:</span><input type="text" id="host" aria-label="Server"></div>
+<div class="f"><span>Port:</span><input type="text" id="port" aria-label="Port" inputmode="numeric"></div>
+<div class="f"><span>Encryption:</span><div class="c"><select id="security" aria-label="Encryption"><option value="starttls">STARTTLS</option><option value="tls">SSL/TLS</option><option value="none">None</option></select></div></div>
+<div class="f"><span>User name:</span><input type="text" id="mailuser" aria-label="User name" autocomplete="off"></div>
+<div class="f"><span>Password:</span><input type="password" id="mailpassword" aria-label="Password" autocomplete="new-password"></div>
+<div class="f"><span>Sender:</span><input type="text" id="sender" aria-label="Sender"></div>
+<div class="f"><span></span><button type="button" id="trymail">Send test mail</button></div>
+</div>
+<div id="test" hidden>
 <label class="check"><input type="checkbox" id="invite">Invite users to test the app</label>
-<table id="usertable"><thead><tr><th>Name</th><th>Email</th><th>Create new places</th><th>Edit shared photos</th><th>Create new tags</th><th>Manage tags</th><th class="testapp">Test app</th></tr></thead><tbody id="users"></tbody></table>
-<table><thead><tr><th>Group</th><th>Shared folder</th><th>Rename and tag</th><th>Create folders</th></tr></thead><tbody id="groups"></tbody></table>
+<table class="invite"><thead><tr><th>Name</th><th>Email</th><th>Google Play</th><th>App Store</th><th>Android from server</th><th>Browser</th><th>All in one</th></tr></thead><tbody id="testers"></tbody></table>
+</div>
+<div id="log" hidden>
+<table><thead><tr><th>Time</th><th>User</th><th>Event</th><th></th></tr></thead><tbody id="lines"></tbody></table>
+<div id="end"></div>
+</div>
 <div class="row"><button id="logout" type="button">Log out</button></div>
 </div>
 </main>

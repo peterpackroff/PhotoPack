@@ -21,6 +21,8 @@ data class TeamAlbum(
     val folders: List<TeamFolder>,
     val canEdit: Boolean,
     val canMkdir: Boolean,
+    /** False in an album that the user only looks at. */
+    val canUpload: Boolean = true,
 ) {
     /** The folders right below [sub]; "" is the album itself. */
     fun foldersIn(sub: String): List<TeamFolder> = folders.filter {
@@ -54,6 +56,7 @@ private fun parseTeamAlbum(e: JsonElement): TeamAlbum? {
         }.orEmpty(),
         canEdit = o["can_edit"].asBool() == true,
         canMkdir = o["can_mkdir"].asBool() == true,
+        canUpload = o["can_upload"].asBool() != false,
     )
 }
 

@@ -128,11 +128,20 @@
     say(t('Saved.'));
   }));
 
+  // Opened from the window with the permissions, the page goes on with the login that is used there.
+  const opened = () => {
+    try { return window.opener.photoPackLogin(); } catch (e) { return null; }
+  };
+
   async function start() {
-    token = dsmToken();
-    if (!token) { showLogin(''); return; }
-    // An earlier login made on this page would be sent in place of DSM's.
-    cookie('', '; Max-Age=0');
+    const from = opened();
+    if (from) ({ sid, token } = from);
+    else {
+      token = dsmToken();
+      if (!token) { showLogin(''); return; }
+      // An earlier login made on this page would be sent in place of DSM's.
+      cookie('', '; Max-Age=0');
+    }
     try {
       await load();
       inDSM = true;

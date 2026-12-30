@@ -131,6 +131,7 @@ func TestAccessToSharedAlbum(t *testing.T) {
 	}
 
 	// Who may not use PhotoPack is not let in.
+	call(200, "GET", "/api/v1/me", "child", "")
 	call(204, "PUT", "/api/v1/admin/permissions", "boss", `{"id":"child","use_app":false}`)
 	call(403, "GET", "/api/v1/folders", "child", "")
 

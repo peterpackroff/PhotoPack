@@ -144,6 +144,15 @@ func (s *Server) inviteShows(ctx context.Context, u access.User, sh shares.Share
 	return rights.CanRead, err
 }
 
+// isAdmin says whether the account is an administrator of the NAS.
+func (s *Server) isAdmin(name string) bool {
+	if s.deps.Directory == nil {
+		return false
+	}
+	groups, err := s.deps.Directory.GroupsOf(name)
+	return err == nil && slices.Contains(groups, "administrators")
+}
+
 // rightsIn returns what the administrator lets the user do in a folder, and whether it is a shared album.
 func (s *Server) rightsIn(ctx context.Context, u access.User, folderID string) (place, bool, error) {
 	a, err := s.teamAlbum(ctx, folderID)

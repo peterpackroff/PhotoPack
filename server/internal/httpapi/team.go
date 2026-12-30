@@ -228,8 +228,10 @@ type teamAlbumJSON struct {
 	Count    int              `json:"count"`
 	Covers   []string         `json:"covers"`
 	Folders  []teamFolderJSON `json:"folders"`
-	CanEdit  bool             `json:"can_edit"`
-	CanMkdir bool             `json:"can_mkdir"`
+	// CanUpload is false in an album that the user only looks at.
+	CanUpload bool `json:"can_upload"`
+	CanEdit   bool `json:"can_edit"`
+	CanMkdir  bool `json:"can_mkdir"`
 }
 
 type teamAutoJSON struct {
@@ -312,7 +314,7 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request, u access.User)
 			return
 		}
 		j := teamAlbumJSON{Group: a.Group, FolderID: a.FolderID, Name: a.Name, Covers: []string{}, Folders: []teamFolderJSON{},
-			CanEdit: who.CanEdit, CanMkdir: who.CanMkdir}
+			CanUpload: who.CanUpload, CanEdit: who.CanEdit, CanMkdir: who.CanMkdir}
 		for _, p := range page {
 			j.Covers = append(j.Covers, p.ID)
 		}
@@ -780,9 +782,9 @@ func (s *Server) teamRename(w http.ResponseWriter, r *http.Request, u access.Use
 }
 
 type teamAdminJSON struct {
-	Group    string `json:"group"`
-	Name     string `json:"name"`
-	Path     string `json:"path"`
+	Group string `json:"group"`
+	Name  string `json:"name"`
+	Path  string `json:"path"`
 	store.TeamRights
 	// Rules are the members who have a choice of their own; Guests have been invited by a member.
 	Rules  []teamPersonJSON `json:"rules"`
@@ -821,8 +823,8 @@ func (s *Server) teamAdminList(w http.ResponseWriter, r *http.Request, _ access.
 // teamAdminSave gives a group its shared album: the shared folder at path is attached and belongs to the group.
 func (s *Server) teamAdminSave(w http.ResponseWriter, r *http.Request, _ access.User) {
 	var req struct {
-		Group    string `json:"group"`
-		Path     string `json:"path"`
+		Group string `json:"group"`
+		Path  string `json:"path"`
 		store.TeamRights
 	}
 	if !decodeJSON(w, r, &req) {

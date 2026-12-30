@@ -205,7 +205,7 @@ func (s *Server) emptyFor(ctx context.Context, userID string, rules store.Recycl
 	gone := 0
 	defer func() {
 		if gone > 0 {
-			s.note(ctx, userID, store.Activity{Event: "The recycle bin was emptied by the rules", Count: gone})
+			s.note(ctx, userID, store.Activity{Event: "The rules deleted a photo in the recycle bin|The rules deleted {n} photos in the recycle bin", Count: gone})
 		}
 	}()
 	for _, b := range overRules(files, rules, s.now()) {

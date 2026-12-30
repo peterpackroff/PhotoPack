@@ -169,7 +169,7 @@ private enum class ShareStep { Choose, Merge, Create }
 @Composable
 internal fun TeamShareBox(services: AppServices, source: TeamSource, name: String, onDismiss: () -> Unit, onShared: (ActionResult) -> Unit) {
     var albums by remember { mutableStateOf<List<TeamAlbum>?>(null) }
-    LaunchedEffect(Unit) { albums = services.albums.loadTeam().albums }
+    LaunchedEffect(Unit) { albums = services.albums.loadTeam().albums.filter { it.canUpload } }
     var group by remember { mutableStateOf<String?>(null) }
     var step by remember { mutableStateOf(ShareStep.Choose) }
     var folder by remember { mutableStateOf("") }
@@ -249,19 +249,20 @@ internal fun TeamShareBox(services: AppServices, source: TeamSource, name: Strin
 internal fun TeamAutoChoice(services: AppServices) {
     val state by services.albums.state.collectAsState()
     val team = state.team
-    if (team.albums.isEmpty()) return
+    val albums = team.albums.filter { it.canUpload }
+    if (albums.isEmpty()) return
     var failure by remember { mutableStateOf<AlbumResult.Failed?>(null) }
     val scope = rememberCoroutineScope()
     fun save(next: TeamAuto) {
         scope.launch { failure = services.albums.saveTeamAuto(next) as? AlbumResult.Failed }
     }
     // Only the groups that have an album now are kept.
-    val chosen = team.albums.mapNotNull { album -> team.auto.destinations[album.group]?.let { album.group to it } }.toMap()
+    val chosen = albums.mapNotNull { album -> team.auto.destinations[album.group]?.let { album.group to it } }.toMap()
     val off = stringResource(Res.string.team_off)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CheckRow(Res.string.team_auto, team.auto.enabled) { save(TeamAuto(it, chosen)) }
         if (team.auto.enabled) {
-            team.albums.forEach { album ->
+            albums.forEach { album ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(album.name, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     Dropdown(

@@ -2702,7 +2702,7 @@ function renameTeam(a) {
 }
 // Sharing to a shared album: a new folder, or into one that is there. source is { photo_ids } or a whole album.
 async function teamShareBox(source, name) {
-  const albums = (await loadTeam()).albums;
+  const albums = (await loadTeam()).albums.filter((a) => a.can_upload !== false);
   if (!albums.length) { dialog(t('You have no shared album.'), btn(t('OK'), closeLayer)); return; }
   const select = (options) => h('select.field', null, options.map(([value, label]) => h('option', { value }, label)));
   const where = select(albums.map((a) => [a.group, a.name]));
@@ -2743,9 +2743,10 @@ function teamFilterBox() {
 function sharingCard(bare) {
   const card = h(bare ? 'div.card.foldbody.teamauto' : 'div.card.teamauto', null, bare ? null : h('h3', null, t('Sharing')));
   loadTeam().then(() => {
-    if (!team.albums.length) { card.hidden = true; return; }
+    const albums = team.albums.filter((a) => a.can_upload !== false);
+    if (!albums.length) { card.hidden = true; return; }
     const on = check(t('Share new photos to shared albums automatically'), team.auto.enabled);
-    const picks = team.albums.map((a) => {
+    const picks = albums.map((a) => {
       const chosen = team.auto.destinations[a.group];
       const select = h('select.field', null, [['', t('Off')], ['.', a.name], ...a.folders.map((f) => [f.path, folderTitlePath(f.path)])]
         .map(([value, label]) => h('option', { value, selected: value === (chosen || '') }, label)));

@@ -75,7 +75,19 @@
     await dsm({ method: 'logout', _sid: old });
   }
 
-  const rights = ['create_places', 'edit_shared', 'create_tags', 'manage_tags'];
+  const make = (tag, props) => Object.assign(document.createElement(tag), { ...(tag === 'button' ? { type: 'button' } : {}), ...props });
+
+  function tick(row, label, on, change) {
+    const box = make('input', { type: 'checkbox', checked: on, disabled: !change });
+    box.setAttribute('aria-label', row.cells[0].textContent + ': ' + t(label));
+    // A box that could not be saved goes back.
+    if (change) box.addEventListener('change', run(async () => {
+      try { await change(box.checked); } catch (e) { box.checked = !box.checked; throw e; }
+      say(t('Saved.'));
+    }));
+    row.insertCell().append(box);
+    return box;
+  }
 
   // DSM's own API, as the administrator who is logged in here.
   async function core(fields) {
@@ -87,106 +99,229 @@
   // The groups that DSM itself makes are no teams.
   const builtIn = ['administrators', 'users', 'http'];
 
+  const quoted = JSON.stringify;
+
+  // What DSM itself lets a group, a user or PhotoPack do in a shared folder.
+  const shareRight = (share, type, who, read, write) => core({ api: 'SYNO.Core.Share.Permission', method: 'set', name: quoted(share), user_group_type: quoted(type),
+    permissions: quoted([].concat(who).map((name) => ({ name, is_readonly: read && !write, is_writable: write, is_deny: false }))) });
+
   // Makes the shared folder of a group: hidden in My Network Places, for the group and for PhotoPack. When DSM does not
   // allow it, the folder may have been made by hand; attaching it then works all the same.
-  async function makeShare(name) {
-    const made = await core({ api: 'SYNO.Core.Share', method: 'create', name: JSON.stringify(name),
-      shareinfo: JSON.stringify({ name, vol_path: '/volume1', desc: '', hidden: true, enable_recycle_bin: true, recycle_bin_admin_only: false }) });
+  async function makeShare(name, write) {
+    const made = await core({ api: 'SYNO.Core.Share', method: 'create', name: quoted(name),
+      shareinfo: quoted({ name, vol_path: '/volume1', desc: '', hidden: true, enable_recycle_bin: true, recycle_bin_admin_only: false }) });
     if (!made.success) return;
-    const rights = (type, who) => core({ api: 'SYNO.Core.Share.Permission', method: 'set', name: JSON.stringify(name), user_group_type: JSON.stringify(type),
-      permissions: JSON.stringify([{ name: who, is_readonly: false, is_writable: true, is_deny: false }]) });
-    await rights('local_group', name);
-    await rights('system', 'PhotoPack');
+    await shareRight(name, 'local_group', name, true, write);
+    await shareRight(name, 'system', 'PhotoPack', true, true);
   }
 
-  async function loadGroups() {
-    const [answer, albums] = await Promise.all([core({ api: 'SYNO.Core.Group', method: 'list' }), api('GET', 'admin/team')]);
-    const names = new Set(albums.map((a) => a.group));
-    if (answer.success) for (const g of answer.data.groups) if (!builtIn.includes(g.name)) names.add(g.name);
-    const body = $('groups');
-    body.textContent = '';
-    for (const group of [...names].sort((a, b) => a.localeCompare(b))) {
-      const album = albums.find((a) => a.group.toLowerCase() === group.toLowerCase());
-      const row = body.insertRow();
-      row.insertCell().textContent = group;
-      const folder = row.insertCell();
-      const box = (label, on) => {
-        const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.checked = on;
-        input.disabled = !album;
-        input.setAttribute('aria-label', group + ': ' + t(label));
-        row.insertCell().append(input);
-        return input;
-      };
-      const edit = box('Rename and tag', !!album && album.can_edit);
-      const mkdir = box('Create folders', !!album && album.can_mkdir);
-      const save = async () => {
-        await api('PUT', 'admin/team', { group, path: '/volume1/' + group, can_edit: edit.checked, can_mkdir: mkdir.checked });
-        say(t('Saved.'));
-      };
-      edit.addEventListener('change', run(save));
-      mkdir.addEventListener('change', run(save));
-      if (album) { folder.textContent = album.path; continue; }
-      const button = document.createElement('button');
-      button.type = 'button';
-            button.textContent = t('Create shared album');
-      button.addEventListener('click', run(async () => {
-        await makeShare(group);
-        try { await save(); } catch (e) { throw new Error(t('The shared folder could not be made here. Make it in Control Panel, hidden in My Network Places, give the group and PhotoPack read and write access, and press the button again.')); }
-        await loadGroups();
-      }));
-      folder.append(button);
+  const fields = ['can_read', 'can_upload', 'can_edit', 'can_mkdir', 'can_link'];
+  const labels = ['Read', 'Upload', 'Rename and tag', 'Create folders', 'Share links'];
+  const only = (from) => Object.fromEntries(fields.map((f) => [f, !!from[f]]));
+  const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const shut = new Set(); // the groups that are folded together
+  let groups = []; // of DSM: the name and the members of each
+  let servers = []; // the administrators of the server
+
+  async function readGroups() {
+    const answer = await core({ api: 'SYNO.Core.Group', method: 'list' });
+    if (!answer.success) throw new Error(t('It could not be done.'));
+    const members = async (name) => {
+      const list = await core({ api: 'SYNO.Core.Group.Member', method: 'list', group: quoted(name), ingroup: 'true' });
+      return list.success ? list.data.users.map((u) => u.name) : [];
+    };
+    servers = await members('administrators');
+    groups = await Promise.all(answer.data.groups.filter((g) => !builtIn.includes(g.name)).map(async (g) => ({ name: g.name, members: await members(g.name) })));
+  }
+
+  // DSM keeps the last word on who may write, so what is chosen here is set there too: the group, and by name those who
+  // may add photos when the group may not.
+  async function writers(album, group, change) {
+    const share = album.path.split('/').pop();
+    const ok = (answer) => { if (!answer.success) throw new Error(t('It could not be done.')); };
+    if (change.user) { ok(await shareRight(share, 'local_user', change.user, false, change.on)); return; }
+    ok(await shareRight(share, 'local_group', album.group, true, change.on));
+    if (change.on) return;
+    for (const name of group.members) {
+      const rule = album.rules.find((r) => same(r.user, name));
+      ok(await shareRight(share, 'local_user', name, false, servers.some((s) => same(s, name)) || !!rule && rule.admin));
     }
   }
 
-  function inviteButton(account) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    const show = (invited) => {
-      button.className = invited ? '' : 'blue';
-      button.textContent = t(invited ? 'Invited' : 'Invite');
-    };
-    show(account.invited);
-    button.disabled = !account.email;
-    button.addEventListener('click', run(async () => {
-      button.disabled = true;
-      try {
-        await api('POST', 'admin/invite', { id: account.id });
-        show(true);
-      } finally { button.disabled = false; }
-    }));
-    return button;
+  async function loadGroups() {
+    const [albums, rules] = await Promise.all([api('GET', 'admin/team'), api('GET', 'admin/rules')]);
+    const body = $('groups');
+    body.textContent = '';
+    for (const [key, name] of [['own', 'Own folders'], ['invited', 'Invited by users']]) {
+      const row = body.insertRow();
+      row.className = 'own';
+      row.insertCell().textContent = t(name);
+      row.insertCell();
+      fields.forEach((field, i) => tick(row, labels[i], rules[key][field], async (on) => {
+        await api('PUT', 'admin/rules', { [key]: { ...rules[key], [field]: on } });
+        rules[key][field] = on;
+        if (key === 'invited') await loadGroups();
+      }));
+      row.insertCell();
+    }
+    const all = groups.concat(albums.filter((a) => !groups.some((g) => same(g.name, a.group))).map((a) => ({ name: a.group, members: [] })));
+    for (const group of all.sort((a, b) => a.name.localeCompare(b.name))) groupRows(body, group, albums.find((a) => same(a.group, group.name)));
   }
 
-  async function load() {
-    const [list, invitations] = await Promise.all([api('GET', 'admin/permissions'), api('GET', 'admin/invite')]);
+  function groupRows(body, group, album) {
+    const row = body.insertRow();
+    const arrow = make('button', { className: 'ar' + (shut.has(group.name) ? ' shut' : '') });
+    arrow.setAttribute('aria-label', group.name);
+    row.insertCell().append(arrow, group.name);
+    const folder = row.insertCell();
+    // Before there is an album the boxes say what it is made with.
+    const chosen = album ? only(album) : only({ can_read: true });
+    fields.forEach((field, i) => tick(row, labels[i], chosen[field], async (on) => {
+      if (album) {
+        if (field === 'can_upload') await writers(album, group, { on });
+        await api('PUT', 'admin/team', { group: group.name, path: album.path, ...chosen, [field]: on });
+        await loadGroups();
+      } else chosen[field] = on;
+    }));
+    row.insertCell();
+    if (album) folder.textContent = album.path;
+    else {
+      const button = make('button', { textContent: t('Create shared album') });
+      button.addEventListener('click', run(async () => {
+        button.disabled = true;
+        try {
+          await makeShare(group.name, chosen.can_upload);
+          await api('PUT', 'admin/team', { group: group.name, path: '/volume1/' + group.name, ...chosen });
+        } catch (e) {
+          button.disabled = false;
+          throw new Error(t('The shared folder could not be made here. Make it in Control Panel, hidden in My Network Places, give the group and PhotoPack read and write access, and press the button again.'));
+        }
+        await loadGroups();
+        say(t('Saved.'));
+      }));
+      folder.append(button);
+    }
+    const people = group.members.map((name) => ({ name })).concat(album ? album.guests.map((g) => ({ name: g.user, guest: g })) : []);
+    const rows = people.map(({ name, guest }) => {
+      const line = body.insertRow();
+      line.className = 'm';
+      line.hidden = shut.has(group.name);
+      line.insertCell().textContent = name;
+      line.insertCell().textContent = guest ? t('Invited by {0}', guest.by) : '';
+      const server = !guest && servers.some((s) => same(s, name));
+      const rule = guest || album && album.rules.find((r) => same(r.user, name)) || album || chosen;
+      const now = server ? { ...only(Object.fromEntries(fields.map((f) => [f, true]))), admin: true } : { ...only(rule), admin: !!rule.admin };
+      const save = async (change) => {
+        const next = { ...now, ...change };
+        if (next.admin) for (const f of fields) next[f] = true;
+        if (!guest && next.can_upload !== now.can_upload) await writers(album, group, { user: name, on: next.can_upload });
+        await api('PUT', 'admin/team/rule', { group: group.name, user: name, guest: !!guest, ...next });
+        await loadGroups();
+      };
+      // An administrator of the album may do everything, so taking one thing away ends that.
+      fields.forEach((field, i) => tick(line, labels[i], now[field], server || !album ? null : (on) => save({ [field]: on, admin: now.admin && on })));
+      if (guest) line.insertCell();
+      else tick(line, 'Administrator', now.admin, server || !album ? null : (on) => save({ admin: on }));
+      return line;
+    });
+    arrow.addEventListener('click', () => {
+      const closed = arrow.classList.toggle('shut');
+      if (closed) shut.add(group.name); else shut.delete(group.name);
+      for (const line of rows) line.hidden = closed;
+    });
+  }
+
+  const rights = { use_app: 'Use PhotoPack', create_places: 'Create new places', edit_shared: 'Edit shared photos', create_tags: 'Create new tags', manage_tags: 'Manage tags', name_people: 'Name people' };
+
+  async function loadPermissions() {
+    const [list] = await Promise.all([api('GET', 'admin/permissions'), readGroups()]);
     await loadGroups();
-    $('invite').checked = invitations.on;
     const body = $('users');
     body.textContent = '';
     for (const user of list) {
-      const account = invitations.users.find((a) => a.id === user.id);
       const row = body.insertRow();
       row.insertCell().textContent = user.name;
-      row.insertCell().textContent = account ? account.email : '';
-      const boxes = rights.map((right) => {
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = user[right];
-        box.setAttribute('aria-label', user.name + ': ' + t({ create_places: 'Create new places', edit_shared: 'Edit shared photos', create_tags: 'Create new tags', manage_tags: 'Manage tags' }[right]));
-        row.insertCell().append(box);
-        return box;
-      });
-      boxes.forEach((box) => box.addEventListener('change', run(async () => {
-        const change = { id: user.id };
-        rights.forEach((right, i) => { change[right] = boxes[i].checked; });
-        await api('PUT', 'admin/permissions', change);
+      const server = servers.some((s) => same(s, user.id));
+      for (const [right, label] of Object.entries(rights)) {
+        tick(row, label, server || user[right], server ? null : (on) => api('PUT', 'admin/permissions', { id: user.id, [right]: on }));
+      }
+    }
+  }
+
+  // The mail server: each field is saved when it is left.
+  const mailFields = { host: 'host', port: 'port', security: 'security', user: 'mailuser', password: 'mailpassword', sender: 'sender' };
+  let saving = Promise.resolve();
+
+  function showMail(setup) {
+    for (const [field, id] of Object.entries(mailFields)) if (field !== 'password') $(id).value = setup[field] || '';
+    $('mailpassword').value = '';
+    $('mailpassword').placeholder = setup.has_password ? '••••••••' : '';
+  }
+  const loadMail = async () => showMail(await api('GET', 'admin/mail'));
+  for (const [field, id] of Object.entries(mailFields)) {
+    $(id).addEventListener('change', () => {
+      const value = field === 'port' ? Number($(id).value) || 0 : $(id).value;
+      if (field === 'password' && !value) return;
+      saving = saving.then(run(async () => {
+        const setup = await api('PUT', 'admin/mail', { [field]: value });
+        if (field === 'password') { $(id).value = ''; $(id).placeholder = setup.has_password ? '••••••••' : ''; }
         say(t('Saved.'));
-      })));
-      const test = row.insertCell();
-      test.className = 'testapp';
-      if (account) test.append(inviteButton(account));
+      }));
+    });
+  }
+  $('trymail').addEventListener('click', run(async () => {
+    $('trymail').disabled = true;
+    try {
+      await saving;
+      const answer = await api('POST', 'admin/mail/test', {});
+      say(answer.ok ? t('Test mail sent to {0}', answer.to) : t('The test mail could not be sent: {0}', answer.error));
+    } finally { $('trymail').disabled = false; }
+  }));
+
+  const mails = { google: 'Google Play', apple: 'App Store', android: 'Android from server', web: 'Browser', all: 'All in one' };
+
+  // The mail opens in a tab of its own, which uses the login of this page.
+  window.photoPackLogin = () => ({ sid, token });
+
+  function inviteCell(cell, user, kind, ready, sent) {
+    const send = (button) => run(async () => {
+      button.disabled = true;
+      try {
+        await api('POST', 'admin/invite', { id: user.id, mail: kind });
+        inviteCell(cell, user, kind, ready, true);
+      } finally { button.disabled = false; }
+    });
+    const button = make('button', sent ? { className: 'again', title: t('Invite again') } : { className: 'blue', textContent: t('Invite') });
+    if (sent) button.setAttribute('aria-label', t('Invite again'));
+    button.disabled = !ready;
+    button.addEventListener('click', send(button));
+    if (!sent) { cell.replaceChildren(button); return; }
+    const box = make('div', { className: 'sent' });
+    box.append(t('Sent'), button);
+    cell.replaceChildren(box);
+  }
+
+  async function loadTest() {
+    const [list, invitations] = await Promise.all([api('GET', 'admin/permissions'), api('GET', 'admin/invite')]);
+    $('invite').checked = invitations.on;
+    const body = $('testers');
+    body.textContent = '';
+    const design = body.insertRow();
+    design.insertCell().textContent = t('Design');
+    design.insertCell();
+    for (const [kind, name] of Object.entries(mails)) {
+      const see = make('button', { className: 'see', textContent: t('See mail') });
+      see.setAttribute('aria-label', t('See mail') + ': ' + t(name));
+      see.addEventListener('click', () => window.open(base + 'mails?mail=' + kind, '_blank'));
+      design.insertCell().append(see);
+    }
+    for (const user of invitations.users) {
+      const may = list.find((p) => p.id === user.id);
+      const row = body.insertRow();
+      row.insertCell().textContent = user.name;
+      row.insertCell().textContent = user.email;
+      const ready = !!user.email && user.allowed && (!may || may.use_app || servers.some((s) => same(s, user.id)));
+      for (const kind of Object.keys(mails)) inviteCell(row.insertCell(), user, kind, ready && invitations.mails.includes(kind), !!user.sent[kind]);
     }
   }
 
@@ -194,6 +329,51 @@
     await api('PUT', 'admin/invite', { on: $('invite').checked });
     say(t('Saved.'));
   }));
+
+  // The log: the newest lines, and more when the end is reached.
+  let oldest = 0;
+  let more = false;
+  let reading = null;
+  const two = (n) => String(n).padStart(2, '0');
+
+  async function readLog(fresh) {
+    const answer = await api('GET', 'admin/activity' + (fresh ? '' : '?before=' + oldest));
+    if (fresh) $('lines').textContent = '';
+    for (const line of answer.items) {
+      const row = $('lines').insertRow();
+      const at = new Date(line.at);
+      row.insertCell().textContent = at.getFullYear() + '-' + two(at.getMonth() + 1) + '-' + two(at.getDate()) + ' ' + two(at.getHours()) + ':' + two(at.getMinutes());
+      row.insertCell().textContent = line.user;
+      const texts = t(line.event).split('|');
+      row.insertCell().textContent = texts[line.count > 1 && texts.length > 1 ? 1 : 0].replace(/\{(\w)\}/g, (all, what) => what === 'n' ? line.count : line.args[what] || '');
+      const cell = row.insertCell();
+      if (line.undo) {
+        const undo = make('button', { textContent: t('Undo') });
+        undo.addEventListener('click', run(async () => {
+          undo.disabled = true;
+          try { await api('POST', line.undo, {}); } catch (e) { undo.disabled = false; throw e; }
+          await readLog(true);
+        }));
+        cell.append(undo);
+      }
+      oldest = line.id;
+    }
+    more = answer.more;
+  }
+  new IntersectionObserver((seen) => {
+    if (!seen[0].isIntersecting || !more || reading) return;
+    reading = run(() => readLog(false))().finally(() => { reading = null; });
+  }).observe($('end'));
+
+  const tabs = { permissions: loadPermissions, mail: loadMail, test: loadTest, log: () => readLog(true) };
+
+  async function open(tab) {
+    for (const button of document.querySelectorAll('.tabs button')) button.classList.toggle('on', button.dataset.tab === tab);
+    for (const name of Object.keys(tabs)) $(name).hidden = name !== tab;
+    await tabs[tab]();
+  }
+  for (const button of document.querySelectorAll('.tabs button')) button.addEventListener('click', run(() => open(button.dataset.tab)));
+  const load = () => open('permissions');
 
   async function start() {
     token = dsmToken();

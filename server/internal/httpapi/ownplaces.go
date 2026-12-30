@@ -525,7 +525,7 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, u access.
 		return
 	}
 	// What is not sent stays as it is.
-	p, err := s.deps.Store.UserPermission(r.Context(), req.ID)
+	p, err := s.deps.Store.PermissionOf(r.Context(), req.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save")
 		return
