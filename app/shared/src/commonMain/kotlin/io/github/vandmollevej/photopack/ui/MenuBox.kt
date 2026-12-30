@@ -153,7 +153,7 @@ internal fun MenuOverlay(tags: Boolean, onDismiss: () -> Unit, onChoose: (MenuIt
     ) {
         val below = setOf(MenuItem.Settings, MenuItem.LogOut)
         MenuRows(MenuItem.entries.filter { it !in FaceItems && it !in below && (tags || it != MenuItem.Tags) }, onChoose)
-        SectionHeading(Res.string.menu_face_recognition, Modifier.headingPart())
+        SectionHeading(Res.string.menu_face_recognition, Modifier.headingPart(), air = 0.dp)
         MenuRows(FaceItems, onChoose)
     }
 }
