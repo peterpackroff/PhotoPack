@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.action_delete
 import io.github.vandmollevej.photopack.resources.people_edit
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.rememberUpdatedState
@@ -391,7 +392,24 @@ internal fun GroupPage(
                             QuietPill(Res.string.people_cancel, { deleting = false }, Modifier.weight(1f))
                         }
                     } else {
-                        IconPill(SearchSymbols.Delete, Res.string.people_group_delete, { deleting = true })
+                        // The trash can and the word stand at opposite sides, both in brown.
+                        val label = stringResource(Res.string.people_group_delete)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(PillHeight)
+                                    .semantics { contentDescription = label }
+                                    .clickable(role = Role.Button) { deleting = true },
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Icon(SearchSymbols.Delete, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
+                            }
+                            Box(
+                                Modifier.height(PillHeight).clickable(role = Role.Button) { deleting = true },
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Text(stringResource(Res.string.action_delete), color = PhotoPackColors.Brown)
+                            }
+                        }
                     }
                 }
             }

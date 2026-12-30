@@ -2203,13 +2203,14 @@ async function showGroup(id, editing) {
     iconBtn('delete', t('Delete group'), async () => { await api('DELETE', 'people-groups/' + id); await showPeople(); }), cancel());
   const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton({ ...p, name: p.name && p.name.trim().split(' ')[0] }, () => showPerson({ ...p, back: () => showGroup(id) })),
     edit ? h('button.x', { title: t('Remove from group'), ariaLabel: t('Remove from group'), onclick: act(async () => { await save(); await setMember(id, p.id, false); await showGroup(id, true); }) }, svg('close', 16)) : null)));
-  const tools = [group.mine ? btn(t('Edit'), async () => { await save(); await showGroup(id, !edit); }, !edit) : null,
-    edit ? iconBtn('delete', t('Delete group'), remove) : null];
-  box(group.name, showPeople, tools.filter(Boolean), h('main', null,
+  const tools = group.mine ? [btn(t('Edit'), async () => { await save(); await showGroup(id, !edit); }, !edit)] : [];
+  // The trash can and the word stand at opposite sides at the bottom, both in brown.
+  const away = edit ? h('div.away', null, h('button', { title: t('Delete group'), ariaLabel: t('Delete group'), onclick: act(remove) }, svg('delete')), h('button', { onclick: act(remove) }, t('Delete'))) : null;
+  box(group.name, showPeople, tools, h('main.group', null,
     group.mine ? null : h('p', null, t('From {0}', group.owner_name)),
     edit ? name : null,
     edit ? h('div.tools', null, btn(t('+ Add people'), async () => { await save(); await addToGroup(group); })) : null,
-    faces));
+    faces, away));
 }
 async function addToGroup(group) {
   const people = ((await api('GET', 'people?limit=500&filter=named')).items || []);
