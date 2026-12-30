@@ -3549,7 +3549,7 @@ function showStorage() {
   // Only when the administrator has set a limit.
   const room = h('div.part', { hidden: true });
   api('GET', 'storage').then((now) => { if (now.limit) { room.append(sectionHead(t('Storage limit')), storageControls(now)); room.hidden = false; } }).catch(() => {});
-  const part = (title, ...content) => h('div.part', null, sectionHead(t(title)), content);
+  const part = (title, ...content) => h('div.part', null, sectionHead(t(title)), content.flat(Infinity));
   box(t('Storage'), showSettings, [], h('main.storagepage', null,
     room,
     part('Upload', uploadControls()),
