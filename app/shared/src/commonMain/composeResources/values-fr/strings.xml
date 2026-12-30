@@ -506,7 +506,9 @@
     <string name="team_albums">Albums partagés</string>
     <string name="team_albums_other">Albums</string>
     <string name="team_album">Album partagé</string>
-    <string name="team_new_folder">Nouveau dossier</string>
+    <string name="team_invite">Inviter</string>
+    <string name="team_only_view">Peut seulement voir</string>
+    <string name="team_nobody">Il n’y a personne à inviter.</string>
     <string name="team_folder_name">Nom du dossier</string>
     <string name="team_none">Vous n’avez aucun album partagé.</string>
     <string name="team_merge">Fusionner avec un dossier existant</string>

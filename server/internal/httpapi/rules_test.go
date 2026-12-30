@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,11 +25,12 @@ func (e everyone) GroupsOf(user string) ([]string, error) {
 }
 func (everyone) GroupExists(string) bool { return true }
 func (everyone) Shareable(string) bool   { return true }
+func (e everyone) People() []string      { return slices.Sorted(maps.Keys(e)) }
 
 func TestAccessToSharedAlbum(t *testing.T) {
 	f := newAttach(t)
 	st := f.server.deps.Store
-	people := everyone{"mum": {"family"}, "child": {"family"}, "gran": {"elders"}, "boss": {"administrators"}}
+	people := everyone{"mum": {"family"}, "child": {"family"}, "gran": {"elders"}, "boss": {"administrators"}, "uncle": {"elders"}}
 	svc, err := shares.New(st.DB(), shares.Options{GroupsOf: people.GroupsOf})
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +41,7 @@ func TestAccessToSharedAlbum(t *testing.T) {
 		"mum":   {ID: "mum", Name: "mum", Groups: []string{"family"}},
 		"child": {ID: "child", Name: "child", Groups: []string{"family"}},
 		"gran":  {ID: "gran", Name: "gran", Groups: []string{"elders"}},
+		"uncle": {ID: "uncle", Name: "uncle", Groups: []string{"elders"}},
 	}
 	call := func(status int, method, path, user, body string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -90,8 +94,25 @@ func TestAccessToSharedAlbum(t *testing.T) {
 	call(403, "POST", "/api/v1/shares", "child", `{"kind":"link","folder_id":"`+id+`"}`)
 	call(201, "POST", "/api/v1/shares", "mum", `{"kind":"link","folder_id":"`+id+`"}`)
 
+	// Who a member can invite: those who are not members and have not been invited, and who may use PhotoPack.
+	call(200, "GET", "/api/v1/me", "uncle", "")
+	call(204, "PUT", "/api/v1/admin/permissions", "boss", `{"id":"uncle","use_app":false}`)
+	invitable := func() string {
+		return strings.TrimSpace(call(200, "GET", "/api/v1/team/people?group=family", "child", "").Body.String())
+	}
+	if got := invitable(); got != `["boss","gran"]` {
+		t.Fatal(got)
+	}
+	call(404, "GET", "/api/v1/team/people?group=family", "gran", "")
+	if rec := call(200, "GET", "/api/v1/team", "child", ""); !strings.Contains(rec.Body.String(), `"can_invite":true`) {
+		t.Fatal(rec.Body)
+	}
+
 	// A member invites somebody of another group, who can only look.
 	call(201, "POST", "/api/v1/shares", "child", `{"kind":"users","folder_id":"`+id+`","user_ids":["gran"],"expires_in_hours":0}`)
+	if got := invitable(); got != `["boss"]` {
+		t.Fatal(got)
+	}
 	var with []shareJSON
 	_ = json.Unmarshal(call(200, "GET", "/api/v1/shares?scope=with_me", "gran", "").Body.Bytes(), &with)
 	if len(with) != 1 || folder("gran") != nil {

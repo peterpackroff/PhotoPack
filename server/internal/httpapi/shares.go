@@ -30,6 +30,8 @@ type Directory interface {
 	GroupExists(group string) bool
 	// Shareable is false for the NAS's own groups, which nothing is shared with.
 	Shareable(group string) bool
+	// People are the accounts that are made for people.
+	People() []string
 }
 
 // sharingGroups are those of the groups that the user can share with, and receive shares through. Without a directory

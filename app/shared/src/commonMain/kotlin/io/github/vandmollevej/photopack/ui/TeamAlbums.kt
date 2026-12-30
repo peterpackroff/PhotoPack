@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,12 +37,17 @@ import io.github.vandmollevej.photopack.domain.folderTitle
 import io.github.vandmollevej.photopack.domain.folderTitlePath
 import io.github.vandmollevej.photopack.net.ActionResult
 import io.github.vandmollevej.photopack.net.AlbumResult
+import io.github.vandmollevej.photopack.net.NewShare
+import io.github.vandmollevej.photopack.net.Problem
+import io.github.vandmollevej.photopack.net.SharingResult
 import io.github.vandmollevej.photopack.net.TeamAlbum
 import io.github.vandmollevej.photopack.net.TeamAuto
 import io.github.vandmollevej.photopack.net.TeamSource
+import io.github.vandmollevej.photopack.net.createShare
 import io.github.vandmollevej.photopack.net.createTeamFolder
 import io.github.vandmollevej.photopack.net.renameTeamAlbum
 import io.github.vandmollevej.photopack.net.shareToTeam
+import io.github.vandmollevej.photopack.net.teamInvitable
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
@@ -50,8 +58,8 @@ import org.jetbrains.compose.resources.stringResource
 /** The folder of a shared album that is open: [sub] is below the album of [group], "" for its top. */
 internal data class SharedPlace(val group: String, val sub: String)
 
-/** The box of a shared album that is open: a new folder in it, or its new name. */
-internal enum class TeamBox { NewFolder, Rename }
+/** The box of a shared album that is open: its plus, a new album in it, its new name, or inviting somebody to see it. */
+internal enum class TeamBox { Plus, NewFolder, Rename, Invite }
 
 @Composable
 private fun AlbumResult.Failed.said(): String = message ?: stringResource(problem.sentence())
@@ -113,7 +121,7 @@ internal fun SharedAlbumPage(
         ) {
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = onBack)
             PageTitle(if (sub.isEmpty()) album.name else folderTitle(sub), Modifier.weight(1f))
-            if (album.canMkdir) CircleButton(Symbols.Add, stringResource(Res.string.team_new_folder), onClick = { onBox(TeamBox.NewFolder) })
+            if (album.canMkdir || (album.canInvite && sub.isEmpty())) CircleButton(Symbols.Add, stringResource(Res.string.plus), onClick = { onBox(TeamBox.Plus) })
             if (album.canEdit && sub.isEmpty()) QuietPill(Res.string.people_rename, { onBox(TeamBox.Rename) }, Modifier.widthIn(min = RenameWidth))
             modeButton()
         }
@@ -154,9 +162,80 @@ internal fun TeamNameBox(services: AppServices, box: TeamBox, album: TeamAlbum, 
         }
     }
     BoxOverlay(onDismiss, bar = { PillButton(Res.string.tag_save, { save() }, saving = saving, kind = "team-folder") }) {
-        Text(stringResource(if (box == TeamBox.Rename) Res.string.people_rename else Res.string.team_new_folder), color = PhotoPackColors.Brown)
-        ShareField(name, { name = it }, if (box == TeamBox.Rename) Res.string.album_name else Res.string.team_folder_name)
+        Text(stringResource(if (box == TeamBox.Rename) Res.string.people_rename else Res.string.album_new), color = PhotoPackColors.Brown)
+        ShareField(name, { name = it }, Res.string.album_name)
         failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
+    }
+}
+
+/** The plus of a shared album. Somebody is invited to see all of it, so that stands only at its top. */
+@Composable
+internal fun TeamPlusBox(album: TeamAlbum, sub: String, onDismiss: () -> Unit, onBox: (TeamBox) -> Unit) {
+    BoxOverlay(onDismiss, tall = false) {
+        Stack(Modifier.rowPart().fillMaxWidth()) {
+            if (album.canMkdir) MenuRow(stringResource(Res.string.album_new), icon = Symbols.Folder) { onBox(TeamBox.NewFolder) }
+            if (album.canInvite && sub.isEmpty()) MenuRow(stringResource(Res.string.team_invite), icon = Symbols.Person) { onBox(TeamBox.Invite) }
+        }
+    }
+}
+
+/** Invites persons outside the group to see the album. The administrator sees them in the window for permissions. */
+@Composable
+internal fun TeamInviteBox(services: AppServices, album: TeamAlbum, onDismiss: () -> Unit) {
+    var people by remember { mutableStateOf<List<String>?>(null) }
+    var chosen by remember { mutableStateOf(emptySet<String>()) }
+    var hours by remember { mutableStateOf(0) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(album.group) {
+        when (val result = services.api.teamInvitable(album.group)) {
+            is AlbumResult.Ok -> people = result.value
+            is AlbumResult.Failed -> {
+                failure = result.message
+                problem = result.problem
+            }
+        }
+    }
+    fun send() {
+        if (sending) return
+        sending = true
+        failure = null
+        problem = null
+        scope.launch {
+            val new = NewShare(kind = "users", folderId = album.folderId, expiresInHours = hours, userIds = chosen.toList())
+            when (val result = services.api.createShare(new)) {
+                is SharingResult.Ok -> onDismiss()
+                is SharingResult.Failed -> {
+                    failure = result.message
+                    problem = result.problem
+                }
+            }
+            sending = false
+        }
+    }
+    val invite = stringResource(Res.string.team_invite)
+    BigBox(
+        title = "$invite · ${album.name}",
+        onClose = onDismiss,
+        action = if (chosen.isEmpty()) null else ({ ActionPill(invite, ::send, saving = sending, kind = "team-invite") }),
+    ) {
+        Stack(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = EdgePadding), above = EdgePadding) {
+            val list = people
+            if (list != null && list.isEmpty()) {
+                Line(stringResource(Res.string.team_nobody))
+            } else if (list != null) {
+                MenuHeading(stringResource(Res.string.team_only_view))
+                list.forEach { name ->
+                    MenuRow(name, chosen = name in chosen, iconSlot = false) { chosen = if (name in chosen) chosen - name else chosen + name }
+                }
+                BoxDivider()
+                MenuHeading(stringResource(Res.string.share_expires_after))
+                Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h, iconSlot = false) { hours = h } }
+            }
+            problem?.let { Line(failure ?: stringResource(it.sentence())) }
+        }
     }
 }
 

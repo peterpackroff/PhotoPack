@@ -6,11 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +32,8 @@ func (d fakeDirectory) GroupsOf(name string) ([]string, error) {
 	}
 	return g, nil
 }
+
+func (d fakeDirectory) People() []string { return slices.Sorted(maps.Keys(d)) }
 
 func (d fakeDirectory) GroupExists(group string) bool { return group == "family" }
 

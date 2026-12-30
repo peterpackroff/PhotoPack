@@ -506,7 +506,9 @@
     <string name="team_albums">Geteilte Alben</string>
     <string name="team_albums_other">Alben</string>
     <string name="team_album">Geteiltes Album</string>
-    <string name="team_new_folder">Neuer Ordner</string>
+    <string name="team_invite">Einladen</string>
+    <string name="team_only_view">Kann nur ansehen</string>
+    <string name="team_nobody">Es gibt niemanden zum Einladen.</string>
     <string name="team_folder_name">Name des Ordners</string>
     <string name="team_none">Sie haben kein geteiltes Album.</string>
     <string name="team_merge">In vorhandenen Ordner einfügen</string>

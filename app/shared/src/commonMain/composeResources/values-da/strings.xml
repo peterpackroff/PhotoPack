@@ -506,7 +506,9 @@
     <string name="team_albums">Delte albums</string>
     <string name="team_albums_other">Album</string>
     <string name="team_album">Delt album</string>
-    <string name="team_new_folder">Ny mappe</string>
+    <string name="team_invite">Inviter</string>
+    <string name="team_only_view">Kan kun se</string>
+    <string name="team_nobody">Der er ingen at invitere.</string>
     <string name="team_folder_name">Mappens navn</string>
     <string name="team_none">Du har intet delt album.</string>
     <string name="team_merge">Indsæt i den eksisterende mappe</string>

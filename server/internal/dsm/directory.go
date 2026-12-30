@@ -1,6 +1,7 @@
 package dsm
 
 import (
+	"os"
 	"os/user"
 	"strconv"
 	"strings"
@@ -36,4 +37,34 @@ func (Directory) Shareable(name string) bool {
 func (Directory) GroupExists(name string) bool {
 	_, err := user.LookupGroup(name)
 	return err == nil
+}
+
+// DSM numbers the accounts of people from 1026: "admin" and "guest" lie just below, and the accounts of installed packages
+// far above (from 100000).
+const (
+	firstPerson         = 1026
+	firstPackageAccount = 100000
+)
+
+// People returns the names of the accounts that are made for people.
+func (Directory) People() []string {
+	list, err := os.ReadFile("/etc/passwd")
+	if err != nil {
+		return nil
+	}
+	return peopleIn(string(list))
+}
+
+func peopleIn(list string) []string {
+	var out []string
+	for line := range strings.Lines(list) {
+		f := strings.Split(strings.TrimSpace(line), ":")
+		if len(f) < 3 || f[0] == "" {
+			continue
+		}
+		if n, err := strconv.Atoi(f[2]); err == nil && n >= firstPerson && n < firstPackageAccount && n != 65534 {
+			out = append(out, f[0])
+		}
+	}
+	return out
 }

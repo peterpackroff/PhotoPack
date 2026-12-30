@@ -506,7 +506,9 @@
     <string name="team_albums">Álbumes compartidos</string>
     <string name="team_albums_other">Álbumes</string>
     <string name="team_album">Álbum compartido</string>
-    <string name="team_new_folder">Nueva carpeta</string>
+    <string name="team_invite">Invitar</string>
+    <string name="team_only_view">Solo puede ver</string>
+    <string name="team_nobody">No hay nadie a quien invitar.</string>
     <string name="team_folder_name">Nombre de la carpeta</string>
     <string name="team_none">No tienes ningún álbum compartido.</string>
     <string name="team_merge">Combinar con una carpeta existente</string>
