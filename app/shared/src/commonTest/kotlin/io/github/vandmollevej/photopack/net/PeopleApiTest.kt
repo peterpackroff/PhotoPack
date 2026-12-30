@@ -218,7 +218,9 @@ class PeopleApiTest {
         )
         assertIs<PeopleResult.Ok<Unit>>(api.mergeGroup("g1", "p2"))
         assertIs<PeopleResult.Ok<Unit>>(api.rejectGroup("g1", "p3"))
-        assertIs<PeopleResult.Ok<Unit>>(api.skipGroup("g1"))
+        assertIs<PeopleResult.Ok<Unit>>(api.skipGroup("g1", listOf("f1", "f2")))
+        assertIs<PeopleResult.Ok<Unit>>(api.notAPerson("g1", listOf("f1", "f2")))
+        assertIs<PeopleResult.Ok<Unit>>(api.ignorePerson("g1", listOf("f1", "f2")))
         assertIs<PeopleResult.Ok<Unit>>(api.unassignFace("f1"))
         assertIs<PeopleResult.Ok<Unit>>(api.ignoreFace("f2"))
         assertEquals(
@@ -226,6 +228,8 @@ class PeopleApiTest {
                 HttpMethod.Post to "/people/g1/merge",
                 HttpMethod.Post to "/people/g1/reject",
                 HttpMethod.Post to "/people/g1/skip",
+                HttpMethod.Post to "/people/g1/not-a-person",
+                HttpMethod.Post to "/people/g1/ignore",
                 HttpMethod.Post to "/faces/f1/unassign",
                 HttpMethod.Post to "/faces/f2/ignore",
             ),
@@ -233,7 +237,7 @@ class PeopleApiTest {
         )
         assertEquals("""{"into":"p2"}""", bodies[0])
         assertEquals("""{"person_id":"p3"}""", bodies[1])
-        assertEquals("", bodies[2])
+        for (index in 2..4) assertEquals("""{"faces":["f1","f2"]}""", bodies[index])
     }
 
     @Test
