@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"path"
 	"path/filepath"
@@ -71,6 +72,7 @@ type Server struct {
 	warmSem    chan struct{}       // the one place for making thumbnails ahead of time, next to the ones for the app
 	warmPace   float64             // how long the warmer rests after a job, as a part of how long the job took
 	warmFailed map[string]struct{} // the thumbnails that could not be made (only the warmer looks at it)
+	warmNew    chan string         // photos that have just been uploaded, which get their thumbnails at once
 	now        func() time.Time
 	thumbKeys  keyLock
 	zipSem     chan struct{} // limits how many zip files are sent at the same time
@@ -103,7 +105,7 @@ const maxThumbJobs = 2
 func New(cfg config.Config, deps Deps) *Server {
 	s := &Server{
 		cfg: cfg, deps: deps, thumbSem: make(chan struct{}, maxThumbJobs),
-		warmSem: make(chan struct{}, 1), warmPace: 1, warmFailed: map[string]struct{}{},
+		warmSem: make(chan struct{}, 1), warmPace: 1, warmFailed: map[string]struct{}{}, warmNew: make(chan string, 1000),
 		prints: printQueue{wake: make(chan struct{}, 1)}, emptyNow: make(chan struct{}, 1), quotaAsked: map[string]time.Time{},
 	}
 	if cfg.DataDir != "" {
@@ -820,6 +822,13 @@ func (s *Server) photo(w http.ResponseWriter, r *http.Request, u access.User) {
 	writeJSON(w, http.StatusOK, out[0])
 }
 
+// logPhoto notes why a photo could not be sent, unless the app has gone away.
+func logPhoto(r *http.Request, id, what string, err error) {
+	if r.Context().Err() == nil {
+		log.Printf("photo %s: %s: %v", id, what, err)
+	}
+}
+
 // readable finds the photo and its folder and checks that the user may read it. On failure it has already answered.
 // Without the right to read the folder the photo does not exist for the user: the answer is the same as for a missing id.
 func (s *Server) readable(w http.ResponseWriter, r *http.Request, u access.User) (store.Photo, store.Folder, bool) {
@@ -829,6 +838,7 @@ func (s *Server) readable(w http.ResponseWriter, r *http.Request, u access.User)
 		return store.Photo{}, store.Folder{}, false
 	}
 	if err != nil {
+		logPhoto(r, r.PathValue("id"), "could not be read", err)
 		writeError(w, http.StatusInternalServerError, "could not read the photo")
 		return store.Photo{}, store.Folder{}, false
 	}
@@ -838,10 +848,12 @@ func (s *Server) readable(w http.ResponseWriter, r *http.Request, u access.User)
 		writeError(w, http.StatusNotFound, "not found")
 		return store.Photo{}, store.Folder{}, false
 	default:
+		logPhoto(r, p.ID, "rights could not be checked", err)
 		writeError(w, http.StatusInternalServerError, "could not check the rights")
 		return store.Photo{}, store.Folder{}, false
 	}
 	if ok, err := s.mayReadFile(r.Context(), u, p); err != nil {
+		logPhoto(r, p.ID, "rights could not be checked", err)
 		writeError(w, http.StatusInternalServerError, "could not check the rights")
 		return store.Photo{}, store.Folder{}, false
 	} else if !ok {

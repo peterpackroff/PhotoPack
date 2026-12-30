@@ -305,12 +305,15 @@ suspend fun PhotoPackApi.mergeGroup(personId: String, intoId: String, faces: Lis
         },
     ) { }
 
-/** Says that a group of faces is not [notPersonId]. */
-suspend fun PhotoPackApi.rejectGroup(personId: String, notPersonId: String): PeopleResult<Unit> =
+/** Says that the shown [faces] of a group are not [notPersonId]. */
+suspend fun PhotoPackApi.rejectGroup(personId: String, notPersonId: String, faces: List<String> = emptyList()): PeopleResult<Unit> =
     peopleCall(
         HttpMethod.Post,
         "/people/${personId.encodeURLPathPart()}/reject",
-        body = buildJsonObject { put("person_id", JsonPrimitive(notPersonId)) },
+        body = buildJsonObject {
+            put("person_id", JsonPrimitive(notPersonId))
+            if (faces.isNotEmpty()) put("faces", JsonArray(faces.map(::JsonPrimitive)))
+        },
     ) { }
 
 /** Leaves a group of faces alone for a day. */

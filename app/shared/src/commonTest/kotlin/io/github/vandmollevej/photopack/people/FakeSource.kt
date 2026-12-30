@@ -122,8 +122,8 @@ internal class FakeSource : PeopleSource {
         return reply
     }
 
-    override suspend fun reject(groupId: String, notPersonId: String): PeopleResult<Unit> {
-        calls += "reject:$groupId:$notPersonId"
+    override suspend fun reject(groupId: String, notPersonId: String, faces: List<String>): PeopleResult<Unit> {
+        calls += "reject:$groupId:$notPersonId:${faces.joinToString("+")}"
         return PeopleResult.Ok(Unit)
     }
 

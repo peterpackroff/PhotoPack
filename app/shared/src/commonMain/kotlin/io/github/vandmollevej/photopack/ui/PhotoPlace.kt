@@ -331,7 +331,7 @@ internal fun PhotoPlaceBox(
 /** A square photo; the one the map was opened from has the blue frame. */
 @Composable
 private fun NearPhoto(photo: Photo, current: Boolean, services: AppServices, onClick: () -> Unit) {
-    val picture by rememberThumbnail(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Square, photo.turn) }
+    val picture by rememberThumbnail(photo.id, photo.turn, none = { services.thumbnails.hasNone(photo.id, ThumbSize.Medium, ThumbFit.Square, photo.turn) }) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Square, photo.turn) }
     Box(
         Modifier.fillMaxWidth().aspectRatio(1f).background(PhotoPackColors.Edge).loadingGradient(picture.loading)
             .semantics { selected = current }

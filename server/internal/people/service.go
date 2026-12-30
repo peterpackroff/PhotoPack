@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,12 +44,15 @@ type Service struct {
 	dirty map[string]bool // people whose profile changed, to be compared with the others
 	now   func() time.Time
 
+	following map[string]string              // by user: the person that the user named last in Face training
+	shown     map[string]map[string][]string // by user and group: the faces that Face training showed last
+
 	cropDir string // where the small pictures of the faces are kept ("" when they are not)
 }
 
 // NewService creates the service on a database.
 func NewService(db *DB) *Service {
-	return &Service{db: db, ix: newIndex(), dirty: map[string]bool{}, now: time.Now}
+	return &Service{db: db, ix: newIndex(), dirty: map[string]bool{}, now: time.Now, following: map[string]string{}, shown: map[string]map[string][]string{}}
 }
 
 func (s *Service) ensureIndex(ctx context.Context) error {
@@ -755,9 +759,159 @@ ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MI
 	return ids, rows.Err()
 }
 
+// candidate is a face of a group that may be shown.
+type candidate struct {
+	id  string
+	emb vec
+}
+
+// candidatesOf lists the faces of a group that the user may see, in the order of sampleOf.
+func (s *Service) candidatesOf(ctx context.Context, readable []string, groupID string, frontOnly bool) ([]candidate, error) {
+	in, args := inList(readable)
+	args = append([]any{groupID}, args...)
+	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
+	args = append(args, hiddenArgs...)
+	front := ""
+	if frontOnly {
+		front = ` AND ` + fromFront("")
+	}
+	rows, err := s.db.db.QueryContext(ctx, `
+SELECT id, emb FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state NOT IN ('`+StateIgnored+`', '`+StateManual+`')`+isFace("")+front+hidden+`
+ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MIN(size_px, 400.0) DESC, id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []candidate
+	for rows.Next() {
+		var c candidate
+		var raw []byte
+		if err := rows.Scan(&c.id, &raw); err != nil {
+			return nil, err
+		}
+		if c.emb, err = decodeEmb(raw); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// rejectedIn is who the faces of a group are not, by face, as the users have said.
+func (s *Service) rejectedIn(ctx context.Context, groupID string) (map[string]map[string]bool, error) {
+	rows, err := s.db.db.QueryContext(ctx, `SELECT r.face_id, r.person_id FROM rejections r JOIN faces f ON f.id = r.face_id WHERE f.person_id = ?`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]bool{}
+	for rows.Next() {
+		var face, person string
+		if err := rows.Scan(&face, &person); err != nil {
+			return nil, err
+		}
+		if out[face] == nil {
+			out[face] = map[string]bool{}
+		}
+		out[face][person] = true
+	}
+	return out, rows.Err()
+}
+
+// namedIn is the people with a name that the user can see, by scope.
+func (s *Service) namedIn(ctx context.Context, readable []string) (map[string][]*profile, map[string]string, error) {
+	const page = 501
+	var people []Person
+	for {
+		more, err := s.listPeople(ctx, readable, "", PeopleQuery{Filter: "named", Limit: page, Offset: len(people)})
+		if err != nil {
+			return nil, nil, err
+		}
+		if people = append(people, more...); len(more) < page {
+			break
+		}
+	}
+	byScope, names := map[string][]*profile{}, map[string]string{}
+	for _, p := range people {
+		if g := s.ix.profiles[p.ID]; g != nil && g.confirmed+g.auto > 0 {
+			byScope[p.Scope] = append(byScope[p.Scope], g)
+			names[p.ID] = p.Name
+		}
+	}
+	return byScope, names, nil
+}
+
+// looksLike picks at most n faces that look like a person and like nobody else more, the most alike first.
+func looksLike(faces []candidate, who *profile, named []*profile, rejected map[string]map[string]bool, n int) []candidate {
+	type scored struct {
+		at    int
+		score float32
+	}
+	var list []scored
+	for i := range faces {
+		if rejected[faces[i].id][who.id] {
+			continue
+		}
+		if x := who.score(&faces[i].emb); x >= suggestThreshold {
+			list = append(list, scored{i, x})
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].score > list[j].score })
+	var out []candidate
+next:
+	for _, l := range list {
+		f := &faces[l.at]
+		for _, p := range named {
+			if p != who && !rejected[f.id][p.id] && p.score(&f.emb) > l.score {
+				continue next
+			}
+		}
+		if out = append(out, *f); len(out) == n {
+			break
+		}
+	}
+	return out
+}
+
+// alike picks the faces of a group that are shown together: the clearest one, and those that look like the same person. A
+// big group may hold several people who are alike, such as sisters.
+func alike(faces []candidate, named []*profile, rejected map[string]map[string]bool, n int) []candidate {
+	if len(faces) == 0 {
+		return nil
+	}
+	first := faces[0]
+	var who *profile
+	var best float32 = suggestThreshold
+	for _, p := range named {
+		if x := p.score(&first.emb); x >= best && !rejected[first.id][p.id] {
+			who, best = p, x
+		}
+	}
+	out := []candidate{first}
+	if who != nil {
+		for _, f := range looksLike(faces, who, named, rejected, n) {
+			if f.id != first.id && len(out) < n {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	for i := 1; i < len(faces) && len(out) < n; i++ {
+		if facecv.Similarity(&first.emb, &faces[i].emb) >= joinThreshold {
+			out = append(out, faces[i])
+		}
+	}
+	return out
+}
+
+// followFrom is how alike a group and the followed person must be for the faces of the group to be looked through. It is
+// lower than for one face, as the group may hold others too.
+const followFrom = 0.25
+
 // Training lists the groups that nobody has named yet and that the user can see, the biggest first (one answer then
-// names the most faces), each with the people it looks like.
-func (s *Service) Training(ctx context.Context, readable []string, limit, minPhotos int, frontOnly bool) ([]TrainingItem, error) {
+// names the most faces), each with some faces of one person and the people that those look like. After the user has said
+// who somebody is, the faces that look like that person come first, until there are none left (the owner, 2026-12-30).
+func (s *Service) Training(ctx context.Context, readable []string, user string, limit, minPhotos int, frontOnly bool) ([]TrainingItem, error) {
 	if len(readable) == 0 {
 		return nil, nil
 	}
@@ -766,7 +920,7 @@ func (s *Service) Training(ctx context.Context, readable []string, limit, minPho
 	}
 	in, args := inList(readable)
 	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
-	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix(), minPhotos, limit)
+	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix())
 	front := isFace("f.")
 	if frontOnly {
 		front += ` AND ` + fromFront("f.")
@@ -775,18 +929,18 @@ func (s *Service) Training(ctx context.Context, readable []string, limit, minPho
 SELECT p.id, COUNT(*), COUNT(DISTINCT f.photo_id)
 FROM people p JOIN faces f ON f.person_id = p.id
 WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+front+hidden+` AND p.skipped_at < ?
-GROUP BY p.id HAVING COUNT(DISTINCT f.photo_id) >= ? ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id LIMIT ?`, args...)
+GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id`, args...)
 	if err != nil {
 		return nil, err
 	}
-	var items []TrainingItem
+	var groups []TrainingItem
 	for rows.Next() {
 		var it TrainingItem
 		if err := rows.Scan(&it.PersonID, &it.FaceCnt, &it.Photos); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		items = append(items, it)
+		groups = append(groups, it)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -798,48 +952,124 @@ GROUP BY p.id HAVING COUNT(DISTINCT f.photo_id) >= ? ORDER BY COUNT(*) DESC, MAX
 	if err := s.ensureIndex(ctx); err != nil {
 		return nil, err
 	}
-	for i := range items {
-		it := &items[i]
-		if it.Faces, err = s.sampleOf(ctx, readable, it.PersonID, sampleFaces, frontOnly); err != nil {
-			return nil, err
+	named, names, err := s.namedIn(ctx, readable)
+	if err != nil {
+		return nil, err
+	}
+	shown := map[string][]string{}
+	finish := func(it *TrainingItem, g *profile, faces []candidate, rejected map[string]map[string]bool) error {
+		for _, f := range faces {
+			it.Faces = append(it.Faces, f.id)
 		}
-		g := s.ix.profiles[it.PersonID]
-		if g == nil {
-			continue
+		shown[it.PersonID] = it.Faces
+		if g == nil || len(faces) == 0 {
+			return nil
 		}
-		var visible func(string) bool
-		visible = func(pid string) bool {
-			var ignored bool
-			if err := s.db.db.QueryRowContext(ctx, `SELECT ignored FROM people WHERE id = ?`, pid).Scan(&ignored); err != nil || ignored {
-				return false
+		var found []match
+	people:
+		for _, p := range named[g.scope] {
+			var sum float32
+			for i := range faces {
+				if rejected[faces[i].id][p.id] {
+					continue people
+				}
+				sum += p.score(&faces[i].emb)
 			}
-			var n int
-			in2, args2 := inList(readable)
-			hidden2, hiddenArgs2 := visibility.Clause(ctx, "photo_id")
-			args2 = append(append([]any{pid}, args2...), hiddenArgs2...)
-			err := s.db.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces WHERE person_id = ? AND folder_id IN `+in2+` AND state != '`+StateIgnored+`'`+isFace("")+hidden2, args2...).Scan(&n)
-			if err != nil || n == 0 {
-				return false
+			if x := sum / float32(len(faces)); x >= suggestThreshold {
+				found = append(found, match{p.id, x})
 			}
-			rej, err := s.pairRejected(ctx, it.PersonID, pid)
-			return err == nil && !rej
 		}
-		for _, m := range s.ix.similarTo(g.scope, g, suggestThreshold, 3, visible) {
-			var name string
-			if err := s.db.db.QueryRowContext(ctx, `SELECT COALESCE(name, '') FROM people WHERE id = ?`, m.ID).Scan(&name); err != nil {
-				return nil, err
+		sort.Slice(found, func(i, j int) bool {
+			if found[i].Score != found[j].Score {
+				return found[i].Score > found[j].Score
 			}
+			return found[i].ID < found[j].ID
+		})
+		for _, m := range found[:min(len(found), 3)] {
 			cover, err := s.sampleOf(ctx, readable, m.ID, 1, false)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			sg := Suggestion{PersonID: m.ID, Name: name, Similarity: m.Score}
+			sg := Suggestion{PersonID: m.ID, Name: names[m.ID], Similarity: m.Score}
 			if len(cover) > 0 {
 				sg.CoverFace = cover[0]
 			}
 			it.Suggest = append(it.Suggest, sg)
 		}
+		return nil
 	}
+
+	var items []TrainingItem
+	followed := ""
+	if who := s.ix.profiles[s.following[user]]; who != nil && names[who.id] != "" {
+		type near struct {
+			at    int
+			score float32
+		}
+		var list []near
+		for i := range groups {
+			g := s.ix.profiles[groups[i].PersonID]
+			if g == nil || g.scope != who.scope {
+				continue
+			}
+			from := float32(followFrom)
+			if g.confirmed+g.auto == 1 {
+				from = suggestThreshold
+			}
+			if x := who.score(&g.mean); x >= from {
+				list = append(list, near{i, x})
+			}
+		}
+		sort.SliceStable(list, func(i, j int) bool { return list[i].score > list[j].score })
+		for _, l := range list {
+			it := groups[l.at]
+			faces, err := s.candidatesOf(ctx, readable, it.PersonID, frontOnly)
+			if err != nil {
+				return nil, err
+			}
+			rejected, err := s.rejectedIn(ctx, it.PersonID)
+			if err != nil {
+				return nil, err
+			}
+			if faces = looksLike(faces, who, named[who.scope], rejected, sampleFaces); len(faces) == 0 {
+				continue
+			}
+			if err := finish(&it, s.ix.profiles[it.PersonID], faces, rejected); err != nil {
+				return nil, err
+			}
+			items, followed = append(items, it), it.PersonID
+			break
+		}
+		if followed == "" {
+			delete(s.following, user)
+		}
+	}
+	for _, it := range groups {
+		if len(items) == limit {
+			break
+		}
+		if it.PersonID == followed || it.Photos < minPhotos {
+			continue
+		}
+		faces, err := s.candidatesOf(ctx, readable, it.PersonID, frontOnly)
+		if err != nil {
+			return nil, err
+		}
+		rejected, err := s.rejectedIn(ctx, it.PersonID)
+		if err != nil {
+			return nil, err
+		}
+		g := s.ix.profiles[it.PersonID]
+		var known []*profile
+		if g != nil {
+			known = named[g.scope]
+		}
+		if err := finish(&it, g, alike(faces, known, rejected, sampleFaces), rejected); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	s.shown[user] = shown
 	return items, nil
 }
 
@@ -896,8 +1126,11 @@ type NameResult struct {
 }
 
 // shownFaces is the faces of a group that a user's answer is about: those that the app says it showed, or, when it does
-// not say, the ones that the server shows. Nothing that the user has not seen is in it.
+// not say, the ones that the server shows. Nothing that the user has not seen is in it. It must be called with s.mu held.
 func (s *Service) shownFaces(ctx context.Context, readable []string, user, groupID string, faces []string) ([]string, error) {
+	if len(faces) == 0 {
+		faces = s.shown[user][groupID]
+	}
 	if len(faces) == 0 {
 		front, err := s.FrontOnly(ctx, user)
 		if err != nil {
@@ -1026,6 +1259,9 @@ func (s *Service) Name(ctx context.Context, readable []string, user, personID, n
 		s.ix.built = false
 		return NameResult{}, err
 	}
+	if p.Name == "" {
+		s.following[user] = target
+	}
 	s.refreshLocked(ctx, personID, target)
 	return res, nil
 }
@@ -1082,12 +1318,16 @@ func (s *Service) Merge(ctx context.Context, readable []string, user, from, into
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	if a.Name == "" {
+		s.following[user] = into
+	}
 	s.refreshLocked(ctx, from, into)
 	return nil
 }
 
-// Reject says that a group of faces is not a named person: none of its faces will be placed in that person again.
-func (s *Service) Reject(ctx context.Context, readable []string, user, groupID, personID string) error {
+// Reject says that the shown faces of a group (faces; see shownFaces) are not a named person. The rest of the group, which
+// the user has not seen, may still be. When the shown faces have left the group meanwhile there is nothing to say.
+func (s *Service) Reject(ctx context.Context, readable []string, user, groupID, personID string, faces ...string) error {
 	group, err := s.visiblePerson(ctx, readable, groupID)
 	if err != nil {
 		return err
@@ -1102,13 +1342,22 @@ func (s *Service) Reject(ctx context.Context, readable []string, user, groupID, 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	shown, err := s.shownFaces(ctx, readable, user, groupID, faces)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO rejections(face_id, person_id) SELECT id, ? FROM faces WHERE person_id = ?`, personID, groupID); err != nil {
-		return err
+	for _, id := range shown {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO rejections(face_id, person_id) VALUES(?, ?)`, id, personID); err != nil {
+			return err
+		}
 	}
 	if err := s.db.log(ctx, tx, user, "reject", "", personID, groupID); err != nil {
 		return err

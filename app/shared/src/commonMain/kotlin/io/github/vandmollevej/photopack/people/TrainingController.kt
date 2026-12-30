@@ -40,6 +40,8 @@ data class TrainingState(
     val phase: TrainingPhase = TrainingPhase.Loading,
     /** The group of faces that is asked about. */
     val item: TrainingItem? = null,
+    /** Goes up with every question. The same group can be asked about many times, with other faces of it each time. */
+    val round: Int = 0,
     /** How many other groups are waiting after this one (at least this many; the server gives the next few). */
     val waiting: Int = 0,
     /** An answer is on its way to the server. */
@@ -114,6 +116,7 @@ class TrainingController(
                     it.copy(
                         phase = if (first == null) TrainingPhase.Finished else TrainingPhase.Asking,
                         item = first,
+                        round = it.round + 1,
                         waiting = (result.value.size - 1).coerceAtLeast(0),
                         busy = false,
                         problem = null,
@@ -159,20 +162,13 @@ class TrainingController(
     fun name(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
-        answer(saving = true) { item ->
-            val result = source.name(item.personId, clean, item.faceIds)
-            if (result is PeopleResult.Ok) {
-                // Naming it something else than what was suggested says that it is not those people.
-                item.suggestions.filter { it.personId != result.value.personId }.forEach { source.reject(item.personId, it.personId) }
-            }
-            result
-        }
+        answer(saving = true) { item -> source.name(item.personId, clean, item.faceIds) }
     }
 
     /** "Yes, this is [suggestion]": the group is joined with that person. */
     fun accept(suggestion: NameSuggestion) = answer { item -> source.merge(item.personId, suggestion.personId, item.faceIds) }
 
-    /** "No, this is not [suggestion]": the suggestion goes, and the group is not suggested that person again. */
+    /** "No, this is not [suggestion]": the suggestion goes, and the shown faces are not suggested that person again. */
     fun refuse(suggestion: NameSuggestion) {
         val current = mutableState.value
         val item = current.item ?: return
@@ -180,7 +176,7 @@ class TrainingController(
         mutableState.update { s ->
             s.copy(item = item.copy(suggestions = item.suggestions.filter { it.personId != suggestion.personId }), message = null)
         }
-        scope.launch { source.reject(item.personId, suggestion.personId) }
+        scope.launch { source.reject(item.personId, suggestion.personId, item.faceIds) }
     }
 
     /**

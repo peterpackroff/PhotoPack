@@ -59,30 +59,29 @@ class TrainingControllerTest {
     }
 
     @Test
-    fun aDifferentNameThanTheSuggestedOnesSaysThatItIsNoneOfThem() = runTest {
+    fun aNameSaysNothingAboutTheRestOfTheGroup() = runTest {
         val source = fakeWith(group("g1", suggestions = listOf("p-bo" to "Bo", "p-cleo" to "Cleo")))
         val controller = TrainingController(source, this)
         controller.start()
         runCurrent()
         controller.name("Anna")
         runCurrent()
-        assertEquals(
-            listOf("name:g1:Anna", "reject:g1:p-bo", "reject:g1:p-cleo"),
-            source.calls.filter { it.startsWith("name:") || it.startsWith("reject:") },
-        )
+        // Bo and Cleo may well be among the faces of the group that were not shown.
+        assertTrue(source.calls.none { it.startsWith("reject:") })
     }
 
     @Test
-    fun aNameThatJoinsASuggestedPersonDoesNotRejectThatPerson() = runTest {
-        val source = fakeWith(group("g1", suggestions = listOf("p-bo" to "Bo", "p-cleo" to "Cleo")))
-        // The name that was typed is the name of Bo, so the server joins the group with Bo.
-        source.nameReply = { _, _ -> PeopleResult.Ok(NameResult("p-bo", "p-bo")) }
+    fun theSameGroupAskedAboutAgainIsANewQuestion() = runTest {
+        val source = fakeWith(group("g1"))
+        source.trainingReply = { PeopleResult.Ok(listOf(group("g1"))) }
         val controller = TrainingController(source, this)
         controller.start()
         runCurrent()
-        controller.name("bo")
+        val round = controller.state.value.round
+        controller.name("Anna")
         runCurrent()
-        assertEquals(listOf("reject:g1:p-cleo"), source.calls.filter { it.startsWith("reject:") })
+        assertEquals("g1", controller.state.value.item?.personId)
+        assertEquals(round + 1, controller.state.value.round)
     }
 
     @Test
@@ -100,7 +99,7 @@ class TrainingControllerTest {
 
     @Test
     fun refusingASuggestionTakesItAwayAndRemembersTheNo() = runTest {
-        val source = fakeWith(group("g1", suggestions = listOf("p-bo" to "Bo", "p-cleo" to "Cleo")))
+        val source = fakeWith(group("g1", faces = listOf("f-a", "f-b"), suggestions = listOf("p-bo" to "Bo", "p-cleo" to "Cleo")))
         val controller = TrainingController(source, this)
         controller.start()
         runCurrent()
@@ -108,7 +107,7 @@ class TrainingControllerTest {
         runCurrent()
         assertEquals(listOf("p-cleo"), controller.state.value.item?.suggestions?.map { it.personId })
         assertEquals("g1", controller.state.value.item?.personId)
-        assertTrue("reject:g1:p-bo" in source.calls)
+        assertTrue("reject:g1:p-bo:f-a+f-b" in source.calls)
     }
 
     @Test

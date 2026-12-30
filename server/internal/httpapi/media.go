@@ -421,8 +421,31 @@ func (s *Server) WarmThumbnails(ctx context.Context) {
 		if n := s.warmRound(ctx); n > 0 {
 			log.Printf("thumbnails made ahead of time for %d photos in %s", n, time.Since(started).Round(time.Second))
 		}
-		if !sleepCtx(ctx, warmEvery) {
+		if !s.warmUploads(ctx, warmEvery) {
 			return
+		}
+	}
+}
+
+// warmUploads makes the thumbnails of the photos that are uploaded in the next d, one after the other, so that the app
+// has them when it shows its new photos. It says false if ctx ended first.
+func (s *Server) warmUploads(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			return true
+		case id := <-s.warmNew:
+			p, err := s.deps.Store.PhotoByID(ctx, id)
+			if err != nil {
+				continue
+			}
+			if folder, err := s.deps.Store.Folder(ctx, p.FolderID); err == nil {
+				s.warmOne(ctx, folder, p)
+			}
 		}
 	}
 }

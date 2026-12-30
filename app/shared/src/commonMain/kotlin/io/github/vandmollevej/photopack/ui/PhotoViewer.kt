@@ -395,7 +395,7 @@ private fun thumbWidth(shape: Float?, selected: Boolean): Dp {
 
 @Composable
 internal fun StripThumb(photo: Photo, selected: Boolean, cropped: Boolean, services: AppServices, onClick: () -> Unit) {
-    val picture by rememberThumbnail(photo.id, photo.turn, ready = { services.thumbnails.ready(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }
+    val picture by rememberThumbnail(photo.id, photo.turn, ready = { services.thumbnails.ready(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }, none = { services.thumbnails.hasNone(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }
     Box(
         Modifier
             .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
