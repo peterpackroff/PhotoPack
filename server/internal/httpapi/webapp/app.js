@@ -2889,7 +2889,7 @@ async function tellThisBrowser(ask) {
   if (ask && Notification.permission === 'default') await Notification.requestPermission();
   if (Notification.permission !== 'granted') return;
   const info = await api('GET', 'notifications');
-  if (!info.web_key || !(info.folders.length || info.unshared)) return;
+  if (!info.web_key || !(info.folders.length || info.unshared || store.get('viewpush', false))) return;
   const worker = await navigator.serviceWorker.register(base + 'web/sw.js');
   // The page lies outside the scope of the worker, so it waits for the worker itself and not for "ready".
   const starting = worker.installing || worker.waiting;
@@ -3164,6 +3164,32 @@ function foldRow(title, content) {
   draw();
   return h('div.fold-group', null, button, body);
 }
+// What is shown: a tick for every folder the user may read, and whether to be told of new shared things. The same under
+// Settings and in the setup, under the words of each. Every tick is kept at once.
+function viewChoice(intro) {
+  const rows = h('div'), tell = h('div');
+  let view = null;
+  const keep = async (reload) => {
+    await api('PUT', 'view', { hidden: view.folders.filter((f) => !f.shown).map((f) => f.id), notify: view.notify });
+    if (reload) loadPhotos();
+  };
+  const draw = () => {
+    rows.replaceChildren(...view.folders.map((f) => row('folder', f.name, async () => { f.shown = !f.shown; draw(); await keep(true); }, f.shown)));
+    const box = check(t('Tell me when new content is shared with me'), view.notify);
+    box.box.onchange = act(async () => {
+      view.notify = box.box.checked;
+      await keep(false);
+      if (view.notify) { store.set('viewpush', true); await tellThisBrowser(true); }
+    });
+    tell.replaceChildren(box);
+  };
+  act(async () => { view = await api('GET', 'view'); draw(); })();
+  return h('div.stack.viewchoice', null, h('span', null, intro), rows, tell);
+}
+function showView() {
+  closeLayer();
+  box(t('View'), showSettings, [], h('main', null, viewChoice(t('Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.')), stripChoice()));
+}
 // The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring.
 function stripChoice() {
   const sample = (name, cropped, widths) => h('button.strip-sample', { onclick: () => { store.set('stripcrop', cropped); draw(); } }, h('span', null, name),
@@ -3191,7 +3217,7 @@ function showSettings() {
   box(t('Settings'), leaveOver, [], h('main', null, h('div.folds', null,
     sharing,
     foldRow(t('Upload'), () => uploadControls()),
-    foldRow(t('View'), () => stripChoice()),
+    h('button.btn.o.foldrow.strong', { onclick: act(showView) }, h('span', null, t('View')), svg('chevron_right', 30)),
     foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
     foldRow(t('Push messages'), () => pushControls()),
     foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
@@ -3370,6 +3396,7 @@ async function chooseFolder(next) {
 function showGuide(at) {
   const pages = [
     ['Set up PhotoPack', () => uploadControls()],
+    ['View', () => viewChoice(t('Choose which photos you want to see in the app. You can change the choice later under "Settings".'))],
     ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Push messages')), pushControls()]],
     ['Recycle bin', () => recycleRulesCard()],
     // Only for someone who has a shared album.

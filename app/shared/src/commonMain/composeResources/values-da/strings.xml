@@ -608,4 +608,7 @@
     <string name="tag_category_places">Steder</string>
     <string name="tag_category_holidays">Ferie</string>
     <string name="tag_category_events">Begivenheder</string>
+    <string name="view_intro">Vælg hvilke billeder du vil have vist i appen. Valget kan senere ændres under "indstillinger".</string>
+    <string name="view_intro_settings">Udover din personlige folder kan du have adgang til delte gruppefoldere og andet indhold, du er inviteret til. Vælg, hvad du ønsker at få vist i appen.\nVær opmærksom på, at du kun får vist steder, personer og ansigter baseret på den visning, du har valgt.</string>
+    <string name="view_notify">Giv mig besked, når nyt indhold bliver delt med mig</string>
 </resources>

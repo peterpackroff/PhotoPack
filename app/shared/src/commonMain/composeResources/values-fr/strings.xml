@@ -608,4 +608,7 @@
     <string name="tag_category_places">Lieux</string>
     <string name="tag_category_holidays">Vacances</string>
     <string name="tag_category_events">Événements</string>
+    <string name="view_intro">Choisissez les photos à afficher dans l’app. Vous pourrez modifier ce choix plus tard dans "Réglages".</string>
+    <string name="view_intro_settings">Outre votre dossier personnel, vous pouvez avoir accès à des dossiers de groupe partagés et à d’autres contenus auxquels vous êtes invité. Choisissez ce que vous voulez voir dans l’app.\nNotez que les lieux, les personnes et les visages affichés dépendent de l’affichage choisi.</string>
+    <string name="view_notify">Prévenez-moi quand un nouveau contenu est partagé avec moi</string>
 </resources>

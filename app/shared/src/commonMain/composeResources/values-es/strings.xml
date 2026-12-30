@@ -608,4 +608,7 @@
     <string name="tag_category_places">Lugares</string>
     <string name="tag_category_holidays">Vacaciones</string>
     <string name="tag_category_events">Eventos</string>
+    <string name="view_intro">Elige qué fotos quieres ver en la app. Puedes cambiar la elección más tarde en "Ajustes".</string>
+    <string name="view_intro_settings">Además de tu carpeta personal puedes tener acceso a carpetas de grupo compartidas y a otro contenido al que te hayan invitado. Elige lo que quieres ver en la app.\nTen en cuenta que solo verás lugares, personas y caras según la vista elegida.</string>
+    <string name="view_notify">Avísame cuando compartan contenido nuevo conmigo</string>
 </resources>

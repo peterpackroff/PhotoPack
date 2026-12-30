@@ -112,8 +112,15 @@ func (s *Server) places(w http.ResponseWriter, r *http.Request, u access.User) {
 			return
 		}
 	} else {
+		hidden, err := s.viewHidden(r.Context(), u)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list folders")
+			return
+		}
 		for _, f := range visible {
-			ids = append(ids, f.ID)
+			if !hidden[f.ID] {
+				ids = append(ids, f.ID)
+			}
 		}
 	}
 	var from, to time.Time

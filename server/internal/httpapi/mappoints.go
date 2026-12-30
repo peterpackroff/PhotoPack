@@ -23,7 +23,7 @@ type mapPointJSON struct {
 // mapPoints tells where on the earth the photos of the user were taken, for the pins of a map (requirement R61). Only
 // the photos in folders that the user may read are counted.
 func (s *Server) mapPoints(w http.ResponseWriter, r *http.Request, u access.User) {
-	visible, err := s.visibleFolders(r, u)
+	visible, err := s.shownFolders(r, u)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return

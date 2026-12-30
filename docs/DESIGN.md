@@ -305,3 +305,7 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 - The brown fade and the blur at the top no longer stay full and then stop over 42 dp: they thin out softly, as the header of the iPhone's own Photos app does. Colour, strength (40 %) and blur (20 dp) are unchanged.
 - The curve is measured on the owner's picture of the Library in Photos (strength left at dp below the status bar): -12: 98 %, -2: 94 %, 11: 87 %, 25: 74 %, 38: 60 %, 51: 42 %, 65: 27 %, 71: 17 %, 78: 11 %, 85: 5 %, 98: 0. The web page has no status bar and counts from the top of the header.
 - The blur at the top is not clamped at the edges of the screen: clamped, the top row of pixels was smeared over the header and it flickered while scrolling.
+
+## Folder visibility (the owner, 2026-12-30; app and web)
+
+A page "View" under Settings and as the second page of the setup: a tick for every folder the user may read (all ticked to begin with) and "Tell me when new content is shared with me". Photos, places, people, tags and albums are listed from the ticked folders only. The setup box keeps 16 from the edge and 16 inside. A check box stands at the first line of its text.

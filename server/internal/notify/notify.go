@@ -96,6 +96,16 @@ func (n *Notifier) Added(folderID string, added []store.Photo) {
 	}
 }
 
+// Shared tells a user of something that another has just shared with them: from is who, title is what.
+func (n *Notifier) Shared(userID, from, title string) {
+	settings, err := n.store.NotifySettingsOf(n.ctx, userID)
+	if err != nil {
+		log.Printf("notify: the settings could not be read: %v", err)
+		return
+	}
+	n.deliver(settings, func(string) Message { return Message{Title: from, Body: title} })
+}
+
 // inside says whether the folder dir is the chosen one or lies below it.
 func inside(dir, chosen string) bool {
 	return chosen == "" || dir == chosen || strings.HasPrefix(dir, chosen+"/")

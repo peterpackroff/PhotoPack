@@ -608,4 +608,7 @@
     <string name="tag_category_places">Orte</string>
     <string name="tag_category_holidays">Urlaub</string>
     <string name="tag_category_events">Ereignisse</string>
+    <string name="view_intro">Wähle, welche Fotos du in der App sehen möchtest. Du kannst die Auswahl später unter "Einstellungen" ändern.</string>
+    <string name="view_intro_settings">Neben deinem persönlichen Ordner kannst du Zugriff auf geteilte Gruppenordner und andere Inhalte haben, zu denen du eingeladen bist. Wähle, was du in der App sehen möchtest.\nBeachte, dass du Orte, Personen und Gesichter nur entsprechend der gewählten Ansicht siehst.</string>
+    <string name="view_notify">Benachrichtige mich, wenn neue Inhalte mit mir geteilt werden</string>
 </resources>

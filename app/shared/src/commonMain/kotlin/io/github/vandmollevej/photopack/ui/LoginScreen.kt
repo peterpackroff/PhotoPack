@@ -164,11 +164,12 @@ internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean 
             .fillMaxWidth()
             .heightIn(min = PillHeight)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(start = if (framed) TextInset else 0.dp, end = TextInset),
+            .padding(start = if (framed) TextInset else 0.dp, end = TextInset, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        TickBox(checked)
+        // Always at the first line of the text, also when it runs over more lines.
+        Box(Modifier.padding(top = 3.dp)) { TickBox(checked) }
         Text(stringResource(label), color = PhotoPackColors.Brown)
     }
 }

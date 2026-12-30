@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -72,7 +73,7 @@ type Server struct {
 	tagMu      sync.Mutex    // one change of tags at a time
 	prints     printQueue    // the files that wait to be hashed for finding duplicates
 	tagJobs    sync.WaitGroup
-	moveMu     sync.Mutex // one move of photos at a time, so that two of them cannot take the same name
+	moveMu     sync.Mutex    // one move of photos at a time, so that two of them cannot take the same name
 	emptyNow   chan struct{} // a user has saved rules for the recycle bin, which are then applied at once
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
@@ -120,6 +121,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/me", s.withUser(s.me))
 	mux.HandleFunc("PUT /api/v1/me/setup", s.withUser(s.setupDone))
 	mux.HandleFunc("GET /api/v1/folders", s.withUser(s.folders))
+	mux.HandleFunc("GET /api/v1/view", s.withUser(s.getView))
+	mux.HandleFunc("PUT /api/v1/view", s.withUser(s.putView))
 	mux.HandleFunc("POST /api/v1/folders", s.withUser(s.attachFolder))
 	mux.HandleFunc("GET /api/v1/myfolder", s.withUser(s.myFolder))
 	mux.HandleFunc("GET /api/v1/myfolder/places", s.withUser(s.myFolderPlaces))
@@ -520,6 +523,119 @@ func (s *Server) mayReadFile(ctx context.Context, u access.User, p store.Photo) 
 	return err == nil && len(denied) == 0, err
 }
 
+func viewHiddenKey(u access.User) string { return "view_hidden:" + u.ID }
+
+// viewNotifyKey holds "0" when the user does not want to be told of new things that are shared with them.
+func viewNotifyKey(userID string) string { return "view_notify:" + userID }
+
+// userNameKey keeps the DSM name of a user, so that the groups of the user can be asked for when something is shared.
+func userNameKey(userID string) string { return "user_name:" + userID }
+
+// viewHidden returns the folders that the user has chosen not to see in the app.
+func (s *Server) viewHidden(ctx context.Context, u access.User) (map[string]bool, error) {
+	text, err := s.deps.Store.Meta(ctx, viewHiddenKey(u))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, id := range strings.Split(text, ",") {
+		if id != "" {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+// shownFolders is visibleFolders without those that the user has chosen not to see. It is what photos, places, people,
+// tags and albums are listed from. It is a choice of what to see, not a right: a folder that is asked for by itself,
+// and uploading and sharing, still go by visibleFolders.
+func (s *Server) shownFolders(r *http.Request, u access.User) ([]folderJSON, error) {
+	visible, err := s.visibleFolders(r, u)
+	if err != nil {
+		return nil, err
+	}
+	hidden, err := s.viewHidden(r.Context(), u)
+	if err != nil {
+		return nil, err
+	}
+	out := []folderJSON{}
+	for _, f := range visible {
+		if !hidden[f.ID] {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+type viewFolderJSON struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Kind  string `json:"kind"`
+	Shown bool   `json:"shown"`
+}
+
+type viewJSON struct {
+	Folders []viewFolderJSON `json:"folders"`
+	Notify  bool             `json:"notify"`
+}
+
+// getView gives every folder the user may read, whether it is shown, and whether new shared things are told.
+func (s *Server) getView(w http.ResponseWriter, r *http.Request, u access.User) {
+	visible, err := s.visibleFolders(r, u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
+	hidden, err := s.viewHidden(r.Context(), u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the settings")
+		return
+	}
+	notify, err := s.deps.Store.Meta(r.Context(), viewNotifyKey(u.ID))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the settings")
+		return
+	}
+	out := viewJSON{Folders: []viewFolderJSON{}, Notify: notify != "0"}
+	for _, f := range visible {
+		out.Folders = append(out.Folders, viewFolderJSON{ID: f.ID, Name: f.Name, Kind: f.Kind, Shown: !hidden[f.ID]})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// putView keeps the choice of folders and of being told.
+func (s *Server) putView(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req struct {
+		Hidden []string `json:"hidden"`
+		Notify bool     `json:"notify"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	for _, id := range req.Hidden {
+		if id == "" || len(id) > 100 || strings.Contains(id, ",") {
+			writeError(w, http.StatusBadRequest, "hidden must be folder ids")
+			return
+		}
+	}
+	notify := "0"
+	if req.Notify {
+		notify = "1"
+	}
+	err := s.deps.Store.SetMeta(r.Context(), viewHiddenKey(u), strings.Join(req.Hidden, ","))
+	if err == nil {
+		err = s.deps.Store.SetMeta(r.Context(), viewNotifyKey(u.ID), notify)
+	}
+	if err == nil {
+		err = s.deps.Store.SetMeta(r.Context(), userNameKey(u.ID), u.Name)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save the settings")
+		return
+	}
+	s.getView(w, r, u)
+}
+
 func (s *Server) folders(w http.ResponseWriter, r *http.Request, u access.User) {
 	s.attachPrivate(r.Context(), u)
 	out, err := s.visibleFolders(r, u)
@@ -565,8 +681,13 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 			writeError(w, http.StatusInternalServerError, "could not list folders")
 			return
 		}
+		hidden, err := s.viewHidden(r.Context(), u)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list folders")
+			return
+		}
 		for _, f := range visible {
-			if !team[f.ID] {
+			if !team[f.ID] && !hidden[f.ID] {
 				ids = append(ids, f.ID)
 			}
 		}

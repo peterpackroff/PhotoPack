@@ -608,4 +608,7 @@
     <string name="tag_category_places">Places</string>
     <string name="tag_category_holidays">Holidays</string>
     <string name="tag_category_events">Events</string>
+    <string name="view_intro">Choose which photos you want to see in the app. You can change the choice later under "Settings".</string>
+    <string name="view_intro_settings">Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.</string>
+    <string name="view_notify">Tell me when new content is shared with me</string>
 </resources>

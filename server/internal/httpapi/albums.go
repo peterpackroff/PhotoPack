@@ -46,7 +46,7 @@ type albumJSON struct {
 
 // listAlbums lists, in every folder the user may read, the folders that hold photos and the empty ones (new albums).
 func (s *Server) listAlbums(w http.ResponseWriter, r *http.Request, u access.User) {
-	visible, err := s.visibleFolders(r, u)
+	visible, err := s.shownFolders(r, u)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return

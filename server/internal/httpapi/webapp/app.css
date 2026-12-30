@@ -338,3 +338,6 @@ h1,h2,h3,h4,b,strong,th{font-weight:600}
 .choice{gap:24px;margin-top:24px}
 .choice:first-child{margin-top:12px}
 .foldbody label{min-height:44px}
+/* The view: the text breaks where the sentences do. A check box stands at the first line of its text. */
+.viewchoice>span{white-space:pre-line}.viewchoice .r{min-height:44px;padding:0 22px}.viewchoice label{padding-left:22px}.btn.foldrow.strong{font-weight:600}
+label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding-top:10px;padding-bottom:10px}label>input[type=checkbox]{margin-top:3px}

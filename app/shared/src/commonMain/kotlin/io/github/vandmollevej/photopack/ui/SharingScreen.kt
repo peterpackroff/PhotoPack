@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
 import io.github.vandmollevej.photopack.domain.Album
 import io.github.vandmollevej.photopack.net.ActionResult
@@ -395,11 +396,12 @@ fun SharingScreen(
 @Composable
 private fun CheckLine(label: StringResource, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.rowPart().fillMaxWidth().height(PillHeight).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.rowPart().fillMaxWidth().heightIn(min = PillHeight).toggleable(checked, role = Role.Checkbox, onValueChange = onChange)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TickBox(checked)
+        Box(Modifier.padding(top = 3.dp)) { TickBox(checked) }
         Line(stringResource(label))
     }
 }

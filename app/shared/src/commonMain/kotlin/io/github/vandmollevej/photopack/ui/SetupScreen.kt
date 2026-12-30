@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.settings_section_view
+import io.github.vandmollevej.photopack.resources.view_intro
 import io.github.vandmollevej.photopack.resources.setup_help_convert
 import io.github.vandmollevej.photopack.resources.action_convert
 import io.github.vandmollevej.photopack.resources.menu_recycle_bin
@@ -110,10 +112,11 @@ import androidx.compose.ui.draw.clip
 // The layout is the owner's (see docs/DESIGN.md): a box like the other boxes, with the page number, the bold intro and a
 // couple of questions, all at the left. Under the box a fixed line with "Set up later" (plain text) and Next.
 
-private enum class Step { Folder, Upload, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, Sharing, After }
+private enum class Step { Folder, Upload, View, Screenshots, Network, Live, Video, Name, Conflicts, Remove, Face, Sharing, After }
 
 private val Pages = listOf(
     listOf(Step.Folder, Step.Upload),
+    listOf(Step.View),
     listOf(Step.Screenshots, Step.Network),
     listOf(Step.Live, Step.Video, Step.Name, Step.Conflicts),
     listOf(Step.Remove, Step.Face),
@@ -183,7 +186,7 @@ internal fun SetupScreen(services: AppServices) {
             .imePadding(),
     ) {
         // The questions in a box of the same form as the other boxes; the buttons on a line of their own under it.
-        Column(Modifier.weight(1f).fillMaxWidth().padding(start = BoxSides, end = BoxSides, top = 70.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, top = EdgePadding)) {
             val shape = RoundedCornerShape(28.dp)
             key(at) {
                 Column(
@@ -193,18 +196,21 @@ internal fun SetupScreen(services: AppServices) {
                         .border(1.dp, PhotoPackColors.Edge, shape)
                         .clip(shape)
                         .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
+                        .padding(EdgePadding),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text("${at + 1}/${pages.size}", color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     val title = when {
+                        Step.View in pages[at] -> Res.string.settings_section_view
                         Step.Sharing in pages[at] -> Res.string.menu_sharing
                         Step.After in pages[at] -> Titles.last()
-                        else -> Titles[at]
+                        // The titles know nothing of the page of the view, which stands second.
+                        else -> Titles[if (at == 0) 0 else at - 1]
                     }
                     Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     pages[at].forEach { step ->
                         when (step) {
+                            Step.View -> ViewChoice(services, Res.string.view_intro, askNow = true)
                             Step.Folder -> FolderChoice(library.folders, albums.albums, settings, sync::choose)
                             Step.Upload -> UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, settings, sync::choose)
                             Step.Screenshots -> ScreenshotChoice(settings, sync::choose)
@@ -336,7 +342,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(PhotoPackColors.Cream).pointerInput(Unit) { detectTapGestures { } }.safeDrawingPadding()) {
-        Column(Modifier.weight(1f).fillMaxWidth().padding(start = BoxSides, end = BoxSides, top = 70.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, top = EdgePadding)) {
             val shape = RoundedCornerShape(28.dp)
             Column(
                 Modifier
@@ -345,7 +351,7 @@ private fun MyFolder(services: AppServices, onDone: (String?) -> Unit) {
                     .border(1.dp, PhotoPackColors.Edge, shape)
                     .clip(shape)
                     .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
+                    .padding(EdgePadding),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(stringResource(Res.string.my_folder_title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)

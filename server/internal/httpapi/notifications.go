@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/albums"
 	"github.com/Vandmollevej/PhotoPack/server/internal/notify"
+	"github.com/Vandmollevej/PhotoPack/server/internal/shares"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
@@ -175,6 +177,10 @@ func (s *Server) putNotificationDevice(w http.ResponseWriter, r *http.Request, u
 		writeError(w, http.StatusBadRequest, "not a device that can be told")
 		return
 	}
+	if err := s.deps.Store.SetMeta(r.Context(), userNameKey(u.ID), u.Name); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save the device")
+		return
+	}
 	if err := s.deps.Store.SaveNotifyDevice(r.Context(), store.NotifyDevice{Token: d.Token, UserID: u.ID, Kind: d.Kind,
 		P256dh: d.P256dh, Auth: d.Auth, Sandbox: d.Sandbox, Lang: d.Lang}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save the device")
@@ -193,6 +199,35 @@ func (s *Server) deleteNotificationDevice(w http.ResponseWriter, r *http.Request
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// notifyShared tells the users that something has just been shared with, unless they have said no to it.
+func (s *Server) notifyShared(ctx context.Context, sh shares.Share) {
+	if s.deps.Notifications == nil || (len(sh.Users) == 0 && len(sh.Groups) == 0) {
+		return
+	}
+	names, err := s.deps.Store.MetaPrefix(ctx, userNameKey(""))
+	if err != nil {
+		log.Printf("notify: the users could not be read: %v", err)
+		return
+	}
+	for id, name := range names {
+		if id == sh.OwnerID {
+			continue
+		}
+		with := slices.Contains(sh.Users, strings.ToLower(name))
+		if !with && len(sh.Groups) > 0 && s.deps.Directory != nil {
+			groups, err := s.deps.Directory.GroupsOf(name)
+			with = err == nil && slices.ContainsFunc(groups, func(g string) bool { return slices.Contains(sh.Groups, strings.ToLower(g)) })
+		}
+		if !with {
+			continue
+		}
+		if no, err := s.deps.Store.Meta(ctx, viewNotifyKey(id)); err != nil || no == "0" {
+			continue
+		}
+		go s.deps.Notifications.Notifier.Shared(id, sh.OwnerName, sh.Title)
+	}
 }
 
 // notifyUpload tells the others of a file that a user has just sent.

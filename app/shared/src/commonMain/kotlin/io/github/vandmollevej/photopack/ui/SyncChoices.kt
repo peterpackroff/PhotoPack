@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.ViewChoices
+import io.github.vandmollevej.photopack.net.view
+import io.github.vandmollevej.photopack.net.saveView
+import io.github.vandmollevej.photopack.net.notifications
+import io.github.vandmollevej.photopack.resources.view_notify
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
@@ -559,6 +564,66 @@ internal fun ClearUploaded(sync: SyncController) {
             val ids = asking
             asking = emptyList()
             scope.launch { sync.engine.clear(ids) }
+        }
+    }
+}
+
+/** Set when the user has wanted to be told of new shared things on this phone. */
+internal const val VIEW_PUSH_KEY = "view.push"
+
+/**
+ * What is shown in the app: a tick for every folder the user may read, and whether to be told of new shared things. The
+ * same in Settings and in the setup, under the words of each (the owner, 2026-12-30). Every tick is kept at once.
+ */
+@Composable
+internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Boolean = false) {
+    var view by remember { mutableStateOf<ViewChoices?>(null) }
+    val scope = rememberCoroutineScope()
+    val ask = rememberAskNotices()
+    val tell = rememberTellPhone(services)
+    // The phone is told of its address at the next start of the app, once the user has wanted the messages.
+    fun wantMessages() {
+        services.store.write(VIEW_PUSH_KEY, "1")
+        ask()
+    }
+    LaunchedEffect(services) {
+        view = services.api.view()
+        // In the setup the square is ticked from the start, so the phone is asked for leave here.
+        if (askNow && view?.notify == true) wantMessages()
+    }
+
+    fun keep(wanted: ViewChoices, reload: Boolean) {
+        val before = view
+        view = wanted
+        scope.launch {
+            if (!services.api.saveView(wanted)) view = before else if (reload) services.library.reload()
+        }
+    }
+
+    Text(stringResource(intro), color = PhotoPackColors.Brown, modifier = TextSides)
+    val kept = view ?: return
+    Column {
+        kept.folders.forEach { folder ->
+            Row(
+                Modifier.rowPart().fillMaxWidth().heightIn(min = PillHeight)
+                    .toggleable(folder.shown, role = Role.Checkbox) { on ->
+                        keep(kept.copy(folders = kept.folders.map { if (it.id == folder.id) it.copy(shown = on) else it }), reload = true)
+                    }
+                    .padding(start = TextInset, end = TextInset),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.width(26.dp)) { TickBox(folder.shown) }
+                Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown)
+                Text(folder.name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    CheckRow(Res.string.view_notify, kept.notify, framed = true) { on ->
+        keep(kept.copy(notify = on), reload = false)
+        if (on) {
+            wantMessages()
+            scope.launch { services.api.notifications()?.let { tell(it.android) {} } }
         }
     }
 }

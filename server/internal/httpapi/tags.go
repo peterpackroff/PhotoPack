@@ -50,7 +50,7 @@ type listedTagJSON struct {
 }
 
 func (s *Server) listTags(w http.ResponseWriter, r *http.Request, u access.User) {
-	visible, err := s.visibleFolders(r, u)
+	visible, err := s.shownFolders(r, u)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return

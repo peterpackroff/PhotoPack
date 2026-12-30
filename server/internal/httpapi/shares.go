@@ -570,6 +570,7 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 		writeError(w, http.StatusInternalServerError, "could not make the share")
 		return
 	}
+	s.notifyShared(r.Context(), sh)
 	if token != "" {
 		base, err := s.deps.Store.Meta(r.Context(), publicURLKey)
 		if err != nil || base == "" {

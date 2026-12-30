@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.view_intro_settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -163,7 +164,20 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     }
     // The page of all tags, opened from its row.
     var tagsOpen by remember { mutableStateOf(false) }
+    var viewOpen by remember { mutableStateOf(false) }
     val faceLock = rememberFaceLock(onLeave = {})
+    if (viewOpen) {
+        ScreenFrame(Res.string.settings_section_view, { viewOpen = false }) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ViewChoice(services, Res.string.view_intro_settings)
+                StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
+            }
+        }
+        return
+    }
     if (tagsOpen) {
         TagsPage(services) { tagsOpen = false }
         return
@@ -188,7 +202,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 NameChoice(chosen, sync::choose)
                 ConflictRows(chosen, sync::choose)
             }
-            FoldRow(Res.string.settings_section_view) { StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) } }
+            PageRow(Res.string.settings_section_view, FontWeight.SemiBold) { viewOpen = true }
             FoldRow(Res.string.settings_section_remove) {
                 RemoveChoice(sync.library, chosen, sync::choose)
                 ClearUploaded(sync)
@@ -363,7 +377,7 @@ internal fun RecycleRulesChoice(services: AppServices) {
 
 /** A row of Settings that opens a page of its own. */
 @Composable
-private fun PageRow(title: StringResource, open: () -> Unit) {
+private fun PageRow(title: StringResource, weight: FontWeight? = null, open: () -> Unit) {
     val arrow = rememberIconSet()?.icon("chevron_right")
     Row(
         Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
@@ -373,7 +387,7 @@ private fun PageRow(title: StringResource, open: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(title), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = weight, modifier = Modifier.weight(1f))
         if (arrow != null) Icon(arrow, contentDescription = null, tint = PhotoPackColors.Brown)
     }
 }

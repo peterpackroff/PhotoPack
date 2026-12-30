@@ -93,7 +93,7 @@ func (s *Server) withPeople(h peopleHandler) http.HandlerFunc {
 			writeError(w, http.StatusServiceUnavailable, "face recognition is not set up on this server")
 			return
 		}
-		visible, err := s.visibleFolders(r, u)
+		visible, err := s.shownFolders(r, u)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not list folders")
 			return

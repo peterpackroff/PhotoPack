@@ -77,6 +77,30 @@ suspend fun PhotoPackApi.notifications(): NotifyChoices? {
     )
 }
 
+/** A folder that the user may read, and whether its photos, places and people are shown. */
+data class ViewFolder(val id: String, val name: String, val kind: String, val shown: Boolean)
+
+/** What the user has chosen to see, and whether to be told of new things that are shared with them. */
+data class ViewChoices(val folders: List<ViewFolder>, val notify: Boolean)
+
+private fun readView(o: JsonObject) = ViewChoices(
+    (o["folders"] as? JsonArray)?.mapNotNull { e ->
+        val f = e as? JsonObject ?: return@mapNotNull null
+        ViewFolder(f.text("id") ?: return@mapNotNull null, f.text("name").orEmpty(), f.text("kind").orEmpty(), f.text("shown") == "true")
+    }.orEmpty(),
+    o.text("notify") == "true",
+)
+
+suspend fun PhotoPackApi.view(): ViewChoices? = answer(send(HttpMethod.Get, "/view"))?.let(::readView)
+
+suspend fun PhotoPackApi.saveView(choices: ViewChoices): Boolean {
+    val body = buildJsonObject {
+        put("hidden", JsonArray(choices.folders.filter { !it.shown }.map { JsonPrimitive(it.id) }))
+        put("notify", choices.notify)
+    }
+    return answer(send(HttpMethod.Put, "/view", body = body.toString())) != null
+}
+
 /** Changes what is in [change] and leaves the rest. */
 suspend fun PhotoPackApi.setNotificationSettings(change: JsonObject): Boolean =
     send(HttpMethod.Put, "/notifications/settings", body = change.toString())?.first == 204
