@@ -479,6 +479,7 @@
     <string name="settings_section_language">Sprog</string>
     <string name="settings_min_photos">Find %1$d ens ansigter, før personen foreslås</string>
     <string name="settings_front_only">Foreslå kun ansigter set forfra</string>
+    <string name="settings_not_read">Indstillingerne kunne ikke hentes. Prøv igen senere.</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>

@@ -479,6 +479,7 @@
     <string name="settings_section_language">Sprache</string>
     <string name="settings_min_photos">%1$d ähnliche Gesichter erkennen, bevor die Person vorgeschlagen wird</string>
     <string name="settings_front_only">Nur Gesichter von vorn vorschlagen</string>
+    <string name="settings_not_read">Die Einstellungen konnten nicht geladen werden. Versuche es später erneut.</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>

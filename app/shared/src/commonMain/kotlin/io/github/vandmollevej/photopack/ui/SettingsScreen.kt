@@ -166,6 +166,7 @@ import io.github.vandmollevej.photopack.resources.tags_search
 import io.github.vandmollevej.photopack.net.minPhotos
 import io.github.vandmollevej.photopack.net.setMinPhotos
 import io.github.vandmollevej.photopack.resources.settings_min_photos
+import io.github.vandmollevej.photopack.resources.settings_not_read
 import io.github.vandmollevej.photopack.resources.settings_front_only
 import io.github.vandmollevej.photopack.resources.settings_section_language
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
@@ -946,14 +947,17 @@ private fun TagRunEntry(services: AppServices, run: TagRun, may: Boolean, confir
 internal fun MinPhotos(services: AppServices) {
     val scope = rememberCoroutineScope()
     var chosen by remember { mutableStateOf<Int?>(null) }
+    var notRead by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Problem?>(null) }
     LaunchedEffect(services.api) {
         when (val result = services.api.minPhotos()) {
             is PeopleResult.Ok -> chosen = result.value
-            is PeopleResult.Failed -> problem = result.problem
+            is PeopleResult.Failed -> notRead = true
             else -> Unit
         }
     }
+    // Said once for both choices about people: [FrontOnly] is read from the same answer.
+    if (notRead) Text(stringResource(Res.string.settings_not_read), color = PhotoPackColors.Brown, modifier = TextSides)
     chosen?.let { number ->
         Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
         Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
@@ -974,7 +978,7 @@ internal fun MinPhotos(services: AppServices) {
 
 private val MinPhotosChoices = listOf(1, 2, 3, 4, 5, 10, 20)
 
-/** Whether profiles are left out of the faces that are suggested. */
+/** Whether profiles are left out of the faces that are suggested. Stands under [MinPhotos], which says it when they cannot be read. */
 @Composable
 internal fun FrontOnly(services: AppServices) {
     val scope = rememberCoroutineScope()
@@ -983,7 +987,6 @@ internal fun FrontOnly(services: AppServices) {
     LaunchedEffect(services.api) {
         when (val result = services.api.frontOnly()) {
             is PeopleResult.Ok -> on = result.value
-            is PeopleResult.Failed -> problem = result.problem
             else -> Unit
         }
     }
