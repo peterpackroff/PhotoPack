@@ -699,6 +699,7 @@ async function openLibrary() {
   loadPhotos();
   if (sessionStorage.getItem('pp.settings')) { sessionStorage.removeItem('pp.settings'); showSettings(); }
   tellThisBrowser(false).catch(() => {});
+  tellStorage();
   openNotified().catch((e) => say(e.message));
 }
 async function loadPhotos() {
@@ -2646,6 +2647,7 @@ async function upload(files, album) {
   say(failed ? t('Uploaded: {0}, failed: {1}', ok, failed) : t('Uploaded: {0}', ok));
   loadPhotos();
   if (album) await showAlbum(album);
+  await tellStorage();
 }
 
 // ---- shared albums ----
@@ -3149,7 +3151,8 @@ function languageControl() {
   });
   return language;
 }
-// One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour, its choices under it.
+// One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour in a brown line, and its
+// choices stand under it in a brown frame of their own.
 // Several can be open. What is in it is made each time it is opened.
 function foldRow(title, content) {
   const button = h('button.btn.o.foldrow', { ariaExpanded: 'false' });
@@ -3209,15 +3212,43 @@ function stripChoice() {
   draw();
   return [h('span.cmd', null, t('Photo strip')), samples];
 }
+// ---- the room that the administrator has given the user ----
+const roomSize = (bytes) => {
+  const gb = bytes / 2 ** 30;
+  return gb >= 1 || !bytes ? (Math.round(gb * 10) / 10).toLocaleString(LOCALE) + ' GB' : Math.max(1, Math.round(bytes / 2 ** 20)) + ' MB';
+};
+function storageControls(room) {
+  const text = h('span', null, t('Your admin has allowed {0} of which {1} is used', roomSize(room.limit), roomSize(room.used)));
+  const warn = check(t('Warn me when my storage is almost full'), room.warn);
+  const at = h('select.field.short', null, [50, 70, 80, 90, 95].map((n) => h('option', { value: n, selected: n === room.warn_at }, n + ' %')));
+  const below = h('div.namein', { hidden: !room.warn }, h('span.cmd', null, t('Warn me at')), at);
+  warn.box.onchange = act(async () => { below.hidden = !warn.box.checked; Object.assign(room, await api('PUT', 'storage', { warn: warn.box.checked })); });
+  at.onchange = act(async () => { Object.assign(room, await api('PUT', 'storage', { warn_at: Number(at.value) })); });
+  return h('div.storage', null, text, warn, below);
+}
+// Told once when the chosen part is used, and once when a photo has no room.
+async function tellStorage() {
+  const room = await api('GET', 'storage').catch(() => null);
+  if (!room || !room.notice || layer.firstChild) return;
+  const sentence = room.notice === 'full' ? 'Your storage is full: {0} of {1} used. New photos are not uploaded until there is room. Nothing is deleted.' : 'You have used {0} of {1}.';
+  dialog('', h('h2', null, t('Warning')), h('span', null, t(sentence, roomSize(room.used), roomSize(room.limit))));
+  await api('PUT', 'storage', { told: room.notice }).catch(() => {});
+}
 function showSettings() {
   closeLayer();
   state.tab = 'settings';
   const sharing = foldRow(t('Sharing'), () => sharingCard(true));
   sharing.hidden = true;
   loadTeam().then(() => { sharing.hidden = !team.albums.length; });
+  // Only when the administrator has set a limit.
+  let room = null;
+  const storage = foldRow(t('Storage'), () => storageControls(room));
+  storage.hidden = true;
+  api('GET', 'storage').then((now) => { room = now; storage.hidden = !room.limit; }).catch(() => {});
   box(t('Settings'), leaveOver, [], h('main', null, h('div.folds', null,
     sharing,
     foldRow(t('Upload'), () => uploadControls()),
+    storage,
     h('button.btn.o.foldrow.strong', { onclick: act(showView) }, h('span', null, t('View')), svg('chevron_right', 30)),
     foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
     foldRow(t('Push messages'), () => pushControls()),

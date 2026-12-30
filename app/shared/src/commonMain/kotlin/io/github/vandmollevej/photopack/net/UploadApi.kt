@@ -113,6 +113,7 @@ suspend fun PhotoPackApi.upload(
     )
     val (status, bytes) = putFile("/folders/$folderId/files", query, path, size) ?: return UploadResult.Failed(Problem.Unreachable)
     if (status == 409 && onConflict == OnConflict.Fail) return UploadResult.Conflict
+    if (status == 507) return UploadResult.Failed(Problem.StorageFull)
     if (status !in 200..299) return UploadResult.Failed(problemForStatus(status) ?: Problem.Unexpected, messageOf(bytes))
     val o = try {
         Json.parseToJsonElement(bytes.decodeToString()) as? JsonObject

@@ -154,7 +154,8 @@ internal fun LoginField(
 /**
  * A box with its label next to it, and the whole line is one switch (so a screen reader reads it as a checkbox with its
  * label). The mark is the app's own [TickBox], out at the left edge of the fields below it; only the text keeps in from the
- * side (the owner, 2026-12-30). A row that stands in a frame ([framed]) keeps in from the frame on both sides.
+ * side (the owner, 2026-12-30). A row that stands in a frame ([framed], or the frame of an open group of Settings) keeps in
+ * from the frame on both sides.
  */
 @Composable
 internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean = true, framed: Boolean = false, onCheckedChange: (Boolean) -> Unit) {
@@ -164,7 +165,7 @@ internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean 
             .fillMaxWidth()
             .heightIn(min = PillHeight)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(start = if (framed) TextInset else 0.dp, end = TextInset, top = 10.dp, bottom = 10.dp),
+            .padding(start = if (framed) TextInset else LocalTickInset.current, end = TextInset, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {

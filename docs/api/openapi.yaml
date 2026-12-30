@@ -690,6 +690,27 @@ paths:
                 photo_ids: { type: array, items: { type: string }, minItems: 2, maxItems: 100 }
       responses:
         "200": { description: "changed (a number)" }
+  /storage:
+    get:
+      tags: [photos]
+      summary: The room that the administrator has given the caller (Quota in DSM), and what the caller's uploads take
+      responses:
+        "200": { description: "limit and used in bytes (limit 0 is none), warn, warn_at (percent) and notice: warning, full or empty, what the caller has not been told yet" }
+    put:
+      tags: [photos]
+      summary: Choose when to be warned, or note that the notice has been seen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                warn: { type: boolean }
+                warn_at: { type: integer, minimum: 1, maximum: 99 }
+                told: { type: string, enum: [warning, full] }
+      responses:
+        "200": { description: "as GET" }
   /photos/delete:
     post:
       tags: [photos]

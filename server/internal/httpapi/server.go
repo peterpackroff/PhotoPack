@@ -55,6 +55,7 @@ type Deps struct {
 	Notifications *Notifications   // may be nil: nobody is then told of new photos
 	Mailbox       Mailbox          // may be nil: the mail address of a user is then not filled in
 	Accounts      Accounts         // may be nil: the windows then list only those who have used PhotoPack
+	Quotas        Quotas           // may be nil: nobody then has a limit
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -84,6 +85,8 @@ type Server struct {
 	passKey    []byte               // signs the cookie of the second step of a browser
 	challenges map[string]challenge // the passkey challenges that wait for an answer, by user
 	logins     sync.Map             // the logins whose device has been noted since the start, see noteDevice
+	quotaMu    sync.Mutex
+	quotaAsked map[string]time.Time // when DSM was last asked for a limit, see storageLimit
 	// Limits on what can be tried (see package ratelimit).
 	visitLimit, missLimit, passwordLimit, passwordIPLimit, createLimit, changeLimit *ratelimit.Limiter
 }
@@ -96,7 +99,7 @@ func New(cfg config.Config, deps Deps) *Server {
 	s := &Server{
 		cfg: cfg, deps: deps, thumbSem: make(chan struct{}, maxThumbJobs),
 		warmSem: make(chan struct{}, 1), warmPace: 1, warmFailed: map[string]struct{}{},
-		prints: printQueue{wake: make(chan struct{}, 1)}, emptyNow: make(chan struct{}, 1),
+		prints: printQueue{wake: make(chan struct{}, 1)}, emptyNow: make(chan struct{}, 1), quotaAsked: map[string]time.Time{},
 	}
 	if cfg.DataDir != "" {
 		s.thumbDir = filepath.Join(cfg.DataDir, "thumbs")
@@ -150,6 +153,7 @@ func (s *Server) Handler() http.Handler {
 	s.tagRoutes(mux)
 	s.duplicateRoutes(mux)
 	s.uploadRoutes(mux)
+	s.storageRoutes(mux)
 	s.notificationRoutes(mux)
 	s.shareRoutes(mux)
 	s.peopleRoutes(mux)

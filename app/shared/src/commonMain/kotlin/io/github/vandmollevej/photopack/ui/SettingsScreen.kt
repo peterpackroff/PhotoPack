@@ -1,5 +1,10 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import io.github.vandmollevej.photopack.net.Storage
+import io.github.vandmollevej.photopack.net.storage
+import io.github.vandmollevej.photopack.resources.storage_title
 import io.github.vandmollevej.photopack.resources.view_intro_settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -158,6 +163,8 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     val photos = rememberPhotoAccess(sync.library)
     val albums by services.albums.state.collectAsState()
     LaunchedEffect(services.albums) { services.albums.refresh() }
+    var storage by remember { mutableStateOf<Storage?>(null) }
+    LaunchedEffect(services) { storage = services.api.storage() }
     DisposableEffect(sync) {
         sync.editing = true
         onDispose { sync.editing = false }
@@ -195,6 +202,8 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
                 NetworkChoice(chosen, sync::choose)
             }
+            // Only when the administrator has set a limit.
+            storage?.takeIf { it.limit > 0 }?.let { room -> FoldRow(Res.string.storage_title) { StorageChoice(services, room) { storage = it } } }
             FoldRow(Res.string.settings_section_screenshots) { ScreenshotChoice(chosen, sync::choose) }
             FoldRow(Res.string.settings_section_files) {
                 if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
@@ -239,23 +248,41 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     }
 }
 
-/** One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour, its choices under it. */
+/** The room between the frame of an open group and the fields in it. */
+private val FramePadding = 12.dp
+
+/** With [FramePadding] a tick box, and a text that belongs to one, stands 22 in from the frame. */
+internal val FrameTickInset = TextInset - FramePadding
+
+/** How far in a tick box stands from the left: only in the frame of an open group of Settings is it more than nothing. */
+internal val LocalTickInset = compositionLocalOf { 0.dp }
+
+/**
+ * One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour in a brown line, and its
+ * choices stand under it in a brown frame of their own, with 24 down to the next group (the owner, 2026-12-30).
+ */
 @Composable
 private fun FoldRow(title: StringResource, content: @Composable ColumnScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
-            .background(if (open) PhotoPackColors.Edge else PhotoPackColors.Cream)
-            .border(1.dp, PhotoPackColors.Edge, CircleShape)
-            .clickable(role = Role.DropdownList) { open = !open }.padding(horizontal = TextInset),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(stringResource(title), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-        DropArrow(open)
+    Column(Modifier.fillMaxWidth().padding(bottom = if (open) 12.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+                .background(if (open) PhotoPackColors.Edge else PhotoPackColors.Cream)
+                .border(1.dp, if (open) PhotoPackColors.Brown else PhotoPackColors.Edge, CircleShape)
+                .clickable(role = Role.DropdownList) { open = !open }.padding(horizontal = TextInset),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(title), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            DropArrow(open)
+        }
+        // The same room between the parts as in every box.
+        if (open) {
+            CompositionLocalProvider(LocalTickInset provides FrameTickInset) {
+                Stack(Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Brown, RoundedCornerShape(22.dp)).padding(FramePadding), content = content)
+            }
+        }
     }
-    // The same room between the parts as in every box.
-    if (open) Stack(Modifier.fillMaxWidth(), above = LineSpace, content = content)
 }
 
 /** The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring. */
