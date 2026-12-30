@@ -26,6 +26,8 @@ CREATE INDEX IF NOT EXISTS photo_tags_tag ON photo_tags(tag);
 CREATE TABLE IF NOT EXISTS tag_icons(tag TEXT PRIMARY KEY, icon TEXT NOT NULL);
 -- The main category of a tag (places, holidays, events or persons), by the tag in lower case.
 CREATE TABLE IF NOT EXISTS tag_category(tag TEXT PRIMARY KEY, category TEXT NOT NULL);
+-- When a tag was made in PhotoPack, by the tag in lower case. It is only used to sort by.
+CREATE TABLE IF NOT EXISTS tag_created(tag TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
 `
 
 // migrateTags makes the table of tags and adds the column that says that a file has been read for them. The scanner
@@ -64,6 +66,8 @@ func setTags(ctx context.Context, tx *sql.Tx, photoID string, tags []string) err
 type TagCount struct {
 	Name  string
 	Count int
+	// First is when the oldest of the photos was taken.
+	First int64
 }
 
 func marks(n int) string { return strings.TrimSuffix(strings.Repeat("?,", n), ",") }
@@ -79,7 +83,7 @@ func (s *Store) Tags(ctx context.Context, folderIDs []string) ([]TagCount, error
 	}
 	hidden, hiddenArgs := visibility.Clause(ctx, "photos.id")
 	args = append(args, hiddenArgs...)
-	rows, err := s.db.QueryContext(ctx, `SELECT photo_tags.tag, COUNT(*) FROM photo_tags JOIN photos ON photos.id = photo_tags.photo_id
+	rows, err := s.db.QueryContext(ctx, `SELECT photo_tags.tag, COUNT(*), MIN(photos.taken_at) FROM photo_tags JOIN photos ON photos.id = photo_tags.photo_id
 WHERE photos.folder_id IN (`+marks(len(folderIDs))+`)`+hidden+` GROUP BY photo_tags.tag ORDER BY photo_tags.tag`, args...)
 	if err != nil {
 		return nil, err
@@ -88,7 +92,7 @@ WHERE photos.folder_id IN (`+marks(len(folderIDs))+`)`+hidden+` GROUP BY photo_t
 	var out []TagCount
 	for rows.Next() {
 		var t TagCount
-		if err := rows.Scan(&t.Name, &t.Count); err != nil {
+		if err := rows.Scan(&t.Name, &t.Count, &t.First); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -182,6 +186,31 @@ func (s *Store) SetTagCategory(ctx context.Context, tag, category string) error 
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO tag_category(tag, category) VALUES(?, ?)`, strings.ToLower(tag), category)
+	return err
+}
+
+// TagsCreated returns when the tags made in PhotoPack were made, by the tag in lower case.
+func (s *Store) TagsCreated(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT tag, created_at FROM tag_created`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var tag string
+		var at int64
+		if err := rows.Scan(&tag, &at); err != nil {
+			return nil, err
+		}
+		out[tag] = at
+	}
+	return out, rows.Err()
+}
+
+// SetTagCreated keeps when a tag was made; the first time stays.
+func (s *Store) SetTagCreated(ctx context.Context, tag string, at int64) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO tag_created(tag, created_at) VALUES(?, ?)`, strings.ToLower(tag), at)
 	return err
 }
 

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -42,7 +43,10 @@ type tagJSON struct {
 // listedTagJSON is a tag of the list of tags, with its icon when it has one.
 type listedTagJSON struct {
 	tagJSON
-	Icon string `json:"icon,omitempty"`
+	Icon     string `json:"icon,omitempty"`
+	Category string `json:"category,omitempty"`
+	// Created is when the tag was made, only to sort by: for one that was in the files already, the oldest photo.
+	Created int64 `json:"created"`
 }
 
 func (s *Server) listTags(w http.ResponseWriter, r *http.Request, u access.User) {
@@ -65,9 +69,32 @@ func (s *Server) listTags(w http.ResponseWriter, r *http.Request, u access.User)
 		writeError(w, http.StatusInternalServerError, "could not list tags")
 		return
 	}
-	out := make([]listedTagJSON, len(tags))
-	for i, t := range tags {
-		out[i] = listedTagJSON{tagJSON{t.Name, t.Count}, icons[strings.ToLower(t.Name)]}
+	categorized, err := s.categorizedTags(r.Context(), ids, tags)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list tags")
+		return
+	}
+	made, err := s.deps.Store.TagsCreated(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list tags")
+		return
+	}
+	first := map[string]int64{}
+	for _, t := range tags {
+		first[strings.ToLower(t.Name)] = t.First
+	}
+	out := []listedTagJSON{}
+	for _, t := range categorized {
+		// The names that no photo has as a tag stand only on the page of all tags.
+		if t.Count == 0 {
+			continue
+		}
+		key := strings.ToLower(t.Name)
+		created, ok := made[key]
+		if !ok {
+			created = first[key]
+		}
+		out = append(out, listedTagJSON{t.tagJSON, icons[key], t.Category, created})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -135,6 +162,17 @@ func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User
 			return
 		}
 	}
+	var made []string
+	for _, t := range tags {
+		unknown, err := s.hasNewTag(r, u, []string{t})
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list tags")
+			return
+		}
+		if unknown {
+			made = append(made, t)
+		}
+	}
 	// A request that is cut off must not leave a changed file that the index does not know of.
 	ctx := context.WithoutCancel(r.Context())
 	check := &changeCheck{s: s, r: r, u: u, byFolder: map[string]error{}}
@@ -162,6 +200,14 @@ func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User
 			continue
 		}
 		result.Tagged++
+	}
+	if result.Tagged > 0 {
+		for _, t := range made {
+			if err := s.deps.Store.SetTagCreated(ctx, t, time.Now().Unix()); err != nil {
+				writeError(w, http.StatusInternalServerError, "could not save the tag")
+				return
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, result)
 }

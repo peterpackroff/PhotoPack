@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -387,14 +388,15 @@ private val TagCategories = listOf(
     "person" to Res.string.menu_people,
 )
 
-/** The four categories in a row; the chosen one is brown, and a touch on it takes the choice away. */
+/** The four categories in a row, light brown; the chosen one is brown, and a touch on it takes the choice away. */
 @Composable
-private fun CategoryRow(chosen: String, choose: (String) -> Unit) {
+internal fun CategoryRow(chosen: String, choose: (String) -> Unit) {
     val icons = rememberIconSet()
     Row(Modifier.fillMaxWidth().padding(horizontal = TextInset), horizontalArrangement = Arrangement.SpaceBetween) {
         TagCategories.forEach { (name, label) ->
             val on = name == chosen
             val said = stringResource(label)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(
                 Modifier.size(TopButtonSize).clip(CircleShape)
                     .background(if (on) PhotoPackColors.Brown else PhotoPackColors.Edge)
@@ -406,9 +408,12 @@ private fun CategoryRow(chosen: String, choose: (String) -> Unit) {
                     .clickable(role = Role.Button) { choose(if (on) "" else name) },
                 contentAlignment = Alignment.Center,
             ) {
-                icons?.icon(name)?.let {
+                // Holidays is kept as beach_access; the owner chose the suitcase for it (2026-12-30).
+                icons?.icon(if (name == "beach_access") "travel" else name)?.let {
                     Icon(it, contentDescription = null, tint = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
                 }
+            }
+            Text(said, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

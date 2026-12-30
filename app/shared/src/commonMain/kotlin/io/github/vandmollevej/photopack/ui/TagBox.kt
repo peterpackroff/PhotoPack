@@ -1,5 +1,15 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.sort_date
+import io.github.vandmollevej.photopack.resources.geotags_sort_name
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.MaterialTheme
@@ -62,12 +72,15 @@ import org.jetbrains.compose.resources.stringResource
 
 private val TagSize = NameHeight
 private val TagGap = 12.dp
-private const val TagsInRow = 4
+private val TagPadding = 12.dp
+
+/** How the tags are sorted once a sorting is chosen. */
+private enum class TagSort { Name, Created }
 
 private enum class TagStep { Choose, New, Icon }
 
 /**
- * The tags of the photos: the icons of the tags there are, the most used first, as many as fit on one screen; a tap gives
+ * The tags of the photos: the tags there are , under the categories and the search, packed until a sorting is chosen; a tap gives
  * the tag to the photos or takes it away, and holding a finger on an icon says its name. What the photos have stands over
  * the box while it is open. [scope] is the app's, so that a file that is being written is not given up with the box.
  */
@@ -83,6 +96,10 @@ internal fun TagBox(
     var known by remember { mutableStateOf<List<TagCount>>(emptyList()) }
     var chosen by remember { mutableStateOf<Set<String>>(emptySet()) }
     var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf<TagSort?>(null) }
+    var ascending by remember { mutableStateOf(true) }
+    var sorting by remember { mutableStateOf(false) }
     var step by remember { mutableStateOf(TagStep.Choose) }
     var name by remember { mutableStateOf("") }
     var icon by remember { mutableStateOf<String?>(null) }
@@ -125,6 +142,7 @@ internal fun TagBox(
         TagStep.Choose -> BoxOverlay(
             onDismiss,
             tall = true,
+            scrolls = false,
             corner = {
                 FlowRow(
                     Modifier.padding(horizontal = EdgePadding, vertical = EdgePadding / 2),
@@ -152,21 +170,85 @@ internal fun TagBox(
             },
             bar = { PillButton(Res.string.tags_create, { step = TagStep.New; name = ""; icon = null }) },
         ) {
-            SearchField(search, { search = it }, Res.string.tags_search)
-            val shown = known.filter { it.name.contains(search.trim(), ignoreCase = true) }.sortedByDescending { it.count }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                // Room over the first row for the name of a tag that is held.
-                val top = 36.dp
-                val rows = ((maxHeight - top + TagGap) / (TagSize + TagGap)).toInt().coerceAtLeast(1)
-                Column(Modifier.padding(top = top), verticalArrangement = Arrangement.spacedBy(TagGap)) {
-                    shown.take(rows * TagsInRow).chunked(TagsInRow).forEach { row ->
-                        Row(Modifier.fillMaxWidth()) {
-                            row.forEach { tag ->
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                    TagCell(tag.name, has(tag.name), tag.icon?.let { symbols?.icon(it) }) { if (has(tag.name)) take(tag.name) else give(tag.name) }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(TagGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { SearchField(search, { search = it }, Res.string.tags_search) }
+                SortButton(sorting) { sorting = !sorting }
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(TagGap)) {
+                    CategoryRow(category) { category = it }
+                    val found = known.filter { it.name.contains(search.trim(), ignoreCase = true) && (category.isEmpty() || it.category == category) }
+                    val shown = when (sort) {
+                        TagSort.Name -> found.sortedBy { it.name.lowercase() }
+                        TagSort.Created -> found.sortedBy { it.created }
+                        null -> found
+                    }.let { if (sort != null && !ascending) it.asReversed() else it }
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        val cell: @Composable (TagCount) -> Unit = { tag ->
+                            TagCell(tag.name, has(tag.name), tag.icon?.let { symbols?.icon(it) }) { if (has(tag.name)) take(tag.name) else give(tag.name) }
+                        }
+                        val scrolling = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        if (sort == null) {
+                            // As many as possible in one look: the widest first, each on the first line with room for it.
+                            val measurer = rememberTextMeasurer()
+                            val style = MaterialTheme.typography.labelMedium
+                            val density = LocalDensity.current
+                            val lines = packed(shown, maxWidth, TagGap) { tag ->
+                                if (tag.icon != null) {
+                                    TagSize
+                                } else {
+                                    with(density) { measurer.measure(tag.name, style, maxLines = 1).size.width.toDp() } + TagPadding * 2
                                 }
                             }
-                            repeat(TagsInRow - row.size) { Box(Modifier.weight(1f)) }
+                            Column(scrolling, verticalArrangement = Arrangement.spacedBy(TagGap)) {
+                                lines.forEach { line -> Row(horizontalArrangement = Arrangement.spacedBy(TagGap)) { line.forEach { cell(it) } } }
+                            }
+                        } else {
+                            FlowRow(
+                                scrolling,
+                                horizontalArrangement = Arrangement.spacedBy(TagGap),
+                                verticalArrangement = Arrangement.spacedBy(TagGap),
+                            ) { shown.forEach { cell(it) } }
+                        }
+                    }
+                }
+                if (sorting) {
+                    Column(
+                        Modifier.align(Alignment.TopEnd).width(240.dp).clip(BoxShape)
+                            .background(PhotoPackColors.Cream)
+                            .border(1.dp, PhotoPackColors.Edge, BoxShape)
+                            .pointerInput(Unit) { detectTapGestures { } }
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(TagGap),
+                    ) {
+                        listOf(TagSort.Name to Res.string.geotags_sort_name, TagSort.Created to Res.string.sort_date).forEach { (by, label) ->
+                            val on = sort == by
+                            // Names start at A, dates with the newest.
+                            val up = if (on) ascending else by == TagSort.Name
+                            Row(
+                                Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+                                    .border(1.dp, if (on) PhotoPackColors.RoyalBlue else Color.Transparent, CircleShape)
+                                    .clickable(role = Role.Button) {
+                                        ascending = if (on) !ascending else by == TagSort.Name
+                                        sort = by
+                                        sorting = false
+                                    }
+                                    .padding(horizontal = TextInset),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(stringResource(label), color = PhotoPackColors.Brown, maxLines = 1)
+                                Icon(
+                                    if (up) SearchSymbols.North else SearchSymbols.South,
+                                    contentDescription = null,
+                                    tint = PhotoPackColors.Brown,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -211,6 +293,23 @@ internal fun TagBox(
     }
 }
 
+/** The tags in lines of at most [room]: the widest first, each on the first line with room for it. */
+private fun packed(tags: List<TagCount>, room: Dp, gap: Dp, width: (TagCount) -> Dp): List<List<TagCount>> {
+    val lines = mutableListOf<MutableList<TagCount>>()
+    val used = mutableListOf<Dp>()
+    tags.map { it to width(it) }.sortedByDescending { it.second.value }.forEach { (tag, wide) ->
+        val at = used.indexOfFirst { it + gap + wide <= room }
+        if (at < 0) {
+            lines.add(mutableListOf(tag))
+            used.add(wide)
+        } else {
+            lines[at].add(tag)
+            used[at] = used[at] + gap + wide
+        }
+    }
+    return lines
+}
+
 /** A tag: its icon in a ring, blue when the photos have it. A tap chooses; holding a finger on it says its name. */
 @Composable
 private fun TagCell(name: String, chosen: Boolean, icon: ImageVector?, onTap: () -> Unit) {
@@ -219,8 +318,8 @@ private fun TagCell(name: String, chosen: Boolean, icon: ImageVector?, onTap: ()
     Box(contentAlignment = Alignment.TopCenter) {
         IconRing(
             Modifier
-                // Without an icon it is a pill with the name, as wide as its column.
-                .then(if (icon == null) Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(TagSize) else Modifier.size(TagSize))
+                // Without an icon it is a pill with the name, as wide as the name.
+                .then(if (icon == null) Modifier.height(TagSize) else Modifier.size(TagSize))
                 .pointerInput(name) {
                     detectTapGestures(
                         onPress = {
@@ -251,9 +350,9 @@ private fun TagCell(name: String, chosen: Boolean, icon: ImageVector?, onTap: ()
                     color = ink,
                     style = MaterialTheme.typography.labelMedium,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 6.dp),
+                    modifier = Modifier.padding(horizontal = TagPadding),
                 )
             }
         }
