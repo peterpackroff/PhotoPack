@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.vandmollevej.photopack.net.PeopleGroup
 import io.github.vandmollevej.photopack.net.Person
 import io.github.vandmollevej.photopack.people.GroupsController
+import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.people_cancel
 import io.github.vandmollevej.photopack.resources.people_group_add
