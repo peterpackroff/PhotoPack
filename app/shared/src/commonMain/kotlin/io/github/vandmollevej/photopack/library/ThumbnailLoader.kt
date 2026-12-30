@@ -6,11 +6,16 @@ import io.github.vandmollevej.photopack.net.ThumbSize
 import io.github.vandmollevej.photopack.net.ThumbnailResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Fetches thumbnails from the server for the photo overview and keeps the latest ones, so scrolling back does not ask again.
@@ -18,8 +23,9 @@ import kotlinx.coroutines.withContext
  * - A few requests run at the same time ([parallel]); the rest wait. A request whose cell has scrolled away is cancelled
  *   with its coroutine, so the queue never fills up with pictures that nobody sees.
  * - What is kept is limited by size ([budgetBytes], measured by [weigh]), and the one that was used longest ago goes first.
- * - A photo that has no thumbnail (a video, a format the server cannot read) is remembered as such. A request that failed
- *   for another reason (no connection, a server error) is not, so the next try asks again.
+ * - A photo that has no thumbnail (a video, a format the server cannot read) is remembered as such for [noneLasts]: the
+ *   server may get one later, as for a photo that was just uploaded. A request that failed for another reason (no
+ *   connection, a server error) is not remembered, so the next try asks again.
  *
  * [T] is the decoded picture: an `ImageBitmap` in the app, anything in the tests.
  */
@@ -27,34 +33,75 @@ class ThumbnailLoader<T : Any>(
     private val api: PhotoPackApi,
     private val decode: (ByteArray) -> T?,
     private val weigh: (T) -> Int,
-    private val budgetBytes: Long = 96L * 1024 * 1024,
+    private val budgetBytes: Long = 160L * 1024 * 1024,
     parallel: Int = 6,
     /** The pictures kept on the phone between runs; null keeps none. */
     private val disk: ThumbnailCache? = null,
     /** Makes an upright JPEG of an original file, turned by the degrees; null when the phone cannot read the file. */
     private val upright: (ByteArray, Int) -> ByteArray? = { _, _ -> null },
+    private val noneLasts: Duration = 1.minutes,
+    private val clock: TimeSource = TimeSource.Monotonic,
 ) {
-    private class Entry<T>(val image: T?, val weight: Int)
+    private class Turn(val mutex: Mutex = Mutex(), var users: Int = 0)
+
+    private class Entry<T>(val image: T?, val weight: Int, val since: TimeMark)
 
     private val gate = Semaphore(parallel)
+
+    // Apart from the requests, so that a picture that is on the phone never waits for the network.
+    private val reads = Semaphore(3)
     private val lock = Mutex()
     private val entries = LinkedHashMap<String, Entry<T>>() // oldest use first
+    private val turns = HashMap<String, Turn>()
     private var used = 0L
+
+    /**
+     * The picture if it is in memory, at once: a cell that scrolls into view draws it in its first frame. [load] answers a
+     * frame later, and that empty frame is seen as flicker.
+     */
+    fun ready(photoId: String, size: ThumbSize, fit: ThumbFit, turn: Int = 0): T? {
+        // Another thread holds the lock only for moments; if it still does after a few tries, load answers instead.
+        repeat(LockTries) {
+            if (lock.tryLock()) {
+                try {
+                    return take(name(photoId, size, fit, turn))?.image
+                } finally {
+                    lock.unlock()
+                }
+            }
+        }
+        return null
+    }
 
     /** The picture, or null when there is none (yet): the cell keeps its empty frame. */
     suspend fun load(photoId: String, size: ThumbSize, fit: ThumbFit, turn: Int = 0): T? {
         val key = name(photoId, size, fit, turn)
         lookup(key)?.let { return it.image }
-        return gate.withPermit {
-            // Another cell may have fetched the same picture while this one waited.
-            lookup(key)?.let { return@withPermit it.image }
-            disk?.get(key)?.let { data ->
-                val image = withContext(Dispatchers.Default) { decodeOrNull(data) }
+        return alone(key) { fetch(key, photoId, size, fit) }
+    }
+
+    /** A cell and the reading ahead ask for the same picture: the second waits for the first, and then finds it in memory. */
+    private suspend fun <R> alone(key: String, work: suspend () -> R): R {
+        val turn = lock.withLock { turns.getOrPut(key) { Turn() }.also { it.users++ } }
+        try {
+            return turn.mutex.withLock { work() }
+        } finally {
+            withContext(NonCancellable) { lock.withLock { if (--turn.users == 0) turns.remove(key) } }
+        }
+    }
+
+    private suspend fun fetch(key: String, photoId: String, size: ThumbSize, fit: ThumbFit): T? {
+        lookup(key)?.let { return it.image }
+        if (disk != null) {
+            reads.withPermit {
+                val image = disk.get(key)?.let { data -> withContext(Dispatchers.Default) { decodeOrNull(data) } }
                 if (image != null) {
                     keep(key, image)
-                    return@withPermit image
+                    return image
                 }
             }
+        }
+        return gate.withPermit {
             when (val result = api.thumbnail(photoId, size, fit)) {
                 is ThumbnailResult.Bytes -> {
                     val image = withContext(Dispatchers.Default) { decodeOrNull(result.data) }
@@ -153,17 +200,21 @@ class ThumbnailLoader<T : Any>(
         null
     }
 
-    private suspend fun lookup(key: String): Entry<T>? = lock.withLock {
-        val entry = entries.remove(key) ?: return@withLock null
+    private suspend fun lookup(key: String): Entry<T>? = lock.withLock { take(key) }
+
+    /** Only with the [lock]. */
+    private fun take(key: String): Entry<T>? {
+        val entry = entries.remove(key) ?: return null
+        if (entry.image == null && entry.since.elapsedNow() >= noneLasts) return null
         entries[key] = entry // used now: last in line to go
-        entry
+        return entry
     }
 
     private suspend fun keep(key: String, image: T?) {
         val weight = if (image == null) 0 else weigh(image)
         lock.withLock {
             entries.remove(key)?.let { used -= it.weight }
-            entries[key] = Entry(image, weight)
+            entries[key] = Entry(image, weight, clock.markNow())
             used += weight
             // The newest stays even when it alone is over the budget.
             while (used > budgetBytes && entries.size > 1) {
@@ -173,5 +224,9 @@ class ThumbnailLoader<T : Any>(
                 oldest.remove()
             }
         }
+    }
+
+    private companion object {
+        const val LockTries = 50
     }
 }
