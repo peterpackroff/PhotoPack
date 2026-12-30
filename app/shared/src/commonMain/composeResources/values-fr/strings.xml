@@ -460,6 +460,7 @@
     <string name="settings_section_language">Langue</string>
     <string name="settings_min_photos">Identifier %1$d visages semblables avant de proposer la personne</string>
     <string name="settings_front_only">Ne proposer que les visages vus de face</string>
+    <string name="settings_not_read">Impossible de charger les réglages. Réessayez plus tard.</string>
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vidéo</string>

@@ -45,6 +45,15 @@ class PeopleApiTest {
     }
 
     @Test
+    fun theChoicesAboutPeopleAndTheTotalAreNumbersAndTruthsNotText() = runTest {
+        val api = api(body = """{"min_photos":5,"front_only":false}""")
+        assertEquals(5, assertIs<PeopleResult.Ok<Int>>(api.minPhotos()).value)
+        assertFalse(assertIs<PeopleResult.Ok<Boolean>>(api.frontOnly()).value)
+        val page = api(body = """{"items":[],"next_cursor":null,"total":42}""").people(cursor = null)
+        assertEquals(42, assertIs<PeopleResult.Ok<PeoplePage>>(page).value.total)
+    }
+
+    @Test
     fun theStatusSaysWhetherItIsOnAndHowFarItHasCome() = runTest {
         val api = api(
             body = """{"enabled":true,"state":"working","photos_total":200,"photos_done":50,"faces":31,"photos_with_faces":20,"can_set_up":true}""",
