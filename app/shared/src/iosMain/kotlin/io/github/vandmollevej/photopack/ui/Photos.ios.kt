@@ -13,7 +13,9 @@ import platform.UIKit.UIPickerViewDataSourceProtocol
 import platform.UIKit.UIPickerViewDelegateProtocol
 import platform.darwin.NSInteger
 import platform.darwin.NSObject
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,8 +39,14 @@ actual fun rememberDataFolder(): String = remember { iosDataFolder() }
 actual fun rememberPhotoAccess(library: PhotoLibrary): PhotoAccessRequest {
     var answered by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    // Read again after every answer.
-    val access = remember(answered) { library.access() }
+    // Read again after every answer, and while this is open: it can also be changed in the settings of the phone.
+    var access by remember(answered) { mutableStateOf(library.access()) }
+    LaunchedEffect(answered) {
+        while (true) {
+            delay(1000)
+            access = library.access()
+        }
+    }
     return PhotoAccessRequest(access) {
         PHPhotoLibrary.requestAuthorizationForAccessLevel(PHAccessLevelReadWrite) { _ ->
             // The answer comes on another thread.
