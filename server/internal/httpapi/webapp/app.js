@@ -552,10 +552,12 @@ function dock(root) {
   root.querySelectorAll(':scope > .sub').forEach((s) => { if (!s.querySelector('button, input, h2')) s.remove(); });
   root.append(bar);
   const head = root.querySelector(':scope > .sel, :scope > .selhost > .sel');
-  if (head) dockActions(head, bar);
+  if (head && root === page) dockActions(head, bar);
 }
-// The actions on marked photos are in the bar too; what is marked and the X stay at the top.
+// On the pages with a bar the actions on marked photos are in it too; what is marked and the X stay at the top. In a box and
+// on a page with an arrow back the plus stays at the top.
 function dockActions(head, bar) {
+  if (!bar) return;
   bar.querySelector('.acts')?.remove();
   const acts = head?.querySelector('.acts');
   if (acts) bar.append(acts);
@@ -762,6 +764,8 @@ function frame(...kids) {
   closeOver(); closeLayer(); seen.disconnect();
   topBar = h('header', null, h('img', { src: 'web/logo.png', alt: 'PhotoPack' }), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))));
   page.replaceChildren(state.marked.size ? selectionBar() : topBar, account(), ...kids.filter(Boolean));
+  // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
+  if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
   page.querySelector(':scope > .bar').append(cameraButton());
 }
@@ -813,7 +817,7 @@ function heading(title) {
   new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fitHeading(el); } }).observe(el);
   return el;
 }
-const titleBar = (title, back, ...tools) => h('div.sub', null, h('div.tools', null, round('arrow_back', t('Back'), back), heading(title)), h('div.tools', null, tools, round('menu', t('Menu'), menuBox)));
+const titleBar = (title, back, ...tools) => h('div.sub.pagebar', null, h('div.tools', null, round('arrow_back', t('Back'), back), heading(title)), h('div.tools', null, tools));
 const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, round('menu', t('Menu'), menuBox)));
 
 // The row above the photos. The account stands alone at the far right and never moves.
@@ -1027,9 +1031,9 @@ function showMarks() {
   currentMain?.classList.toggle('marking', state.marked.size > 0);
   const host = overlay.querySelector('.selhost');
   const head = state.marked.size ? selectionBar() : null;
-  if (host) host.replaceChildren(...(head ? [head] : []));
-  else page.firstChild.replaceWith(head || topBar);
-  dockActions(head, (host ? host.parentElement : page).querySelector(':scope > .bar'));
+  if (host) return host.replaceChildren(...(head ? [head] : []));
+  page.firstChild.replaceWith(head || topBar);
+  dockActions(head, page.querySelector(':scope > .bar'));
 }
 
 // Marking by dragging, as in the app. A finger held on a photo marks it, and dragged on it marks everything from that photo
@@ -2285,7 +2289,7 @@ async function showPerson(who, editing) {
   };
   newestFace().catch(() => person.cover_face_id).then((id) => { picture.classList.remove('skel'); picture.replaceChildren(facePic(id)); });
   const tools = [person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null,
-    btn(t('Edit'), async () => { await save(); await showPerson(person, !editing); }, !editing), checks, round('menu', t('Menu'), menuBox)];
+    btn(t('Edit'), async () => { await save(); await showPerson(person, !editing); }, !editing), checks];
   const title = person.name || t('Unnamed');
   if (!editing) return showSet(title, data.items, person.back || showPeople, lead, ...tools);
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');

@@ -179,9 +179,8 @@ internal fun PersonPage(
         }
     }
 
-    // The left column and the camera of the start page, over the page.
+    // What the shell gives a page: the marking of photos and the plus for them.
     val buttonsBelow = LocalPageButtons.current
-    val under = rememberHazeState()
     val room = buttonsBelow?.height ?: 0.dp
     val selection = buttonsBelow?.selection ?: Selection()
     val mark: (Selection) -> Unit = { buttonsBelow?.mark?.invoke(it, photoState.photos) }
@@ -203,8 +202,9 @@ internal fun PersonPage(
     val large = selected.takeIf { editing && !showGroups }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().veiled(large != null)) {
-            Box(Modifier.fillMaxSize().hazeSource(under)) {
-            ScreenFrame(title = Res.string.menu_people, name = name, onBack = { if (selection.isSelecting) unmark() else if (editing) close() else onBack() }, action = buttons) {
+            // The plus stands at the top while photos are marked.
+            val top = if (selection.isSelecting) buttonsBelow?.plus else buttons
+            ScreenFrame(title = Res.string.menu_people, name = name, onBack = { if (selection.isSelecting) unmark() else if (editing) close() else onBack() }, action = top) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
@@ -261,23 +261,20 @@ internal fun PersonPage(
                     }
                 }
             }
-            }
-            // Not over the groups, which fill the page from the left.
-            if (!showGroups) buttonsBelow?.let { it.draw(this, under) }
         }
         large?.let { LargeFace(it, name, faces, faceState.busy, faceList) { selected = null } }
     }
 }
 
-/** The left column and the camera as the page of a person shows them; [height] is the room they take at the bottom. */
+/** What the shell gives the page of a person; [height] is the room that is kept free at the bottom. */
 internal class PageButtons(
     val height: Dp,
-    /** The marked photos of the page; the plus of the column acts on them. */
+    /** The marked photos of the page; the plus acts on them. */
     val selection: Selection,
     /** Grows when photos have been changed, so that the page reads them again. */
     val revision: Int,
     val mark: (Selection, List<Photo>) -> Unit,
-    val draw: @Composable BoxScope.(HazeState) -> Unit,
+    val plus: @Composable () -> Unit,
 )
 
 internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }

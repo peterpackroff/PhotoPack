@@ -279,6 +279,9 @@ internal fun SortMenu(
     teamAlbums: List<TeamAlbum> = emptyList(),
     /** The "Persons" of the filter. */
     persons: (@Composable () -> Unit)? = null,
+    /** How the folders of an open album are ordered, at the bottom of its box; null where there is nothing to order. */
+    order: AlbumOrder? = null,
+    onOrder: (AlbumSort) -> Unit = {},
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var options by remember { mutableStateOf(false) }
@@ -353,6 +356,13 @@ internal fun SortMenu(
                     ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), filter = view.filter == it) { show(it) } }
                 }
                 persons?.invoke()
+            }
+            if (order != null) {
+                BoxDivider()
+                Column(Modifier.fillMaxWidth()) {
+                    ArrowRow(stringResource(Res.string.sort_date), order.ascending.takeIf { order.by == AlbumSort.Date }) { onOrder(AlbumSort.Date) }
+                    ArrowRow(stringResource(Res.string.sort_name), order.ascending.takeIf { order.by == AlbumSort.Name }) { onOrder(AlbumSort.Name) }
+                }
             }
             if (part != SortPart.Filter) {
                 BoxDivider()

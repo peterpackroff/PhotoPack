@@ -298,10 +298,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         state.photos.filter { it.folderId in shared }
     }
     val albumsState by albums.state.collectAsState()
-    // The plus of an open album: its buttons beside it, and where the plus is, so that they can be put there.
+    // The box of the plus of an open album.
     var uploadOpen by remember { mutableStateOf(false) }
-    var plusAt by remember { mutableStateOf(Offset.Zero) }
-    var shellAt by remember { mutableStateOf(Offset.Zero) }
     var uploadTo by remember { mutableStateOf<FooterItem.Pinned?>(null) }
     val openPicker = rememberPhotoPicker { picked ->
         uploadTo?.let { target ->
@@ -411,23 +409,22 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     // The search and the filter of Albums, each a box.
     var albumSearchOpen by remember { mutableStateOf(false) }
     var albumFilterOpen by remember { mutableStateOf(false) }
-    var albumSortOpen by remember { mutableStateOf(false) }
-    var albumSortAt by remember { mutableStateOf(Rect.Zero) }
     var albumText by remember { mutableStateOf("") }
     var albumKind by remember { mutableStateOf<SearchKind?>(null) }
     val closeAlbumSearch = {
         albumSearchOpen = false
         albumFilterOpen = false
-        albumSortOpen = false
         albumText = ""
     }
-    val albumBoxOpen = albumSearchOpen || albumFilterOpen || albumSortOpen
+    val albumBoxOpen = albumSearchOpen || albumFilterOpen
     // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
     val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || albumViewOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice || tappedPlace != null
     val sharedAlbum = openShared?.let { place -> albumsState.team.albums.firstOrNull { it.group == place.group } }
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null || openShared != null) albumsState.photos else state.photos
-    val footerHeight = (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
+    // A page with an arrow back covers the left column and the camera (the owner, 2026-12-30).
+    val onPage = tab == FooterTool.Albums && (openAlbum != null || sharedAlbum != null)
+    val footerHeight = if (onPage) BottomPadding else (CircleSize + 12.dp) * (footer.items.size + 2) + BottomPadding * 2
 
     // What a shortcut opens, from the left column or from the search of Albums.
     fun openShortcut(item: FooterItem) {
@@ -443,15 +440,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
 
     // The column and the ground round it take every touch, so none gets through to the photos below. The plus is the
-    // top one: a new album on Albums, and what can be done with the marked photos.
+    // top one: a new album on Albums, and what can be done with the marked photos. A page has its plus at the top.
     val plus = when {
         editing -> null
         selection.isSelecting && tab != FooterTool.Shared -> Res.string.plus to PlusBox.Actions
-        // A shared album has its own "New folder" at the top.
-        tab == FooterTool.Albums && openShared != null -> null
-        tab == FooterTool.Albums && openAlbum == null -> Res.string.album_new to PlusBox.NewAlbum
-        // In an open album the plus offers Upload, when it may be written to, and Share beside it.
-        tab == FooterTool.Albums -> Res.string.plus to null
+        tab == FooterTool.Albums && openAlbum == null && openShared == null -> Res.string.album_new to PlusBox.NewAlbum
         else -> null
     }
     // A pinned album shows the first photo it has now: photos get new ids when they are moved.
@@ -473,7 +466,23 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     val barHeight = statusTop + TopButtonSize + EdgePadding
     // Over the home indicator of an iPhone as the iPhone's own buttons are, but above the navigation buttons of Android.
     val underButtons = WindowInsets.tappableElement.only(WindowInsetsSides.Bottom)
-    Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream).onGloballyPositioned { shellAt = it.boundsInRoot().topLeft }) {
+    // The plus at the top of a page: what can be done with the marked photos, or else the plus of the open album.
+    val pagePlus: @Composable () -> Unit = {
+        CircleButton(
+            Symbols.Add,
+            stringResource(Res.string.plus),
+            onClick = {
+                menuState = menuState.dismissed()
+                if (selection.isSelecting) {
+                    actionIds = selection.ids
+                    plusBox = PlusBox.Actions
+                } else {
+                    uploadOpen = true
+                }
+            },
+        )
+    }
+    Box(Modifier.fillMaxSize().background(PhotoPackColors.Cream)) {
         // Everything behind a box is blurred while it is open.
         val back = openAlbum?.takeIf { tab == FooterTool.Albums }
         if (back != null) SystemBack { closeAlbum(back) }
@@ -597,13 +606,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     ) {
                         CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = { closeAlbum(album) })
                         PageTitle(albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }?.title ?: album.title, Modifier.weight(1f))
-                        // Only an album with folders in it has something to order.
-                        if (inside.isNotEmpty()) {
-                            SortButton(albumSortOpen) {
-                                albumSortAt = it
-                                albumSortOpen = true
-                            }
-                        }
+                        pagePlus()
                         AlbumViewButton(albumViewOpen, albumView) { albumViewOpen = true }
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
@@ -635,7 +638,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         statusTop = statusTop,
                         barHeight = barHeight,
                         bottomPadding = footerHeight,
-                        modeButton = { AlbumViewButton(albumViewOpen, albumView) { albumViewOpen = true } },
+                        modeButton = {
+                            if (selection.isSelecting) pagePlus()
+                            AlbumViewButton(albumViewOpen, albumView) { albumViewOpen = true }
+                        },
                     )
                 } else if (tab == FooterTool.Albums) {
                     // The filter and the search stand at the top, as over the photos, and what went wrong right under them.
@@ -735,16 +741,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         color = PhotoPackColors.Brown,
                         textAlign = TextAlign.End,
                         modifier = Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }
-                            .windowInsetsPadding(underButtons).padding(end = BottomPadding, bottom = BottomPadding + CircleSize + EdgePadding).widthIn(max = 260.dp),
+                            .windowInsetsPadding(underButtons)
+                            .padding(end = BottomPadding, bottom = if (onPage) BottomPadding else BottomPadding + CircleSize + EdgePadding)
+                            .widthIn(max = 260.dp),
                     )
                 }
-                CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
+                if (!onPage) {
+                    CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
+                }
             }
         }
 
-        // The left column; on the page of a person [leave] closes that page before a button does its work.
-        // On that page the plus stands only while photos are marked.
-        val column: @Composable (Modifier, HazeState, (() -> Unit)?) -> Unit = { place, under, leave ->
+        // The left column.
+        val column: @Composable (Modifier, HazeState) -> Unit = { place, under ->
             BoxWithConstraints(
                 place
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -752,8 +761,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 contentAlignment = Alignment.BottomStart,
             ) {
                 // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
-                val columnPlus = if (leave == null) plus else if (selection.isSelecting) Res.string.plus to PlusBox.Actions else null
-                val places = 1 + (if (columnPlus != null) 1 else 0) +
+                val places = 1 + (if (plus != null) 1 else 0) +
                     if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
                 val shrunk = ((maxHeight - BottomPadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
                 val size = CircleSize * shrunk
@@ -765,20 +773,15 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     CompositionLocalProvider(LocalGlass provides under) {
-                    columnPlus?.let { (label, box) ->
+                    plus?.let { (label, box) ->
                         CircleButton(
                             Symbols.Add,
                             stringResource(label),
                             onClick = {
                                 menuState = menuState.dismissed()
-                                if (box == null) {
-                                    uploadOpen = true
-                                } else {
-                                    actionIds = selection.ids
-                                    plusBox = box
-                                }
+                                actionIds = selection.ids
+                                plusBox = box
                             },
-                            modifier = Modifier.onGloballyPositioned { plusAt = it.boundsInRoot().topLeft },
                             size = size,
                             iconSize = IconSize * shrunk,
                         )
@@ -799,7 +802,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         reach = reach,
                         thumbnails = thumbnails,
                         selected = { item ->
-                            leave == null && when (item) {
+                            when (item) {
                                 is FooterItem.Tool -> item.tool == tab && openAlbum == null
                                 is FooterItem.Pinned -> item.key == openAlbum?.key
                                 is FooterItem.Found -> false
@@ -807,13 +810,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         },
                         onClick = { item ->
                             menuState = menuState.dismissed()
-                            leave?.invoke()
                             openShortcut(item)
                         },
                         onHold = {
                             menuState = menuState.dismissed()
-                            // The buttons are changed on the start page.
-                            leave?.invoke()
                             selection = Selection()
                             editing = true
                         },
@@ -824,7 +824,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 }
             }
         }
-        column(Modifier.fillMaxSize().veiled(overShell), glass, null)
+        if (!onPage) column(Modifier.fillMaxSize().veiled(overShell), glass)
 
         DraggedButton(drag, thumbnails)
 
@@ -860,19 +860,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 }
             }
         }
-        if (albumSortOpen) {
-            ArrowSortBox(
-                albumSortAt,
-                listOf(stringResource(Res.string.sort_date), stringResource(Res.string.sort_name)),
-                chosen = if (albumSort.by == AlbumSort.Date) 0 else 1,
-                ascending = albumSort.ascending,
-                onChoose = {
-                    sortAlbums(if (it == 0) AlbumSort.Date else AlbumSort.Name)
-                    albumSortOpen = false
-                },
-                onDismiss = { albumSortOpen = false },
-            )
-        }
         if (albumFilterOpen) {
             FilterBox(
                 albumKind,
@@ -897,39 +884,22 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
         }
 
-        // The plus of an open album: an invisible layer over everything, the plus included, so that any touch outside its
-        // buttons only closes it.
+        // The plus of an open album with nothing marked: the same box as the plus of the marked photos.
         val uploadAlbum = openAlbum
         if (uploadOpen && uploadAlbum != null) {
-            Box(
-                Modifier.fillMaxSize().clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { uploadOpen = false },
-                ),
-            )
+            SystemBack { uploadOpen = false }
             val noPhotos = stringResource(Res.string.team_album_no_photos)
-            Column(
-                Modifier
-                    .offset { IntOffset((plusAt.x - shellAt.x + (CircleSize + 12.dp).toPx()).roundToInt(), (plusAt.y - shellAt.y).roundToInt()) }
-                    .width(ButtonWidth),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable }) {
-                    PillButton(
-                        Res.string.album_upload,
-                        onClick = {
+            BoxOverlay({ uploadOpen = false }, cross = false) {
+                Stack(Modifier.rowPart().fillMaxWidth()) {
+                    if (albumsState.albums.none { "${it.folderId}/${it.path}" == albumsState.open && !it.writable }) {
+                        MenuRow(stringResource(Res.string.album_upload)) {
                             uploadOpen = false
                             uploadTo = uploadAlbum
                             openPicker()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                // Shares the whole album; marked photos are shared from the plus box.
-                PillButton(
-                    Res.string.action_share,
-                    onClick = {
+                        }
+                    }
+                    // Shares the whole album; marked photos are shared from the plus box.
+                    MenuRow(stringResource(Res.string.action_share), icon = Symbols.Share) {
                         uploadOpen = false
                         if (albumsState.photos.isEmpty()) {
                             actionMessage = noPhotos
@@ -938,9 +908,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             sharing = albumsState.photos.map { it.id }.toSet()
                             route = Route.Sharing
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                    }
+                }
             }
         }
 
@@ -1062,6 +1031,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     }
                 },
                 views = { ViewIcons(albumView.mode) { albumView = albumView.copy(mode = it) } },
+                // Only an album with folders in it has something to order.
+                order = albumSort.takeIf { openAlbum?.let { albumsState.albums.inside(it.folderId, it.path).isNotEmpty() } == true },
+                onOrder = {
+                    sortAlbums(it)
+                    albumViewOpen = false
+                },
             )
         }
 
@@ -1139,24 +1114,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
         }
 
-        // The page of a person has the left column and the camera of the start page (the owner, 2026-12-29).
-        val leavePage = {
-            routeRun++
-            route = null
-            foundPerson = null
-            foundPhotos = null
-            foundList = null
-            tappedPlace = null
-            searchOpen = false
-            selection = Selection()
-        }
-        val pageButtons = PageButtons(footerHeight, selection, revision, mark = { next, photos ->
+        // The page of a person covers the left column and the camera; its plus stands at the top.
+        val pageButtons = PageButtons(BottomPadding, selection, revision, mark = { next, photos ->
             selection = next
             pagePhotos = photos
-        }) { under ->
-            column(Modifier.fillMaxSize(), under, leavePage)
-            CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
-        }
+        }, plus = pagePlus)
 
         // What was opened from the search covers the app.
         Box(Modifier.fillMaxSize().veiled(overAll)) {
