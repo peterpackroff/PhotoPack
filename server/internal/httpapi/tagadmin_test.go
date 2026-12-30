@@ -25,7 +25,8 @@ func postAs(h http.Handler, path, user, body string) *httptest.ResponseRecorder 
 // settled waits until no change of tags is running.
 func settled(t *testing.T, h http.Handler) (tags []tagJSON, runs []store.TagRun) {
 	t.Helper()
-	for range 200 {
+	// Long enough for a busy computer; it is over as soon as the run is.
+	for end := time.Now().Add(time.Minute); time.Now().Before(end); {
 		rec := get(h, "/api/v1/admin/tags", "admin")
 		var out struct {
 			Tags []tagJSON      `json:"tags"`
