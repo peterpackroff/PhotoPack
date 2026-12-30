@@ -46,7 +46,8 @@
     <string name="geotags_changed_many">Le lieu de %1$s photos a été modifié.</string>
     <string name="geotags_not_changed">%1$s photos n’ont pas pu être modifiées. Vous n’avez peut-être pas le droit de les modifier.</string>
     <string name="geotags_loading_photos">Chargement des photos…</string>
-    <string name="geotags_all_time">Toute période</string>
+    <string name="geotags_dates">Date de début – Date de fin</string>
+    <string name="geotags_clear_dates">Supprimer les dates</string>
     <string name="geotags_ok">OK</string>
     <string name="geotags_search_city">Rechercher une ville</string>
     <string name="geotags_no_city">Aucune ville trouvée.</string>

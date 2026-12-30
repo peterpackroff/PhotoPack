@@ -14,6 +14,7 @@ import (
 	"io"
 	"math"
 
+	"github.com/gen2brain/h265/heic"
 	xdraw "golang.org/x/image/draw"
 	_ "golang.org/x/image/tiff" // register the decoders that image.Decode needs
 	_ "golang.org/x/image/webp" // register the decoders that image.Decode needs
@@ -36,7 +37,7 @@ type Options struct {
 }
 
 var (
-	// ErrUnsupported means the file is not a picture format this package can read (HEIC and RAW for example).
+	// ErrUnsupported means the file is not a picture format this package can read (RAW for example).
 	ErrUnsupported = errors.New("unsupported picture format")
 	// ErrBroken means the file could not be decoded, or is too big to decode safely.
 	ErrBroken = errors.New("the picture could not be decoded")
@@ -66,7 +67,7 @@ func RenderAll(src io.ReadSeeker, orientation int, opts []Options) ([][]byte, er
 			return nil, fmt.Errorf("thumb: size %d is out of range", o.Size)
 		}
 	}
-	cfg, _, err := image.DecodeConfig(src)
+	cfg, format, err := image.DecodeConfig(src)
 	if err != nil {
 		return nil, classify(err)
 	}
@@ -76,9 +77,19 @@ func RenderAll(src io.ReadSeeker, orientation int, opts []Options) ([][]byte, er
 	if _, err := src.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	release := Reserve(int64(cfg.Width) * int64(cfg.Height))
+	pixels := int64(cfg.Width) * int64(cfg.Height)
+	if format == "heic" {
+		pixels *= 2 // turning it holds two pictures at a time
+	}
+	release := Reserve(pixels)
 	defer release()
-	img, _, err := image.Decode(src)
+	var img image.Image
+	if format == "heic" {
+		// The file says itself how it is turned, and the decoder does it: orientation is only what comes on top of that.
+		img, err = heic.Decode(src, heic.Options{AutoRotate: true, Threads: 2})
+	} else {
+		img, _, err = image.Decode(src)
+	}
 	if err != nil {
 		return nil, classify(err)
 	}
