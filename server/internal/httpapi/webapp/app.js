@@ -3211,9 +3211,7 @@ function notifyTree(changed) {
       draw();
       await save();
     };
-    const el = row('folder', name, under.length ? unfold : choose, above || chosen.has(k), under.length > 0 && (isOpen ? 'open' : 'fold'));
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { el.firstChild.onclick = act(choose); }
+    const el = folderLine(name, depth, above || chosen.has(k), choose, isOpen, under.length ? unfold : null);
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1)) : [])];
   };
   const draw = () => rows.replaceChildren(...lib.folders.flatMap((f) => line(f.id, '', f.name, 0)));
@@ -3326,6 +3324,15 @@ function datedName(format, iso, name) {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) + ' ' + date + name.slice(dot) : name + ' ' + date;
 }
+// One folder in a list to choose from: a tap anywhere on the line runs "run", and only the arrow unfolds. "unfold" is
+// null for a folder with nothing in it.
+function folderLine(name, depth, on, run, isOpen, unfold) {
+  const line = row('folder', name, run, on);
+  line.children[0].style.marginLeft = depth * 34 + 'px';
+  if (!unfold) return line;
+  const label = t(isOpen ? 'Fold' : 'Unfold');
+  return h('div.folderline', { onclick: act(run) }, line, h('button.fold', { title: label, ariaLabel: label, onclick: act(unfold) }, foldArrow(isOpen)));
+}
 // The folder that new photos go to, however deep: closed it shows the chosen one, a tap unfolds the folders below, and
 // the arrow of a folder unfolds what is in it. The choice is written into "saved".
 // The user's own PhotoPack folder is where new photos go until another is chosen.
@@ -3345,10 +3352,8 @@ function folderTree(saved, changed) {
     const key = id + '/' + path, under = inside(id, path), isOpen = open.has(key);
     const unfold = () => { if (isOpen) open.delete(key); else open.add(key); draw(); };
     const choose = () => { saved.folder = id; saved.path = path; changed(); draw(); };
-    // The whole line unfolds a folder with folders in it, and then the mark chooses it.
-    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0 && (isOpen ? 'open' : 'fold'));
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { if (may) el.firstChild.onclick = act(choose); }
+    // A folder that may not be chosen unfolds by a tap on the line.
+    const el = folderLine(name, depth, saved.folder === id && saved.path === path, may ? choose : unfold, isOpen, under.length ? unfold : null);
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
   };
   const draw = () => rows.replaceChildren(...folders.flatMap((f) => line(f.id, '', f.name, 0, true)));
@@ -3721,10 +3726,7 @@ async function chooseFolder(next) {
     const isOpen = open.has(place.path);
     const unfold = async () => { if (isOpen) open.delete(place.path); else { if (!under.has(place.path)) await load(place.path); open.add(place.path); } draw(); };
     const choose = () => { chosen = place.path; problem.textContent = ''; draw(); };
-    // As in the list of upload folders: the line unfolds, and the mark chooses.
-    const el = row('folder', !depth && place.name === 'home' ? t('Home') : place.name, unfold, chosen === place.path, isOpen ? 'open' : 'fold');
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    el.firstChild.onclick = act(choose);
+    const el = folderLine(!depth && place.name === 'home' ? t('Home') : place.name, depth, chosen === place.path, choose, isOpen, unfold);
     return [el, ...(isOpen ? under.get(place.path).flatMap((p) => line(p, depth + 1)) : [])];
   };
   const draw = () => {

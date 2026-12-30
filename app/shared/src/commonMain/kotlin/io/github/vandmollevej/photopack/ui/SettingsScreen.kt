@@ -202,7 +202,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
                 syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
                 FolderChoice(library.folders, albums.albums, chosen, sync::choose)
-                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
+                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, chosen, sync::choose)
                 NetworkChoice(chosen, sync::choose)
             }
             // Only when the administrator has set a limit.
