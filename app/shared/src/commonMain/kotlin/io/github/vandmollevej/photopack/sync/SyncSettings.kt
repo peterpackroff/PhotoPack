@@ -67,6 +67,12 @@ data class SyncSettings(
     val setupStep: Int = 0,
     /** The thumbnails under an opened photo are all alike and cut; without this each has the shape of its picture. */
     val stripCropped: Boolean = false,
+    /** What stands above an opened photo about where it was taken. */
+    val placeShown: PlaceShown = PlaceShown.Town,
+    /** How every map with streets is drawn. */
+    val mapStyle: MapStyle = MapStyle.Simple,
+    /** On the map of a photo the photos near it lie in a strip at the bottom; without this in squares under the map. */
+    val mapStrip: Boolean = false,
 ) {
     val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxVideos > 0 || maxGigabytes > 0
 
@@ -113,6 +119,9 @@ data class SyncSettings(
             put("setupSeen", setupSeen)
             put("setupStep", setupStep)
             put("stripCropped", stripCropped)
+            put("placeShown", placeShown.name)
+            put("mapStyle", mapStyle.name)
+            put("mapStrip", mapStrip)
         }
         store.write(KEY, json.toString())
     }
@@ -166,10 +175,19 @@ data class SyncSettings(
                 setupSeen = flag("setupSeen", d.setupSeen),
                 setupStep = number("setupStep"),
                 stripCropped = flag("stripCropped", d.stripCropped),
+                placeShown = PlaceShown.entries.firstOrNull { it.name == (o["placeShown"] as? JsonPrimitive)?.content } ?: d.placeShown,
+                mapStyle = MapStyle.entries.firstOrNull { it.name == (o["mapStyle"] as? JsonPrimitive)?.content } ?: d.mapStyle,
+                mapStrip = flag("mapStrip", d.mapStrip),
             )
         }
     }
 }
+
+/** The town a photo was taken in, its street and town, or the whole address. Only the town is known without asking for the address. */
+enum class PlaceShown { Town, Street, Full }
+
+/** Water and roads only; with the names of the streets and the houses; or with a line round every house too. */
+enum class MapStyle { Simple, Streets, Houses }
 
 /** A name with the date: the date before the name, the date and the time before it, or the date after it. */
 enum class NameFormat {

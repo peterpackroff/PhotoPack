@@ -102,8 +102,12 @@ func (s *Server) hasNewTag(r *http.Request, u access.User, tags []string) (bool,
 	if err != nil {
 		return false, err
 	}
+	made, err := s.deps.Store.TagsMade(r.Context())
+	if err != nil {
+		return false, err
+	}
 	for _, t := range tags {
-		found := false
+		found := slices.ContainsFunc(made, func(m string) bool { return strings.EqualFold(m, t) })
 		for _, k := range known {
 			found = found || strings.EqualFold(k.Name, t)
 		}

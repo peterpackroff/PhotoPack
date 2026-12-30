@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS tag_icons(tag TEXT PRIMARY KEY, icon TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tag_category(tag TEXT PRIMARY KEY, category TEXT NOT NULL);
 -- When a tag was made in PhotoPack, by the tag in lower case. It is only used to sort by.
 CREATE TABLE IF NOT EXISTS tag_created(tag TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
+-- A tag made on the page of all tags, before any photo has it: the tag in lower case, and its name as it was written.
+CREATE TABLE IF NOT EXISTS tag_made(tag TEXT PRIMARY KEY, name TEXT NOT NULL);
+-- Where a tag of the category Places is: a circle on the map, by the tag in lower case.
+CREATE TABLE IF NOT EXISTS tag_place(tag TEXT PRIMARY KEY, lat REAL NOT NULL, lon REAL NOT NULL, radius REAL NOT NULL, address TEXT NOT NULL DEFAULT '');
 `
 
 // migrateTags makes the table of tags and adds the column that says that a file has been read for them. The scanner

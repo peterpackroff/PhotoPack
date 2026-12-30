@@ -47,6 +47,15 @@ class PeopleApiTest {
     }
 
     @Test
+    fun theChoicesAboutPeopleAndTheTotalAreNumbersAndTruthsNotText() = runTest {
+        val api = api(body = """{"min_photos":5,"front_only":false}""")
+        assertEquals(5, assertIs<PeopleResult.Ok<Int>>(api.minPhotos()).value)
+        assertFalse(assertIs<PeopleResult.Ok<Boolean>>(api.frontOnly()).value)
+        val page = api(body = """{"items":[],"next_cursor":null,"total":42}""").people(cursor = null)
+        assertEquals(42, assertIs<PeopleResult.Ok<PeoplePage>>(page).value.total)
+    }
+
+    @Test
     fun theFiltersOfAPersonPointAtThePhotos() = runTest {
         var request: HttpRequestData? = null
         val api = api(

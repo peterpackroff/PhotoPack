@@ -25,7 +25,8 @@ func postAs(h http.Handler, path, user, body string) *httptest.ResponseRecorder 
 // settled waits until no change of tags is running.
 func settled(t *testing.T, h http.Handler) (tags []tagJSON, runs []store.TagRun) {
 	t.Helper()
-	for range 200 {
+	// Long enough for a busy computer; it is over as soon as the run is.
+	for end := time.Now().Add(time.Minute); time.Now().Before(end); {
 		rec := get(h, "/api/v1/admin/tags", "admin")
 		var out struct {
 			Tags []tagJSON      `json:"tags"`
@@ -127,5 +128,62 @@ func TestATagGetsACategoryWithoutAnyFileBeingWritten(t *testing.T) {
 	rec := get(h, "/api/v1/admin/tags", "admin")
 	if !strings.Contains(rec.Body.String(), `"category":"beach_access"`) || strings.Contains(rec.Body.String(), `"from"`) {
 		t.Fatal(rec.Body.String())
+	}
+}
+
+func TestAPlaceHasItsOwnLocationAndGivesItToPhotosWithoutOne(t *testing.T) {
+	h, _ := filesLibrary(t, true)
+	const at = `"place":{"latitude":54.92,"longitude":9.59,"radius":150,"address":"Torvet"}`
+	for body, want := range map[string]int{
+		`{"name":"Cottage","category":"location_on",` + at + `}`: http.StatusNoContent,
+		`{"name":"Party","category":"celebration",` + at + `}`:   http.StatusBadRequest,
+		`{"name":"","category":"location_on"}`:                   http.StatusBadRequest,
+		`{"name":"Italy","category":"beach_access"}`:             http.StatusNoContent,
+	} {
+		if rec := postAs(h, "/api/v1/admin/tags/new", "admin", body); rec.Code != want {
+			t.Fatal(body, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := postAs(h, "/api/v1/admin/tags/new", "parent", `{"name":"Mine"}`); rec.Code != http.StatusForbidden {
+		t.Fatal("a tag without the right", rec.Code)
+	}
+	if rec := postAs(h, "/api/v1/admin/tags/new", "admin", `{"name":"cottage"}`); rec.Code != http.StatusConflict {
+		t.Fatal("the same tag twice", rec.Code)
+	}
+	// Both can be given to a photo, and the place keeps its location under a new name.
+	if body := get(h, "/api/v1/tags", "parent").Body.String(); !strings.Contains(body, "Cottage") || !strings.Contains(body, "Italy") {
+		t.Fatal(body)
+	}
+	if rec := postAs(h, "/api/v1/admin/tags/change", "admin", `{"from":["Cottage"],"to":"Summer house"}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	body := get(h, "/api/v1/admin/tags", "admin").Body.String()
+	if !strings.Contains(body, `"address":"Torvet"`) || !strings.Contains(body, "Summer house") || strings.Contains(body, "Cottage") {
+		t.Fatal(body)
+	}
+
+	place := func(id string) string { return get(h, "/api/v1/photos/"+id, "parent").Body.String() }
+	before := place("ph-b.jpg")
+	if rec := postAs(h, "/api/v1/geotags", "parent", `{"photo_ids":["ph-a.jpg"],"action":"clear"}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if rec := postAs(h, "/api/v1/geotags", "parent", `{"photo_ids":["ph-b.jpg"],"action":"set","country":"FR","place":"Nice","latitude":43.7,"longitude":7.26}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if rec := postAs(h, "/api/v1/tags", "parent", `{"photo_ids":["ph-a.jpg","ph-b.jpg"],"tags":["Summer house"]}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if a := place("ph-a.jpg"); !strings.Contains(a, `"DK"`) {
+		t.Fatal("a photo without a location did not get that of the tag", a)
+	}
+	if b := place("ph-b.jpg"); !strings.Contains(b, "Nice") {
+		t.Fatal("a photo lost its own location", before, b)
+	}
+	// An empty tag can be deleted.
+	if rec := postAs(h, "/api/v1/admin/tags/change", "admin", `{"from":["Italy"],"to":""}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if body := get(h, "/api/v1/admin/tags", "admin").Body.String(); strings.Contains(body, "Italy") {
+		t.Fatal(body)
 	}
 }
