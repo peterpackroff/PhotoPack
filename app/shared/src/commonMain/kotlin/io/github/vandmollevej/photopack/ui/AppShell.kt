@@ -246,6 +246,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var foundList by remember { mutableStateOf<Pair<String, List<Photo>>?>(null) }
     // The place that was tapped above a picture.
     var tappedPlace by remember { mutableStateOf<String?>(null) }
+    var mapped by remember { mutableStateOf<Photo?>(null) }
     LaunchedEffect(viewing) {
         val id = viewing?.id ?: return@LaunchedEffect
         viewedIds = (listOf(id) + (viewedIds - id)).take(30)
@@ -433,7 +434,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val albumBoxOpen = albumSearchOpen || albumFilterOpen
     // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || albumViewOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice || tappedPlace != null
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || albumViewOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice || tappedPlace != null || mapped != null
     val sharedAlbum = openShared?.let { place -> albumsState.team.albums.firstOrNull { it.group == place.group } }
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null || openShared != null) albumsState.photos else state.photos
@@ -1138,7 +1139,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         val pageButtons = PageButtons(BottomPadding, selection, revision, mark = { next, photos ->
             selection = next
             pagePhotos = photos
-        }, plus = pagePlus)
+        }, plus = pagePlus, teamAlbums = albumsState.team.albums)
 
         // What was opened from the search covers the app.
         Box(Modifier.fillMaxSize().veiled(overAll)) {
@@ -1176,6 +1177,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 revision++
                 albums.reread()
             }
+        }
+        mapped?.let { photo ->
+            PhotoPlaceBox(
+                services,
+                photo,
+                onOpen = { viewing = it },
+                onClose = { mapped = null },
+                onChange = { ids, address, position ->
+                    mapped = null
+                    actionIds = ids.toSet()
+                    act { setPlace(services.api, it, address, position) }
+                },
+            )
         }
         // Fetches the chosen files and puts them in the gallery of the phone.
         fun fetchAll(photos: List<Photo>, videos: Boolean, convert: Boolean) {
@@ -1282,9 +1296,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         onConvert = if (convertsHeic) ({ convert(listOf(it)) }) else null,
                         onTakeBack = { open(it, PlusBox.TakeBack) },
                         placeOf = { it.place },
-                        onPlace = {
+                        onPlace = { photo, name ->
                             viewing = null
-                            tappedPlace = it
+                            // Without a position there is nothing to show on a map, only the photos of that name.
+                            if (photo.position() != null) mapped = photo else tappedPlace = name
                         },
                         onAlbum = { open(it, PlusBox.PickAlbum) },
                         onLocation = { open(it, PlusBox.Location) },
@@ -1449,12 +1464,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             )
             PlusBox.Location -> LocationBox(services.api, onDismiss = { plusBox = null }, onChoose = { address, position ->
                 act { ids ->
-                    // A place name is at most 100 characters; the server finds the country of the position itself.
-                    val name = address.text.take(100).trim()
-                    when (val result = services.api.changePlaces(ids, PlaceAction.Set, address.country, name, position)) {
-                        is ApiResult.Ok -> ApiResult.Ok(ActionResult(result.value.changed, result.value.failed.size))
-                        is ApiResult.Failed -> result
-                    }
+                    setPlace(services.api, ids, address, position)
                 }
             })
             PlusBox.Tags -> TagBox(
@@ -1647,7 +1657,7 @@ private fun AlbumViewButton(open: Boolean, view: LibraryView, onClick: () -> Uni
 
 /** The views as icons side by side, the chosen one with a brown ring (requirement R71; the owner, 2026-12-30). */
 @Composable
-private fun ViewIcons(mode: ViewMode, onChoose: (ViewMode) -> Unit) {
+internal fun ViewIcons(mode: ViewMode, onChoose: (ViewMode) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         ViewMode.entries.forEach { each ->
             val icon = when (each) {

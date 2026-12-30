@@ -41,6 +41,7 @@ internal class FakeSource : PeopleSource {
     var statusReply: () -> PeopleResult<PeopleStatus> = { PeopleResult.Ok(statusOf()) }
     var peopleReply: (String?) -> PeopleResult<PeoplePage> = { PeopleResult.Ok(PeoplePage(emptyList(), null)) }
     var photosReply: (String, String?) -> PeopleResult<PhotoPage> = { _, _ -> PeopleResult.Ok(PhotoPage(emptyList(), null)) }
+    var filtersReply: (String) -> PeopleResult<PersonFilters> = { PeopleResult.Ok(PersonFilters()) }
     var facesReply: (String, String?) -> PeopleResult<FacePage> = { _, _ -> PeopleResult.Ok(FacePage(emptyList(), null)) }
     var nameReply: (String, String) -> PeopleResult<NameResult> = { id, _ -> PeopleResult.Ok(NameResult(id, null)) }
     var answerReply: () -> PeopleResult<Unit> = { PeopleResult.Ok(Unit) }
@@ -54,6 +55,8 @@ internal class FakeSource : PeopleSource {
     var gate: CompletableDeferred<Unit>? = null
 
     var groupList = mutableListOf<PeopleGroup>()
+
+    override suspend fun personFilters(personId: String): PeopleResult<PersonFilters> = filtersReply(personId)
 
     override suspend fun groups(): PeopleResult<List<PeopleGroup>> = PeopleResult.Ok(groupList.toList())
 

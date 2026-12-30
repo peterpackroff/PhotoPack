@@ -731,10 +731,23 @@ let narrowing = state, narrowed = () => render();
 // Every album starts with everything shown; the view and the order stay.
 const albumLook = { view: 'squares', sort: 'captured', oldestFirst: false, showScreenshots: true };
 const freshLook = () => Object.assign(albumLook, { filter: 'all', media: '', team: '', person: null, personIds: null });
-const lookFiltered = () => albumLook.filter !== 'all' || !!albumLook.media || !!albumLook.person;
+// The look of the open page: of the albums, or of the page of a person, which has more to choose from.
+let openLook = albumLook;
+const lookFiltered = () => openLook.filter !== 'all' || !!openLook.media || !!openLook.person || !!openLook.chosen && KINDS.some((k) => openLook.chosen[k].size);
+// What the photos of a person can be narrowed to. Everybody who is chosen must be in a photo; of the places, albums and
+// tags it is enough to have one of each.
+const KINDS = ['people', 'places', 'albums', 'tags'];
+const choiceName = (c) => (c.path ? folderTitle(c.path) : c.name || t('No place'));
+function chosenShow({ chosen, choices }, id) {
+  return KINDS.every((kind) => {
+    const picked = choices[kind].filter((c) => chosen[kind].has(c.id));
+    return !picked.length || (kind === 'people' ? picked.every((c) => c.photos.has(id)) : picked.some((c) => c.photos.has(id)));
+  });
+}
 function shown(all = lib.photos, s = state) {
   const list = all.filter((p) => {
     if (s.person && !s.personIds.has(p.id)) return false;
+    if (s.chosen && !chosenShow(s, p.id)) return false;
     if (!s.showScreenshots && p.screenshot && s.media !== 'screenshot') return false;
     if (s.media === 'screenshot' && !p.screenshot) return false;
     if (s.media && s.media !== 'screenshot' && p.media !== s.media) return false;
@@ -931,7 +944,13 @@ function showPlaceSet(title, items, back, ...tools) {
 function grid(main, list, view) {
   const dated = view === 'squares';
   const sections = [];
-  if (dated) {
+  if (list.places) {
+    // Under each chosen place, in place of the days; a long one is drawn in parts.
+    for (const place of list.places) {
+      const items = list.filter((p) => place.photos.has(p.id));
+      for (let i = 0; i < items.length; i += 120) sections.push({ title: i ? '' : choiceName(place), month: items[i].taken_at.slice(0, 7), items: items.slice(i, i + 120) });
+    }
+  } else if (dated) {
     for (const p of list) {
       const taken = (list.order || state.sort) === 'added' ? p.added_at : p.taken_at;
       const key = list.byMonth ? monthAndYear(taken.slice(0, 7)) : day(taken);
@@ -949,7 +968,7 @@ function grid(main, list, view) {
     let count = 0;
     while (next < sections.length && count < atLeast) {
       const s = sections[next++];
-      const box = h('section', null, s.title ? h(list.byMonth ? 'h4.ruled' : 'h4', null, list.byMonth ? h('span', null, s.title) : s.title) : null, rowsOf(s.items, view, list, main));
+      const box = h('section', null, s.title ? h(list.places ? 'h4.ruled.place' : list.byMonth ? 'h4.ruled' : 'h4', null, list.byMonth || list.places ? h('span', null, s.title) : s.title) : null, rowsOf(s.items, view, list, main));
       box.dataset.month = s.month;
       main.insertBefore(box, end);
       count += s.items.length;
@@ -1221,9 +1240,34 @@ async function choosePerson(person, look = state, after = render) {
   look.person = person ? person.id : null;
   closeLayer(); after();
 }
+// "Together with", Places, Albums and Tags on the page of a person: each opens to its choices, more than one can be
+// chosen, and the names of the chosen ones are blue (the owner, 2026-12-30). The box stays open while choosing.
+function personFilterRows(look) {
+  const kind = (key, icon, label) => {
+    const choices = look.choices[key], chosen = look.chosen[key];
+    if (!choices.length) return null;
+    if (chosen.size) look.unfolded.add(key);
+    const names = h('div', { hidden: !look.unfolded.has(key) }, choices.map((c) => h('button.r.pick' + (chosen.has(c.id) ? '.chosen' : ''), {
+      ariaPressed: String(chosen.has(c.id)),
+      onclick: () => {
+        const at = layer.lastChild.scrollTop;
+        if (!chosen.delete(c.id)) chosen.add(c.id);
+        state.marked.clear(); narrowed(); filterBox('album');
+        layer.lastChild.scrollTop = at;
+      },
+    }, h('b', null, filterTick(chosen.has(c.id))), key === 'people' ? h('span.ph', null, facePic(c.cover_face_id)) : null, h('span', null, choiceName(c)))));
+    const head = row(icon, label, () => {
+      names.hidden = !names.hidden; head.classList.toggle('open', !names.hidden);
+      if (names.hidden) look.unfolded.delete(key); else look.unfolded.add(key);
+    }, undefined, true);
+    head.classList.toggle('open', !names.hidden);
+    return h('div.persons', null, head, names);
+  };
+  return [kind('people', 'person', t('Together with')), kind('places', 'location_on', t('Places')), kind('albums', 'folder', t('Albums')), kind('tags', 'sell', t('Tags'))].filter(Boolean);
+}
 // The whole box, or only its order or only its filter, as the two buttons of the search have it.
 function filterBox(part) {
-  const inAlbum = part === 'album', look = inAlbum ? albumLook : state;
+  const inAlbum = part === 'album', look = inAlbum ? openLook : state;
   narrowing = look;
   narrowed = inAlbum ? () => redraw() : () => render();
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((p) => h('button' + (state.period === p ? '.on' : ''), { onclick: () => { state.period = p; closeLayer(); render(); } }, t(p))));
@@ -1243,13 +1287,15 @@ function filterBox(part) {
   const filters = [h('small.head', null, t('Filter:')),
     allItems(filter('', t('All Items'), 'all')), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
     filter('share', t('Shared by Me'), 'byme'), filterRow('group', t('Shared to shared album'), () => loadTeam().then(teamFilterBox), look.filter === 'team' && !look.media, true), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
-    filterRow('photo_library', t('Media Types'), mediaBox, !!look.media, true), personChoices(look.person, (p) => choosePerson(p, narrowing, narrowed))];
+    filterRow('photo_library', t('Media Types'), mediaBox, !!look.media, true),
+    ...(look.chosen ? personFilterRows(look) : [personChoices(look.person, (p) => choosePerson(p, narrowing, narrowed))])];
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
   const kind = (icon, label, value) => filterRow(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
   const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
   if (part === 'order') menu(order, h('hr'), view);
   else if (part === 'filter') menu(...kinds, ...filters);
+  else if (look.chosen) menu(views, order, h('hr'), ...filters);
   else if (inAlbum) menu(views, order, h('hr'), ...filters, h('hr'), view);
   else menu(seg, views, order, h('hr'), ...filters, h('hr'), view);
   layer.lastChild.classList.add('sorts');
@@ -1259,7 +1305,8 @@ function filterBox(part) {
 // blue meanwhile.
 const underFilter = () => hangUnder('Sort and filter');
 function hangUnder(label) {
-  const button = document.querySelector('.sub button[aria-label="' + t(label) + '"]'), box = layer.lastChild;
+  // The last one: a page over another has its own.
+  const button = [...document.querySelectorAll('.sub button[aria-label="' + t(label) + '"]')].pop(), box = layer.lastChild;
   if (!button || !button.offsetParent) return;
   const at = button.getBoundingClientRect(), wasOn = button.classList.contains('on');
   box.classList.add('wide');
@@ -1351,6 +1398,8 @@ async function searchBox() {
 function lookedAt(items) {
   const list = shown(items, items.look);
   list.order = items.look.sort;
+  const { chosen, choices } = items.look;
+  if (chosen?.places.size) list.places = choices.places.filter((c) => chosen.places.has(c.id));
   return list;
 }
 const lookButton = () => round('filter_list', t('Sort and filter'), () => filterBox('album'), lookFiltered());
@@ -1362,11 +1411,12 @@ function showSet(title, items, back, ...tools) {
   under = asPage ? null : under || { tab: state.tab, main: currentMain, list: currentList, redraw };
   const draw = () => {
     const main = h('main');
+    if (items.look) openLook = items.look;
     // An open album has the filter button, and shows what its box leaves.
     const list = items.look ? lookedAt(items) : items;
     currentMain = main; currentList = list;
     if (asPage) frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, ...(items.look ? [lookButton()] : [])), main);
-    else box(title, back, tools, main);
+    else box(title, back, [...tools, items.look ? lookButton() : null], main);
     if (lead) main.append(lead);
     if (!list.length) main.append(h('p', null, t('Nothing here yet')));
     else grid(main, list, items.look ? items.look.view : 'squares');
@@ -2085,17 +2135,10 @@ function symbols() {
 async function newPlace(kept) {
   const icons = await symbols();
   let draft = kept;
-  if (!draft) {
-    // The map begins where the most photos are.
-    const points = await api('GET', 'places/map').catch(() => []);
-    const most = points.reduce((m, p) => (!m || p.count > m.count ? p : m), null);
-    draft = { name: '', icon: '', picture: '', query: '', address: '', lat: most ? most.latitude : 56, lon: most ? most.longitude : 10.5, zoom: most ? 16 : 6, radius: 150 };
-  }
+  if (!draft) draft = { name: '', icon: '', picture: '', query: '', address: '', ...await mostPhotos() };
   state.tab = 'geotags';
   const name = field(t('Name, e.g. Home'), draft.name);
-  const { el: addressBar, input: address } = searchField(t('Search address'), null, false, draft.query);
-  const found = h('div.found');
-  const map = h('div.map.street', null, h('canvas'), h('button.knob', { title: t('Radius'), ariaLabel: t('Radius') }), h('span.metres'), h('div.over-map', null, addressBar, found));
+  const { map, start } = placeMap(draft);
   const save = saveBtn('place', async () => {
     const place = { name: draft.name.trim(), icon: draft.icon || 'image', latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address };
     // Only sent when there is one. The icon goes with it: an app from before shows that.
@@ -2119,17 +2162,7 @@ async function newPlace(kept) {
     circle(t('Gallery'), icons.icon('photo_library', 26), gallery));
   box(t('New place'), showPlaces, [save], h('div.fields', null, name), map, marks);
   ready();
-  const street = streetMap(map, draft);
-  // The address search is sent with Enter: the service does not allow a search for every letter.
-  address.oninput = () => { draft.query = address.value; };
-  address.onkeydown = act(async (e) => {
-    if (e.key !== 'Enter' || address.value.trim().length < 2) return;
-    const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
-    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
-      Object.assign(draft, { address: x.address, query: x.address, lat: x.latitude, lon: x.longitude, zoom: 17 });
-      address.value = x.address; found.replaceChildren(); street();
-    } }, x.address)) : [h('p', null, t('Nothing found.'))]));
-  });
+  start();
 }
 
 function pickIcon(current, chosen, back) {
@@ -2173,7 +2206,7 @@ function pickIcon(current, chosen, back) {
 }
 
 // The street map is drawn here from the vector tiles that PhotoPack fetches, in the four colours. The circle lies in the
-// middle: the map is moved under it, and the blue knob on its right side changes its size.
+// middle: the map is moved under it, and zooming changes its radius, which stands over it.
 const tileCache = new Map();
 const tileWaits = new Map();
 function readTile(buffer) {
@@ -2230,10 +2263,39 @@ function readTile(buffer) {
   }
   return layers;
 }
+// How far the circle of a place is from its middle to its edge on the screen, and the least zoom, where it is about 50 km.
+const CIRCLE = 90, CIRCLE_ZOOM = 8;
+// The zoom where the circle is so many metres.
+const zoomFor = (radius, lat) => Math.log2(40075016.686 * Math.cos(lat * Math.PI / 180) * CIRCLE / (256 * radius));
+// The street map with the circle and its radius, and the address search over it.
+function placeMap(draft) {
+  const { el: addressBar, input: address } = searchField(t('Search address'), null, false, draft.query);
+  const found = h('div.found');
+  const map = h('div.map.street', null, h('canvas'), h('span.radius'), h('div.over-map', null, addressBar, found));
+  // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.oninput = () => { draft.query = address.value; };
+  address.onkeydown = act(async (e) => {
+    if (e.key !== 'Enter' || address.value.trim().length < 2) return;
+    const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
+    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
+      Object.assign(draft, { address: x.address, query: x.address, lat: x.latitude, lon: x.longitude, zoom: zoomFor(150, x.latitude) });
+      if (draft.moved) draft.moved();
+      address.value = x.address; found.replaceChildren(); draw();
+    } }, x.address)) : [h('p', null, t('Nothing found.'))]));
+  });
+  let draw = () => {};
+  return { map, start: () => { draw = streetMap(map, draft); } };
+}
+// Where a new circle begins: where the most photos are.
+async function mostPhotos() {
+  const points = await api('GET', 'places/map').catch(() => []);
+  const most = points.reduce((m, p) => (!m || p.count > m.count ? p : m), null);
+  return most ? { lat: most.latitude, lon: most.longitude, zoom: zoomFor(150, most.latitude) } : { lat: 56, lon: 10.5, zoom: CIRCLE_ZOOM };
+}
 // draft.ring is a circle of so many metres that stays at its place; draft.still is only a picture of a map; draft.style is
 // how it is drawn, and otherwise as chosen under Settings, View.
 function streetMap(map, draft) {
-  const canvas = map.querySelector('canvas'), knob = map.querySelector('.knob'), metres = map.querySelector('.metres');
+  const canvas = map.querySelector('canvas'), said = map.querySelector('.radius');
   const width = map.clientWidth, height = map.clientHeight;
   canvas.width = width; canvas.height = height;
   const g = canvas.getContext('2d');
@@ -2328,33 +2390,24 @@ function streetMap(map, draft) {
       }
       return;
     }
-    const circle = draft.radius / perPixel();
+    // The circle keeps its size on the screen: how far the map is zoomed says how large it is on the earth.
+    const circle = CIRCLE;
+    draft.radius = circle * perPixel();
     g.strokeStyle = '#0255C9'; g.fillStyle = '#0255C9'; g.lineWidth = 2;
     g.beginPath(); g.arc(width / 2, height / 2, circle, 0, 2 * Math.PI); g.stroke();
     g.beginPath(); g.arc(width / 2, height / 2, 5, 0, 2 * Math.PI); g.fill();
-    knob.style.left = width / 2 + circle + 'px'; knob.style.top = height / 2 + 'px';
     const m = Math.round(draft.radius);
-    metres.textContent = m < 1000 ? m + ' m' : (m / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km';
-    metres.style.left = width / 2 + 'px'; metres.style.top = Math.min(height - 24, height / 2 + circle + 12) + 'px';
+    said.replaceChildren(t('Radius') + ': ', h('b', null, m < 1000 ? m + ' m' : (m / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km'));
   };
   if (draft.still) { draw(); return draw; }
-  const zoomTo = (zoom) => { draft.zoom = Math.max(3, Math.min(18, zoom)); draw(); };
+  const zoomTo = (zoom) => { draft.zoom = Math.max(draft.pin ? 3 : CIRCLE_ZOOM, Math.min(18, zoom)); if (draft.moved) draft.moved(); draw(); };
   canvas.onwheel = (e) => { e.preventDefault(); zoomTo(draft.zoom + (e.deltaY < 0 ? 0.5 : -0.5)); };
-  const drag = (element, moved) => {
-    element.onpointerdown = (e) => {
-      element.setPointerCapture(e.pointerId);
-      let x = e.clientX, y = e.clientY;
-      element.onpointermove = (m) => { moved(m.clientX - x, m.clientY - y); x = m.clientX; y = m.clientY; draw(); };
-    };
-    element.onpointerup = element.onpointercancel = () => { element.onpointermove = null; };
-  };
   mapGestures(canvas, (px, py, dx, dy, factor) => {
     const size = world(), x = mx(draft.lon) - dx / size, y = my(draft.lat) - dy / size;
     draft.lon = Math.max(0, Math.min(1, x)) * 360 - 180;
     draft.lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * Math.max(0, Math.min(1, y))))) * 180 / Math.PI;
     zoomTo(draft.zoom + Math.log2(factor));
   });
-  if (knob) drag(knob, (dx) => { draft.radius = Math.max(20, Math.min(50000, draft.radius + dx * perPixel())); });
   draw();
   return draw;
 }
@@ -2452,9 +2505,16 @@ async function showPersonGroups(person) {
   });
   box(person.name, () => showPerson(person), [], h('main', null, lines, name));
 }
+// Who else is in the photos of a person, and their places, albums and tags, each with the ids of its photos.
+async function personChoicesOf(person) {
+  const data = await api('GET', 'people/' + person.id + '/filters');
+  return Object.fromEntries(KINDS.map((k) => [k, data[k].map((c) => ({ ...c, photos: new Set(c.in.map((i) => data.photos[i])) }))]));
+}
 async function showPerson(who, editing) {
   const person = { ...who };
-  const data = await fetching((main) => box(person.name || t('Unnamed'), person.back || showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
+  const [photos, choices] = await fetching((main) => box(person.name || t('Unnamed'), person.back || showPeople, [], main), 'squares',
+    Promise.all([photosOf(person), editing ? null : personChoicesOf(person)]));
+  const data = { items: photos };
   // Edit: the name, the faces and the two ways to check them. The name saves itself.
   const name = field(t('Name'), person.name);
   let saving = null;
@@ -2496,7 +2556,12 @@ async function showPerson(who, editing) {
   const tools = [person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null,
     btn(t('Edit'), async () => { await save(); await showPerson(person, !editing); }, !editing), checks];
   const title = person.name || t('Unnamed');
-  if (!editing) return showSet(title, data.items, person.back || showPeople, lead, ...tools);
+  if (!editing) {
+    // It opens as the gallery does, and has the filter of the gallery (the owner, 2026-12-30).
+    data.items.look = { view: 'actual', sort: 'captured', oldestFirst: false, showScreenshots: true, filter: 'all', media: '', team: '', person: null, personIds: null,
+      choices, chosen: Object.fromEntries(KINDS.map((k) => [k, new Set()])), unfolded: new Set() };
+    return showSet(title, data.items, person.back || showPeople, lead, ...tools);
+  }
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
   state.tab = 'set'; redraw = () => {};
   const main = h('main', null, lead, name, h('h3.facehead', null, t('Recognised in...')),
@@ -2839,7 +2904,7 @@ async function showTeam(group, sub) {
   const query = 'photos?limit=500&folder_id=' + a.folder_id + (sub ? '&album=' + encodeURIComponent(sub) : '');
   const items = (await api('GET', query)).items;
   if (albumLook.of !== group + '/' + sub) { freshLook(); albumLook.of = group + '/' + sub; }
-  items.look = albumLook;
+  items.look = openLook = albumLook;
   const title = sub ? folderTitle(sub) : a.name;
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
@@ -3515,8 +3580,9 @@ function showSettings() {
     me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
 }
 // Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
-// and filter the tags. A tap marks a tag; the blue button in the bottom bar renames the one marked or merges several. With
-// the log and undo.
+// and filter the tags. A tap marks a tag; the blue button in the bottom bar renames the one marked or merges several. A place
+// has a location of its own: a tap opens it, and holding it marks it. The light brown button makes a tag of the chosen
+// category. The log with undo stands fast at the bottom.
 const TAG_CATEGORIES = [['location_on', 'Places'], ['beach_access', 'Holidays'], ['celebration', 'Events'], ['person', 'People']];
 // The row of the four categories; the chosen one is brown, and a tap on it takes the choice away.
 function categoryRow(chosen, choose) {
@@ -3527,7 +3593,41 @@ function categoryRow(chosen, choose) {
     return h('div.cat', null, b, h('small', null, t(label)));
   }));
 }
-function showTags() {
+const TAG_NEW = {
+  '': ['+ Create new tag', 'New tag'], location_on: ['+ Create new place', 'New place'], beach_access: ['+ Create new holiday', 'New holiday'],
+  celebration: ['+ Create new event', 'New event'], person: ['+ Create new person', 'New person'],
+};
+// The box of a tag that is a place: its name and the circle on the map. Without a tag it makes a new one. The location is
+// only sent when it has been chosen, so that a place that has none does not get where the map happens to be.
+async function placeTag(tag, typed) {
+  const at = tag && tag.place;
+  const draft = { query: at ? at.address || '' : '', address: at ? at.address || '' : '' };
+  Object.assign(draft, at ? { lat: at.latitude, lon: at.longitude, zoom: zoomFor(at.radius, at.latitude) } : await mostPhotos());
+  const name = field(t('Name, e.g. Home'), tag ? tag.name : typed || '');
+  name.maxLength = 64;
+  let chosen = false;
+  const { map, start } = placeMap(draft);
+  const problem = h('p', { hidden: true });
+  const attempt = async (path, body) => {
+    try { await api('POST', path, body); } catch (e) { problem.textContent = e.message; problem.hidden = false; return; }
+    showTags('location_on');
+  };
+  const save = saveBtn('place', () => {
+    const to = name.value.trim(), body = { category: 'location_on' };
+    if (chosen) body.place = { latitude: draft.lat, longitude: draft.lon, radius: Math.round(draft.radius), address: draft.address };
+    return tag ? attempt('admin/tags/change', { from: [tag.name], to, ...body }) : attempt('admin/tags/new', { name: to, ...body });
+  });
+  const ready = () => { save.disabled = !name.value.trim() || !(tag || chosen); };
+  draft.moved = () => { chosen = true; ready(); };
+  name.oninput = ready;
+  const remove = tag && (tag.count || tag.made) ? h('button.textlink.first', { onclick: act(() => dialog('', h('span', null, t('Delete {0} from all photos? The photos stay.', tag.name)),
+    atEnd(btn(t('Yes'), () => { closeLayer(); return attempt('admin/tags/change', { from: [tag.name], to: '' }); })))) }, t('Delete')) : null;
+  box(tag ? tag.name : t('New place'), () => showTags('location_on'), [save], h('div.fields', null, name), problem, map);
+  if (remove) overlay.lastChild.querySelector(':scope > .bar').prepend(remove);
+  ready();
+  start();
+}
+function showTags(startFilter = '') {
   const main = h('main.tagpage');
   box(t('Tags'), showSettings, [], main);
   // The search, the sorting and the categories stay while the tags scroll under them (the owner, 2026-12-30).
@@ -3543,7 +3643,9 @@ function showTags() {
   back.replaceChildren(svg('arrow_back'));
   const marked = new Set();
   const problem = h('p');
-  let data, filter = '', timer = 0, logOpen = false;
+  const log = h('div.fixedlog', { hidden: true });
+  page.append(log);
+  let data, filter = startFilter, timer = 0, logOpen = false;
   const run = async (what) => {
     closeLayer();
     problem.textContent = '';
@@ -3566,13 +3668,33 @@ function showTags() {
         if (to) return change(from, to, category);
       });
       // A name that no file has as a tag cannot be taken out of any file.
-      const remove = tags.some((x) => x.count) ? h('button.textlink', { onclick: act(() => ask(t('Delete {0} from all photos? The photos stay.', from.join(', ')), () => api('POST', 'admin/tags/change', { from, to: '' }))) }, t('Delete')) : null;
+      const remove = tags.some((x) => x.count || x.made) ? h('button.textlink', { onclick: act(() => ask(t('Delete {0} from all photos? The photos stay.', from.join(', ')), () => api('POST', 'admin/tags/change', { from, to: '' }))) }, t('Delete')) : null;
       card.replaceChildren(h('div.end', null, cross()),
         ...(merge ? from.map((n) => { const b = btn(n, () => { keep = n; draw(); }, n !== keep); b.ariaPressed = String(n === keep); return b; }) : [name]),
         categoryRow(category, (c) => { category = c; draw(); }), save, ...(remove ? [remove] : []));
     };
     draw();
     layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), card);
+  };
+  // The box of a new tag: a name, and the four categories when none was chosen on the page. A place goes on to its map.
+  const newBox = () => {
+    if (filter === 'location_on') return placeTag(null);
+    let category = filter;
+    const name = field(t(TAG_NEW[filter][1]), '');
+    name.maxLength = 64;
+    const card = h('div.tagbox', { role: 'dialog' });
+    const wrong = h('p', { hidden: true });
+    const paint = () => card.replaceChildren(h('div.end', null, cross()), name, wrong,
+      ...(filter ? [] : [categoryRow(category, (c) => { if (c === 'location_on') return placeTag(null, name.value.trim()); category = c; paint(); })]),
+      btn(t('Save'), async () => {
+        if (!name.value.trim()) return;
+        try { await api('POST', 'admin/tags/new', { name: name.value.trim(), category }); } catch (e) { wrong.textContent = e.message; wrong.hidden = false; return; }
+        closeLayer();
+        await load();
+      }));
+    paint();
+    layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), card);
+    name.focus();
   };
   const draw = () => {
     if (!data) return;
@@ -3582,20 +3704,31 @@ function showTags() {
     const chips = sorted(data.tags.filter((x) => (!filter || x.category === filter) && x.name.toLowerCase().includes(wanted))
       .map((x) => ({ ...x, created: made.get(x.name.toLowerCase()) || 0 }))).map((tag) => {
       const on = marked.has(tag.name);
-      const chip = h('button.chip' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: act(() => { if (on) marked.delete(tag.name); else marked.add(tag.name); draw(); }) }, tag.name);
+      const mark = () => { if (on) marked.delete(tag.name); else marked.add(tag.name); draw(); };
+      const place = tag.category === 'location_on';
+      let held = false, hold = 0;
+      const chip = h('button.chip' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: act(() => { if (held) return; if (place && !marked.size) return placeTag(tag); mark(); }) }, tag.name);
+      if (place && !marked.size) {
+        chip.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; mark(); }, 500); };
+        chip.onpointerup = chip.onpointerleave = chip.onpointercancel = () => clearTimeout(hold);
+        chip.oncontextmenu = (e) => e.preventDefault();
+      }
       return chip;
     });
-    const log = () => data.runs.map((r) => h('div.tagrun', null,
+    const lines = () => data.runs.map((r) => h('div.tagrun', null,
       h('span', null, day(r.created_at) + '  ' + r.user),
       h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
       h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
       may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
-    cats.replaceChildren(categoryRow(filter, (c) => { filter = c; draw(); }));
+    cats.replaceChildren(categoryRow(filter, (c) => { filter = c; draw(); }), h('button.btn.o.make', { onclick: act(newBox) }, t(TAG_NEW[filter][0])));
     main.replaceChildren(
       problem,
       data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
-      data.tags.length ? h('div.chips.tagchips', null, chips) : h('p', null, t('No photo has a tag yet.')),
-      data.runs.length ? foldRow(t('Log'), log, { filled: true, open: logOpen, toggled: (on) => { logOpen = on; } }) : '');
+      data.tags.length ? h('div.chips.tagchips', null, chips) : h('p', null, t('No photo has a tag yet.')));
+    log.hidden = !data.runs.length;
+    const seen = log.scrollTop;
+    if (data.runs.length) log.replaceChildren(foldRow(t('Log'), lines, { filled: true, open: logOpen, toggled: (on) => { logOpen = on; } }));
+    log.scrollTop = seen;
     // The bar is there only while something is marked.
     bar.hidden = !marked.size;
     const act1 = btn(t(marked.size > 1 ? 'Merge' : 'Rename'), changeBox);
