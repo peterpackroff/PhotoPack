@@ -46,7 +46,8 @@
     <string name="geotags_changed_many">Se ha cambiado el lugar de %1$s fotos.</string>
     <string name="geotags_not_changed">No se pudieron cambiar %1$s fotos. Puede que no tengas permiso para cambiarlas.</string>
     <string name="geotags_loading_photos">Cargando fotos…</string>
-    <string name="geotags_all_time">Todo el tiempo</string>
+    <string name="geotags_dates">Fecha de inicio – Fecha de fin</string>
+    <string name="geotags_clear_dates">Quitar las fechas</string>
     <string name="geotags_ok">OK</string>
     <string name="geotags_search_city">Buscar una ciudad</string>
     <string name="geotags_no_city">No se encontró ninguna ciudad.</string>
@@ -637,4 +638,13 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Tu almacenamiento está lleno. Las fotos nuevas no se suben hasta que haya espacio.</string>
+    <string name="places_radius">Radio</string>
+    <string name="tag_make">+ Crear una etiqueta</string>
+    <string name="tag_make_place">+ Crear un lugar</string>
+    <string name="tag_make_holiday">+ Crear unas vacaciones</string>
+    <string name="tag_make_event">+ Crear un evento</string>
+    <string name="tag_make_person">+ Crear una persona</string>
+    <string name="tag_new_holiday">Nuevas vacaciones</string>
+    <string name="tag_new_event">Nuevo evento</string>
+    <string name="tag_new_person">Nueva persona</string>
 </resources>

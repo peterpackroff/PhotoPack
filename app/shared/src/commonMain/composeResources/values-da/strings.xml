@@ -46,7 +46,8 @@
     <string name="geotags_changed_many">Stedet for %1$s fotos blev ændret.</string>
     <string name="geotags_not_changed">%1$s fotos kunne ikke ændres. Du har måske ikke lov til at ændre dem.</string>
     <string name="geotags_loading_photos">Henter fotos…</string>
-    <string name="geotags_all_time">Alle datoer</string>
+    <string name="geotags_dates">Startdato – Slutdato</string>
+    <string name="geotags_clear_dates">Fjern datoerne</string>
     <string name="geotags_ok">OK</string>
     <string name="geotags_search_city">Søg efter en by</string>
     <string name="geotags_no_city">Ingen by fundet.</string>
@@ -637,4 +638,13 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Din lagerplads er brugt op. Nye billeder overføres ikke, før der er plads.</string>
+    <string name="places_radius">Radius</string>
+    <string name="tag_make">+ Opret nyt tag</string>
+    <string name="tag_make_place">+ Opret nyt sted</string>
+    <string name="tag_make_holiday">+ Opret ny ferie</string>
+    <string name="tag_make_event">+ Opret ny begivenhed</string>
+    <string name="tag_make_person">+ Opret ny person</string>
+    <string name="tag_new_holiday">Ny ferie</string>
+    <string name="tag_new_event">Ny begivenhed</string>
+    <string name="tag_new_person">Ny person</string>
 </resources>

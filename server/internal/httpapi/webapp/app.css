@@ -188,9 +188,7 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .c.small{width:58px;height:58px}
 .over-map{position:absolute;top:12px;left:24px;right:24px;max-width:480px;display:flex;flex-direction:column;gap:8px;max-height:calc(100% - 24px)}
 .found{background:#F9F2E6;border:1px solid #E0D0C0;overflow:auto}.found:empty{display:none}.found>*{padding:12px}
-.knob{position:absolute;width:28px;height:28px;border-radius:50%;background:#0255C9;border:0;transform:translate(-50%,-50%);touch-action:none;cursor:ew-resize}
 .street canvas{touch-action:none}
-.metres{position:absolute;transform:translateX(-50%);pointer-events:none}
 .icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:12px;justify-items:center;padding:12px 0}
 .btn:disabled{opacity:1;background:#F9F2E6;color:#62200C;border-color:#E0D0C0;cursor:default}
 /* The details under the large picture, the tags and the location. */
@@ -348,6 +346,10 @@ h1,h2,h3,h4,b,strong,th{font-weight:600}
 /* The log of the tags, in the edge colour also when it is closed; 24 between what was done. Clear cache stands at the left. */
 .btn.foldrow.filled{background:#E0D0C0}.fold-group>.foldbody:has(>.tagrun){gap:24px}.tagrun{display:flex;flex-direction:column;gap:8px}.tagrun>span{padding:0 10px}.foldbody>.textlink{align-self:flex-start;padding:12px 10px}
 label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding-top:10px;padding-bottom:10px}label>input[type=checkbox]{margin-top:3px}
+.radius{position:absolute;left:50%;top:50%;transform:translate(-50%,-142px);height:40px;border:1px solid #E0D0C0;border-radius:20px;background:#F9F2E6;padding:0 14px;display:flex;align-items:center;white-space:pre;pointer-events:none}.over-map .sfield{flex:none}
+.btn.o.make{background:#E0D0C0;width:100%}
+/* The log stands fast at the bottom, also behind the keyboard, and scrolls in itself. */
+.fixedlog{flex:none;border-top:1px solid #E0D0C0;background:#F9F2E6;padding:16px;max-height:55%;overflow:auto}.fixedlog[hidden]{display:none}.box>.bar>.textlink.first{margin:0 auto 0 0}
 /* The place of a photo on a map, with the photos near it, and the choices about it under Settings, View. */
 .box.photoplace .map{flex:1.4;min-height:200px}.box.photoplace .over-map{max-width:480px}
 .nearhead{display:flex;align-items:center;gap:12px;padding:16px 16px 12px;flex:none}.nearhead .cmd{padding-right:0}.nearhead .field{width:160px}
@@ -366,3 +368,10 @@ main.storagepage{display:flex;flex-direction:column;gap:28px}.storagepage .part{
 .storagepage .part>span,.storagepage .storage>span{padding:0 22px}.storagepage .foldbody,.storagepage .storage,.storagepage .stack:not([hidden]){gap:16px}.storagepage .choice,.storagepage .choice:first-child{gap:8px;margin:0}
 .storagepage label:has(>input[type=checkbox]),.storagepage .storage>label{min-height:24px;padding:0 22px}.storagepage .namein label:has(>input[type=checkbox]){padding:0}.storagepage .namegroup.on>label{padding-top:12px}
 .cacheroom{display:flex;align-items:center;gap:8px}.cacheroom>*{flex:1;min-width:0}.btn.half{min-width:50%;align-self:flex-start}
+/* The days of a place: the line in its filter, and the date picker, as in the app. */
+.r.dates button{height:44px;background:none;border:0;padding:0;display:flex;align-items:center;cursor:pointer;text-align:left}.r.dates button:first-child{flex:1}.r.dates button:last-child{min-width:44px;justify-content:flex-end}
+.cal{flex:1 1 auto;min-height:0;width:100%;max-width:358px;display:flex;flex-direction:column}.cal .says{display:flex;align-items:center;height:44px;font-size:22px;white-space:nowrap;border-bottom:1px solid #E0D0C0;flex:none}.cal .says span{flex:1}.cal .says button{width:44px;height:44px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.cal .says button[hidden]{display:none}
+.cal .week{display:grid;grid-template-columns:repeat(7,1fr);flex:none}.cal>.week span{height:44px;display:flex;align-items:center;justify-content:center}.cal .months{flex:1;min-height:0;overflow:auto;position:relative}.cal strong{display:block;padding:16px 12px 8px;font-weight:700}
+.cal .months section{content-visibility:auto;contain-intrinsic-size:auto 280px}.cal .months button{height:44px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.cal .months button span{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.cal .end span{background:#0255C9;color:#F9F2E6}.cal .months .in{background:#E0D0C0}.cal .months .from{background:linear-gradient(90deg,transparent 50%,#E0D0C0 50%)}.cal .months .to{background:linear-gradient(270deg,transparent 50%,#E0D0C0 50%)}
+.cal .pair{padding-top:16px;flex:none}
