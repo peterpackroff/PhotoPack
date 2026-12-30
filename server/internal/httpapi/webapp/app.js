@@ -918,11 +918,11 @@ function periods(main, list) {
 }
 
 const monthAndYear = (month) => cap(new Date(month + '-01T00:00:00Z').toLocaleDateString(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' }));
-// The photos of a place, as in the app: under their months, with the years of them at the right of the name.
+// The photos of a place, as in the app: under their months, with the years of them, the newest first, at the right of the name.
 function showPlaceSet(title, items, back, ...tools) {
   items.byMonth = true;
   const years = items.map((p) => p.taken_at.slice(0, 4)).sort();
-  const span = years.length ? h('span', null, years[0] === years[years.length - 1] ? years[0] : years[0] + ' – ' + years[years.length - 1]) : null;
+  const span = years.length ? h('span', null, years[0] === years[years.length - 1] ? years[0] : years[years.length - 1] + ' – ' + years[0]) : null;
   showSet(title, items, back, span, ...tools);
 }
 
@@ -1651,7 +1651,7 @@ async function showPlaces() {
   const rows = h('div');
   const folded = {};
   let geoOrder = { by: 'count', up: false }; // the country with the most photos first, until an order is chosen
-  const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
+  const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.last).slice(0, 10) + ' – ' + String(n.first).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
   // The photos taken within about 150 m of an address.

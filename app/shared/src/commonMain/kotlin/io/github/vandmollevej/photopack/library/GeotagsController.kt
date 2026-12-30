@@ -70,8 +70,8 @@ data class Period(val firstDay: Long, val lastDay: Long) {
     /** The first moment after the period. */
     val to: String get() = "${dateText(lastDay + DAY_MILLIS)}T00:00:00Z"
 
-    /** The days as they are shown: "2019-07-01 – 2019-07-20", or one day alone. */
-    val text: String get() = if (firstDay == lastDay) dateText(firstDay) else "${dateText(firstDay)} – ${dateText(lastDay)}"
+    /** The days as they are shown: "2019-07-20 – 2019-07-01", the newest first, or one day alone. */
+    val text: String get() = if (firstDay == lastDay) dateText(firstDay) else "${dateText(lastDay)} – ${dateText(firstDay)}"
 }
 
 /** The years that the date picker can show. */
