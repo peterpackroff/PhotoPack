@@ -575,7 +575,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         // Under a message the photos begin where it ends.
                                         topPadding = if (state.phase == LibraryPhase.Failed || shown.isEmpty() || note) 0.dp else barHeight,
                                         period = period,
-                                        columns = view.columns,
                                     )
                                 }
                             } else if (state.phase == LibraryPhase.Loading || (state.phase == LibraryPhase.Ready && !state.complete)) {
@@ -603,7 +602,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         photos = remember(albumsState.photos, albumView) { albumView.apply(albumsState.photos) },
                         oldestFirst = albumView.oldestFirst,
                         mode = albumView.mode,
-                        columns = albumView.columns,
+                        page = album.folderId to album.path,
                         selection = selection,
                         onSelectionChange = { selection = it },
                         thumbnails = thumbnails,

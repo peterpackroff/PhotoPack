@@ -159,6 +159,12 @@ internal fun LoginField(
  */
 @Composable
 internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean = true, framed: Boolean = false, onCheckedChange: (Boolean) -> Unit) {
+    CheckRow(stringResource(label), checked, enabled, framed, onCheckedChange)
+}
+
+/** The same row for a label that is not one of the app's own words, such as a person's name. */
+@Composable
+internal fun CheckRow(label: String, checked: Boolean, enabled: Boolean = true, framed: Boolean = false, onCheckedChange: (Boolean) -> Unit) {
     // On a page with even room the box has less of it in itself, so that the lines are as far apart as everything else.
     val even = LocalEvenRoom.current
     val air = if (even) EvenRowAir else 10.dp
@@ -174,7 +180,7 @@ internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean 
     ) {
         // Always at the first line of the text, also when it runs over more lines.
         Box(Modifier.padding(top = 3.dp)) { TickBox(checked) }
-        Text(stringResource(label), color = PhotoPackColors.Brown)
+        Text(label, color = PhotoPackColors.Brown)
     }
 }
 
