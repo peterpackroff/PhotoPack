@@ -301,7 +301,7 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 .folds{display:flex;flex-direction:column;gap:12px}.fold-group{display:flex;flex-direction:column;gap:12px}.fold-group[hidden]{display:none}.btn.foldrow{width:100%;justify-content:space-between;padding:0 22px}.btn.foldrow[aria-expanded=true]{background:#E0D0C0;border-color:#E0D0C0}.card.foldbody{border:0;border-radius:0;padding:0;width:auto;max-width:none;aspect-ratio:auto;touch-action:auto;cursor:auto}.card.foldbody[hidden]{display:none}
 .namegroup{display:flex;flex-direction:column;gap:6px}.namegroup.on{border:1px solid #62200C;border-radius:22px;padding:0 0 12px}.namegroup>label{padding:0 22px;min-height:44px}.namein{display:flex;flex-direction:column;gap:12px;padding:0 12px 0 31px}.namein[hidden]{display:none}.namein .field{width:100%;flex:none}
 /* The page of all tags: the categories on top, the tags as chips, the button for the marked ones in the bar. */
-.tagcats{display:flex;justify-content:space-between;flex:none;padding:0 22px}.tagcats>.c.on{background:#62200C;border-color:#62200C;color:#F9F2E6}
+.tagcats{display:flex;justify-content:space-between;flex:none;padding:0 22px}.tagcats>.c{background:#E0D0C0}.tagcats>.c.on{background:#62200C;border-color:#62200C;color:#F9F2E6}
 main.tagpage{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}main.tagpage>.tagcats{margin-bottom:12px}
 .tagchips{gap:12px;flex:none}.tagchips>.chip{font-size:12px;padding:0 12px;cursor:pointer}
 .box>.bar[hidden]{display:none}.box>.bar>.btn:only-child{flex:1;margin:0}

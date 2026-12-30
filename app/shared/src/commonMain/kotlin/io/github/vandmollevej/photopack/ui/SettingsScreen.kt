@@ -396,7 +396,7 @@ private fun CategoryRow(chosen: String, choose: (String) -> Unit) {
             val said = stringResource(label)
             Box(
                 Modifier.size(TopButtonSize).clip(CircleShape)
-                    .background(if (on) PhotoPackColors.Brown else PhotoPackColors.Cream)
+                    .background(if (on) PhotoPackColors.Brown else PhotoPackColors.Edge)
                     .border(1.dp, if (on) PhotoPackColors.Brown else PhotoPackColors.Edge, CircleShape)
                     .semantics {
                         contentDescription = said
