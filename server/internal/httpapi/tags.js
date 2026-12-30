@@ -119,6 +119,8 @@
         choose();
       });
       label.append(box, ' ' + tag.name);
+      // The whole line marks the tag, apart from its button.
+      row.addEventListener('click', (e) => { if (!e.target.closest('label,button,a')) box.click(); });
       cell(row, label);
       cell(row, photoCount(tag.count));
       cell(row, button(t('Show'), () => showPhotos(tag.name)));

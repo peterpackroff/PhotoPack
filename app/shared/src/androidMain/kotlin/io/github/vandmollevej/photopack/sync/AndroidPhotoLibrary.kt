@@ -52,6 +52,11 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
         else -> PhotoAccess.None
     }
 
+    override fun openSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     private val collection: Uri get() = MediaStore.Files.getContentUri("external")
 
     private fun uri(id: String): Uri {

@@ -127,7 +127,7 @@
     <string name="setup_help_limit">Sæt flueben her for at beholde dine nyeste fotos og videoer på telefonen. Derefter kan du vælge, hvor gamle de må være, hvor mange billeder, hvor mange videoer, og hvor meget plads de må fylde tilsammen.\n\nNår en af grænserne overskrides, fjernes de ældste først. En grænse, der står til Ikke angivet, tæller ikke.</string>
     <string name="setup_help_cache_title">Maksimal cachestørrelse</string>
     <string name="setup_help_cache">PhotoPack gemmer små kopier af de billeder, du ser på, så de vises med det samme næste gang. Dette er den største plads, de må fylde på telefonen. Der fjernes intet fra serveren eller fra dine egne fotos. Du kan tømme cachen under Indstillinger.</string>
-    <string name="setup_help_clear_title">Ryd fotos uploadet fra telefonen</string>
+    <string name="setup_help_clear_title">Ryd uploadede fotos fra telefonen</string>
     <string name="setup_help_clear">Fjerner nu, én gang, de fotos på telefonen, der er bekræftet på serveren. De bliver liggende på serveren. Fotos, der ikke er uploadet endnu, røres ikke.</string>
     <string name="welcome_title">Velkommen til PhotoPack</string>
     <string name="welcome_what">PhotoPack er et galleri og en mediesamler, der hjælper dig med at frigøre plads på din enhed.</string>
@@ -189,7 +189,7 @@
     <string name="sync_days">%1$d dage</string>
     <string name="sync_delete_from_server">Billeder, der slettes i PhotoPack-appen, slettes også på serveren</string>
     <string name="delete_do_not_warn">Advar mig ikke igen</string>
-    <string name="sync_clear_uploaded">Ryd fotos uploadet fra telefonen</string>
+    <string name="sync_clear_uploaded">Ryd uploadede fotos fra telefonen</string>
     <string name="sync_videos">Upload også videoer</string>
     <string name="sync_videos_wifi">Upload kun videoer via Wi-Fi</string>
     <string name="sync_rename_uploaded">Omdøb allerede uploadede billeder</string>
@@ -447,6 +447,8 @@
     <string name="details_add_caption">+ Tilføj billedtekst</string>
     <string name="details_caption">Billedtekst</string>
     <string name="details_name">Filnavn</string>
+    <string name="details_edit_name">Ret navn</string>
+    <string name="details_adjust_location">Ret lokation</string>
     <string name="details_screenshot">Skærmbillede</string>
     <string name="details_not_saved">Det kunne ikke gemmes.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -455,15 +457,6 @@
     <string name="tags_add_icon">+ Tilføj ikon</string>
     <string name="tags_remove">Fjern %1$s</string>
     <string name="album_new_plus">+ Nyt album</string>
-    <string-array name="viewer_weekdays">
-        <item>Mandag</item>
-        <item>Tirsdag</item>
-        <item>Onsdag</item>
-        <item>Torsdag</item>
-        <item>Fredag</item>
-        <item>Lørdag</item>
-        <item>Søndag</item>
-    </string-array>
     <string name="settings_section_language">Sprog</string>
     <string name="settings_min_photos">Find %1$d ens ansigter, før personen foreslås</string>
     <string name="settings_front_only">Foreslå kun ansigter set forfra</string>
@@ -531,6 +524,7 @@
     <string name="setup_help_convert">Billeder i Apples HEIC-format kan se slørede ud. Vælg dem, tryk på + og vælg "Convert to jpg". Så laver PhotoPack en skarp JPG-udgave i cachen. Billedet gemmes kun på din telefon. Originalen og serveren ændres ikke. Tømmer du cachen, fjernes JPG-udgaverne også.</string>
     <string name="close">Luk</string>
     <string name="filter_persons">Personer</string>
+    <string name="filter_together">Sammen med</string>
     <string name="settings_section_notifications">Push-beskeder</string>
     <string name="notify_intro">Giv besked, når der kommer nye billeder i</string>
     <string name="notify_denied">Tillad notifikationer for PhotoPack i telefonens Indstillinger.</string>

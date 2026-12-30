@@ -454,6 +454,8 @@
     <string name="details_add_caption">+ Add a caption</string>
     <string name="details_caption">Caption</string>
     <string name="details_name">File name</string>
+    <string name="details_edit_name">Edit name</string>
+    <string name="details_adjust_location">Adjust location</string>
     <string name="details_screenshot">Screenshot</string>
     <string name="details_not_saved">That could not be saved.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -462,15 +464,6 @@
     <string name="tags_add_icon">+ Add icon</string>
     <string name="tags_remove">Remove %1$s</string>
     <string name="album_new_plus">+ New album</string>
-    <string-array name="viewer_weekdays">
-        <item>Monday</item>
-        <item>Tuesday</item>
-        <item>Wednesday</item>
-        <item>Thursday</item>
-        <item>Friday</item>
-        <item>Saturday</item>
-        <item>Sunday</item>
-    </string-array>
     <string name="settings_section_language">Language</string>
     <string name="settings_min_photos">Identify %1$d similar faces before suggesting person</string>
     <string name="settings_front_only">Only suggest faces seen from the front</string>
@@ -531,6 +524,7 @@
     <string name="setup_help_convert">Pictures in Apple's HEIC format may look blurred. Select them, tap + and choose "Convert to jpg". PhotoPack then makes a sharp JPG version in the cache. The picture is stored only on your phone. The original and the server are not changed. Emptying the cache also removes the JPG versions.</string>
     <string name="close">Close</string>
     <string name="filter_persons">Persons</string>
+    <string name="filter_together">Together with</string>
     <string name="settings_section_notifications">Push messages</string>
     <string name="notify_intro">Notify me when there are new photos in</string>
     <string name="notify_denied">Allow notifications for PhotoPack in the phone\'s Settings.</string>

@@ -447,6 +447,8 @@
     <string name="details_add_caption">+ Añadir descripción</string>
     <string name="details_caption">Descripción</string>
     <string name="details_name">Nombre de archivo</string>
+    <string name="details_edit_name">Editar nombre</string>
+    <string name="details_adjust_location">Ajustar ubicación</string>
     <string name="details_screenshot">Captura de pantalla</string>
     <string name="details_not_saved">No se pudo guardar.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -455,15 +457,6 @@
     <string name="tags_add_icon">+ Añadir icono</string>
     <string name="tags_remove">Quitar %1$s</string>
     <string name="album_new_plus">+ Nuevo álbum</string>
-    <string-array name="viewer_weekdays">
-        <item>Lunes</item>
-        <item>Martes</item>
-        <item>Miércoles</item>
-        <item>Jueves</item>
-        <item>Viernes</item>
-        <item>Sábado</item>
-        <item>Domingo</item>
-    </string-array>
     <string name="settings_section_language">Idioma</string>
     <string name="settings_min_photos">Identificar %1$d caras parecidas antes de sugerir la persona</string>
     <string name="settings_front_only">Sugerir solo caras vistas de frente</string>
@@ -531,6 +524,7 @@
     <string name="setup_help_convert">Las imágenes en el formato HEIC de Apple pueden verse borrosas. Selecciónalas, pulsa + y elige "Convertir a jpg". PhotoPack crea entonces una versión JPG nítida en la caché. La imagen se guarda solo en tu teléfono. El original y el servidor no cambian. Al vaciar la caché también se eliminan las versiones JPG.</string>
     <string name="close">Cerrar</string>
     <string name="filter_persons">Personas</string>
+    <string name="filter_together">Junto con</string>
     <string name="settings_section_notifications">Mensajes push</string>
     <string name="notify_intro">Avisarme cuando haya fotos nuevas en</string>
     <string name="notify_denied">Permite las notificaciones de PhotoPack en los Ajustes del teléfono.</string>

@@ -447,6 +447,8 @@
     <string name="details_add_caption">+ Ajouter une légende</string>
     <string name="details_caption">Légende</string>
     <string name="details_name">Nom du fichier</string>
+    <string name="details_edit_name">Modifier le nom</string>
+    <string name="details_adjust_location">Modifier le lieu</string>
     <string name="details_screenshot">Capture d’écran</string>
     <string name="details_not_saved">Impossible d’enregistrer.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -455,15 +457,6 @@
     <string name="tags_add_icon">+ Ajouter une icône</string>
     <string name="tags_remove">Retirer %1$s</string>
     <string name="album_new_plus">+ Nouvel album</string>
-    <string-array name="viewer_weekdays">
-        <item>Lundi</item>
-        <item>Mardi</item>
-        <item>Mercredi</item>
-        <item>Jeudi</item>
-        <item>Vendredi</item>
-        <item>Samedi</item>
-        <item>Dimanche</item>
-    </string-array>
     <string name="settings_section_language">Langue</string>
     <string name="settings_min_photos">Identifier %1$d visages semblables avant de proposer la personne</string>
     <string name="settings_front_only">Ne proposer que les visages vus de face</string>
@@ -531,6 +524,7 @@
     <string name="setup_help_convert">Les images au format HEIC d’Apple peuvent paraître floues. Sélectionnez-les, appuyez sur + et choisissez "Convertir en jpg". PhotoPack crée alors une version JPG nette dans le cache. L’image est enregistrée uniquement sur votre téléphone. L’original et le serveur ne changent pas. Vider le cache supprime aussi les versions JPG.</string>
     <string name="close">Fermer</string>
     <string name="filter_persons">Personnes</string>
+    <string name="filter_together">Avec</string>
     <string name="settings_section_notifications">Messages push</string>
     <string name="notify_intro">M’avertir des nouvelles photos dans</string>
     <string name="notify_denied">Autorisez les notifications de PhotoPack dans les réglages du téléphone.</string>

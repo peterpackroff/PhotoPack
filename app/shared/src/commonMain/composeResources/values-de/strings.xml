@@ -447,6 +447,8 @@
     <string name="details_add_caption">+ Bildunterschrift hinzufügen</string>
     <string name="details_caption">Bildunterschrift</string>
     <string name="details_name">Dateiname</string>
+    <string name="details_edit_name">Name ändern</string>
+    <string name="details_adjust_location">Standort anpassen</string>
     <string name="details_screenshot">Bildschirmfoto</string>
     <string name="details_not_saved">Das konnte nicht gesichert werden.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -455,15 +457,6 @@
     <string name="tags_add_icon">+ Symbol hinzufügen</string>
     <string name="tags_remove">%1$s entfernen</string>
     <string name="album_new_plus">+ Neues Album</string>
-    <string-array name="viewer_weekdays">
-        <item>Montag</item>
-        <item>Dienstag</item>
-        <item>Mittwoch</item>
-        <item>Donnerstag</item>
-        <item>Freitag</item>
-        <item>Samstag</item>
-        <item>Sonntag</item>
-    </string-array>
     <string name="settings_section_language">Sprache</string>
     <string name="settings_min_photos">%1$d ähnliche Gesichter erkennen, bevor die Person vorgeschlagen wird</string>
     <string name="settings_front_only">Nur Gesichter von vorn vorschlagen</string>
@@ -531,6 +524,7 @@
     <string name="setup_help_convert">Bilder in Apples HEIC-Format können unscharf aussehen. Wähle sie aus, tippe auf + und wähle "In jpg umwandeln". PhotoPack erstellt dann eine scharfe JPG-Version im Cache. Das Bild wird nur auf deinem Telefon gespeichert. Original und Server werden nicht geändert. Beim Leeren des Caches werden auch die JPG-Versionen entfernt.</string>
     <string name="close">Schließen</string>
     <string name="filter_persons">Personen</string>
+    <string name="filter_together">Zusammen mit</string>
     <string name="settings_section_notifications">Push-Mitteilungen</string>
     <string name="notify_intro">Bei neuen Fotos benachrichtigen in</string>
     <string name="notify_denied">Erlauben Sie Mitteilungen von PhotoPack in den Einstellungen des Telefons.</string>
