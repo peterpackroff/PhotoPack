@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -190,6 +191,7 @@ internal fun PeopleFaces(
     modifier: Modifier = Modifier,
     ticked: Set<String>? = null,
     remove: ((Person) -> Unit)? = null,
+    firstNames: Boolean = false,
     header: @Composable () -> Unit = {},
 ) {
     LazyVerticalGrid(
@@ -230,7 +232,7 @@ internal fun PeopleFaces(
                     }
                 }
                 Text(
-                    person.name ?: stringResource(Res.string.people_unnamed),
+                    person.name?.let { if (firstNames) it.trim().substringBefore(' ') else it } ?: stringResource(Res.string.people_unnamed),
                     color = PhotoPackColors.Brown,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -319,10 +321,11 @@ internal fun GroupPage(
                 onOpen,
                 Modifier.weight(1f).fillMaxWidth(),
                 remove = if (group.mine) { person -> groups.setMember(group.id, person.id, false) } else null,
+                firstNames = true,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (group.mine) {
-                        QuietPill(Res.string.people_rename, { renaming = !renaming })
+                        QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.width(96.dp))
                         if (renaming) {
                             GroupNameField(Res.string.people_group_name, group.name) {
                                 groups.rename(group.id, it)
