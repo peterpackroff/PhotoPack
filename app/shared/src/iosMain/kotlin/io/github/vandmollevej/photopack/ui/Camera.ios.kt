@@ -25,7 +25,7 @@ import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
 import platform.UIKit.UIImagePickerControllerMediaURL
-import platform.UIKit.UIImagePickerControllerQualityType
+import platform.UIKit.UIImagePickerControllerQualityTypeHigh
 import platform.UIKit.UIImagePickerControllerOriginalImage
 import platform.UIKit.UIImagePickerControllerSourceType
 import platform.UIKit.UINavigationControllerDelegateProtocol
@@ -78,7 +78,7 @@ private fun present(keep: Array<Any?>, photo: ((String) -> Unit)?, done: (Camera
     picker.sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
     if (photo == null) {
         picker.mediaTypes = listOf(IMAGE_TYPE, MOVIE_TYPE)
-        picker.videoQuality = UIImagePickerControllerQualityType.UIImagePickerControllerQualityTypeHigh
+        picker.videoQuality = UIImagePickerControllerQualityTypeHigh
     }
     val delegate = object : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
         override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
