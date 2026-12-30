@@ -744,6 +744,27 @@ function frame(...kids) {
   topBar = h('header', null, h('img', { src: 'web/logo.png', alt: 'PhotoPack' }), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))));
   page.replaceChildren(state.marked.size ? selectionBar() : topBar, account(), ...kids.filter(Boolean));
   dock(page);
+  page.querySelector(':scope > .bar').append(cameraButton());
+}
+// The camera button, at the far right of the bottom bar. On a phone it opens the phone's own camera, and what it takes is
+// uploaded; a computer lets the user pick a file.
+function shoot(accept) {
+  const input = h('input', { type: 'file', accept, capture: 'environment' });
+  input.onchange = act(() => upload([...input.files].map(shotFile), null));
+  input.click();
+}
+// Named as in the app: photo- or video- and the time.
+function shotFile(file) {
+  const ending = (/\.[^.]+$/.exec(file.name) || [''])[0].toLowerCase();
+  return new File([file], (file.type.startsWith('video/') ? 'video-' : 'photo-') + file.lastModified + ending, { type: file.type, lastModified: file.lastModified });
+}
+// The camera of Android does not switch between photo and video in the browser, so the button asks first.
+function cameraButton() {
+  const button = round('photo_camera', t('Camera'), () => (/android/i.test(navigator.userAgent)
+    ? sortMenu(button, row('', t('Photo'), () => { closeLayer(); shoot('image/*'); }), row('', t('Video'), () => { closeLayer(); shoot('video/*'); }))
+    : shoot('image/*,video/*')));
+  button.classList.add('shoot');
+  return button;
 }
 async function go(tab) {
   state.tab = tab; state.marked.clear();

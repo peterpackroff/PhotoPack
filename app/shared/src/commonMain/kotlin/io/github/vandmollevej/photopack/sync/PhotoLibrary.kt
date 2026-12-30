@@ -53,6 +53,12 @@ interface PhotoLibrary {
     /** True when the phone is on Wi-Fi or a cable, false on mobile data. */
     fun onWifi(): Boolean
 
+    /** Where PhotoPack's own camera keeps what it takes until the server has it, or null. */
+    fun cameraFolder(): String? = null
+
+    /** The time by the clock of the phone, in the form of [LocalAsset.stamp]. */
+    fun stampOf(millis: Long): String = ""
+
     /** Turns the sync that runs while the app is closed on or off. */
     fun schedule(enabled: Boolean, mobileData: Boolean)
 

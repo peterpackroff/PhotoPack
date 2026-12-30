@@ -603,4 +603,7 @@
     <string name="my_folder_goes">Your photos go to %1$s.</string>
     <string name="my_folder_refused">PhotoPack may not use this place. Choose another.</string>
     <string name="my_folder_home">Home</string>
+    <string name="camera_photo">Photo</string>
+    <string name="camera_video">Video</string>
+    <string name="camera_video_saved">Video saved in PhotoPack.</string>
 </resources>

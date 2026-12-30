@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 
 /** How often the phone is looked at for new photos while the app is open. */
 private const val ROUND_MILLIS = 60_000L
@@ -29,6 +31,11 @@ class SyncController(
             field = value
             if (!value) wake.trySend(Unit)
         }
+
+    /** The own camera has taken something: a round runs at once. */
+    fun cameraTaken() {
+        wake.trySend(Unit)
+    }
 
     fun photoIdOf(assetId: String): String? = ledger[assetId]?.photoId?.takeIf { it.isNotEmpty() }
 
@@ -59,6 +66,14 @@ class SyncController(
     /** Another user must not get what this one has chosen and sent. */
     fun forget() {
         library.schedule(enabled = false, mobileData = false)
+        // What this user's camera has not yet sent stays on the phone, but is never sent as the next user's.
+        library.cameraFolder()?.let { folder ->
+            runCatching {
+                SystemFileSystem.list(Path(folder))
+                    .filter { it.name.startsWith("photo-") || it.name.startsWith("video-") }
+                    .forEach { SystemFileSystem.atomicMove(it, Path(folder, "kept-" + it.name)) }
+            }
+        }
         SyncSettings().save(store)
         mutableSettings.value = SyncSettings()
         ledger.clear()

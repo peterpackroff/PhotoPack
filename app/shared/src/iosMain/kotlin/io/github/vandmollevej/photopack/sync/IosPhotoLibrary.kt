@@ -10,15 +10,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSize
 import platform.Foundation.NSLocale
 import platform.Foundation.NSNumber
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
+import platform.Foundation.NSUserDomainMask
 import platform.Foundation.NSUUID
 import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.valueForKey
@@ -52,6 +56,10 @@ import platform.darwin.dispatch_queue_create
 import platform.posix.memcpy
 import platform.Photos.PHAuthorizationStatusDenied
 import platform.Photos.PHAuthorizationStatusRestricted
+
+/** The folder of the app's own camera: `camera` in Documents. */
+internal fun iosCameraFolder(): String? =
+    (NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull() as? String)?.let { "$it/camera" }
 
 /** The photos of an iPhone (PhotoKit). iOS itself asks the user before anything is deleted. */
 class IosPhotoLibrary : PhotoLibrary {
@@ -188,6 +196,15 @@ class IosPhotoLibrary : PhotoLibrary {
     }
 
     override fun onWifi(): Boolean = !expensive
+
+    override fun cameraFolder(): String? = iosCameraFolder()
+
+    override fun stampOf(millis: Long): String {
+        val format = NSDateFormatter()
+        format.locale = NSLocale(localeIdentifier = "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd_HH.mm.ss"
+        return format.stringFromDate(NSDate.dateWithTimeIntervalSince1970(millis / 1000.0))
+    }
 
     // iOS decides when the app gets time in the background; the Swift host asks for it (see PhotoPackApp.swift).
     override fun schedule(enabled: Boolean, mobileData: Boolean) = Unit

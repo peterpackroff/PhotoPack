@@ -532,6 +532,7 @@ const TEXTS = {
   'Open': ['Åbn', 'Ouvrir', 'Abrir', 'Öffnen'],
   'This link works for one download only.': ['Dette link virker kun til én download.', 'Ce lien ne permet qu’un seul téléchargement.', 'Este enlace sirve para una sola descarga.', 'Dieser Link gilt nur für einen Download.'],
   'Download': ['Download', 'Télécharger', 'Descargar', 'Herunterladen'],
+  'Photo': ['Foto', 'Photo', 'Foto', 'Foto'],
   'Video': ['Video', 'Vidéo', 'Vídeo', 'Video'],
   'There is nothing here.': ['Der er intet her.', 'Il n’y a rien ici.', 'Aquí no hay nada.', 'Hier ist nichts.'],
   'Open this link with https.': ['Åbn linket med https.', 'Ouvrez ce lien avec https.', 'Abre este enlace con https.', 'Öffnen Sie diesen Link mit https.'],

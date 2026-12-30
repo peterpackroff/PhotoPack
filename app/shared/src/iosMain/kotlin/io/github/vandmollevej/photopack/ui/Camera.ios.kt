@@ -12,19 +12,20 @@ import platform.AVFoundation.AVCaptureDevice
 import platform.AVFoundation.AVMediaTypeVideo
 import platform.AVFoundation.authorizationStatusForMediaType
 import platform.AVFoundation.requestAccessForMediaType
-import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSTemporaryDirectory
-import platform.Foundation.NSDate
-import platform.Foundation.NSUserDomainMask
-import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.NSURL
 import platform.Foundation.writeToFile
+import io.github.vandmollevej.photopack.sync.iosCameraFolder
+import io.github.vandmollevej.photopack.sync.nowMillis
+import platform.Foundation.pathExtension
 import platform.UIKit.UIApplication
 import platform.UIKit.UIImage
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.UIKit.UIImagePickerController
 import platform.UIKit.UIImagePickerControllerDelegateProtocol
+import platform.UIKit.UIImagePickerControllerMediaURL
+import platform.UIKit.UIImagePickerControllerQualityType
 import platform.UIKit.UIImagePickerControllerOriginalImage
 import platform.UIKit.UIImagePickerControllerSourceType
 import platform.UIKit.UINavigationControllerDelegateProtocol
@@ -33,19 +34,25 @@ import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
+internal actual val cameraHasVideoSwitch: Boolean = true
+
 /**
  * Opens the camera of the iPhone (the system's camera screen) and keeps the photo as a JPEG in the app's own Documents folder
- * `camera`, not in the Photos library. If the person has refused the camera, [CameraResult.PermissionDenied] says so (the app
+ * `camera`, not in the Photos library. The camera has both Photo and Video; a video is kept there too.
+ * A caller that wants the photo itself gets photos only. If the person has refused the camera, [CameraResult.PermissionDenied] says so (the app
  * cannot ask again: the person must allow it in the phone's Settings). The first time, iOS asks.
  */
 @Composable
-actual fun rememberCameraLauncher(onPhoto: ((path: String) -> Unit)?, onResult: (CameraResult) -> Unit): () -> Unit {
+actual fun rememberCameraLauncher(onPhoto: ((path: String) -> Unit)?, onResult: (CameraResult) -> Unit): (video: Boolean) -> Unit {
     val latest by rememberUpdatedState(onResult)
     val photo by rememberUpdatedState(onPhoto)
     // The picker only keeps a weak reference to its delegate, so it is kept here while the camera is open.
     val keep = remember { arrayOfNulls<Any>(1) }
-    return remember { { openCamera(keep, photo) { latest(it) } } }
+    return remember { { _: Boolean -> openCamera(keep, photo) { latest(it) } } }
 }
+
+private const val IMAGE_TYPE = "public.image"
+private const val MOVIE_TYPE = "public.movie"
 
 @OptIn(ExperimentalForeignApi::class)
 private fun openCamera(keep: Array<Any?>, photo: ((String) -> Unit)?, done: (CameraResult) -> Unit) {
@@ -69,8 +76,20 @@ private fun openCamera(keep: Array<Any?>, photo: ((String) -> Unit)?, done: (Cam
 private fun present(keep: Array<Any?>, photo: ((String) -> Unit)?, done: (CameraResult) -> Unit) {
     val picker = UIImagePickerController()
     picker.sourceType = UIImagePickerControllerSourceType.UIImagePickerControllerSourceTypeCamera
+    if (photo == null) {
+        picker.mediaTypes = listOf(IMAGE_TYPE, MOVIE_TYPE)
+        picker.videoQuality = UIImagePickerControllerQualityType.UIImagePickerControllerQualityTypeHigh
+    }
     val delegate = object : NSObject(), UIImagePickerControllerDelegateProtocol, UINavigationControllerDelegateProtocol {
         override fun imagePickerController(picker: UIImagePickerController, didFinishPickingMediaWithInfo: Map<Any?, *>) {
+            val movie = didFinishPickingMediaWithInfo[UIImagePickerControllerMediaURL] as? NSURL
+            if (movie != null) {
+                val kept = keepMovie(movie)
+                picker.dismissViewControllerAnimated(true, completion = null)
+                keep[0] = null
+                done(if (kept) CameraResult.VideoSaved else CameraResult.Unavailable)
+                return
+            }
             val image = didFinishPickingMediaWithInfo[UIImagePickerControllerOriginalImage] as? UIImage
             // A photo for the caller is not kept among the photos of the app.
             val path = image?.let { keepJpeg(it, temporary = photo != null) }
@@ -101,11 +120,17 @@ private fun present(keep: Array<Any?>, photo: ((String) -> Unit)?, done: (Camera
 @OptIn(ExperimentalForeignApi::class)
 private fun keepJpeg(image: UIImage, temporary: Boolean): String? {
     val data = UIImageJPEGRepresentation(image, 0.9) ?: return null
-    val documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).firstOrNull() as? String
-        ?: return null
-    val folder = if (temporary) NSTemporaryDirectory() + "camera" else "$documents/camera"
+    val folder = (if (temporary) NSTemporaryDirectory() + "camera" else iosCameraFolder()) ?: return null
     NSFileManager.defaultManager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
-    val millis = (NSDate().timeIntervalSince1970 * 1000).toLong()
-    val path = "$folder/photo-$millis.jpg"
+    val path = "$folder/photo-${nowMillis()}.jpg"
     return path.takeIf { data.writeToFile(it, atomically = true) }
+}
+
+/** Moves the recording out of the camera's temporary folder. A move is at once whole, so no half video is ever sent. */
+@OptIn(ExperimentalForeignApi::class)
+private fun keepMovie(movie: NSURL): Boolean {
+    val folder = iosCameraFolder() ?: return false
+    NSFileManager.defaultManager.createDirectoryAtPath(folder, withIntermediateDirectories = true, attributes = null, error = null)
+    val ending = movie.pathExtension?.lowercase()?.ifEmpty { null } ?: "mov"
+    return NSFileManager.defaultManager.moveItemAtURL(movie, NSURL.fileURLWithPath("$folder/video-${nowMillis()}.$ending"), error = null)
 }

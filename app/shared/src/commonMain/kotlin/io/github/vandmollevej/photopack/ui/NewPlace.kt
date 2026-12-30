@@ -182,13 +182,14 @@ internal fun NewPlaceBox(
     var cameraMessage by remember { mutableStateOf<StringResource?>(null) }
     val use: (ByteArray?) -> Unit = { jpeg -> if (jpeg != null) draft.picture = Base64.encode(jpeg) }
     val scope = rememberCoroutineScope()
-    val openCamera = rememberCameraLauncher(onPhoto = { path -> scope.launch { use(withContext(Dispatchers.Default) { takeSquareJpeg(path) }) } }) { result ->
+    val takePhoto = rememberCameraLauncher(onPhoto = { path -> scope.launch { use(withContext(Dispatchers.Default) { takeSquareJpeg(path) }) } }) { result ->
         cameraMessage = when (result) {
             CameraResult.PermissionDenied -> Res.string.camera_denied
             CameraResult.Unavailable -> Res.string.camera_unavailable
-            CameraResult.Saved, CameraResult.Cancelled -> null
+            CameraResult.Saved, CameraResult.VideoSaved, CameraResult.Cancelled -> null
         }
     }
+    val openCamera: () -> Unit = { takePhoto(false) }
     val openDevicePhotos = rememberImagePicker { path -> scope.launch { use(withContext(Dispatchers.Default) { takeSquareJpeg(path) }) } }
     if (choosingOwn) {
         OwnPhotoPicker(

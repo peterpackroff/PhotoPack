@@ -152,6 +152,9 @@ import io.github.vandmollevej.photopack.resources.sort_date
 import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.album_new
 import io.github.vandmollevej.photopack.resources.camera
+import io.github.vandmollevej.photopack.resources.camera_photo
+import io.github.vandmollevej.photopack.resources.camera_video
+import io.github.vandmollevej.photopack.resources.camera_video_saved
 import io.github.vandmollevej.photopack.resources.empty_screen
 import io.github.vandmollevej.photopack.resources.library_empty
 import io.github.vandmollevej.photopack.resources.library_no_folders
@@ -257,14 +260,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
     }
     var cameraMessage by remember { mutableStateOf<StringResource?>(null) }
-    val openCamera = rememberCameraLauncher { result ->
+    val camera = rememberCameraLauncher { result ->
+        if (result == CameraResult.Saved || result == CameraResult.VideoSaved) services.sync.cameraTaken()
         cameraMessage = when (result) {
             CameraResult.Saved -> Res.string.camera_saved
+            CameraResult.VideoSaved -> Res.string.camera_video_saved
             CameraResult.PermissionDenied -> Res.string.camera_denied
             CameraResult.Unavailable -> Res.string.camera_unavailable
             CameraResult.Cancelled -> null
         }
     }
+    // Where the phone's camera cannot switch itself, the button first asks: photo or video.
+    var cameraChoice by remember { mutableStateOf(false) }
+    val openCamera: () -> Unit = { if (cameraHasVideoSwitch) camera(false) else cameraChoice = true }
     LaunchedEffect(cameraMessage) {
         if (cameraMessage != null) {
             delay(6000)
@@ -395,7 +403,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val albumBoxOpen = albumSearchOpen || albumFilterOpen || albumSortOpen
     // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice
     val sharedAlbum = openShared?.let { place -> albumsState.team.albums.firstOrNull { it.group == place.group } }
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null || openShared != null) albumsState.photos else state.photos
@@ -1415,6 +1423,20 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     menuState = menuState.choose(item, actions)
                 },
             )
+        }
+
+        // Photo or video, before the camera of a phone that cannot switch between them itself.
+        if (cameraChoice) {
+            BoxOverlay({ cameraChoice = false }, cross = false, narrow = true) {
+                Column(Modifier.fillMaxWidth()) {
+                    listOf(Res.string.camera_photo to false, Res.string.camera_video to true).forEach { (title, video) ->
+                        MenuRow(stringResource(title), iconSlot = false) {
+                            cameraChoice = false
+                            camera(video)
+                        }
+                    }
+                }
+            }
         }
 
         // At the first login, over everything (requirement R69).

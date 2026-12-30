@@ -155,6 +155,10 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
         }
     }
 
+    override fun cameraFolder(): String = java.io.File(context.filesDir, "camera").absolutePath
+
+    override fun stampOf(millis: Long): String = SimpleDateFormat("yyyy-MM-dd_HH.mm.ss", Locale.US).format(java.util.Date(millis))
+
     override fun onWifi(): Boolean =
         !(context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
 

@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 
 /** A photo of the phone whose name is taken on the server by another file. The user chooses what to do. */
 data class Conflict(val asset: LocalAsset, val name: String, val server: ExistingFile)
@@ -76,6 +78,8 @@ class SyncEngine(
      */
     suspend fun run(mayRemove: Boolean, holdScreenshots: Boolean = false) = lock.withLock {
         val chosen = settings()
+        // What the own camera has taken goes also when the upload of the phone's photos is off.
+        sendCamera(chosen)
         // Nothing moves before the setup is done with: its answers decide how.
         if (!chosen.setupSeen || !chosen.enabled || chosen.folderId.isEmpty()) return@withLock
         val access = library.access()
@@ -95,6 +99,42 @@ class SyncEngine(
             ledger.save()
             mutableState.update { it.copy(running = false, uploaded = ledger.uploaded) }
         }
+    }
+
+    /**
+     * Sends what PhotoPack's own camera has taken to the folder that the phone uploads to. A file is removed from the app only
+     * when the NAS has it byte for byte; until then it is tried again at every round.
+     */
+    private suspend fun sendCamera(chosen: SyncSettings) {
+        if (!chosen.setupSeen || chosen.folderId.isEmpty()) return
+        val folder = library.cameraFolder() ?: return
+        if (!chosen.mobileData && !library.onWifi()) return
+        val shots = runCatching { SystemFileSystem.list(Path(folder)) }.getOrNull().orEmpty()
+            .filter { it.name.startsWith("photo-") || it.name.startsWith("video-") }
+        var sent = false
+        for (shot in shots) {
+            if (shot.name.startsWith("video-") && chosen.videosOnlyWifi && !library.onWifi()) continue
+            val millis = shot.name.substringAfter('-').substringBeforeLast('.').toLongOrNull() ?: continue
+            val path = shot.toString()
+            val size = SystemFileSystem.metadataOrNull(shot)?.size ?: continue
+            if (size <= 0) continue
+            val hash = hashOf(path) ?: continue
+            val asset = LocalAsset(shot.name, shot.name, millis, size, library.stampOf(millis))
+            val name = nameWith(asset, shot.name, chosen.nameFormat.takeIf { chosen.dateInName }, shot = false)
+            val there = api.checkUploads(chosen.folderId, listOf(NameQuery(name, null, null, chosen.folderPath)))
+                ?.get(chosen.folderPath to name)
+            if (there?.sha256 != hash) {
+                val result = api.upload(chosen.folderId, name, rfc3339(millis), OnConflict.KeepBoth, path, size, chosen.folderPath)
+                if (result is UploadResult.Failed) {
+                    fail(result.problem, result.message)
+                    break
+                }
+                if (result !is UploadResult.Ok || result.file.sha256 != hash || result.file.size != size) continue
+            }
+            SystemFileSystem.delete(shot, mustExist = false)
+            sent = true
+        }
+        if (sent) onChanged()
     }
 
     /**
