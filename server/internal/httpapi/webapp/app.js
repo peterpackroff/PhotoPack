@@ -1602,7 +1602,6 @@ async function addLocation(ids) {
   el.append(map, round('close', t('Close'), close));
   document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
   const street = streetMap(map, draft);
-  const canvas = map.querySelector('canvas');
   addressBar.append(ok);
   const fill = (x) => { chosen = x; address.value = x ? x.address : ''; ok.hidden = !x; };
   const put = (at) => { asked++; draft.at = at; pin.hidden = false; found.replaceChildren(); fill(null); street(); };
@@ -1612,7 +1611,20 @@ async function addLocation(ids) {
     if (mine === asked) fill(list[0] || null);
   });
   // A click on the map places the pin, the pin can be dragged, and a click on the pin asks where it stands.
-  canvas.onclick = (e) => { const r = canvas.getBoundingClientRect(); put(draft.under(e.clientX - r.left, e.clientY - r.top)); ask(); };
+  movePin(map, pin, draft, put, ask, ask);
+  // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.oninput = () => { ok.hidden = !chosen || address.value !== chosen.address; };
+  searchAddress(address, found, (x) => {
+    Object.assign(draft, { lat: x.latitude, lon: x.longitude, zoom: 17 });
+    put({ lat: x.latitude, lon: x.longitude });
+    fill(x);
+  });
+}
+// A click on the map puts the pin there, and the pin can be dragged. placed is called after a click on the map, tapped after a
+// click on the pin, and dropped when the pin is let go after a drag.
+function movePin(map, pin, draft, put, placed, tapped, dropped) {
+  const canvas = map.querySelector('canvas');
+  canvas.onclick = (e) => { const r = canvas.getBoundingClientRect(); put(draft.under(e.clientX - r.left, e.clientY - r.top)); placed(); };
   let dragged = false;
   pin.onpointerdown = (e) => {
     pin.setPointerCapture(e.pointerId);
@@ -1627,19 +1639,161 @@ async function addLocation(ids) {
       last = { x: m.clientX, y: m.clientY };
     };
   };
-  pin.onpointerup = pin.onpointercancel = () => { pin.onpointermove = null; };
-  pin.onclick = () => { if (!dragged) ask(); dragged = false; };
-  // The address search is sent with Enter: the service does not allow a search for every letter.
-  address.oninput = () => { ok.hidden = !chosen || address.value !== chosen.address; };
+  pin.onpointerup = pin.onpointercancel = () => { const held = pin.onpointermove; pin.onpointermove = null; if (held && dragged && dropped) dropped(); };
+  pin.onclick = () => { if (!dragged && tapped) tapped(); dragged = false; };
+}
+function searchAddress(address, found, chosen) {
   address.onkeydown = act(async (e) => {
     if (e.key !== 'Enter' || address.value.trim().length < 2) return;
     const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
-    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
-      Object.assign(draft, { lat: x.latitude, lon: x.longitude, zoom: 17 });
-      put({ lat: x.latitude, lon: x.longitude });
-      fill(x);
-    } }, x.address)) : [h('p', null, t('Nothing found.'))]));
+    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => { found.replaceChildren(); chosen(x); } }, x.address)) : [h('p', null, t('Nothing found.'))]));
   });
+}
+// ---- the place of a photo on a map ----
+const mapStyle = () => store.get('mapstyle', 'simple');
+const hasPosition = (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
+const metresBetween = (a, b) => {
+  const north = (a.lat - b.lat) * 111195, east = (a.lon - b.lon) * 111195 * Math.cos(a.lat * Math.PI / 180);
+  return Math.hypot(north, east);
+};
+const DISTANCES = [50, 100, 250, 500, 1000, 5000];
+const distanceField = (metres, changed) => {
+  const field = h('select.field', { ariaLabel: t('Distance') }, DISTANCES.map((m) => h('option', { value: m, selected: m === metres }, m < 1000 ? m + ' m' : m / 1000 + ' km')));
+  field.onchange = () => changed(Number(field.value));
+  return field;
+};
+// What stands above an opened photo about where it was taken: the town, or as much of the address as is chosen under
+// Settings, View. The town stands there until the address is known, and stays when it cannot be had.
+const askedAddresses = new Map();
+async function placeWords(p, still) {
+  const shown = store.get('placeshown', 'town');
+  if (shown === 'town' || !hasPosition(p)) return p.place;
+  const at = p.latitude + ',' + p.longitude;
+  if (!askedAddresses.has(at)) {
+    // Leafing through many photos asks for none of them.
+    await new Promise((next) => setTimeout(next, 400));
+    if (!still()) return p.place;
+    const found = await api('GET', 'addresses?lat=' + p.latitude + '&lon=' + p.longitude).catch(() => []);
+    if (!found[0]) return p.place;
+    askedAddresses.set(at, found[0]);
+  }
+  const a = askedAddresses.get(at);
+  if (shown === 'street') return [a.street, a.place].filter(Boolean).join(', ') || a.address;
+  return a.street && a.country_name ? a.address + ', ' + countryName(a.country, a.country_name) : a.address;
+}
+// Every photo taken within so many metres of a place, the newest first.
+async function photosNear(at, metres) {
+  const north = metres / 111195, east = north / Math.max(0.01, Math.cos(at.lat * Math.PI / 180));
+  const all = new Map();
+  let cursor = '';
+  do {
+    const data = await api('GET', 'photos?limit=500&bbox=' + [at.lat - north, at.lon - east, at.lat + north, at.lon + east].join(',') + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+    for (const p of data.items) if (hasPosition(p) && metresBetween(at, { lat: p.latitude, lon: p.longitude }) <= metres) all.set(p.id, p);
+    cursor = data.next_cursor || '';
+  } while (cursor);
+  return [...all.values()].sort((a, b) => b.taken_at.localeCompare(a.taken_at));
+}
+// Where a photo was taken, on a map, with the photos taken near it (the owner, 2026-12-30). The pin is moved with a click on
+// the map, by dragging it, or by a search; then the question comes whether only this photo or all of them get the new place.
+function showPhotoPlace(photo) {
+  const origin = { lat: photo.latitude, lon: photo.longitude };
+  // The ring fills about as much of the map whatever its distance, a little below the middle: the field lies over the top.
+  const viewOf = (at, metres) => {
+    const zoom = Math.min(17, 16 - Math.log2(metres / 100));
+    const perPixel = 40075016.686 * Math.cos(at.lat * Math.PI / 180) / (256 * 2 ** zoom);
+    return { lat: at.lat + 50 * perPixel / 111195, lon: at.lon, zoom };
+  };
+  let metres = 100, near = null, asked = 0, looked = 0;
+  const draft = { ...viewOf(origin, metres), radius: 20, pin: true, at: origin, ring: { ...origin, metres } };
+  const { el: addressBar, input: address } = searchField(t('Search address'));
+  const found = h('div.found');
+  const pin = h('button.pinpoint', { title: t('Location'), ariaLabel: t('Location') }, svg('location_on', 40));
+  const map = h('div.map.street', null, h('canvas'), pin, h('div.over-map', null, addressBar, found));
+  const count = h('span.cmd'), pick = h('div.pick');
+  const strip = store.get('mapstrip', false);
+  const photos = strip ? h('div.strip.nearstrip') : h('main.near');
+  box('', leaveOver, [], map, h('div.nearhead', null, count, pick), photos);
+  const el = overlay.lastChild;
+  el.classList.add('locate', 'photoplace');
+  el.querySelectorAll(':scope > .sub, :scope > .bar').forEach((e) => e.remove());
+  el.append(round('close', t('Close'), leaveOver));
+  const street = streetMap(map, draft);
+  const text = () => (near.length === 1 ? t('1 photo within') : t('{0} photos within', near.length));
+  const draw = () => {
+    count.textContent = near ? text() : '';
+    const open = (p) => () => openViewer(near, near.indexOf(p));
+    const list = near || [];
+    if (strip) {
+      const half = list.map((p) => stripThumb(p, p.id === photo.id, open(p)));
+      photos.replaceChildren(...half);
+      photos.querySelector('.cur')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    } else photos.replaceChildren(h('div.squares', null, list.map((p) => h('button.ph' + (p.id === photo.id ? '.cur' : ''), { title: p.name, onclick: open(p) }, lazy(thumb(p.id))))));
+  };
+  const look = async () => {
+    const mine = ++looked;
+    near = null;
+    const list = await photosNear(origin, metres);
+    if (mine !== looked) return;
+    near = list.some((p) => p.id === photo.id) ? list : [photo, ...list];
+    draw();
+  };
+  const choose = async (to) => {
+    metres = to;
+    pick.replaceChildren(distanceField(metres, choose));
+    draft.ring.metres = metres;
+    if (draft.at === origin) Object.assign(draft, viewOf(origin, metres));
+    street();
+    await look().catch((e) => say(e.message));
+  };
+  const put = (at) => { asked++; draft.at = at; found.replaceChildren(); street(); };
+  const back = () => { closeLayer(); asked++; draft.at = origin; address.value = ''; Object.assign(draft, viewOf(origin, metres)); street(); };
+  // Only this photo, or all that were taken near the old place.
+  const question = (to) => {
+    const at = draft.at;
+    let all = true;
+    const rows = h('div'), change = btn(t('Change'), async () => {
+      const ids = all ? near.map((p) => p.id) : [photo.id];
+      const name = (to.place || to.address).slice(0, 100).trim();
+      let changed = 0;
+      // The server takes this many in one change.
+      for (let i = 0; i < ids.length; i += 10000) {
+        const r = await api('POST', 'geotags', { photo_ids: ids.slice(i, i + 10000), action: 'set', country: to.country || '', place: name, latitude: at.lat, longitude: at.lon });
+        changed += r.changed;
+      }
+      leaveOver();
+      done();
+      say(t('The place of {0} photos was changed.', changed));
+    });
+    const redrawRows = () => {
+      const line = (on, words, value) => h('button.askline', { role: 'radio', ariaChecked: String(on), onclick: () => { all = value; redrawRows(); } }, tick(on), h('span', null, words));
+      rows.replaceChildren(line(!all, t('Only this photo'), false), line(all, !near ? t('All photos taken within this distance of the old location')
+        : near.length === 1 ? t('The 1 photo taken within this distance of the old location') : t('All {0} photos taken within this distance of the old location', near.length), true));
+      // Only a complete list may be changed as a whole.
+      change.disabled = all && !near;
+    };
+    const within = distanceField(metres, async (value) => { all = true; const looking = choose(value); redrawRows(); await looking; redrawRows(); });
+    redrawRows();
+    layer.replaceChildren(h('div.veil.clear', { onclick: back }), h('div.ask', null, h('h2', null, t('Change location')), h('p', null, to.address), rows, h('div.within', null, within),
+      h('div.asks', null, btn(t('Cancel'), back, true), change)));
+  };
+  const ask = act(async () => {
+    const mine = ++asked;
+    const list = await api('GET', 'addresses?lat=' + draft.at.lat + '&lon=' + draft.at.lon);
+    if (mine !== asked) return;
+    if (!list[0]) throw new Error(t('Nothing found.'));
+    address.value = list[0].address;
+    question(list[0]);
+  });
+  movePin(map, pin, draft, put, ask, null, ask);
+  searchAddress(address, found, (x) => {
+    Object.assign(draft, viewOf({ lat: x.latitude, lon: x.longitude }, metres));
+    put({ lat: x.latitude, lon: x.longitude });
+    address.value = x.address;
+    question(x);
+  });
+  const first = asked;
+  api('GET', 'addresses?lat=' + origin.lat + '&lon=' + origin.lon).then((list) => { if (first === asked && list[0] && !address.value) address.value = list[0].address; }).catch(() => {});
+  choose(metres);
 }
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
@@ -2021,6 +2175,7 @@ function pickIcon(current, chosen, back) {
 // The street map is drawn here from the vector tiles that PhotoPack fetches, in the four colours. The circle lies in the
 // middle: the map is moved under it, and the blue knob on its right side changes its size.
 const tileCache = new Map();
+const tileWaits = new Map();
 function readTile(buffer) {
   const bytes = new Uint8Array(buffer);
   const text = new TextDecoder();
@@ -2075,6 +2230,8 @@ function readTile(buffer) {
   }
   return layers;
 }
+// draft.ring is a circle of so many metres that stays at its place; draft.still is only a picture of a map; draft.style is
+// how it is drawn, and otherwise as chosen under Settings, View.
 function streetMap(map, draft) {
   const canvas = map.querySelector('canvas'), knob = map.querySelector('.knob'), metres = map.querySelector('.metres');
   const width = map.clientWidth, height = map.clientHeight;
@@ -2100,6 +2257,7 @@ function streetMap(map, draft) {
     const z = Math.max(0, Math.min(14, Math.floor(draft.zoom))), tile = size / 2 ** z, last = 2 ** z - 1;
     const clamp = (v) => Math.max(0, Math.min(last, Math.floor(v)));
     g.fillStyle = '#F9F2E6'; g.fillRect(0, 0, width, height);
+    const style = draft.style || mapStyle();
     const names = new Set();
     const labels = [];
     for (let tx = clamp(left / tile); tx <= clamp((left + width) / tile); tx++) {
@@ -2108,8 +2266,11 @@ function streetMap(map, draft) {
         if (!tileCache.has(key)) {
           if (tileCache.size > 64) tileCache.clear();
           tileCache.set(key, null);
-          request('GET', 'tiles/' + key).then((a) => a.arrayBuffer()).then((b) => { tileCache.set(key, readTile(b)); draw(); }).catch(() => tileCache.delete(key));
+          tileWaits.set(key, new Set());
+          request('GET', 'tiles/' + key).then((a) => a.arrayBuffer()).then((b) => { const waits = tileWaits.get(key) || []; tileCache.set(key, readTile(b)); tileWaits.delete(key); waits.forEach((again) => again()); }).catch(() => { tileCache.delete(key); tileWaits.delete(key); });
         }
+        // Several maps may wait for the same tile.
+        tileWaits.get(key)?.add(draw);
         const data = tileCache.get(key);
         if (!data) continue;
         const x = tx * tile - left, y = ty * tile - top;
@@ -2118,16 +2279,18 @@ function streetMap(map, draft) {
         g.fillStyle = '#E0D0C0';
         for (const name of ['water', 'building']) {
           const layer = data[name];
-          if (!layer) continue;
+          if (!layer || (name === 'building' && style === 'simple')) continue;
           g.beginPath();
           for (const f of layer.features) if (f.type === 3) path(f.parts, scale(layer), x, y, true);
           g.fill('evenodd');
+          if (name === 'building' && style === 'houses') { g.strokeStyle = '#62200C'; g.lineWidth = 1; g.stroke(); }
         }
         const roads = data.transportation;
         if (roads) {
           g.strokeStyle = '#62200C'; g.lineCap = 'round'; g.lineJoin = 'round';
           const widths = { motorway: 6, trunk: 6, primary: 6, secondary: 4, tertiary: 4, path: 1, track: 1, rail: 0, transit: 0, ferry: 0 };
-          for (const w of [1, 2, 4, 6]) {
+          // The simple map leaves out the paths.
+          for (const w of style === 'simple' ? [2, 4, 6] : [1, 2, 4, 6]) {
             g.lineWidth = w; g.beginPath();
             for (const f of roads.features) if (f.type === 2 && (widths[f.tags.class] ?? 2) === w) path(f.parts, scale(roads), x, y, false);
             g.stroke();
@@ -2136,7 +2299,7 @@ function streetMap(map, draft) {
         g.restore();
         const named = data.transportation_name;
         // Names of streets only when near enough to tell the streets apart.
-        if (named && draft.zoom >= 15) {
+        if (named && draft.zoom >= 15 && style !== 'simple') {
           for (const f of named.features) {
             const part = f.parts[0];
             if (!f.tags.name || !part) continue;
@@ -2152,6 +2315,11 @@ function streetMap(map, draft) {
       names.add(name);
       g.fillStyle = '#F9F2E6'; g.fillRect(x, y, g.measureText(name).width, 16);
       g.fillStyle = '#62200C'; g.fillText(name, x, y);
+    }
+    if (draft.ring) {
+      const at = draft.over(draft.ring);
+      g.strokeStyle = '#0255C9'; g.lineWidth = 2;
+      g.beginPath(); g.arc(at.x, at.y, draft.ring.metres / perPixel(), 0, 2 * Math.PI); g.stroke();
     }
     if (draft.pin) {
       if (draft.at) {
@@ -2169,6 +2337,7 @@ function streetMap(map, draft) {
     metres.textContent = m < 1000 ? m + ' m' : (m / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km';
     metres.style.left = width / 2 + 'px'; metres.style.top = Math.min(height - 24, height / 2 + circle + 12) + 'px';
   };
+  if (draft.still) { draw(); return draw; }
   const zoomTo = (zoom) => { draft.zoom = Math.max(3, Math.min(18, zoom)); draw(); };
   canvas.onwheel = (e) => { e.preventDefault(); zoomTo(draft.zoom + (e.deltaY < 0 ? 0.5 : -0.5)); };
   const drag = (element, moved) => {
@@ -3235,7 +3404,38 @@ function viewChoice(intro, renames) {
 }
 function showView() {
   closeLayer();
-  box(t('View'), showSettings, [], h('main', null, viewChoice(t('Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.')), stripChoice()));
+  box(t('View'), showSettings, [], h('main', null, viewChoice(t('Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.')), stripChoice(), placeChoice()));
+  drawSamples();
+}
+// What stands above an opened photo about its place, the three ways to draw the map, and where the photos near an opened one
+// lie on its map. The chosen one has a tick or the brown ring.
+let drawSamples = () => {};
+function placeChoice() {
+  const place = { lat: 54.9205, lon: 9.5935 };
+  const sampleMap = (style, zoom, pinned) => {
+    const map = h('div.map.sample', null, h('canvas'), pinned ? h('span.pinpoint', null, svg('location_on', 40)) : null);
+    map.draw = () => streetMap(map, { ...place, zoom, radius: 20, pin: true, at: pinned ? place : null, still: true, style });
+    return map;
+  };
+  const near = [sampleMap(null, 15), sampleMap(null, 15)];
+  const ticks = h('div'), maps = h('div.samples'), nears = h('div.samples');
+  const set = (key, value) => () => { store.set(key, value); draw(); };
+  const sample = (name, on, run, ...kids) => h('button.map-sample' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: run }, h('span', null, name), ...kids);
+  const styles = [['simple', t('Simple')], ['streets', t('Streets')], ['houses', t('Houses')]].map(([style, name]) => [style, name, sampleMap(style, 16, true)]);
+  const draw = () => {
+    const shown = store.get('placeshown', 'town'), style = mapStyle(), strip = store.get('mapstrip', false);
+    ticks.replaceChildren(...[['town', t('Town'), 'Gråsten'], ['street', t('Street and town'), 'Torvet, Gråsten'], ['full', t('Full address'), 'Torvet 1, 6300 Gråsten, ' + countryName('DK', 'Denmark')]]
+      .map(([value, name, example]) => h('button.askline', { role: 'radio', ariaChecked: String(value === shown), onclick: set('placeshown', value) }, tick(value === shown), h('span', null, h('b', null, name), example))));
+    maps.replaceChildren(...styles.map(([value, name, map]) => sample(name, value === style, set('mapstyle', value), map)));
+    nears.replaceChildren(
+      sample(t('Below'), !strip, set('mapstrip', false), h('span.mini', null, near[0], h('span.minigrid', null, Array.from({ length: 12 }, (_, i) => h(i === 5 ? 'i.cur' : 'i'))))),
+      sample(t('Strip'), strip, set('mapstrip', true), h('span.mini.low', null, near[1], h('span.ministrip', null, Array.from({ length: 9 }, (_, i) => h(i === 4 ? 'i.cur' : 'i'))))));
+    drawSamples();
+  };
+  // A map is drawn when it is on the page and has its size.
+  drawSamples = () => { for (const map of [...styles.map((s) => s[2]), ...near]) if (map.isConnected) map.draw(); };
+  draw();
+  return [h('span.cmd', null, t('Place above the photo')), ticks, h('span.cmd', null, t('Map')), maps, h('span.cmd', null, t('Photos by the map')), nears];
 }
 // The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring.
 function stripChoice() {
@@ -3913,6 +4113,15 @@ function detailsList(p, symbolsRead, redrawn, edits) {
 }
 
 // ---- the large view ----
+// A photo in a strip, in the shape of the photo or cropped, as chosen under Settings, View.
+function stripThumb(q, current, run) {
+  const button = h('button.ph' + (current ? '.cur' : ''), { title: q.name, onclick: run }, lazy(thumb(q.id, 'medium')));
+  if (!store.get('stripcrop', false) && q.width > 0 && q.height > 0) {
+    const shape = q.turn === 90 || q.turn === 270 ? q.height / q.width : q.width / q.height;
+    button.style.width = (current ? 74 * shape + 6 : 64 * shape) + 'px';
+  }
+  return button;
+}
 function openViewer(list, at) {
   let side = '', edits = null;
   const view = h('div.viewer');
@@ -3998,14 +4207,7 @@ function openViewer(list, at) {
     }
     // The chosen one in the middle, with a half of the strip on each side. Each has the strip's height and the width
     // of its own shape, so that nothing of it is cut off.
-    const thumbButton = (q) => {
-      const button = h('button.ph' + (q === p ? '.cur' : ''), { title: q.name, onclick: () => { at = list.indexOf(q); draw(); } }, lazy(thumb(q.id, 'medium')));
-      if (!store.get('stripcrop', false) && q.width > 0 && q.height > 0) {
-        const shape = q.turn === 90 || q.turn === 270 ? q.height / q.width : q.width / q.height;
-        button.style.width = (q === p ? 74 * shape + 6 : 64 * shape) + 'px';
-      }
-      return button;
-    };
+    const thumbButton = (q) => stripThumb(q, q === p, () => { at = list.indexOf(q); draw(); });
     const half = (from, to) => h('div.half', null, list.slice(Math.max(0, from), Math.max(0, to)).map(thumbButton));
     const strip = h('div.strip', null, half(at - 9, at), thumbButton(p), half(at + 1, at + 10));
     const adjust = async (run) => { await run(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); };
@@ -4085,10 +4287,13 @@ function openViewer(list, at) {
     };
     if (side && p.screenshot) pic.append(h('span.shot', null, t('Screenshot')));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
+    // Without a position there is nothing to show on a map, only the photos of that name.
+    const words = h('span', null, p.place);
+    if (p.place) placeWords(p, () => words.isConnected).then((text) => { words.textContent = text; });
     view.classList.toggle('open', !!side);
     view.replaceChildren(
       h('header', null, round('arrow_back', t('Back'), close), h('span.when', null, when)),
-      h('div.vw', null, p.place ? h('div.where', { role: 'button', tabIndex: 0, onclick: act(() => { close(); return showNamedPlace(p.place); }) }, svg('location_on', 18), p.place) : null, h('div.stage', null, pic)),
+      h('div.vw', null, p.place ? h('div.where', { role: 'button', tabIndex: 0, onclick: act(() => { close(); return hasPosition(p) ? showPhotoPlace(p) : showNamedPlace(p.place); }) }, svg('location_on', 18), words) : null, h('div.stage', null, pic)),
       ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), bar);
   };
   document.body.insertBefore(view, layer);
