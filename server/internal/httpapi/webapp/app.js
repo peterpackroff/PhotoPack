@@ -1491,6 +1491,22 @@ function photoMenu(photos) {
 // The icons of the tags there are, the most used first; a tap gives the tag or takes it away. What the photos have stands
 // at the top beside the X.
 let tagWrites = Promise.resolve();
+// The search of tags with the sorting button beside it and its list; `sorted` leaves the order as it is until one is chosen.
+function tagTools(searchBar, changed) {
+  let sort = '', up = true;
+  const menu = h('div.tagsort', { hidden: true });
+  const button = round('swap_vert', t('Sort'), () => { menu.hidden = !menu.hidden; draw(); });
+  const draw = () => {
+    button.classList.toggle('on', !menu.hidden);
+    menu.replaceChildren(...[['name', 'A–Z', true], ['created', 'Date created', false]].map(([by, label, first]) => {
+      const on = sort === by;
+      return h('button', { ariaSelected: String(on), onclick: act(() => { if (on) up = !up; else { sort = by; up = first; } menu.hidden = true; draw(); changed(); }) },
+        h('span', null, t(label)), svg((on ? up : first) ? 'arrow_upward' : 'arrow_downward', 18));
+    }));
+  };
+  const order = (a, b) => (up ? 1 : -1) * (sort === 'created' ? a.created - b.created : a.name.localeCompare(b.name, LOCALE));
+  return { tools: h('div.tagtools', null, searchBar, button, menu), sorted: (tags) => (sort ? [...tags].sort(order) : tags), chosen: () => sort };
+}
 async function tagBox(ids) {
   const [icons, first] = await Promise.all([symbols(), ids.length === 1 ? api('GET', 'photos/' + encodeURIComponent(ids[0])).catch(() => null) : null]);
   let known = await api('GET', 'tags').catch(() => []);
@@ -1501,19 +1517,8 @@ async function tagBox(ids) {
   const grid = h('div.taggrid');
   const cats = h('div');
   // As many tags as possible in one look, until a sorting is chosen.
-  let category = '', sort = '', up = true;
-  const menu = h('div.tagsort', { hidden: true });
-  const sortButton = round('swap_vert', t('Sort'), () => { menu.hidden = !menu.hidden; drawSort(); });
-  const tools = h('div.tagtools', null, searchBar, sortButton, menu);
-  const drawSort = () => {
-    sortButton.classList.toggle('on', !menu.hidden);
-    menu.replaceChildren(...[['name', 'A–Z', true], ['created', 'Date created', false]].map(([by, label, first]) => {
-      const on = sort === by;
-      const b = h('button', { ariaSelected: String(on), onclick: act(() => { if (on) up = !up; else { sort = by; up = first; } menu.hidden = true; drawSort(); draw(); }) },
-        h('span', null, t(label)), svg((on ? up : first) ? 'arrow_upward' : 'arrow_downward', 18));
-      return b;
-    }));
-  };
+  let category = '';
+  const { tools, sorted, chosen: sortChosen } = tagTools(searchBar, () => draw());
   // The widest first, each on the first line with room for it.
   const pack = (items) => {
     const room = grid.clientWidth, lines = [];
@@ -1546,9 +1551,7 @@ async function tagBox(ids) {
     mine.replaceChildren(...[...chosen].map((n) => h('button.has', { title: t('Remove {0}', n), ariaLabel: t('Remove {0}', n), onclick: () => toggle(n) }, h('span.c.small' + (iconOf(n) ? '' : '.named'), null, iconOf(n) ? icons.icon(iconOf(n), 24) : n), svg('close', 18))));
     const wanted = search.value.trim().toLowerCase();
     cats.replaceChildren(categoryRow(category, (c) => { category = c; draw(); }));
-    const order = (a, b) => (up ? 1 : -1) * (sort === 'created' ? a.created - b.created : a.name.localeCompare(b.name, LOCALE));
-    const shown = known.filter((t) => t.name.toLowerCase().includes(wanted) && (!category || t.category === category));
-    if (sort) shown.sort(order);
+    const shown = sorted(known.filter((t) => t.name.toLowerCase().includes(wanted) && (!category || t.category === category)));
     const items = shown.map((t) => {
       let timer = 0, held = false;
       const b = h('button.tag' + (has(t.name) ? '.on' : '') + (t.icon ? '' : '.text'), { title: t.name, ariaLabel: t.name }, t.icon ? icons.icon(t.icon, 26) : h('span', null, t.name), h('small', null, t.name));
@@ -1558,7 +1561,7 @@ async function tagBox(ids) {
       return b;
     });
     grid.replaceChildren(...items);
-    if (!sort) pack(items);
+    if (!sortChosen()) pack(items);
   };
   search.oninput = draw;
   const choose = () => {
@@ -3245,9 +3248,10 @@ function languageControl() {
 }
 // One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour in a brown line, and its
 // choices stand under it in a brown frame of their own.
-// Several can be open. What is in it is made each time it is opened.
-function foldRow(title, content) {
-  const button = h('button.btn.o.foldrow', { ariaExpanded: 'false' });
+// Several can be open. What is in it is made each time it is opened. A filled one has the edge colour also when it is
+// closed. A page that is drawn again says with `open` that it was open, and is told by `toggled`.
+function foldRow(title, content, { filled, open, toggled } = {}) {
+  const button = h('button.btn.o.foldrow' + (filled ? '.filled' : ''), { ariaExpanded: 'false' });
   const body = h('div.card.foldbody', { hidden: true });
   const draw = () => button.replaceChildren(h('span', null, title), foldArrow(!body.hidden, 1));
   button.onclick = act(() => {
@@ -3256,10 +3260,14 @@ function foldRow(title, content) {
     draw();
     body.replaceChildren();
     if (!body.hidden) body.append(...[content()].flat(Infinity).filter(Boolean));
+    if (toggled) toggled(!body.hidden);
   });
   draw();
+  if (open) button.onclick();
   return h('div.fold-group', null, button, body);
 }
+// A row of Settings that opens a page of its own: the arrow of the dropdowns, turned to the right.
+const pageRow = (title, open) => h('button.btn.o.foldrow.page', { onclick: act(open) }, h('span', null, title), foldArrow(false, 1));
 // What is shown: a tick for every folder the user may read, and whether to be told of new shared things. The same under
 // Settings and in the setup, under the words of each. Every tick is kept at once.
 function viewChoice(intro, renames) {
@@ -3345,7 +3353,7 @@ function showSettings() {
     sharing,
     foldRow(t('Upload'), () => uploadControls()),
     storage,
-    h('button.btn.o.foldrow.strong', { onclick: act(showView) }, h('span', null, t('View')), svg('chevron_right', 30)),
+    pageRow(t('View'), showView),
     foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
     foldRow(t('Push messages'), () => pushControls()),
     foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
@@ -3355,7 +3363,7 @@ function showSettings() {
     foldRow(t('Language'), () => languageControl()),
     foldRow(t('People'), () => peopleControls()),
     // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-    me.manage_tags ? h('button.btn.o.foldrow', { onclick: act(showTags) }, h('span', null, t('Tags')), svg('chevron_right', 30)) : null,
+    me.manage_tags ? pageRow(t('Tags'), showTags) : null,
     me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
 }
 // Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
@@ -3374,12 +3382,20 @@ function categoryRow(chosen, choose) {
 function showTags() {
   const main = h('main.tagpage');
   box(t('Tags'), showSettings, [], main);
+  // The search, the sorting and the categories stay while the tags scroll under them (the owner, 2026-12-30).
+  const { el: searchBar, input: search } = searchField(t('Search tags'));
+  const { tools, sorted } = tagTools(searchBar, () => draw());
+  search.oninput = () => draw();
+  const cats = h('div');
+  main.before(h('div.tagtop', null, tools, cats));
+  // When each tag was made, for the sorting by date.
+  let made = new Map();
   const page = overlay.lastChild, back = page.querySelector('.sub .c'), bar = page.querySelector(':scope > .bar');
   back.title = back.ariaLabel = t('Back');
   back.replaceChildren(svg('arrow_back'));
   const marked = new Set();
   const problem = h('p');
-  let data, filter = '', timer = 0;
+  let data, filter = '', timer = 0, logOpen = false;
   const run = async (what) => {
     closeLayer();
     problem.textContent = '';
@@ -3411,24 +3427,27 @@ function showTags() {
     layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), card);
   };
   const draw = () => {
+    if (!data) return;
     const busy = data.runs.some((r) => r.state === 'running' || r.state === 'undoing');
     const may = data.write_files && !busy;
-    const chips = data.tags.filter((x) => !filter || x.category === filter).map((tag) => {
+    const wanted = search.value.trim().toLowerCase();
+    const chips = sorted(data.tags.filter((x) => (!filter || x.category === filter) && x.name.toLowerCase().includes(wanted))
+      .map((x) => ({ ...x, created: made.get(x.name.toLowerCase()) || 0 }))).map((tag) => {
       const on = marked.has(tag.name);
       const chip = h('button.chip' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: act(() => { if (on) marked.delete(tag.name); else marked.add(tag.name); draw(); }) }, tag.name);
       return chip;
     });
-    const log = data.runs.map((r) => h('div.card', null,
-      h('b', null, day(r.created_at) + '  ' + r.user),
+    const log = () => data.runs.map((r) => h('div.tagrun', null,
+      h('span', null, day(r.created_at) + '  ' + r.user),
       h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
       h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
       may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
+    cats.replaceChildren(categoryRow(filter, (c) => { filter = c; draw(); }));
     main.replaceChildren(
-      categoryRow(filter, (c) => { filter = c; draw(); }),
       problem,
       data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
       data.tags.length ? h('div.chips.tagchips', null, chips) : h('p', null, t('No photo has a tag yet.')),
-      ...(log.length ? [h('h3', null, t('Log')), ...log] : []));
+      data.runs.length ? foldRow(t('Log'), log, { filled: true, open: logOpen, toggled: (on) => { logOpen = on; } }) : '');
     // The bar is there only while something is marked.
     bar.hidden = !marked.size;
     const act1 = btn(t(marked.size > 1 ? 'Merge' : 'Rename'), changeBox);
@@ -3437,7 +3456,9 @@ function showTags() {
   };
   const load = async () => {
     clearTimeout(timer);
-    data = await api('GET', 'admin/tags');
+    const [now, known] = await Promise.all([api('GET', 'admin/tags'), api('GET', 'tags').catch(() => [])]);
+    data = now;
+    made = new Map(known.map((x) => [x.name.toLowerCase(), x.created]));
     for (const n of [...marked]) if (!data.tags.some((x) => x.name === n)) marked.delete(n);
     draw();
     if (data.runs.some((r) => r.state === 'running' || r.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);

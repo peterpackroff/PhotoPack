@@ -107,6 +107,17 @@ internal fun DropArrow(open: Boolean) {
     }
 }
 
+/** The arrow of a row that opens a page of its own: [DropArrow] turned to the right, as thin as it. */
+@Composable
+internal fun PageArrow() {
+    val brown = PhotoPackColors.Brown
+    Canvas(Modifier.size(width = 8.dp, height = 14.dp)) {
+        val line = 1.dp.toPx()
+        drawLine(brown, Offset(0f, 0f), Offset(size.width, size.height / 2), line, StrokeCap.Round)
+        drawLine(brown, Offset(size.width, size.height / 2), Offset(0f, size.height), line, StrokeCap.Round)
+    }
+}
+
 /** The language of the app, each with its flag before its name. */
 @Composable
 internal fun LanguagePicker() {
