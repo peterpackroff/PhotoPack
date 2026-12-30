@@ -1438,6 +1438,32 @@ async function tagBox(ids) {
   const iconOf = (name) => known.find((t) => t.name.toLowerCase() === name.toLowerCase() && t.icon)?.icon;
   const { el: searchBar, input: search } = searchField(t('Search tags'));
   const grid = h('div.taggrid');
+  const cats = h('div');
+  // As many tags as possible in one look, until a sorting is chosen.
+  let category = '', sort = '', up = true;
+  const menu = h('div.tagsort', { hidden: true });
+  const sortButton = round('swap_vert', t('Sort'), () => { menu.hidden = !menu.hidden; drawSort(); });
+  const tools = h('div.tagtools', null, searchBar, sortButton, menu);
+  const drawSort = () => {
+    sortButton.classList.toggle('on', !menu.hidden);
+    menu.replaceChildren(...[['name', 'A–Z', true], ['created', 'Date created', false]].map(([by, label, first]) => {
+      const on = sort === by;
+      const b = h('button', { ariaSelected: String(on), onclick: act(() => { if (on) up = !up; else { sort = by; up = first; } menu.hidden = true; drawSort(); draw(); }) },
+        h('span', null, t(label)), svg((on ? up : first) ? 'arrow_upward' : 'arrow_downward', 18));
+      return b;
+    }));
+  };
+  // The widest first, each on the first line with room for it.
+  const pack = (items) => {
+    const room = grid.clientWidth, lines = [];
+    for (const [el, width] of items.map((el) => [el, el.offsetWidth]).sort((a, b) => b[1] - a[1])) {
+      let line = lines.find((l) => l.used + 12 + width <= room);
+      if (!line) lines.push(line = { used: -12, items: [] });
+      line.used += 12 + width;
+      line.items.push(el);
+    }
+    grid.replaceChildren(...lines.flatMap((l) => l.items));
+  };
   const mine = h('div.mine');
   const write = (path, name, icon) => {
     tagWrites = tagWrites.then(async () => {
@@ -1458,18 +1484,24 @@ async function tagBox(ids) {
   const draw = () => {
     mine.replaceChildren(...[...chosen].map((n) => h('button.has', { title: t('Remove {0}', n), ariaLabel: t('Remove {0}', n), onclick: () => toggle(n) }, h('span.c.small' + (iconOf(n) ? '' : '.named'), null, iconOf(n) ? icons.icon(iconOf(n), 24) : n), svg('close', 18))));
     const wanted = search.value.trim().toLowerCase();
-    grid.replaceChildren(...known.filter((t) => t.name.toLowerCase().includes(wanted)).sort((a, b) => b.count - a.count).map((t) => {
+    cats.replaceChildren(categoryRow(category, (c) => { category = c; draw(); }));
+    const order = (a, b) => (up ? 1 : -1) * (sort === 'created' ? a.created - b.created : a.name.localeCompare(b.name, LOCALE));
+    const shown = known.filter((t) => t.name.toLowerCase().includes(wanted) && (!category || t.category === category));
+    if (sort) shown.sort(order);
+    const items = shown.map((t) => {
       let timer = 0, held = false;
       const b = h('button.tag' + (has(t.name) ? '.on' : '') + (t.icon ? '' : '.text'), { title: t.name, ariaLabel: t.name }, t.icon ? icons.icon(t.icon, 26) : h('span', null, t.name), h('small', null, t.name));
       b.onpointerdown = () => { held = false; timer = setTimeout(() => { held = true; b.classList.add('named'); }, 500); };
       b.onpointerup = b.onpointerleave = b.onpointercancel = () => { clearTimeout(timer); b.classList.remove('named'); };
       b.onclick = () => { if (!held) toggle(t.name); };
       return b;
-    }));
+    });
+    grid.replaceChildren(...items);
+    if (!sort) pack(items);
   };
   search.oninput = draw;
   const choose = () => {
-    const box = dialog('', searchBar, grid, atEnd(btn(t('+ Create tag'), () => newTag({ name: '', icon: '' }))));
+    const box = dialog('', tools, cats, grid, atEnd(btn(t('+ Create tag'), () => newTag({ name: '', icon: '' }))));
     box.firstChild.append(mine);
     box.classList.add('full');
     draw();
@@ -3179,9 +3211,10 @@ const TAG_CATEGORIES = [['location_on', 'Places'], ['beach_access', 'Holidays'],
 // The row of the four categories; the chosen one is brown, and a tap on it takes the choice away.
 function categoryRow(chosen, choose) {
   return h('div.tagcats', null, TAG_CATEGORIES.map(([icon, label]) => {
-    const b = round(icon, t(label), () => choose(chosen === icon ? '' : icon), chosen === icon);
+    // Holidays is kept as beach_access; the owner chose the suitcase for it.
+    const b = round(icon === 'beach_access' ? 'travel' : icon, t(label), () => choose(chosen === icon ? '' : icon), chosen === icon);
     b.ariaPressed = String(chosen === icon);
-    return b;
+    return h('div.cat', null, b, h('small', null, t(label)));
   }));
 }
 function showTags() {

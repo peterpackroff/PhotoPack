@@ -39,6 +39,7 @@ const (
 	nsPhotoshop = "http://ns.adobe.com/photoshop/1.0/"
 	nsEXIF      = "http://ns.adobe.com/exif/1.0/"
 	nsXMP       = "http://ns.adobe.com/xap/1.0/"
+	nsLightroom = "http://ns.adobe.com/lightroom/1.0/"
 )
 
 // record is what a file is to say. It is also kept as what was written, so that only what PhotoPack put there is taken
@@ -54,7 +55,9 @@ type record struct {
 	Position bool     `json:"position,omitempty"`
 	Lat      float64  `json:"lat,omitempty"`
 	Lon      float64  `json:"lon,omitempty"`
-	batch    string   // of the change of places, for taking it back
+	// Hierarchy is the tags that have a main category, as Bridge and Lightroom write them: "Holidays|Italy 2025".
+	Hierarchy []string `json:"hierarchy,omitempty"`
+	batch     string   // of the change of places, for taking it back
 }
 
 // region is a face in fractions of the upright picture.
@@ -69,7 +72,12 @@ type Writer struct {
 	people *people.Service // nil when the database of faces is not there: names are then left alone
 	logf   func(string, ...any)
 	failed map[string]failure
+	// The category of every tag that has one, by the tag in lower case; read once for every Sync.
+	categories map[string]string
 }
+
+// The names of the main categories in the files, by the icon that the server keeps them as.
+var categoryNames = map[string]string{"location_on": "Places", "beach_access": "Holidays", "celebration": "Events", "person": "People"}
 
 type failure struct {
 	record string
@@ -123,6 +131,13 @@ UNION SELECT photo_id FROM geotag_override WHERE kind = 'set' UNION SELECT photo
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if len(w.categories) > 0 {
+		tagged, err := w.categorized(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, tagged...)
+	}
 	if w.people != nil {
 		named, err := w.people.NamedPhotos(ctx)
 		if err != nil {
@@ -134,9 +149,32 @@ UNION SELECT photo_id FROM geotag_override WHERE kind = 'set' UNION SELECT photo
 	return slices.Compact(out), nil
 }
 
+// categorized is the photos that have a tag with a category.
+func (w *Writer) categorized(ctx context.Context) ([]string, error) {
+	rows, err := w.st.DB().QueryContext(ctx, `SELECT photo_id, tag FROM photo_tags`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id, tag string
+		if err := rows.Scan(&id, &tag); err != nil {
+			return nil, err
+		}
+		if w.categories[strings.ToLower(tag)] != "" {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
+}
+
 // Sync writes every photo whose file does not say what PhotoPack knows. It returns how many files were written and how
 // many could not be.
 func (w *Writer) Sync(ctx context.Context) (written, failed int, err error) {
+	if w.categories, err = w.st.TagCategories(ctx); err != nil {
+		return 0, 0, err
+	}
 	ids, err := w.ids(ctx)
 	if err != nil {
 		return 0, 0, err
@@ -216,6 +254,15 @@ func (w *Writer) want(ctx context.Context, id string, had record) (record, error
 		Scan(&country, &place, &lat, &lon, &batch)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return r, err
+	}
+	have, err := w.st.TagsOf(ctx, []string{id})
+	if err != nil {
+		return r, err
+	}
+	for _, t := range have[id] {
+		if name := categoryNames[w.categories[strings.ToLower(t)]]; name != "" {
+			r.Hierarchy = append(r.Hierarchy, name+"|"+t)
+		}
 	}
 	r.Country, r.Place, r.batch = country.String, place.String, batch.String
 	if lat.Valid && lon.Valid {
@@ -389,6 +436,16 @@ func properties(xmp []byte, want, had record, data []byte, p store.Photo, turn i
 			body := regions(want.Regions, data, p, turn)
 			set("mwg-rs:Regions", nsRegions, body, body != "", len(had.Regions) > 0)
 		}
+	}
+	if len(want.Hierarchy) > 0 || len(had.Hierarchy) > 0 {
+		var all []string
+		for _, h := range exif.XMPItems(xmp, "lr:hierarchicalSubject") {
+			if !slices.Contains(had.Hierarchy, h) && !slices.Contains(want.Hierarchy, h) {
+				all = append(all, h)
+			}
+		}
+		all = append(all, want.Hierarchy...)
+		set("lr:hierarchicalSubject", nsLightroom, list("Bag", all), len(all) > 0, true)
 	}
 	set("dc:description", nsDC, `<rdf:Alt><rdf:li xml:lang="x-default">`+html.EscapeString(want.Caption)+`</rdf:li></rdf:Alt>`,
 		want.Caption != "", had.Caption != "")

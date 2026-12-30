@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
 /** A tag that photos have in their files, and how many of them. */
-data class TagCount(val name: String, val count: Int, val icon: String? = null, val category: String? = null)
+data class TagCount(val name: String, val count: Int, val icon: String? = null, val category: String? = null, val created: Long = 0)
 
 /** What giving tags did: [tagged] files got them, and [failed] did not, with the server's word for why. */
 data class TagChange(val tagged: Int, val failed: Int, val reason: String? = null)
@@ -27,7 +27,13 @@ private const val TAG_CHUNK = 500
 suspend fun PhotoPackApi.tags(): ApiResult<List<TagCount>> = getJson("/tags") { element ->
     (element as? JsonArray)?.mapNotNull { e ->
         val o = e as? JsonObject ?: return@mapNotNull null
-        TagCount(o["name"].asText() ?: return@mapNotNull null, o["count"].asInt() ?: 0, o["icon"].asText())
+        TagCount(
+            o["name"].asText() ?: return@mapNotNull null,
+            o["count"].asInt() ?: 0,
+            o["icon"].asText(),
+            o["category"].asText(),
+            o["created"].asInt()?.toLong() ?: 0,
+        )
     }
 }
 

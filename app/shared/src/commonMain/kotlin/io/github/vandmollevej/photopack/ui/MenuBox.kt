@@ -207,7 +207,7 @@ internal fun BoxOverlay(
     title: String? = null,
     /** What stands over the screen outside the box, in the safe area. */
     corner: (@Composable BoxScope.() -> Unit)? = null,
-    /** The buttons of the box, in a cream bar at the bottom of the screen, at the right. */
+    /** The buttons of the box, inside it at the bottom right, with the same room above and below (the owner, 2026-12-30). */
     bar: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -249,7 +249,10 @@ internal fun BoxOverlay(
                         .pointerInput(Unit) { detectTapGestures { } }
                         .fillMaxSize(),
                 ) {
-                    Column(Modifier.fillMaxSize(), content = content)
+                    Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+                        if (bar != null) BoxButtons(Modifier.padding(BoxPadding), bar)
+                    }
                     CircleButton(PeopleSymbols.Close, close, onDismiss, Modifier.padding(BoxPadding))
                 }
             }
@@ -291,6 +294,8 @@ internal fun BoxOverlay(
                     above = if (cross || title != null) ButtonGap else null,
                     content = content,
                 )
+                // With the gap of the column there is as much room over the buttons as under them.
+                if (bar != null) BoxButtons(Modifier.padding(top = BoxPadding - ButtonGap), bar)
             }
             }
         }
@@ -302,7 +307,7 @@ internal fun BoxOverlay(
             }
         } else {
             val sides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-            val insets = if (bar == null) sides + WindowInsetsSides.Bottom else sides
+            val insets = sides + WindowInsetsSides.Bottom
             // Under the buttons at the top only where one of them must stay in sight: the one that opened the box.
             val top = if (large || (trigger == null && corner == null)) 0.dp else BoxTop - EdgePadding
             Column(Modifier.fillMaxSize()) {
@@ -310,14 +315,19 @@ internal fun BoxOverlay(
                     Modifier.weight(1f).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(insets)).padding(top = top),
                     contentAlignment = if (narrow) Alignment.TopEnd else Alignment.TopCenter,
                 ) { box() }
-                if (bar != null) BottomBar(bar)
             }
         }
         if (corner != null) Box(Modifier.fillMaxSize().safeDrawingPadding(), content = corner)
     }
 }
 
-/** The cream bar at the bottom that is kept for buttons, always at the same place. */
+/** The buttons of a box, at its right. */
+@Composable
+private fun BoxButtons(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGap, Alignment.End), content = content)
+}
+
+/** The cream bar at the bottom of a page that is kept for buttons, always at the same place. */
 @Composable
 internal fun BottomBar(content: @Composable RowScope.() -> Unit) {
     Row(

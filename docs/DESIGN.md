@@ -152,6 +152,14 @@ Placeholders that the owner has not decided: the corner radius is 28 dp (the dia
 - Screenshots (requirement R60): one step of the setup, also under Settings, with the checkbox "folder of their own" (on to begin with), the text field of the login for its name ("Screenshots") and the checkbox to move those already on the NAS (on to begin with).
 - Nothing new in colour, size, shape or icon. All of it is a placeholder until the owner decides.
 
+## The tag window (the owner, 2026-12-30)
+
+Approved as a sketch. Top: the search field with the sorting button beside it. Under it the four categories (People, Places, Holidays, Events) with their names: light brown (edge), brown when chosen; a touch again takes the choice away. Then the tags with their full names, each as wide as its name, 40 high, 12 apart. Until a sorting is chosen they are packed so that as many as possible are seen; the sorting list (A–Z, Date created, each with an arrow up or down, 16 inside) orders them. The date a tag was made is never shown. A touch on a chosen tag takes it away.
+
+The buttons of a box stand inside it, at the bottom right, with the same room above and below (all boxes).
+
+The category of a tag is written into the files as Bridge and Lightroom do: `lr:hierarchicalSubject` "Holidays|Italy 2025".
+
 ## Search, filter and tags (2026-12-27)
 
 The owner's choices:

@@ -208,7 +208,7 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .shot{position:absolute;top:8px;left:8px;z-index:1;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;padding:4px 12px}
 .pic{touch-action:none;user-select:none}.pic{overflow:hidden}
 .top .mine{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.has{display:flex;align-items:center;background:none;border:0;padding:0}
-.taggrid{flex:1;min-height:0;overflow:hidden;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:40px;gap:12px;justify-items:center;padding-top:36px}
+.taggrid{flex:1;min-height:0;overflow:auto;display:flex;flex-wrap:wrap;align-content:flex-start;gap:12px}
 .tag{position:relative;width:40px;height:40px;border-radius:50%;border:1px solid #E0D0C0;background:#F9F2E6;display:flex;align-items:center;justify-content:center;padding:0}
 .tag.on{background:#0255C9;color:#F9F2E6}
 .tag small{display:none;position:absolute;bottom:46px;white-space:nowrap;background:#F9F2E6;color:#62200C;border:1px solid #E0D0C0;border-radius:12px;padding:4px 12px;z-index:1}
@@ -222,7 +222,7 @@ button.pinpoint{pointer-events:auto;width:44px;height:44px;padding:0;border:0;ba
 .field.ticked .ok{width:44px;height:42px;flex:none;border:0;background:none;padding:0;color:#0255C9;display:flex;align-items:center;justify-content:center;cursor:pointer}.field.ticked .ok[hidden]{display:none}
 /* A tag without an icon is its name. */
 .c.small.named{width:auto;border-radius:22px;padding:0 12px;white-space:nowrap}
-.tag.text{width:100%;border-radius:20px;padding:0 6px;font-size:13px}.tag.text>span{overflow:hidden;max-height:2.6em;line-height:1.3}
+.tag.text{width:auto;max-width:100%;border-radius:20px;padding:0 12px;font-size:12px;white-space:nowrap}.tag.text>span{overflow:hidden;text-overflow:ellipsis}.tag{flex:none}
 .tagrow .c{flex:none;width:40px;height:40px}.tagrow .c.named{width:auto}
 /* The icons: one screen high, a screen at a time to the side. */
 main.pages{overflow:hidden;display:flex}
@@ -309,7 +309,10 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 .namegroup{display:flex;flex-direction:column;gap:6px}.namegroup.on{border:1px solid #62200C;border-radius:22px;padding:0 0 12px}.namegroup>label{padding:0 22px;min-height:44px}.namein{display:flex;flex-direction:column;gap:12px;padding:0 12px 0 31px}.namein[hidden]{display:none}.namein .field{width:100%;flex:none}.namegroup:not(.on)>label{padding-left:0}
 .card.teamauto{gap:12px}.picks{display:flex;flex-direction:column;gap:12px}.picks[hidden]{display:none}.picks>label{flex-direction:column;align-items:stretch;gap:8px}.picks span{padding:0 22px}.picks>label>span{font-weight:600}
 /* The page of all tags: the categories on top, the tags as chips, the button for the marked ones in the bar. */
-.tagcats{display:flex;justify-content:space-between;flex:none;padding:0 22px}.tagcats>.c{background:#E0D0C0}.tagcats>.c.on{background:#62200C;border-color:#62200C;color:#F9F2E6}
+.tagcats{display:flex;justify-content:space-between;flex:none;padding:0 22px}.tagcats .cat{display:flex;flex-direction:column;align-items:center;gap:4px}.tagcats .c{background:#E0D0C0;border-color:#E0D0C0}.tagcats .c.on{background:#62200C;border-color:#62200C;color:#F9F2E6}
+/* The tag window: search and sorting on one line, the sorting list under its button. */
+.tagtools{display:flex;gap:12px;align-items:center;position:relative;flex:none}.tagtools>:first-child{flex:1;min-width:0}.tagsort{position:absolute;right:0;top:calc(100% + 8px);z-index:2;width:240px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:12px}.tagsort[hidden]{display:none}.tagsort button{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 22px;border:1px solid transparent;border-radius:22px;background:none;color:#62200C;font:inherit;cursor:pointer}.tagsort button[aria-selected=true]{border-color:#0255C9}
+.dlg.full>.end{margin-top:6px}
 main.tagpage{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}main.tagpage>.tagcats{margin-bottom:12px}
 .tagchips{gap:12px;flex:none}.tagchips>.chip{font-size:12px;padding:0 12px;cursor:pointer}
 .box>.bar[hidden]{display:none}.box>.bar>.btn:only-child{flex:1;margin:0}
