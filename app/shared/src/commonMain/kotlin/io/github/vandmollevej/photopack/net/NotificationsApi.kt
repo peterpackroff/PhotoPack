@@ -8,9 +8,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonElement
 
 /** A folder (path "" is the folder itself) that the user is told about, with what is in the folders below it. */
 data class NotifyFolder(val folderId: String, val path: String)
+
+/** What the user can be told about, as push and as mail; [Login] only as mail. */
+enum class NotifyKind(internal val wire: String) {
+    Shared("shared"), Folders("folders"), Unshared("unshared"), Storage("storage"), Bin("bin"), Login("login")
+}
 
 /** What Android needs to ask Firebase for the address of this phone. */
 data class AndroidPushApp(val projectId: String, val appId: String, val apiKey: String, val senderId: String)
@@ -21,20 +27,15 @@ data class NotifyChoices(
     val iphone: Boolean,
     /** Days between the messages about folders; 0 is at once. */
     val folderDays: Int = 0,
-    val unshared: Boolean = false,
     val unsharedOver: Int = 75,
     val unsharedDays: Int = 3,
     /** Whether the administrator's mail server works, so that mail can be offered. */
     val mail: Boolean = false,
-    val emailOn: Boolean = false,
     val email: String = "",
+    /** What the phone is told, and what is mailed. */
+    val push: Set<NotifyKind> = emptySet(),
+    val mailOn: Set<NotifyKind> = emptySet(),
 )
-
-/** The mail server as the administrator sees it. The password never comes back: only whether there is one. */
-data class MailSetup(val host: String, val port: Int, val security: String, val user: String, val hasPassword: Boolean, val sender: String)
-
-/** How a test mail went: to whom, or what went wrong. */
-data class MailTest(val ok: Boolean, val to: String, val error: String)
 
 /** The folder of a notification that was tapped, until the app has opened it. */
 object PushOpen {
@@ -68,27 +69,33 @@ suspend fun PhotoPackApi.notifications(): NotifyChoices? {
         android,
         o.text("iphone") == "true",
         folderDays = o.text("folder_days")?.toIntOrNull() ?: 0,
-        unshared = o.text("unshared") == "true",
         unsharedOver = o.text("unshared_over")?.toIntOrNull() ?: 75,
         unsharedDays = o.text("unshared_days")?.toIntOrNull() ?: 3,
         mail = o.text("mail") == "true",
-        emailOn = o.text("email_on") == "true",
         email = o.text("email").orEmpty(),
+        // A server from before this has only two of them.
+        push = readKinds(o["push"])
+            ?: setOfNotNull(NotifyKind.Folders.takeIf { folders.isNotEmpty() }, NotifyKind.Unshared.takeIf { o.text("unshared") == "true" }),
+        mailOn = readKinds(o["mail_on"]).orEmpty(),
     )
+}
+
+private fun readKinds(element: JsonElement?): Set<NotifyKind>? {
+    val o = element as? JsonObject ?: return null
+    return NotifyKind.entries.filterTo(LinkedHashSet()) { o.text(it.wire) == "true" }
 }
 
 /** A folder that the user may read, and whether its photos, places and people are shown. */
 data class ViewFolder(val id: String, val name: String, val kind: String, val shown: Boolean, val own: Boolean = false)
 
-/** What the user has chosen to see, and whether to be told of new things that are shared with them. */
-data class ViewChoices(val folders: List<ViewFolder>, val notify: Boolean)
+/** What the user has chosen to see. */
+data class ViewChoices(val folders: List<ViewFolder>)
 
 private fun readView(o: JsonObject) = ViewChoices(
     (o["folders"] as? JsonArray)?.mapNotNull { e ->
         val f = e as? JsonObject ?: return@mapNotNull null
         ViewFolder(f.text("id") ?: return@mapNotNull null, f.text("name").orEmpty(), f.text("kind").orEmpty(), f.text("shown") == "true", f.text("own") == "true")
     }.orEmpty(),
-    o.text("notify") == "true",
 )
 
 suspend fun PhotoPackApi.view(): ViewChoices? = answer(send(HttpMethod.Get, "/view"))?.let(::readView)
@@ -96,7 +103,6 @@ suspend fun PhotoPackApi.view(): ViewChoices? = answer(send(HttpMethod.Get, "/vi
 suspend fun PhotoPackApi.saveView(choices: ViewChoices): Boolean {
     val body = buildJsonObject {
         put("hidden", JsonArray(choices.folders.filter { !it.shown }.map { JsonPrimitive(it.id) }))
-        put("notify", choices.notify)
     }
     return answer(send(HttpMethod.Put, "/view", body = body.toString())) != null
 }
@@ -112,24 +118,6 @@ private fun answer(reply: Pair<Int, ByteArray>?): JsonObject? {
     } catch (e: IllegalArgumentException) {
         null
     }
-}
-
-private fun readMailSetup(o: JsonObject) = MailSetup(
-    host = o.text("host").orEmpty(),
-    port = o.text("port")?.toIntOrNull() ?: 587,
-    security = o.text("security") ?: "starttls",
-    user = o.text("user").orEmpty(),
-    hasPassword = o.text("has_password") == "true",
-    sender = o.text("sender").orEmpty(),
-)
-
-suspend fun PhotoPackApi.mailSetup(): MailSetup? = answer(send(HttpMethod.Get, "/admin/mail"))?.let(::readMailSetup)
-
-suspend fun PhotoPackApi.setMailSetup(change: JsonObject): MailSetup? =
-    answer(send(HttpMethod.Put, "/admin/mail", body = change.toString()))?.let(::readMailSetup)
-
-suspend fun PhotoPackApi.testMail(): MailTest? = answer(send(HttpMethod.Post, "/admin/mail/test", body = "{}", slow = true))?.let {
-    MailTest(it.text("ok") == "true", it.text("to").orEmpty(), it.text("error").orEmpty())
 }
 
 suspend fun PhotoPackApi.setNotifications(folders: List<NotifyFolder>): Boolean {

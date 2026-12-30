@@ -525,6 +525,8 @@ func (s *Server) tile(w http.ResponseWriter, r *http.Request, _ access.User) {
 type userPermissionJSON struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// TrustedOnly is the choice of the user to see photos on trusted devices only.
+	TrustedOnly bool `json:"trusted_only"`
 	store.Permission
 }
 
@@ -548,7 +550,12 @@ func (s *Server) permissionList(w http.ResponseWriter, r *http.Request, u access
 			writeError(w, http.StatusInternalServerError, "could not list the users")
 			return
 		}
-		out = append(out, userPermissionJSON{u.ID, u.Name, p})
+		only, err := s.deps.Store.TrustedOnly(r.Context(), u.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not list the users")
+			return
+		}
+		out = append(out, userPermissionJSON{u.ID, u.Name, only, p})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -562,6 +569,7 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, u access.
 		CreateTags   *bool  `json:"create_tags"`
 		ManageTags   *bool  `json:"manage_tags"`
 		NamePeople   *bool  `json:"name_people"`
+		TrustedOnly  *bool  `json:"trusted_only"`
 	}
 	if !decodeShareJSON(w, r, &req) {
 		return
@@ -589,6 +597,17 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, u access.
 		!slices.ContainsFunc(s.accounts(r.Context(), u), func(a dsm.Account) bool { return strings.ToLower(a.Name) == req.ID }) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
+	}
+	// The way back for a user who has lost the only trusted device. Only the user can turn it on.
+	if req.TrustedOnly != nil {
+		if *req.TrustedOnly {
+			writeError(w, http.StatusBadRequest, "only the user can turn this on")
+			return
+		}
+		if err := s.deps.Store.SetTrustedOnly(r.Context(), req.ID, false, ""); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save")
+			return
+		}
 	}
 	if err := s.deps.Store.SetPermission(r.Context(), req.ID, p); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save")

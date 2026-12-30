@@ -245,6 +245,8 @@
       for (const [right, label] of Object.entries(rights)) {
         tick(row, label, server || user[right], server ? null : (on) => api('PUT', 'admin/permissions', { id: user.id, [right]: on }));
       }
+      // Only the user turns this on; here it can be turned off for one who has lost the only trusted device.
+      tick(row, 'Trusted devices only', user.trusted_only, user.trusted_only ? (on) => api('PUT', 'admin/permissions', { id: user.id, trusted_only: on }) : null);
     }
   }
 

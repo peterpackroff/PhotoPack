@@ -321,6 +321,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 		}
 		s.afterUpload(ctx, r, u, folder, id)
 		s.notifyUpload(ctx, folderID, id)
+		s.tellRoom(ctx, u.ID)
 	}
 	status := http.StatusCreated
 	if existing {

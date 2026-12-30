@@ -8,6 +8,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import io.github.vandmollevej.photopack.domain.ViewMode
+import kotlinx.serialization.json.JsonArray
 
 /**
  * What the user has chosen for the upload from the phone. The defaults are the owner's: nothing is removed from the phone,
@@ -18,31 +20,33 @@ data class SyncSettings(
     val folderId: String = "",
     /** The folder below that one that new photos go to, such as "2026/Summer"; "" is the folder itself. */
     val folderPath: String = "",
-    val enabled: Boolean = true,
+    /** Photos are uploaded on Wi-Fi, and over mobile data. With neither they are never uploaded by themselves. */
+    val photosWifi: Boolean = true,
+    val photosMobile: Boolean = true,
+    /** The same for videos. */
+    val videosWifi: Boolean = true,
+    val videosMobile: Boolean = true,
     /** Only photos that came after the upload was set up; false sends the ones that were there already too. */
     val onlyNew: Boolean = false,
     /** A photo deleted on the phone outside PhotoPack is deleted on the server too, without asking. */
     val deleteOnServer: Boolean = false,
-    val mobileData: Boolean = true,
     val dateInName: Boolean = false,
     val keepLive: Boolean = true,
-    val videos: Boolean = true,
-    val videosOnlyWifi: Boolean = false,
     /** How a name with the date looks, with [dateInName]. */
     val nameFormat: NameFormat = NameFormat.DateFirst,
     /** With [dateInName]: the photos that are on the server already get such a name too. */
     val renameUploaded: Boolean = false,
     /** What happens when the name of a photo is taken on the server by another file. */
     val onConflict: ConflictPolicy = ConflictPolicy.Ask,
-    /** Uploaded photos are removed from the phone. */
+    /** Uploaded photos are removed from the phone as soon as the server has them. */
     val remove: Boolean = false,
-    /** With [remove]: only new photos. */
+    /** With [remove] or [useLimits]: only new photos. */
     val removeOnlyNew: Boolean = false,
     /** Limits for what stays on the phone; 0 is no limit. A photo goes when one of them is passed. */
     val maxDays: Int = 0,
     val maxCount: Int = 0,
     val maxGigabytes: Int = 0,
-    /** The limits count: without this every uploaded photo goes, when [remove] is on. */
+    /** Uploaded photos past a limit are removed from the phone, also without [remove]. */
     val useLimits: Boolean = false,
     /** A photo deleted in PhotoPack is deleted on the server too; without this only from the phone. */
     val deleteFromServer: Boolean = true,
@@ -55,8 +59,11 @@ data class SyncSettings(
     val screenshotFolder: String = SCREENSHOTS,
     /** With [screenshotsApart]: the screenshots that are on the server already are moved there too. */
     val moveScreenshots: Boolean = true,
-    /** "Screenshot - " stands first in the names of screenshots. */
+    /** [screenshotText] stands first in the names of screenshots. */
     val screenshotPrefix: Boolean = false,
+    val screenshotText: String = SCREENSHOT_PREFIX,
+    /** The texts that have stood there before, so that a new one takes their place and there are never two. */
+    val usedTexts: List<String> = emptyList(),
     /** With [screenshotPrefix]: the screenshots that are on the server already get it too. */
     val renameScreenshots: Boolean = false,
     /** Face ID is asked for every time the app is opened; without this only the login is. */
@@ -67,7 +74,28 @@ data class SyncSettings(
     val setupStep: Int = 0,
     /** The thumbnails under an opened photo are all alike and cut; without this each has the shape of its picture. */
     val stripCropped: Boolean = false,
+    /** What the gallery opens with: how the photos are shown, and how many stand in a row. */
+    val galleryMode: ViewMode = ViewMode.Filled,
+    val galleryColumns: Int = 3,
 ) {
+    /** Whether any photo or video is uploaded by itself. */
+    val uploads: Boolean get() = sends(video = false) || sends(video = true)
+
+    /** Whether anything may go over mobile data. */
+    val usesMobile: Boolean get() = photosMobile || videosMobile
+
+    /** Whether photos, or with [video] the videos, are uploaded by themselves at all. */
+    fun sends(video: Boolean): Boolean = if (video) videosWifi || videosMobile else photosWifi || photosMobile
+
+    /** Whether they may be sent now, on Wi-Fi or not. */
+    fun maySend(video: Boolean, onWifi: Boolean): Boolean = when {
+        video -> if (onWifi) videosWifi else videosMobile
+        else -> if (onWifi) photosWifi else photosMobile
+    }
+
+    /** Nothing is uploaded until the user chooses it. */
+    fun withoutUpload(): SyncSettings = copy(photosWifi = false, photosMobile = false, videosWifi = false, videosMobile = false)
+
     val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxVideos > 0 || maxGigabytes > 0
 
     /** The folder that screenshots go to, below the chosen one, or "" for none. */
@@ -75,23 +103,32 @@ data class SyncSettings(
         get() = if (!screenshotsApart) {
             ""
         } else {
-            screenshotFolder.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("")
-                .trimStart('.', '@', '#').trim().take(100).trim().ifEmpty { SCREENSHOTS }
+            safe(screenshotFolder).trim().take(100).trim().ifEmpty { SCREENSHOTS }
                 .let { if (folderPath.isEmpty()) it else "$folderPath/$it" }
         }
+
+    /** What stands first in the names of screenshots, such as "Screenshot - ", or "" for nothing. */
+    val screenshotStart: String
+        get() = if (screenshotPrefix) safe(screenshotText).trimStart().take(100).takeIf { it.isNotBlank() }.orEmpty() else ""
+
+    /** These settings when [text] was the one in use until now. */
+    fun afterText(text: String): SyncSettings {
+        val used = safe(text).trimStart().take(100)
+        return if (used.isBlank() || used == SCREENSHOT_PREFIX || used in usedTexts) this else copy(usedTexts = (usedTexts + used).takeLast(20))
+    }
 
     fun save(store: SecureStore) {
         val json = buildJsonObject {
             put("folder", folderId)
             put("folderPath", folderPath)
-            put("enabled", enabled)
+            put("photosWifi", photosWifi)
+            put("photosMobile", photosMobile)
+            put("videosWifi", videosWifi)
+            put("videosMobile", videosMobile)
             put("onlyNew", onlyNew)
             put("deleteOnServer", deleteOnServer)
-            put("mobileData", mobileData)
             put("dateInName", dateInName)
             put("keepLive", keepLive)
-            put("videos", videos)
-            put("videosOnlyWifi", videosOnlyWifi)
             put("nameFormat", nameFormat.name)
             put("renameUploaded", renameUploaded)
             put("onConflict", onConflict.name)
@@ -108,11 +145,15 @@ data class SyncSettings(
             put("screenshotFolder", screenshotFolder)
             put("moveScreenshots", moveScreenshots)
             put("screenshotPrefix", screenshotPrefix)
+            put("screenshotText", screenshotText)
+            put("usedTexts", JsonArray(usedTexts.map { JsonPrimitive(it) }))
             put("renameScreenshots", renameScreenshots)
             put("faceEvery", faceEvery)
             put("setupSeen", setupSeen)
             put("setupStep", setupStep)
             put("stripCropped", stripCropped)
+            put("galleryMode", galleryMode.name)
+            put("galleryColumns", galleryColumns)
         }
         store.write(KEY, json.toString())
     }
@@ -121,6 +162,13 @@ data class SyncSettings(
         const val SCREENSHOTS = "Screenshots"
         const val SCREENSHOT_PREFIX = "Screenshot - "
         private const val KEY = "settings.sync"
+
+        /** The numbers of photos in a row that can be chosen. */
+        val COLUMNS = listOf(1, 3, 5, 7)
+
+        /** [name] without what a file or a folder on the server may not have in its name. */
+        internal fun safe(name: String): String =
+            name.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("").trimStart('.', '@', '#')
 
         fun load(store: SecureStore): SyncSettings {
             val o = try {
@@ -131,21 +179,30 @@ data class SyncSettings(
             val d = SyncSettings()
             fun flag(name: String, fallback: Boolean) = (o[name] as? JsonPrimitive)?.booleanOrNull ?: fallback
             fun number(name: String) = (o[name] as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0) ?: 0
+            // Until 2026-12-30 there was one choice for the upload, one for mobile data and two for the videos, and a limit
+            // only counted when the removal was on. What was chosen then goes on as it did.
+            val before = "photosWifi" !in o
+            val on = flag("enabled", true)
+            val mobile = on && flag("mobileData", true)
+            val videos = flag("videos", true)
+            val limited = flag("useLimits", number("maxDays") + number("maxCount") + number("maxGigabytes") > 0)
+            val hasLimit = number("maxDays") + number("maxCount") + number("maxGigabytes") + number("maxVideos") > 0
+            val removes = flag("remove", d.remove)
             return SyncSettings(
                 folderId = (o["folder"] as? JsonPrimitive)?.content.orEmpty(),
                 folderPath = (o["folderPath"] as? JsonPrimitive)?.content.orEmpty(),
-                enabled = flag("enabled", d.enabled),
+                photosWifi = if (before) on else flag("photosWifi", d.photosWifi),
+                photosMobile = if (before) mobile else flag("photosMobile", d.photosMobile),
+                videosWifi = if (before) on && videos else flag("videosWifi", d.videosWifi),
+                videosMobile = if (before) mobile && videos && !flag("videosOnlyWifi", false) else flag("videosMobile", d.videosMobile),
                 onlyNew = flag("onlyNew", d.onlyNew),
                 deleteOnServer = flag("deleteOnServer", d.deleteOnServer),
-                mobileData = flag("mobileData", d.mobileData),
                 dateInName = flag("dateInName", d.dateInName),
                 keepLive = flag("keepLive", d.keepLive),
-                videos = flag("videos", d.videos),
-                videosOnlyWifi = flag("videosOnlyWifi", d.videosOnlyWifi),
                 nameFormat = NameFormat.entries.firstOrNull { it.name == (o["nameFormat"] as? JsonPrimitive)?.content } ?: d.nameFormat,
                 renameUploaded = flag("renameUploaded", d.renameUploaded),
                 onConflict = ConflictPolicy.entries.firstOrNull { it.name == (o["onConflict"] as? JsonPrimitive)?.content } ?: d.onConflict,
-                remove = flag("remove", d.remove),
+                remove = if (before) removes && !(limited && hasLimit) else removes,
                 removeOnlyNew = flag("removeOnlyNew", d.removeOnlyNew),
                 maxDays = number("maxDays"),
                 maxCount = number("maxCount"),
@@ -153,19 +210,22 @@ data class SyncSettings(
                 maxVideos = number("maxVideos"),
                 deleteFromServer = flag("deleteFromServer", true),
                 warnOnDelete = flag("warnOnDelete", true),
-                // Limits typed before there was a square for them count as before.
-                useLimits = flag("useLimits", number("maxDays") + number("maxCount") + number("maxGigabytes") > 0),
+                useLimits = if (before) removes && limited && hasLimit else limited,
                 // Somebody who set the upload up before this choice was there has not been asked: nothing moves.
                 screenshotsApart = flag("screenshotsApart", !flag("setupSeen", false)),
                 screenshotFolder = (o["screenshotFolder"] as? JsonPrimitive)?.content ?: d.screenshotFolder,
                 moveScreenshots = flag("moveScreenshots", d.moveScreenshots),
                 screenshotPrefix = flag("screenshotPrefix", d.screenshotPrefix),
+                screenshotText = (o["screenshotText"] as? JsonPrimitive)?.content ?: d.screenshotText,
+                usedTexts = (o["usedTexts"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(),
                 renameScreenshots = flag("renameScreenshots", d.renameScreenshots),
                 // As with the folder for screenshots: nothing changes for somebody who was never asked.
                 faceEvery = flag("faceEvery", !flag("setupSeen", false)),
                 setupSeen = flag("setupSeen", d.setupSeen),
                 setupStep = number("setupStep"),
                 stripCropped = flag("stripCropped", d.stripCropped),
+                galleryMode = ViewMode.entries.firstOrNull { it.name == (o["galleryMode"] as? JsonPrimitive)?.content } ?: d.galleryMode,
+                galleryColumns = number("galleryColumns").takeIf { it in COLUMNS } ?: d.galleryColumns,
             )
         }
     }
@@ -186,4 +246,8 @@ enum class NameFormat {
     }
 }
 
-enum class ConflictPolicy { Ask, KeepBoth, KeepNewest, Ignore }
+/**
+ * What happens to a photo whose name another file on the server has. The same file twice is never a conflict: it is skipped
+ * before any of these are looked at. [Auto] keeps both, and [Ignore] keeps the one on the server.
+ */
+enum class ConflictPolicy { Ask, Auto, KeepBoth, KeepNewest, KeepBest, Overwrite, Ignore }

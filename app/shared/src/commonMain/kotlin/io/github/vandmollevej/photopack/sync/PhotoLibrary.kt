@@ -12,6 +12,9 @@ data class LocalAsset(
     val isLive: Boolean = false,
     val isScreenshot: Boolean = false,
     val isVideo: Boolean = false,
+    /** The size of the picture, or 0 when the phone does not say. */
+    val width: Int = 0,
+    val height: Int = 0,
 )
 
 /** A file of an asset, copied to the app so that it can be sent. [release] removes the copy. */
@@ -59,7 +62,10 @@ interface PhotoLibrary {
     /** The time by the clock of the phone, in the form of [LocalAsset.stamp]. */
     fun stampOf(millis: Long): String = ""
 
-    /** Turns the sync that runs while the app is closed on or off. */
+    /**
+     * Turns the sync that runs while the app is closed on or off. It runs by the hour, and also as soon as the phone comes on
+     * Wi-Fi where the phone can tell the app so (Android). With [mobileData] something may be sent without Wi-Fi.
+     */
     fun schedule(enabled: Boolean, mobileData: Boolean)
 
     /** True when the phone lets the app delete without asking each time (Android's media management). */

@@ -146,6 +146,7 @@ func (s *Server) EmptyRecycleBins(ctx context.Context) {
 		if err := s.emptyByRules(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("recycle bin: could not be emptied: %v", err)
 		}
+		s.tellAllRooms(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -289,6 +290,8 @@ func (s *Server) rememberDeleted(ctx context.Context, r *store.Recycled) {
 	if err := s.deps.Store.SaveRecycled(ctx, *r); err != nil {
 		log.Printf("recycle bin: could not remember a deletion: %v", err)
 	}
+	s.binSizes.Clear()
+	s.tellRoom(ctx, r.UserID)
 }
 
 // inBin says whether the file that was deleted still lies in the recycle bin.
@@ -481,6 +484,7 @@ func (s *Server) purgeOne(ctx context.Context, f store.Folder, item store.Recycl
 	if err := s.deps.Store.ForgetRecycled(ctx, f.ID, item.RelPath); err != nil {
 		log.Printf("recycle bin: could not forget a deletion: %v", err)
 	}
+	s.binSizes.Clear()
 	return ""
 }
 
@@ -524,6 +528,7 @@ func (s *Server) restoreOne(ctx context.Context, f store.Folder, item store.Recy
 	if err := s.deps.Store.ForgetRecycled(ctx, f.ID, item.RelPath); err != nil {
 		log.Printf("recycle bin: could not forget a deletion: %v", err)
 	}
+	s.binSizes.Clear()
 	s.indexUpload(ctx, f, root, moved.File)
 	return ""
 }

@@ -183,6 +183,7 @@ func Open(path string) (*Store, error) {
 		func() error { return migrateTeam(db) },
 		func() error { _, err := db.Exec(activitySchema); return err },
 		func() error { _, err := db.Exec(messageSchema); return err },
+		func() error { _, err := db.Exec(securitySchema); return err },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {

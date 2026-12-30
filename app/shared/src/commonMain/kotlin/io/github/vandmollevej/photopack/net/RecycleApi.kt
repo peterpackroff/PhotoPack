@@ -63,7 +63,32 @@ private suspend fun PhotoPackApi.inChunks(route: String, done: String, items: Li
 
 /** The rules that empty the recycle bin of what the user deleted; 0 is off. They are kept by the server, which applies them. */
 data class RecycleRules(val days: Int = 0, val gigabytes: Int = 0, val photos: Int = 0) {
-    val on: Boolean get() = days > 0 || gigabytes > 0 || photos > 0
+    /** The rules of [next] that are others than these. */
+    fun changed(next: RecycleRules) = RecycleRules(
+        days = if (next.days != days) next.days else 0,
+        gigabytes = if (next.gigabytes != gigabytes) next.gigabytes else 0,
+        photos = if (next.photos != photos) next.photos else 0,
+    )
+
+    /** Whether they delete something of [items], which take [used] bytes, right away. */
+    fun deleteNow(items: List<Recycled>, used: Long, now: Long): Boolean =
+        (gigabytes > 0 && used > gigabytes * GIGABYTE) ||
+            (photos > 0 && items.size > photos) ||
+            (days > 0 && items.any { item -> parseRfc3339Millis(item.deletedAt)?.let { it < now - days * DAY } == true })
+
+    private companion object {
+        const val GIGABYTE = 1024L * 1024 * 1024
+        const val DAY = 86_400_000L
+    }
+}
+
+/** Whether the change from [before] to [next] deletes photos for good right away. Taken to do so when the server could not be asked. */
+suspend fun PhotoPackApi.rulesDeleteNow(before: RecycleRules, next: RecycleRules, now: Long): Boolean {
+    val changed = before.changed(next)
+    if (changed == RecycleRules()) return false
+    val items = if (changed.days > 0 || changed.photos > 0) (recycled() as? ApiResult.Ok)?.value ?: return true else emptyList()
+    val used = if (changed.gigabytes > 0) recycleUsed() ?: return true else 0
+    return changed.deleteNow(items, used, now)
 }
 
 private fun readRules(o: JsonObject): RecycleRules? {

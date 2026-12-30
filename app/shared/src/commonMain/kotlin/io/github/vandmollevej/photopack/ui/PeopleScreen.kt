@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import io.github.vandmollevej.photopack.resources.people_working
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import io.github.vandmollevej.photopack.resources.people_suggestions
 
 /**
  * People (requirement R47), opened from the burger menu: the people of the photos as round pictures of their faces with
@@ -119,6 +121,7 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
                 onOpen = { open = it },
                 onRetry = controller::retry,
                 onTrain = { training = true },
+                choices = { PeopleChoices(services) },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -150,6 +153,7 @@ private fun PeopleContent(
     onOpen: (Person) -> Unit,
     onRetry: () -> Unit,
     onTrain: () -> Unit,
+    choices: @Composable () -> Unit,
     groupsHeader: @Composable () -> Unit,
 ) {
     val centred = Modifier.fillMaxSize().padding(EdgePadding)
@@ -164,8 +168,8 @@ private fun PeopleContent(
                 Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                 PillButton(Res.string.library_retry, onRetry, Modifier.widthIn(max = 420.dp).fillMaxWidth())
             }
-        state.phase == PeoplePhase.Ready && state.people.isEmpty() ->
-            Column(centred, Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        state.phase == PeoplePhase.Ready && state.people.isEmpty() -> Column(centred) {
+            Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 val status = state.status
                 if (status != null && status.state == "working") {
                     Message(Res.string.people_working)
@@ -174,8 +178,19 @@ private fun PeopleContent(
                 Message(Res.string.people_none_identified)
                 PillButton(Res.string.menu_face_training, onTrain)
             }
-        else -> PeopleGrid(state, faces, onOpen, onRetry, groupsHeader)
+            choices()
+        }
+        else -> PeopleGrid(state, faces, onOpen, onRetry, choices, groupsHeader)
     }
+}
+
+/** Which people are suggested: last on the page of the people (the owner, 2026-12-30). */
+@Composable
+private fun PeopleChoices(services: AppServices) = Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    SectionHeading(Res.string.people_suggestions)
+    MinPhotos(services)
+    // The square stands where the words do, as on the pages of Settings.
+    CompositionLocalProvider(LocalTickInset provides TextInset) { FrontOnly(services) }
 }
 
 @Composable
@@ -184,6 +199,7 @@ private fun PeopleGrid(
     faces: FaceImageLoader<ImageBitmap>,
     onOpen: (Person) -> Unit,
     onRetry: () -> Unit,
+    choices: @Composable () -> Unit,
     groupsHeader: @Composable () -> Unit,
 ) {
     val status = state.status
@@ -226,5 +242,6 @@ private fun PeopleGrid(
         }
         // More people are on the way: their fields stand after those that have come.
         if (state.phase == PeoplePhase.Loading) items(3) { SkeletonCell(round = true, name = true) }
+        if (state.phase == PeoplePhase.Ready) item(span = { GridItemSpan(maxLineSpan) }) { choices() }
     }
 }

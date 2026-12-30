@@ -17,9 +17,12 @@ import android.provider.Settings
 import android.util.Size
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,6 +35,26 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 private const val WORK = "photopack.sync"
+private const val WIFI_WORK = "photopack.sync.wifi"
+
+/** What a [SyncWorker] waits for, when it is not the one that runs by the hour. */
+internal const val WAIT = "wait"
+internal const val WAIT_WIFI = "wifi"
+internal const val WAIT_LEAVE = "leave"
+
+/**
+ * A round as soon as the phone comes on Wi-Fi, so that what waits for it does not wait for the hour too. WorkManager only
+ * tells that a network is there, so two jobs take turns: one waits for Wi-Fi and runs the round, and then one waits until
+ * the phone is on mobile data again, as it would else run over and over on the same Wi-Fi.
+ */
+internal fun waitForWifi(context: Context, wait: String, policy: ExistingWorkPolicy) {
+    val network = if (wait == WAIT_WIFI) NetworkType.UNMETERED else NetworkType.METERED
+    val request = OneTimeWorkRequestBuilder<SyncWorker>()
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
+        .setInputData(workDataOf(WAIT to wait))
+        .build()
+    WorkManager.getInstance(context).enqueueUniqueWork(WIFI_WORK, policy, request)
+}
 
 /**
  * The photos of an Android phone (MediaStore). [confirm] shows the phone's own question about deleting and says whether
@@ -70,6 +93,8 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
             MediaStore.Files.FileColumns.MEDIA_TYPE,
             // The name of the folder of the phone: Android has no mark on a screenshot, only the folder Screenshots.
             "bucket_display_name",
+            MediaStore.MediaColumns.WIDTH,
+            MediaStore.MediaColumns.HEIGHT,
         )
         val image = MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
         val video = MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
@@ -81,7 +106,7 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
                 val taken = c.getLong(2).takeIf { it > 0 } ?: (c.getLong(3) * 1000)
                 val prefix = if (c.getInt(5) == video) "v:" else "i:"
                 val screenshot = c.getInt(5) == image && c.getString(6)?.equals("Screenshots", ignoreCase = true) == true
-                out += LocalAsset(prefix + c.getLong(0), name, taken, c.getLong(4), format.format(Date(taken)), isScreenshot = screenshot, isVideo = prefix == "v:")
+                out += LocalAsset(prefix + c.getLong(0), name, taken, c.getLong(4), format.format(Date(taken)), isScreenshot = screenshot, isVideo = prefix == "v:", width = c.getInt(7), height = c.getInt(8))
             }
         }
         out
@@ -166,6 +191,7 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
         val work = WorkManager.getInstance(context)
         if (!enabled) {
             work.cancelUniqueWork(WORK)
+            work.cancelUniqueWork(WIFI_WORK)
             return
         }
         val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS)
@@ -176,6 +202,7 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
             )
             .build()
         work.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+        waitForWifi(context, WAIT_WIFI, ExistingWorkPolicy.REPLACE)
     }
 
     override fun canDeleteWithoutAsking(): Boolean = Build.VERSION.SDK_INT >= 31 && !MediaStore.canManageMedia(context)

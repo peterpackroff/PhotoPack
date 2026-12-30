@@ -11,28 +11,27 @@ import kotlinx.serialization.json.put
 /** What the user has not been told yet about the room. */
 enum class StorageNotice(internal val wire: String) { Warning("warning"), Full("full") }
 
-/** The room that the administrator has given the user, in bytes; a [limit] of 0 is none. */
-data class Storage(val limit: Long, val used: Long, val warn: Boolean, val warnAt: Int, val notice: StorageNotice?)
+/**
+ * The room of the user, in bytes; a [limit] of 0 is none. [used] is with what lies in the recycle bin, which is [bin], and
+ * is null when the server is from before it counted for those without a limit.
+ */
+data class Storage(val limit: Long, val used: Long?, val bin: Long?, val notice: StorageNotice?)
 
 private fun readStorage(element: JsonElement): Storage? {
     val o = element as? JsonObject ?: return null
     fun number(key: String) = (o[key] as? JsonPrimitive)?.content?.toLongOrNull()
+    val limit = number("limit") ?: return null
+    val bin = number("bin")
     return Storage(
-        limit = number("limit") ?: return null,
-        used = number("used") ?: return null,
-        warn = o["warn"].asBool() ?: true,
-        warnAt = number("warn_at")?.toInt() ?: 80,
+        limit = limit,
+        used = number("used").takeIf { limit > 0 || bin != null },
+        bin = bin,
         notice = StorageNotice.entries.firstOrNull { it.wire == o["notice"].asText() },
     )
 }
 
 /** Null when it could not be read, also from a server that does not know it yet. */
 suspend fun PhotoPackApi.storage(): Storage? = (getJson("/storage", read = ::readStorage) as? ApiResult.Ok)?.value
-
-suspend fun PhotoPackApi.saveStorageWarning(warn: Boolean, percent: Int): Boolean = putStorage {
-    put("warn", warn)
-    put("warn_at", percent)
-}
 
 /** The user has seen the notice, here; it is then not shown on another phone or on the web. */
 suspend fun PhotoPackApi.storageTold(notice: StorageNotice): Boolean = putStorage { put("told", notice.wire) }
