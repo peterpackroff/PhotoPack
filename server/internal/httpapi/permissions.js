@@ -198,6 +198,8 @@
   async function start() {
     token = dsmToken();
     if (!token) { showLogin(''); return; }
+    // An earlier login made on this page would be sent in place of DSM's.
+    cookie('', '; Max-Age=0');
     try {
       await load();
       inDSM = true;
