@@ -454,6 +454,8 @@
     <string name="details_add_caption">+ Add a caption</string>
     <string name="details_caption">Caption</string>
     <string name="details_name">File name</string>
+    <string name="details_edit_name">Edit name</string>
+    <string name="details_adjust_location">Adjust location</string>
     <string name="details_screenshot">Screenshot</string>
     <string name="details_not_saved">That could not be saved.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -462,15 +464,6 @@
     <string name="tags_add_icon">+ Add icon</string>
     <string name="tags_remove">Remove %1$s</string>
     <string name="album_new_plus">+ New album</string>
-    <string-array name="viewer_weekdays">
-        <item>Monday</item>
-        <item>Tuesday</item>
-        <item>Wednesday</item>
-        <item>Thursday</item>
-        <item>Friday</item>
-        <item>Saturday</item>
-        <item>Sunday</item>
-    </string-array>
     <string name="settings_section_language">Language</string>
     <string name="settings_min_photos">Identify %1$d similar faces before suggesting person</string>
     <string name="settings_front_only">Only suggest faces seen from the front</string>
