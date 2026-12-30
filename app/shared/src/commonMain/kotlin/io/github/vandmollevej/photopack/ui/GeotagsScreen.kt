@@ -429,7 +429,6 @@ private fun PlacePhotos(
     PhotoOverview(
         photos = shown,
         mode = look.mode,
-        columns = look.columns,
         oldestFirst = look.oldestFirst,
         order = listOf(look.byAdded, look.filter, look.team, look.person, look.screenshots),
         selection = selection,
