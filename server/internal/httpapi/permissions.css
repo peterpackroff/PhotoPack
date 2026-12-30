@@ -1,0 +1,15 @@
+body{margin:0;background:#fff;color:rgb(65,75,85);font:13px/14.95px Verdana,Arial,sans-serif}
+main{padding:16px}
+[hidden],main:has(#invite:not(:checked)) .testapp{display:none}
+input[type=checkbox]{appearance:none;width:20px;height:20px;margin:0;vertical-align:middle;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2020%2020%22%3E%3Cg%20transform%3D%22translate(1%201)%22%3E%3Crect%20width%3D%2217%22%20height%3D%2217%22%20x%3D%22.5%22%20y%3D%22.5%22%20fill%3D%22%23FFF%22%20stroke%3D%22%23C6D4E0%22%20stroke-opacity%3D%22.7%22%20rx%3D%223%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+input[type=checkbox]:checked{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2020%2020%22%3E%3Cg%20transform%3D%22translate(1%201)%22%3E%3Crect%20width%3D%2217%22%20height%3D%2217%22%20x%3D%22.5%22%20y%3D%22.5%22%20fill%3D%22%23FFF%22%20stroke%3D%22%23C6D4E0%22%20stroke-opacity%3D%22.7%22%20rx%3D%223%22%2F%3E%3Cpath%20fill%3D%22%23057FEB%22%20d%3D%22M14.0195478%2C4.16280725%20L7.16264069%2C11.0180472%20L3.98672151%2C7.83262424%20C3.59678109%2C7.44151694%202.96361682%2C7.440571%202.57250952%2C7.83051142%20L2.21289338%2C8.19114276%20C1.82268695%2C8.58172149%201.82283785%2C9.21462645%202.21323047%2C9.60501907%20L6.45553391%2C13.847997%20C6.8460582%2C14.2385213%207.47922318%2C14.2385213%207.86974747%2C13.847997%20L15.7878849%2C5.92985957%20C16.1784092%2C5.53933528%2016.1784092%2C4.9061703%2015.7878849%2C4.51564601%20L15.4322169%2C4.16143772%20C15.0414924%2C3.77232013%2014.4095171%2C3.77293281%2014.0195478%2C4.16280725%20Z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+input[type=checkbox]:disabled{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2220%22%20viewBox%3D%220%200%2020%2020%22%3E%3Cg%20transform%3D%22translate(1%201)%22%3E%3Crect%20width%3D%2217%22%20height%3D%2217%22%20x%3D%22.5%22%20y%3D%22.5%22%20fill%3D%22%23C6D4E0%22%20fill-opacity%3D%22.2%22%20stroke%3D%22%23C6D4E0%22%20stroke-opacity%3D%22.7%22%20rx%3D%223%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+label.check{display:flex;gap:8px;align-items:center;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;margin:0 0 24px}
+th{height:28px;padding:0 8px;text-align:left;font-weight:400;color:rgba(65,75,85,.6);border-bottom:1px solid rgba(198,212,224,.4)}
+td{height:36px;padding:0 8px;border-bottom:1px solid rgba(198,212,224,.4);overflow-wrap:anywhere}
+button{height:28px;padding:0 13px;border:1px solid transparent;border-radius:100px;font:400 13px Verdana,Arial,sans-serif;background:rgba(198,212,224,.4);color:rgb(65,75,85);cursor:pointer}
+button.blue{background:rgb(5,127,235);border-color:rgb(5,127,235);color:#fff}
+button:disabled{cursor:default}
+.row{display:flex;gap:8px;align-items:center;margin:0 0 12px}
+input[type=text],input[type=password]{box-sizing:border-box;height:28px;padding:0 8px;border:1px solid rgba(198,212,224,.7);border-radius:4px;background:#fff;color:rgb(65,75,85);font:13px Verdana,Arial,sans-serif}

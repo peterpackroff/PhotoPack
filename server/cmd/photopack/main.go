@@ -98,6 +98,7 @@ func main() {
 		deps.Trash = station
 		deps.Private = station
 		deps.Mailbox = station
+		deps.Accounts = station
 		log.Printf("DSM login: on (%s, rights from %s)", cfg.AuthCGI, cfg.DSMURL)
 	} else {
 		log.Printf("DSM login: off, because %s is not on this machine, so the API stays closed", cfg.AuthCGI)

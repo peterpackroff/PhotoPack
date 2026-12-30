@@ -53,6 +53,7 @@ type Deps struct {
 	Private       PrivateFolders   // may be nil: users then get no folder of their own
 	Notifications *Notifications   // may be nil: nobody is then told of new photos
 	Mailbox       Mailbox          // may be nil: the mail address of a user is then not filled in
+	Accounts      Accounts         // may be nil: the windows then list only those who have used PhotoPack
 }
 
 // Server holds the dependencies of the HTTP handlers.
