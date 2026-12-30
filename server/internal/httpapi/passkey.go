@@ -55,7 +55,9 @@ func (s *Server) secondStepDone(r *http.Request, u access.User) bool {
 	}
 	p := r.URL.Path
 	if p == "/api/v1/me" || strings.HasPrefix(p, "/api/v1/web/") || strings.HasPrefix(p, "/api/v1/rename") ||
-		strings.HasPrefix(p, "/api/v1/admin/") {
+		strings.HasPrefix(p, "/api/v1/admin/") ||
+		// The app file takes the login and the personal link; the page on the phone has no way to use the passkey.
+		p == "/api/v1/app/android" {
 		return true
 	}
 	// The pages for administration (/tags) show photos too.
