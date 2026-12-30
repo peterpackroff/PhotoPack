@@ -193,7 +193,9 @@ Screens that lie over the page (Geotags, People, Face training, Settings, Recycl
 
 The bottom of every screen of the web page is a cream bar (96 px, edge-coloured line above) kept for buttons, always at the same place, also under maps and photos; boxes open just above it (the owner, 2026-12-28).
 
-The X that closes is at the top left of every box and overlay, the large view too (the owner, 2026-12-28).
+The X that closes is at the top left of every box and overlay (the owner, 2026-12-28).
+
+X or back arrow (the owner, 2026-12-29): an X is only for an overlay, that is a box that lies over the page, which shows behind it. A page that fills the whole screen (the large view and the editing of a picture among them) has a back arrow at the top left instead. Geotags and Recycle bin are overlays and keep the X (the owner, 2026-12-29). The cross that removes a thing (on a thumbnail or a person) is not meant by this rule. Applied to the app; the owner decides the web separately.
 
 Every ordinary box (not the large windows that need more space) starts at the same height, 80 px from the top: the height of the box of the three-dots button in the mockup the owner has seen (the owner, 2026-12-28).
 

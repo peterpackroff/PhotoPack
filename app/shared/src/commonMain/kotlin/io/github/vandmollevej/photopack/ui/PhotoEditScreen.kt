@@ -1,6 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
-import io.github.vandmollevej.photopack.resources.menu_close
+import io.github.vandmollevej.photopack.resources.back
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.Canvas
@@ -176,7 +176,7 @@ internal fun PhotoEditScreen(photo: Photo, services: AppServices, onSaved: () ->
             .safeDrawingPadding(),
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = EdgePadding, vertical = EdgePadding / 2)) {
-            CircleButton(PeopleSymbols.Close, stringResource(Res.string.menu_close), onBack, Modifier.align(Alignment.CenterStart))
+            CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack, Modifier.align(Alignment.CenterStart))
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(EdgePadding), contentAlignment = Alignment.Center) {
             val bitmap = picture.image
