@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -262,7 +263,7 @@ internal fun TeamAutoChoice(services: AppServices) {
         if (team.auto.enabled) {
             team.albums.forEach { album ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(album.name, color = PhotoPackColors.Brown, modifier = TextSides)
+                    Text(album.name, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     Dropdown(
                         chosen[album.group].orEmpty(),
                         listOf("", ".") + album.folders.map { it.path },
@@ -271,7 +272,7 @@ internal fun TeamAutoChoice(services: AppServices) {
                     )
                 }
             }
-            Text(stringResource(Res.string.team_can_take_back), color = PhotoPackColors.Brown)
+            Text(stringResource(Res.string.team_can_take_back), color = PhotoPackColors.Brown, modifier = TextSides)
         }
         failure?.let { Text(it.said(), color = PhotoPackColors.Brown, modifier = TextSides) }
     }

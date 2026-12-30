@@ -402,7 +402,7 @@ private fun CheckLine(label: StringResource, checked: Boolean, onChange: (Boolea
     Row(
         Modifier.fillMaxWidth().height(PillHeight).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         TickBox(checked)
         Line(stringResource(label))

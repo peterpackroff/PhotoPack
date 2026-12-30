@@ -2696,7 +2696,7 @@ function teamFilterBox() {
 }
 // New photos are shared by themselves: one folder for each group, off to begin with.
 function sharingCard(bare) {
-  const card = h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Sharing')));
+  const card = h(bare ? 'div.card.foldbody.teamauto' : 'div.card.teamauto', null, bare ? null : h('h3', null, t('Sharing')));
   loadTeam().then(() => {
     if (!team.albums.length) { card.hidden = true; return; }
     const on = check(t('Share new photos to shared albums automatically'), team.auto.enabled);
@@ -2706,7 +2706,7 @@ function sharingCard(bare) {
         .map(([value, label]) => h('option', { value, selected: value === (chosen || '') }, label)));
       return { group: a.group, select, el: h('label', null, h('span', null, a.name), select) };
     });
-    const list = h('div', null, picks.map((p) => p.el), h('span', null, t('You can always take a shared photo back.')));
+    const list = h('div.picks', null, picks.map((p) => p.el), h('span', null, t('You can always take a shared photo back.')));
     const save = act(async () => {
       list.hidden = !on.box.checked;
       const destinations = {};

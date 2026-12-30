@@ -297,7 +297,7 @@ internal fun NetworkChoice(settings: SyncSettings, choose: (SyncSettings) -> Uni
 internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     NameGroup(
         settings.dateInName,
-        head = { CheckRow(Res.string.sync_date_in_name, settings.dateInName) { choose(settings.copy(dateInName = it)) } },
+        head = { CheckRow(Res.string.sync_date_in_name, settings.dateInName, framed = settings.dateInName) { choose(settings.copy(dateInName = it)) } },
     ) {
         NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
         Example(Res.string.sync_before, EXAMPLE_NAME)
@@ -306,7 +306,7 @@ internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) 
     }
     NameGroup(
         settings.screenshotPrefix,
-        head = { CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) } },
+        head = { CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix, framed = settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) } },
     ) {
         Example(Res.string.sync_before, EXAMPLE_NAME)
         Example(Res.string.sync_after, SyncSettings.SCREENSHOT_PREFIX + EXAMPLE_NAME)

@@ -267,7 +267,8 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 ## Ticks, margins and dropdowns (the owner, 2026-12-29; app and web)
 
 - A tick box is never filled. Chosen is a thick brown tick inside the same thin frame.
-- Text, headings and tick boxes outside a pill start where the straight line of a pill begins (22 from its edge, both sides). Text inside a pill starts there too.
+- Text and headings outside a pill start where the straight line of a pill begins (22 from its edge, both sides). Text inside a pill starts there too.
+- A tick box stands out at the left edge of the pills, with 12 to its text; the text still ends 22 from the right edge. In a brown frame it keeps 22 in from the frame (the owner, 2026-12-30).
 - A dropdown has a thin arrow (14 x 8, lines of 1). Its open list is narrower than the field: its sides stand 22 inside it. The chosen line has a blue line round it. A field for a short value (GB, %) is half the width.
 - A narrow box as wide as its text is used only for what a button opens.
 - Settings has the group "Push messages": the reminder to transfer (every 3 days, only when photos are not backed up), a failed transfer, no connection, new photos in chosen folders, and a recycle bin that is almost full (on, 80 % of 5 GB).
