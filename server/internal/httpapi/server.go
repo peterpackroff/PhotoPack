@@ -78,6 +78,8 @@ type Server struct {
 	keyMu      sync.Mutex
 	key        []byte // signs the cookie of a protected link
 
+	mailTextsLock sync.Mutex // one change of the texts of the invitations at a time
+
 	passMu     sync.Mutex
 	passKey    []byte               // signs the cookie of the second step of a browser
 	challenges map[string]challenge // the passkey challenges that wait for an answer, by user

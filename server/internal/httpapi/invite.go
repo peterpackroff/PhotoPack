@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
@@ -21,9 +22,10 @@ const (
 	iosTestLink     = ""
 )
 
-// Accounts lists the user accounts of the NAS.
+// Accounts lists the user accounts of the NAS, and says who of them may log in.
 type Accounts interface {
 	Accounts(ctx context.Context, u access.User) ([]dsm.Account, error)
+	MayLogIn(ctx context.Context, u access.User, name string) (bool, error)
 }
 
 type inviteUserJSON struct {
@@ -31,6 +33,10 @@ type inviteUserJSON struct {
 	Name    string `json:"name"`
 	Email   string `json:"email"`
 	Invited bool   `json:"invited"`
+	// Allowed: the user may log in, and so can test. Nobody else can be sent a mail.
+	Allowed bool `json:"allowed"`
+	// Sent has the time of the last mail of each kind.
+	Sent map[string]string `json:"sent"`
 }
 
 func (s *Server) accounts(ctx context.Context, u access.User) []dsm.Account {
@@ -53,18 +59,49 @@ func (s *Server) inviteList(w http.ResponseWriter, r *http.Request, u access.Use
 	}
 	out := struct {
 		On    bool             `json:"on"`
+		Mails []string         `json:"mails"`
 		Users []inviteUserJSON `json:"users"`
-	}{On: on != "1", Users: []inviteUserJSON{}}
-	for _, a := range s.accounts(r.Context(), u) {
+	}{On: on != "1", Mails: s.inviteMails(), Users: []inviteUserJSON{}}
+	list := s.accounts(r.Context(), u)
+	allowed := s.mayLogIn(r.Context(), u, list)
+	for i, a := range list {
 		id := strings.ToLower(a.Name)
 		at, err := s.deps.Store.Meta(r.Context(), "invited:"+id)
 		if err != nil {
 			fail()
 			return
 		}
-		out.Users = append(out.Users, inviteUserJSON{id, a.Name, a.Email, at != ""})
+		sent := map[string]string{}
+		for _, kind := range inviteKinds {
+			when, err := s.deps.Store.Meta(r.Context(), "invited:"+id+":"+kind)
+			if err != nil {
+				fail()
+				return
+			}
+			if when != "" {
+				sent[kind] = when
+			}
+		}
+		out.Users = append(out.Users, inviteUserJSON{id, a.Name, a.Email, at != "", allowed[i], sent})
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// mayLogIn asks DSM about every account, a few at a time. An account that DSM does not answer for counts as no.
+func (s *Server) mayLogIn(ctx context.Context, u access.User, list []dsm.Account) []bool {
+	out := make([]bool, len(list))
+	slots := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, a := range list {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			ok, err := s.deps.Accounts.MayLogIn(ctx, u, a.Name)
+			out[i] = ok && err == nil
+		})
+	}
+	wg.Wait()
+	return out
 }
 
 func (s *Server) setInvite(w http.ResponseWriter, r *http.Request, _ access.User) {
@@ -85,40 +122,83 @@ func (s *Server) setInvite(w http.ResponseWriter, r *http.Request, _ access.User
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func inviteText(name, appLink string) string {
-	text := "Hi " + name + ",\n\nYou are invited to test the PhotoPack app.\n"
-	if androidTestLink != "" {
-		text += "\nAndroid: " + androidTestLink + "\nOpen the link on your phone, signed in to Google with this mail address.\n"
+// inviteMails lists the mails that have something to link to.
+func (s *Server) inviteMails() []string {
+	have := map[string]bool{"google": androidTestLink != "", "apple": iosTestLink != "", "android": s.hasAndroidApp(), "web": true, "all": true}
+	out := []string{}
+	for _, kind := range inviteKinds {
+		if have[kind] {
+			out = append(out, kind)
+		}
 	}
-	if appLink != "" {
-		text += "\nAndroid without Google Play: " + appLink + "\nThe link is yours alone. Log in with your user on the server, and allow your phone to install the app.\n"
+	return out
+}
+
+// appKey is the secret of the user's link to the app. The one of an earlier mail goes on working.
+func (s *Server) appKey(r *http.Request, id string) (string, error) {
+	if key, err := s.deps.Store.Meta(r.Context(), "appkey:"+id); err != nil || key != "" {
+		return key, err
 	}
-	if iosTestLink != "" {
-		text += "\niPhone: " + iosTestLink + "\n"
+	return s.newAppKey(r, id)
+}
+
+// inviteLinks are the addresses in a mail; the user's own link to the app is made when the mail has it.
+func (s *Server) inviteLinks(r *http.Request, id, kind string) (inviteLinks, error) {
+	base, err := s.deps.Store.Meta(r.Context(), publicURLKey)
+	if err != nil || base == "" {
+		base = derivedBase(r)
 	}
-	return text
+	links := inviteLinks{Google: androidTestLink, Apple: iosTestLink, Web: base + "/web"}
+	if (kind == "android" || kind == "all") && s.hasAndroidApp() {
+		key, err := s.appKey(r, id)
+		if err != nil {
+			return links, err
+		}
+		links.Android = base + "/app?key=" + key
+	}
+	return links, nil
 }
 
 func (s *Server) invite(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
-		ID string `json:"id"`
+		ID   string `json:"id"`
+		Mail string `json:"mail"` // one of inviteKinds; without it, the mail with everything
 	}
 	if !decodeShareJSON(w, r, &req) {
 		return
 	}
+	if req.Mail == "" {
+		req.Mail = "all"
+	}
+	if !slices.Contains(inviteKinds, req.Mail) {
+		writeError(w, http.StatusBadRequest, "not one of the choices")
+		return
+	}
+	failed := func() { writeError(w, http.StatusInternalServerError, "could not send the invitation") }
 	off, err := s.deps.Store.Meta(r.Context(), "invite_off")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not send the invitation")
+		failed()
 		return
 	}
 	if off == "1" {
 		writeError(w, http.StatusConflict, "invitations are turned off")
 		return
 	}
+	if !slices.Contains(s.inviteMails(), req.Mail) {
+		writeError(w, http.StatusConflict, "there is no link for this mail yet")
+		return
+	}
 	list := s.accounts(r.Context(), u)
 	i := slices.IndexFunc(list, func(a dsm.Account) bool { return strings.ToLower(a.Name) == req.ID })
 	if i < 0 {
 		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if ok, err := s.deps.Accounts.MayLogIn(r.Context(), u, list[i].Name); err != nil {
+		failed()
+		return
+	} else if !ok {
+		writeError(w, http.StatusConflict, "the user may not use PhotoPack")
 		return
 	}
 	if !validAddress(list[i].Email) {
@@ -130,26 +210,31 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request, u access.User) {
 		writeError(w, http.StatusConflict, "set up the mail server in PhotoPack first")
 		return
 	}
-	appLink := ""
-	if s.hasAndroidApp() {
-		key, err := s.newAppKey(r, req.ID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not send the invitation")
-			return
-		}
-		base, err := s.deps.Store.Meta(r.Context(), publicURLKey)
-		if err != nil || base == "" {
-			base = derivedBase(r)
-		}
-		appLink = base + "/app?key=" + key
+	links, err := s.inviteLinks(r, req.ID, req.Mail)
+	if err != nil {
+		failed()
+		return
 	}
-	if err := notify.SendMail(r.Context(), setup, list[i].Email, "Test PhotoPack", inviteText(list[i].Name, appLink)); err != nil {
+	texts, err := s.mailTexts(r.Context())
+	if err != nil {
+		failed()
+		return
+	}
+	subject, body, err := inviteBody(req.Mail, list[i].Name, texts, links, false)
+	if err != nil {
+		failed()
+		return
+	}
+	if err := notify.SendBody(r.Context(), setup, list[i].Email, subject, body); err != nil {
 		writeError(w, http.StatusBadGateway, "the mail could not be sent")
 		return
 	}
-	if err := s.deps.Store.SetMeta(r.Context(), "invited:"+req.ID, time.Now().UTC().Format(time.RFC3339)); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not save")
-		return
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, key := range []string{"invited:" + req.ID, "invited:" + req.ID + ":" + req.Mail} {
+		if err := s.deps.Store.SetMeta(r.Context(), key, now); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save")
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -1,16 +1,20 @@
 package notify
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,8 +58,25 @@ func (a *auth) Next(challenge []byte, more bool) ([]byte, error) {
 	return nil, errors.New("unexpected question from the mail server")
 }
 
+// Picture is a PNG inside a mail. The HTML shows it as "cid:" and its ID.
+type Picture struct {
+	ID   string
+	Data []byte
+}
+
+// Body is what a mail says. Without HTML it is a plain text message; with it, Text is for programs that show no HTML.
+type Body struct {
+	Text, HTML string
+	Pictures   []Picture
+}
+
 // SendMail sends one plain text message.
 func SendMail(ctx context.Context, m store.MailSetup, to, subject, body string) error {
+	return SendBody(ctx, m, to, subject, Body{Text: body})
+}
+
+// SendBody sends one message, with HTML and pictures when it has them.
+func SendBody(ctx context.Context, m store.MailSetup, to, subject string, body Body) error {
 	from, err := mail.ParseAddress(m.Sender)
 	if err != nil {
 		return fmt.Errorf("%w: the sender is not a mail address", ErrMailServer)
@@ -112,16 +133,76 @@ func SendMail(ctx context.Context, m store.MailSetup, to, subject, body string) 
 	return nil
 }
 
-func writeMail(w io.Writer, from, to *mail.Address, subject, body string) error {
+func writeMail(w io.Writer, from, to *mail.Address, subject string, body Body) error {
 	subject = strings.NewReplacer("\r", " ", "\n", " ").Replace(subject)
-	_, err := fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
-		from.String(), to.String(), mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z))
+	kind, coding, content := "text/plain; charset=utf-8", "Content-Transfer-Encoding: quoted-printable\r\n", new(bytes.Buffer)
+	var err error
+	if body.HTML == "" {
+		err = writeQuoted(content, body.Text)
+	} else {
+		coding = ""
+		kind, err = writeAlternatives(content, body)
+	}
 	if err != nil {
 		return err
 	}
+	if _, err := fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: %s\r\n%s\r\n",
+		from.String(), to.String(), mime.QEncoding.Encode("utf-8", subject), time.Now().Format(time.RFC1123Z), kind, coding); err != nil {
+		return err
+	}
+	_, err = w.Write(content.Bytes())
+	return err
+}
+
+func writeQuoted(w io.Writer, text string) error {
 	q := quotedprintable.NewWriter(w)
-	if _, err := io.WriteString(q, body+"\r\n"); err != nil {
+	if _, err := io.WriteString(q, text+"\r\n"); err != nil {
 		return err
 	}
 	return q.Close()
+}
+
+// writeAlternatives writes the text, and the HTML together with its pictures. It returns the content type of the whole.
+func writeAlternatives(w io.Writer, body Body) (string, error) {
+	quoted := func(to *multipart.Writer, kind, text string) error {
+		part, err := to.CreatePart(textproto.MIMEHeader{"Content-Type": {kind + "; charset=utf-8"}, "Content-Transfer-Encoding": {"quoted-printable"}})
+		if err != nil {
+			return err
+		}
+		return writeQuoted(part, text)
+	}
+	either := multipart.NewWriter(w)
+	if err := quoted(either, "text/plain", body.Text); err != nil {
+		return "", err
+	}
+	var inner bytes.Buffer
+	related := multipart.NewWriter(&inner)
+	if err := quoted(related, "text/html", body.HTML); err != nil {
+		return "", err
+	}
+	for _, p := range body.Pictures {
+		part, err := related.CreatePart(textproto.MIMEHeader{"Content-Type": {"image/png"}, "Content-Transfer-Encoding": {"base64"},
+			"Content-Id": {"<" + p.ID + ">"}, "Content-Disposition": {`inline; filename="` + p.ID + `.png"`}})
+		if err != nil {
+			return "", err
+		}
+		for text := base64.StdEncoding.EncodeToString(p.Data); text != ""; {
+			n := min(len(text), 76)
+			if _, err := io.WriteString(part, text[:n]+"\r\n"); err != nil {
+				return "", err
+			}
+			text = text[n:]
+		}
+	}
+	if err := related.Close(); err != nil {
+		return "", err
+	}
+	part, err := either.CreatePart(textproto.MIMEHeader{"Content-Type": {`multipart/related; type="text/html"; boundary="` + related.Boundary() + `"`}})
+	if err != nil {
+		return "", err
+	}
+	if _, err := part.Write(inner.Bytes()); err != nil {
+		return "", err
+	}
+	return `multipart/alternative; boundary="` + either.Boundary() + `"`, either.Close()
 }
