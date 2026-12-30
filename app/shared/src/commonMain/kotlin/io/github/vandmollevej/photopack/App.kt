@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack
 
+import io.github.vandmollevej.photopack.ui.LocalMapStyle
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -189,7 +190,10 @@ fun App(secureStore: SecureStore) {
                                 onLogOut = logOut,
                             )
                         } else {
-                            CompositionLocalProvider(LocalReachable provides { api.info() is ApiResult.Ok }) {
+                            CompositionLocalProvider(
+                                LocalReachable provides { api.info() is ApiResult.Ok },
+                                LocalMapStyle provides services.sync.settings.collectAsState().value.mapStyle,
+                            ) {
                                 AppShell(services = services, startRoute = reopen, onLogout = logOut)
                             }
                         }

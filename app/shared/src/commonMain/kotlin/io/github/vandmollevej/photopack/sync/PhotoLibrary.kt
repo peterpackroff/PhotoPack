@@ -33,6 +33,9 @@ interface PhotoLibrary {
     /** True when the user has said no, as far as the phone can tell. */
     fun accessDenied(): Boolean = false
 
+    /** Opens the page of the app in the settings of the phone, where the access is changed or taken back. */
+    fun openSettings() {}
+
     /** Only iPhone has Live Photos with a video of their own. */
     val hasLivePhotos: Boolean get() = false
 

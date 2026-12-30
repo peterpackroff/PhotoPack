@@ -28,7 +28,7 @@ internal fun UploadPage(services: AppServices, onBack: () -> Unit) {
         Text(stringResource(Res.string.sync_status, state.uploaded, state.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
         state.problem?.let { Text(state.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
         FolderChoice(library.folders, albums.albums, chosen, sync::choose)
-        UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
+        UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, chosen, sync::choose)
         PageTitleLine(Res.string.upload_photos)
         NetworkChoice(chosen, video = false, sync::choose)
         if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)

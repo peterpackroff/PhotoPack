@@ -51,6 +51,9 @@ internal fun ViewPage(services: AppServices, onBack: () -> Unit) {
         GalleryChoice(chosen, sync::choose)
         PageTitleLine(Res.string.settings_photo_strip)
         StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
+        PlaceChoice(chosen.placeShown) { sync.choose(chosen.copy(placeShown = it)) }
+        MapChoice(services, chosen.mapStyle) { sync.choose(chosen.copy(mapStyle = it)) }
+        NearChoice(services, chosen.mapStrip) { sync.choose(chosen.copy(mapStrip = it)) }
     }
 }
 

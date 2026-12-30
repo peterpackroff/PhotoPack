@@ -85,7 +85,10 @@
       try { await change(box.checked); } catch (e) { box.checked = !box.checked; throw e; }
       say(t('Saved.'));
     }));
-    row.insertCell().append(box);
+    const cell = row.insertCell();
+    cell.append(box);
+    // The whole cell is the switch.
+    cell.addEventListener('click', (e) => { if (e.target === cell) box.click(); });
     return box;
   }
 

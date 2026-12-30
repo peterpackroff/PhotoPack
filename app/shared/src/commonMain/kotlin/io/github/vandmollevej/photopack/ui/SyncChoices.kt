@@ -61,6 +61,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.LibraryFolder
@@ -129,7 +131,7 @@ private fun Line(text: StringResource) = Text(stringResource(text), color = Phot
 
 /** The words over a field or a set of choices: a little heavier than body text, and close to what is under them. */
 @Composable
-internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
+internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.labelPart().then(TextSides))
 
 @Composable
 internal fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
@@ -145,14 +147,15 @@ internal fun TwoChoices(title: StringResource, first: StringResource, second: St
 private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) =
     TwoChoices(title, Res.string.sync_all, Res.string.sync_only_new, onlyNew, onChoose)
 
-// One block, so that the heading stands right above its folder, as above every other choice.
+// One block, so that the heading stands right above its folder, as above every other choice. With the 4 under it the last
+// folder has the same air below its words as a line with a tick box.
 @Composable
 internal fun FolderChoice(
     folders: List<LibraryFolder>,
     albums: List<Album>,
     settings: SyncSettings,
     choose: (SyncSettings) -> Unit,
-) = Column { FolderTree(folders, albums, settings, choose) }
+) = Column(Modifier.padding(bottom = 4.dp)) { FolderTree(folders, albums, settings, choose) }
 
 /**
  * The folder of the server that new photos go to (requirement R62), however deep. Closed it shows the chosen one; a tap
@@ -205,8 +208,8 @@ private fun FolderTree(
 }
 
 /**
- * One folder: the mark, the folder, its name and the arrow. A tap anywhere on the line unfolds a folder with folders in it,
- * and then the mark chooses it. A folder without any is chosen by a tap on the line.
+ * One folder: the mark, the folder, its name and the arrow. A tap anywhere on the line chooses the folder, and only the
+ * arrow unfolds it (the owner, 2026-12-30). A line that cannot be chosen ([onChoose] is null) unfolds.
  */
 @Composable
 internal fun FolderRow(
@@ -220,15 +223,14 @@ internal fun FolderRow(
 ) {
     Row(
         Modifier.fillMaxWidth().height(FolderRowHeight)
-            .clickable(role = Role.Button, onClick = if (more) onOpen else onChoose ?: onOpen)
+            .clickable(role = Role.Button, onClick = onChoose ?: onOpen)
             .semantics { selected = chosen }
             .padding(start = TextInset),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (depth > 0) Spacer(Modifier.width(TopIconSize * depth))
-        val mark = if (more && onChoose != null) Modifier.clickable(role = Role.Checkbox, onClick = onChoose) else Modifier
-        Box(mark.height(FolderRowHeight), contentAlignment = Alignment.Center) { TickMark(chosen) }
+        TickMark(chosen)
         Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
         Text(name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         // The thin arrow of the places, right after the name (the owner, 2026-12-29).
@@ -242,6 +244,7 @@ internal fun UploadChoice(
     access: PhotoAccess,
     denied: Boolean,
     onAskAccess: () -> Unit,
+    onReviewAccess: () -> Unit,
     settings: SyncSettings,
     choose: (SyncSettings) -> Unit,
 ) {
@@ -250,7 +253,7 @@ internal fun UploadChoice(
         access == PhotoAccess.None && denied -> Line(Res.string.sync_access_denied)
         access == PhotoAccess.None -> Line(Res.string.sync_access)
         access == PhotoAccess.Limited -> Line(Res.string.sync_access_limited)
-        else -> AccessGranted()
+        else -> AccessGranted(onReviewAccess)
     }
     if (access == PhotoAccess.None && !denied) {
         PillButton(Res.string.sync_access_ask, onAskAccess, Modifier.fillMaxWidth())
@@ -269,15 +272,20 @@ internal fun ServerDeletionChoice(settings: SyncSettings, choose: (SyncSettings)
 private fun YesOrNo(question: StringResource, yes: Boolean, onChoose: (Boolean) -> Unit) =
     TwoChoices(question, Res.string.sync_yes, Res.string.sync_no, !yes) { onChoose(!it) }
 
-/** That PhotoPack has all the photos: a square box in the light colour with a tick at its side, so that it stands out. */
+/**
+ * That PhotoPack has all the photos: a square box in the light colour with a white tick in a brown circle at its side. A tap
+ * opens the page of PhotoPack in the settings of the phone, the only place where the access can be changed or taken back.
+ */
 @Composable
-private fun AccessGranted() = Row(
-    Modifier.fillMaxWidth().background(PhotoPackColors.Edge).padding(horizontal = TextInset, vertical = 12.dp),
+private fun AccessGranted(onReview: () -> Unit) = Row(
+    Modifier.blockPart().fillMaxWidth().background(PhotoPackColors.Edge).clickable(role = Role.Button, onClick = onReview).padding(horizontal = TextInset, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     Text(stringResource(Res.string.sync_access_granted), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-    Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
+    Box(Modifier.size(20.dp).background(PhotoPackColors.Brown, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(Symbols.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+    }
 }
 
 /** Whether screenshots have a folder of their own, its name, and whether those on the NAS are moved there (requirement R60). */

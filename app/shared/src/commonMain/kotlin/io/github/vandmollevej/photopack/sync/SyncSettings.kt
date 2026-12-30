@@ -77,6 +77,12 @@ data class SyncSettings(
     /** What the gallery opens with: how the photos are shown, and how many stand in a row. */
     val galleryMode: ViewMode = ViewMode.Filled,
     val galleryColumns: Int = 3,
+    /** What stands above an opened photo about where it was taken. */
+    val placeShown: PlaceShown = PlaceShown.Town,
+    /** How every map with streets is drawn. */
+    val mapStyle: MapStyle = MapStyle.Simple,
+    /** On the map of a photo the photos near it lie in a strip at the bottom; without this in squares under the map. */
+    val mapStrip: Boolean = false,
 ) {
     /** Whether any photo or video is uploaded by itself. */
     val uploads: Boolean get() = sends(video = false) || sends(video = true)
@@ -154,6 +160,9 @@ data class SyncSettings(
             put("stripCropped", stripCropped)
             put("galleryMode", galleryMode.name)
             put("galleryColumns", galleryColumns)
+            put("placeShown", placeShown.name)
+            put("mapStyle", mapStyle.name)
+            put("mapStrip", mapStrip)
         }
         store.write(KEY, json.toString())
     }
@@ -226,10 +235,19 @@ data class SyncSettings(
                 stripCropped = flag("stripCropped", d.stripCropped),
                 galleryMode = ViewMode.entries.firstOrNull { it.name == (o["galleryMode"] as? JsonPrimitive)?.content } ?: d.galleryMode,
                 galleryColumns = number("galleryColumns").takeIf { it in COLUMNS } ?: d.galleryColumns,
+                placeShown = PlaceShown.entries.firstOrNull { it.name == (o["placeShown"] as? JsonPrimitive)?.content } ?: d.placeShown,
+                mapStyle = MapStyle.entries.firstOrNull { it.name == (o["mapStyle"] as? JsonPrimitive)?.content } ?: d.mapStyle,
+                mapStrip = flag("mapStrip", d.mapStrip),
             )
         }
     }
 }
+
+/** The town a photo was taken in, its street and town, or the whole address. Only the town is known without asking for the address. */
+enum class PlaceShown { Town, Street, Full }
+
+/** Water and roads only; with the names of the streets and the houses; or with a line round every house too. */
+enum class MapStyle { Simple, Streets, Houses }
 
 /** A name with the date: the date before the name, the date and the time before it, or the date after it. */
 enum class NameFormat {
