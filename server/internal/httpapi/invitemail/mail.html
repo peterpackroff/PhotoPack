@@ -1,0 +1,24 @@
+{{define "text"}}{{range $i, $l := .Lines}}{{if $i}}{{if $.Edit}}
+{{else}}<br>{{end}}{{end}}{{$l}}{{end}}{{end -}}
+{{define "words"}}{{with .Title}}{{if .Shown}}<div{{if .Edit}} data-text="{{.Key}}"{{end}} style="font-weight:600;margin:0 0 8px">{{template "text" .}}</div>{{end}}{{end}}{{with .Words}}{{if .Shown}}<div{{if .Edit}} data-text="{{.Key}}"{{end}}>{{template "text" .}}</div>{{end}}{{end}}{{end -}}
+{{define "button"}}<a href="{{.Link}}" style="display:inline-block;margin:16px 0 0"><img src="{{.Source}}" alt="{{.Alt}}" width="{{.Width}}" height="50" style="display:block;border:0"></a>{{with .Note}}{{if .Shown}}<div{{if .Edit}} data-text="{{.Key}}"{{end}} style="margin:8px 0 0">{{template "text" .}}</div>{{end}}{{end}}{{end -}}
+{{define "mail"}}<div style="max-width:600px;padding:24px;background:#F9F2E6;color:#62200C;font:15px/22px -apple-system,Segoe UI,sans-serif;text-align:left">
+<img src="{{logo}}" alt="PhotoPack" width="96" height="96" style="display:block;margin:0 0 16px">
+{{with .Title}}{{if .Shown}}<h1{{if .Edit}} data-text="{{.Key}}"{{end}} style="margin:0 0 8px;font-size:22px;line-height:28px">{{template "text" .}}</h1>
+{{end}}{{end}}{{with .Hello}}{{if .Shown}}<p{{if .Edit}} data-text="{{.Key}}"{{end}} style="margin:0">{{template "text" .}}</p>
+{{end}}{{end}}{{with .Lead}}{{if .Shown}}<p{{if .Edit}} data-text="{{.Key}}"{{end}} style="margin:0 0 24px">{{template "text" .}}</p>
+{{end}}{{end}}{{range .Rows}}{{if eq (len .) 1}}{{with index . 0}}<div style="border-top:1px solid #E0D0C0;padding:24px 0">{{template "words" .}}{{template "button" .}}</div>
+{{end}}{{else}}<div style="border-top:1px solid #E0D0C0;padding:24px 0 0;font-size:0">{{mso "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>"}}{{range .}}{{mso "<td width=\"50%\" valign=\"top\">"}}<div class="column" style="display:inline-block;box-sizing:border-box;width:50%;font-size:15px;vertical-align:top;margin:0 0 24px"><div style="padding:0 24px 0 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0"><tr><td class="words" height="118" valign="top" style="height:118px;padding:0;border:0;vertical-align:top;color:#62200C;font:15px/22px -apple-system,Segoe UI,sans-serif">{{template "words" .}}</td></tr></table>{{template "button" .}}</div></div>{{mso "</td>"}}{{end}}{{mso "</tr></table>"}}</div>
+{{end}}{{end}}</div>{{end -}}
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Subject}}</title>
+<style>@media (max-width:480px){.column{width:100%!important}.words{height:auto!important}}</style>
+</head>
+<body style="margin:0;background:#F9F2E6;color:#62200C;font:15px/22px -apple-system,Segoe UI,sans-serif">
+{{template "mail" .}}
+</body>
+</html>
