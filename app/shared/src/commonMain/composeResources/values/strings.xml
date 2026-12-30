@@ -485,6 +485,7 @@
     <string name="settings_section_language">Language</string>
     <string name="settings_min_photos">Identify %1$d similar faces before suggesting person</string>
     <string name="settings_front_only">Only suggest faces seen from the front</string>
+    <string name="settings_not_read">The settings could not be loaded. Try again later.</string>
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
