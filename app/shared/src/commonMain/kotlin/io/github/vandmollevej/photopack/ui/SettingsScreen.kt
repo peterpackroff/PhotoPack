@@ -271,7 +271,7 @@ private fun StoragePage(services: AppServices, onBack: () -> Unit) {
                 ScreenshotNameChoice(chosen, sync::choose)
                 PageTitleLine(Res.string.settings_section_remove)
                 RemoveChoice(sync.library, chosen, sync::choose)
-                ClearUploaded(sync)
+                ClearUploaded(sync, pill = true)
                 PageTitleLine(Res.string.settings_section_cache)
                 if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown, modifier = TextSides)
                 CacheSizeChoice(cache)

@@ -2657,9 +2657,20 @@ async function showAlbums() {
   state.tab = 'albums';
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
+  cards.append(recycleCard());
   const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
   frame(rowBar(round('add', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
+}
+// The user's own recycle bin always stands last: the photo deleted last, and how many there are.
+function recycleCard() {
+  const cover = h('span.ph.blank'), count = h('small');
+  api('GET', 'recycle').then(({ items }) => {
+    count.textContent = t('Photos: {0}', items.length);
+    const last = items.reduce((a, b) => (a && a.deleted_at >= b.deleted_at ? a : b), null);
+    if (last) cover.append(lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: last.folder_id, path: last.path })));
+  }).catch(() => {});
+  return h('button.album', { onclick: act(showRecycle) }, cover, h('div', null, t('Recycle bin')), count);
 }
 function albumCards(list, q) {
   const made = (a) => String(a.created || a.day || '');
@@ -3364,14 +3375,24 @@ function screenshotControls() {
 function uploadControls(guide) {
   const saved = store.get('upload', {});
   const tree = folderTree(saved, () => keepUpload({ folder: saved.folder, path: saved.path }));
-  return [h('span.cmd', null, t('Where to store your photos')), tree, guide ? screenshotFolderControls() : null, dateNameControls(), guide ? screenshotNameControls() : null].flat().filter(Boolean);
+  return [h('span.cmd', null, t('Where to store your photos')), tree, guide ? screenshotFolderControls() : null, guide ? dateNameControls() : null, guide ? screenshotNameControls() : null].flat().filter(Boolean);
 }
+// Two figures are as much as a guess can say.
+const roughly = (n) => { const unit = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(n, 1))) - 1); return Math.round(n / unit) * unit; };
 function cacheControls() {
   const room = h('select.field.short', null, [250, 500, 1024, 2048, 5120, 10240, 20480, 51200].map((n) => h('option', { value: n, selected: n === store.get('jpgroom', 10240) }, n < 1024 ? n + ' MB' : n / 1024 + ' GB')));
-  room.onchange = () => store.set('jpgroom', Number(room.value));
+  // How many photos that is, by the size of those kept now. Nothing is said while there are none.
+  const about = h('span');
+  const guess = async () => {
+    const kept = await jpgDo('readonly', (s) => s.getAll()).catch(() => []);
+    const each = kept.reduce((sum, x) => sum + x.blob.size, 0) / kept.length;
+    about.textContent = each ? t('(~{0} photos)', roughly(Number(room.value) * 1024 * 1024 / each)) : '';
+  };
+  room.onchange = () => { store.set('jpgroom', Number(room.value)); guess(); };
+  if (convertsHeic) guess();
   const cache = h('select.field.short', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
   cache.onchange = () => store.set('cache', Number(cache.value));
-  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, convertsHeic ? room : null, cache];
+  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, convertsHeic ? h('div.cacheroom', null, room, about) : null, cache];
 }
 function peopleControls() {
   const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }).then((p) => identify(p.min_photos)));
@@ -3514,19 +3535,22 @@ async function tellStorage() {
   dialog('', h('h2', null, t('Warning')), h('span', null, t(sentence, roomSize(room.used), roomSize(room.limit))));
   await api('PUT', 'storage', { told: room.notice }).catch(() => {});
 }
-// The page of what takes up room, opened from its row: the same dropdowns as Settings.
+// A blue button with its icon before its words, half as wide as where it stands.
+const iconWordBtn = (icon, label, run) => h('button.btn.half', { onclick: act(run) }, svg(icon), h('span', null, label));
+// The page of everything that takes up room, opened from its row: nothing to unfold, each part under its heading between
+// two lines (the owner, 2026-12-30).
 function showStorage() {
   closeLayer();
   // Only when the administrator has set a limit.
-  let room = null;
-  const storage = foldRow(t('Storage limit'), () => storageControls(room));
-  storage.hidden = true;
-  api('GET', 'storage').then((now) => { room = now; storage.hidden = !room.limit; }).catch(() => {});
-  box(t('Storage'), showSettings, [], h('main', null, h('div.folds', null,
-    storage,
-    foldRow(t('Screenshots'), () => screenshotControls()),
-    foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
-    foldRow(t('Recycle bin'), () => recycleRulesCard(true)))));
+  const room = h('div.part', { hidden: true });
+  api('GET', 'storage').then((now) => { if (now.limit) { room.append(sectionHead(t('Storage limit')), storageControls(now)); room.hidden = false; } }).catch(() => {});
+  const part = (title, ...content) => h('div.part', null, sectionHead(t(title)), content);
+  box(t('Storage'), showSettings, [], h('main.storagepage', null,
+    room,
+    part('Upload', uploadControls()),
+    part('Screenshots', screenshotControls()),
+    part('Cache', cacheControls(), iconWordBtn('delete', t('Clear cache'), async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); })),
+    part('Recycle bin', recycleRulesCard(true), iconWordBtn('delete', t('Empty recycle bin'), () => askPurge(null, () => closeLayer())))));
 }
 function showSettings() {
   closeLayer();
@@ -3536,9 +3560,9 @@ function showSettings() {
   loadTeam().then(() => { sharing.hidden = !team.albums.length; });
   box(t('Settings'), leaveOver, [], h('main', null, h('div.folds', null,
     sharing,
-    foldRow(t('Upload'), () => uploadControls()),
     pageRow(t('View'), showView),
     pageRow(t('Storage'), showStorage),
+    foldRow(t('Files'), () => dateNameControls()),
     foldRow(t('Push messages'), () => pushControls()),
     foldRow('Face ID', () => [faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
@@ -3672,7 +3696,7 @@ function recycleRulesCard(bare) {
   buttons.hidden = warning.hidden = true;
   selects.forEach((s) => { s.onchange = changed; });
   api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
-  return h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
+  return h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to your own recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
     choices.map(([, label], i) => h('div.choice', null, h('span.cmd', null, label), selects[i])), warning, buttons);
 }
 
@@ -3747,6 +3771,15 @@ function showGuide(at) {
     h('div.bar.guidebar', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1)))));
 }
 
+// Asked before anything in the recycle bin is deleted for good: the chosen ones, or everything.
+function askPurge(chosen, done) {
+  dialog('', h('h2', null, t('Warning')), h('span', null, t(chosen ? 'The selected photos and videos will be permanently deleted and can never be restored.' : 'All photos and videos in the recycle bin will be permanently deleted and can never be restored.')),
+    atEnd(iconBtn('delete', t('Delete'), async () => {
+      const answer = await api('POST', 'recycle/purge', chosen ? { items: chosen } : { all: true });
+      await done();
+      if (answer.failed.length) say(t('{0} could not be deleted.', answer.failed.length));
+    })));
+}
 async function showRecycle() {
   closeLayer();
   const data = await fetching((main) => box(t('Recycle bin'), leaveOver, [], main), 'squares', api('GET', 'recycle'));
@@ -3763,15 +3796,7 @@ async function showRecycle() {
     if (answer.failed.length) say(t('{0} could not be restored.', answer.failed.length));
   });
   restore.hidden = true;
-  const purge = () => {
-    const chosen = marked.size ? items() : null;
-    dialog('', h('h2', null, t('Warning')), h('span', null, t(chosen ? 'The selected photos and videos will be permanently deleted and can never be restored.' : 'All photos and videos in the recycle bin will be permanently deleted and can never be restored.')),
-      atEnd(iconBtn('delete', t('Delete'), async () => {
-        const answer = await api('POST', 'recycle/purge', chosen ? { items: chosen } : { all: true });
-        await showRecycle();
-        if (answer.failed.length) say(t('{0} could not be deleted.', answer.failed.length));
-      })));
-  };
+  const purge = () => askPurge(marked.size ? items() : null, showRecycle);
   const empty = h('button.purge', { onclick: act(purge) }, t('Empty recycle bin'));
   const main = h('main.recycle');
   const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });

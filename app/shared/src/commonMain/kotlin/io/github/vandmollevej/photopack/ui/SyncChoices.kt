@@ -545,27 +545,24 @@ internal fun CacheSizeChoice(cache: CacheController) {
     }
 }
 
-/** Removes what is uploaded from the phone, now. */
+/** Removes what is uploaded from the phone, now. A row across the page under Settings, a pill as the others on Storage. */
 @Composable
-internal fun ClearUploaded(sync: SyncController) {
+internal fun ClearUploaded(sync: SyncController, pill: Boolean = false) {
     val scope = rememberCoroutineScope()
     // Asked here only when the phone itself will not ask.
     var asking by remember { mutableStateOf(emptyList<String>()) }
-    IconRowButton(
-        SearchSymbols.Delete,
-        Res.string.sync_clear_uploaded,
-        onClick = {
-            scope.launch {
-                val ids = sync.engine.uploadedOnPhone()
-                if (ids.isEmpty()) return@launch
-                if (sync.library.mayDeleteWithoutAsking()) {
-                    asking = ids
-                } else {
-                    sync.engine.clear(ids)
-                }
+    val clear: () -> Unit = {
+        scope.launch {
+            val ids = sync.engine.uploadedOnPhone()
+            if (ids.isEmpty()) return@launch
+            if (sync.library.mayDeleteWithoutAsking()) {
+                asking = ids
+            } else {
+                sync.engine.clear(ids)
             }
-        },
-    )
+        }
+    }
+    if (pill) IconWordPill(SearchSymbols.Delete, Res.string.sync_clear_uploaded, clear) else IconRowButton(SearchSymbols.Delete, Res.string.sync_clear_uploaded, clear)
     if (asking.isEmpty()) return
     Popup(onDismissRequest = { asking = emptyList() }, properties = PopupProperties(focusable = true)) {
         WindowVeil.Register()
