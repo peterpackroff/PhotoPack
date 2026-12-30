@@ -26,6 +26,7 @@ import io.github.vandmollevej.photopack.resources.problem_server_too_old
 import io.github.vandmollevej.photopack.resources.problem_server_version
 import io.github.vandmollevej.photopack.resources.problem_session_ended
 import io.github.vandmollevej.photopack.resources.problem_still_reading
+import io.github.vandmollevej.photopack.resources.problem_storage_full
 import io.github.vandmollevej.photopack.resources.problem_two_step_enforced
 import io.github.vandmollevej.photopack.resources.problem_unexpected
 import io.github.vandmollevej.photopack.resources.problem_unreachable
@@ -62,6 +63,7 @@ internal fun Problem.sentence(): StringResource = when (this) {
     Problem.ServerTooNew -> Res.string.problem_server_too_new
     Problem.ServerVersion -> Res.string.problem_server_version
     Problem.StillReading -> Res.string.problem_still_reading
+    Problem.StorageFull -> Res.string.problem_storage_full
     Problem.DsmError -> Res.string.problem_dsm_error
     Problem.Unexpected -> Res.string.problem_unexpected
 }

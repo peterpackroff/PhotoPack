@@ -611,4 +611,12 @@
     <string name="view_intro">Choisissez les photos à afficher dans l’app. Vous pourrez modifier ce choix plus tard dans "Réglages".</string>
     <string name="view_intro_settings">Outre votre dossier personnel, vous pouvez avoir accès à des dossiers de groupe partagés et à d’autres contenus auxquels vous êtes invité. Choisissez ce que vous voulez voir dans l’app.\nNotez que les lieux, les personnes et les visages affichés dépendent de l’affichage choisi.</string>
     <string name="view_notify">Prévenez-moi quand un nouveau contenu est partagé avec moi</string>
+    <string name="storage_title">Stockage</string>
+    <string name="storage_allowed">Votre administrateur vous a accordé %1$s, dont %2$s utilisés</string>
+    <string name="storage_warn">M’avertir quand mon stockage est presque plein</string>
+    <string name="storage_used">Vous avez utilisé %1$s sur %2$s.</string>
+    <string name="storage_full">Votre stockage est plein : %1$s sur %2$s utilisés. Les nouvelles photos ne sont pas transférées tant qu’il n’y a pas de place. Rien n’est supprimé.</string>
+    <string name="storage_gigabytes">%1$s Go</string>
+    <string name="storage_megabytes">%1$s Mo</string>
+    <string name="problem_storage_full">Votre stockage est plein. Les nouvelles photos ne sont pas transférées tant qu’il n’y a pas de place.</string>
 </resources>

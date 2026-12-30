@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.Storage
+import io.github.vandmollevej.photopack.net.storage
+import io.github.vandmollevej.photopack.net.storageTold
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -371,6 +374,18 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     fun closeShared(album: TeamAlbum, sub: String) {
         if (sub.isEmpty()) show(FooterTool.Albums) else openSharedAlbum(album, sub.substringBeforeLast('/', ""))
     }
+    // Asked for at the start, and again when something has been uploaded or could not be.
+    var storageNotice by remember { mutableStateOf<Storage?>(null) }
+    val uploads by services.sync.engine.state.collectAsState()
+    var storageAsked by remember { mutableStateOf<List<Any?>?>(null) }
+    LaunchedEffect(uploads.running, uploads.problem, albumsState.uploaded, albumsState.failure) {
+        val now = listOf(uploads.uploaded, uploads.problem, albumsState.uploaded, albumsState.failure)
+        if (uploads.running || now == storageAsked) return@LaunchedEffect
+        val room = services.api.storage()
+        // Not before the answer: a new round that cuts the question off must ask again.
+        storageAsked = now
+        if (room?.notice != null) storageNotice = room
+    }
     // The address of the phone can change, so it is given again at every start when folders are chosen.
     val tellPhone = rememberTellPhone(services)
     LaunchedEffect(services) {
@@ -502,7 +517,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         val sharingBox = route == Route.Sharing && sharing.isNotEmpty()
         // What lies over every screen of the shell, and what lies over the start page only. Both are blurred the same way.
-        val overAll = menuState.isOpen || plusBox != null || teamBox != null || tagging != null || sharingBox || download != null
+        val overAll = menuState.isOpen || storageNotice != null || plusBox != null || teamBox != null || tagging != null || sharingBox || download != null
         val overShell = overAll || boxOpen || uploadOpen
         Box(Modifier.fillMaxSize().veiled(overShell).then(swipe)) {
             // The buttons at the top stay clear of the status bar, or they cannot be reached.
@@ -1290,7 +1305,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
 
         // Last, so that it covers everything, the footer included.
-        Box(Modifier.fillMaxSize().veiled(menuState.isOpen || (route != null && (plusBox != null || download != null)))) {
+        Box(Modifier.fillMaxSize().veiled(menuState.isOpen || storageNotice != null || (route != null && (plusBox != null || download != null)))) {
             CompositionLocalProvider(LocalPageButtons provides pageButtons) {
                 // A new run starts the screen afresh, also when the menu opens the one that is shown.
                 key(routeRun) {
@@ -1350,6 +1365,15 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 download = null
             }
             null -> {}
+        }
+
+        storageNotice?.let { room ->
+            room.notice?.let { notice ->
+                StorageWarning(room, notice) {
+                    storageNotice = null
+                    scope.launch { services.api.storageTold(notice) }
+                }
+            }
         }
 
         when (plusBox) {

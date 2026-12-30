@@ -71,6 +71,9 @@ enum class Problem {
      */
     StillReading,
 
+    /** The user has used the room that the administrator has given: nothing new is uploaded until there is room. */
+    StorageFull,
+
     /** DSM answered with an error that has no sentence of its own. */
     DsmError,
     Unexpected,

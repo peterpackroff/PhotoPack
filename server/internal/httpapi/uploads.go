@@ -247,6 +247,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 		return
 	}
 	defer root.Close()
+	if !s.roomFor(w, r, u, folder.RootPath, r.ContentLength) {
+		return
+	}
 	if album != "" && !s.openAlbum(w, r, u, folder, album) {
 		return
 	}

@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import io.github.vandmollevej.photopack.net.ViewChoices
 import io.github.vandmollevej.photopack.net.view
 import io.github.vandmollevej.photopack.net.saveView
@@ -326,7 +327,9 @@ private fun NameGroup(on: Boolean, head: @Composable () -> Unit, content: @Compo
 ) {
     head()
     if (on) {
-        Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        CompositionLocalProvider(LocalTickInset provides 0.dp) {
+            Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        }
     }
 }
 
