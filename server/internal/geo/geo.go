@@ -13,9 +13,9 @@ import (
 
 // Version says which data and which rules made a place. It goes up whenever either changes, so that the places of all
 // photos are made again from their positions (which takes seconds, and reads no file).
-const Version = 1
+const Version = 2
 
-//go:embed world.bin.gz
+//go:embed world.bin
 var worldFile []byte
 
 // Place is what the lookup says about a position.
@@ -38,9 +38,17 @@ const (
 	cityCell   = Unit / 2 // and the grid of the cities of cells of half a degree
 
 	// cityRadiusKm is how far from a position a city may be to be its city. Among the cities within that distance the
-	// largest one is taken: a photo from a suburb is from the big city next to it, and a photo from a fishing village is
-	// from that village only when there is no bigger city around it.
+	// nearest one is taken, where the distance is measured against how far the city itself reaches (see reachKm): a photo
+	// from a small town is from that town and not from the big city some kilometres away, and a photo from the edge of a
+	// town is from the town and not from the farmhouses beside it.
 	cityRadiusKm = 20.0
+
+	// A city is taken to reach as far as a circle in which its people live 1500 to the square kilometre, but never less
+	// than minReachKm (a village, or one whose population nobody has written down) nor more than maxReachKm (or a big city
+	// would swallow the towns around it).
+	peoplePerKm2 = 1500.0
+	minReachKm   = 0.3
+	maxReachKm   = 3.0
 
 	kmPerDegree = 111.195
 )
@@ -205,7 +213,13 @@ func (l *Lookup) countryNear(lat, lon float64) string {
 	return ""
 }
 
-// cityNear finds the city of a position: the largest city within cityRadiusKm, in the given country when it is known.
+// reachKm is how far from its middle a city with that many people is taken to reach.
+func reachKm(population uint32) float64 {
+	return math.Min(maxReachKm, math.Max(minReachKm, math.Sqrt(float64(population)/(peoplePerKm2*math.Pi))))
+}
+
+// cityNear finds the city of a position: the nearest one within cityRadiusKm, measured against how far each city reaches,
+// in the given country when it is known.
 func (l *Lookup) cityNear(lat, lon float64, country string) (City, bool) {
 	cos := math.Max(math.Cos(lat*math.Pi/180), 0.05)
 	dLat := cityRadiusKm / kmPerDegree
@@ -213,6 +227,7 @@ func (l *Lookup) cityNear(lat, lon float64, country string) (City, bool) {
 	cx0, cx1 := floorDiv(int32(math.Floor((lon-dLon)*Unit)), cityCell), floorDiv(int32(math.Ceil((lon+dLon)*Unit)), cityCell)
 	cy0, cy1 := floorDiv(int32(math.Floor((lat-dLat)*Unit)), cityCell), floorDiv(int32(math.Ceil((lat+dLat)*Unit)), cityCell)
 	var best City
+	bestAway := 0.0
 	found := false
 	for cy := cy0; cy <= cy1; cy++ {
 		for cx := cx0; cx <= cx1; cx++ {
@@ -223,11 +238,13 @@ func (l *Lookup) cityNear(lat, lon float64, country string) (City, bool) {
 				}
 				dx := (float64(c.Lon)/Unit - lon) * cos * kmPerDegree
 				dy := (float64(c.Lat)/Unit - lat) * kmPerDegree
-				if math.Hypot(dx, dy) > cityRadiusKm {
+				km := math.Hypot(dx, dy)
+				if km > cityRadiusKm {
 					continue
 				}
-				if !found || c.Population > best.Population || (c.Population == best.Population && c.Name < best.Name) {
-					best, found = c, true
+				away := km / reachKm(c.Population)
+				if !found || away < bestAway || (away == bestAway && c.Name < best.Name) {
+					best, bestAway, found = c, away, true
 				}
 			}
 		}

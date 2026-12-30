@@ -84,6 +84,7 @@ img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 5
 .dlg>p{margin:0;font-weight:600}
 .dlg .foot{margin-top:auto}
 .r{display:flex;align-items:center;gap:12px;min-height:36px;background:none;border:0;text-align:left;width:100%;padding:0;flex:none}
+.folderline{display:flex;align-items:center;cursor:pointer}.folderline .r{width:auto;flex:0 1 auto;min-width:0}.folderline .fold{width:38px;height:36px}
 .r b{width:22px;display:flex;flex:none}.r span{flex:1}
 .dlg.big .r b:nth-child(2):empty{display:none}
 hr{border:0;border-top:1px solid #E0D0C0;margin:4px 0;width:100%}
@@ -196,7 +197,7 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .end{display:flex;justify-content:flex-end;align-items:center;gap:12px;flex:none}
 .tops{display:flex;flex:none}.topact{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:4px 0}
 .r.open svg:last-child{transform:rotate(90deg)}
-.daterow{display:flex;gap:12px;cursor:pointer}
+.daterow{display:flex;gap:12px;cursor:pointer}.daterow .grow{overflow-wrap:anywhere}.daterow .link{white-space:nowrap}.card.datecard{gap:16px}.datecard .daterow>.grow{padding-left:22px}
 .viewer.open>header{display:none}
 .viewer.open .vw{flex:2;padding-top:0}.viewer.open .stage{padding-bottom:0}
 .details{flex:3;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px;width:100%;max-width:640px;margin:0 auto}
@@ -204,7 +205,8 @@ div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;displa
 .detail-card{flex-direction:row;align-items:center;gap:12px;min-height:56px;padding:12px 16px;cursor:pointer}
 .detail-card>svg{flex:none}.grow{flex:1;min-width:0}.right{flex:1;text-align:right;white-space:nowrap}.detail-card .field{flex:1}
 .who{flex:1;display:flex;flex-wrap:wrap;gap:8px}.name{background:#0255C9;color:#F9F2E6;border-radius:18px;padding:6px 14px}
-.tagrow{display:flex;gap:8px;width:190px;flex:none;overflow-x:auto;scrollbar-width:none;cursor:default}
+.tagrow{display:flex;flex-wrap:wrap;align-items:center;gap:12px 8px;flex:1;min-width:0}.tagrow>.link{margin-left:auto;white-space:nowrap}.detail-card:has(.owntag){align-items:flex-start}.detail-card:has(.owntag)>svg{margin-top:7px}
+.owntag{display:flex;align-items:center;min-height:40px;max-width:100%;padding-left:12px;border-radius:20px;background:#0255C9;color:#F9F2E6}.owntag>span{min-width:0;padding:8px 0;overflow-wrap:anywhere}.owntag>svg{flex:none}.owntag button{width:40px;height:40px;flex:none;border:0;padding:0;background:none;color:inherit;display:flex;align-items:center;justify-content:center}
 .shot{position:absolute;top:8px;left:8px;z-index:1;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;padding:4px 12px}
 .pic{touch-action:none;user-select:none}.pic{overflow:hidden}
 .top .mine{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.has{display:flex;align-items:center;background:none;border:0;padding:0}
@@ -223,7 +225,6 @@ button.pinpoint{pointer-events:auto;width:44px;height:44px;padding:0;border:0;ba
 /* A tag without an icon is its name. */
 .c.small.named{width:auto;border-radius:22px;padding:0 12px;white-space:nowrap}
 .tag.text{width:auto;max-width:100%;border-radius:20px;padding:0 12px;font-size:12px;white-space:nowrap}.tag.text>span{overflow:hidden;text-overflow:ellipsis}.tag{flex:none}
-.tagrow .c{flex:none;width:40px;height:40px}.tagrow .c.named{width:auto}
 /* The icons: one screen high, a screen at a time to the side. */
 main.pages{overflow:hidden;display:flex}
 main.pages .icons{flex:1;min-width:0;height:100%;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:repeat(auto-fill,58px);grid-auto-columns:calc((100% - 36px) / 4);align-content:start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scrollbar-width:none}
@@ -233,7 +234,7 @@ main.pages .icons>*{scroll-snap-align:start}
 /* Checking who is in a person: the question, the card to swipe, the two pools, and the marked faces. */
 .who{display:flex;align-items:center;gap:12px}.who .ph{width:72px;height:72px;flex:none;border-radius:50%}.who.lead .ph{width:128px;height:128px}.facehead{font-size:17px;font-weight:400;margin:12px 0}
 .check{display:flex;flex-direction:column;gap:12px}.stage{flex:1;display:flex;align-items:center;justify-content:center}
-.card{width:300px;max-width:70vw;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab}
+.ph.card{width:300px;max-width:70vw;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab}
 .pools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.pools .list{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;align-content:start}
 .pools .ph{aspect-ratio:1;border-radius:50%;cursor:pointer}
 .cell{position:relative}.cell .ph{display:block;width:160px;height:160px;border-radius:50%}.cell .c{position:absolute;top:0;right:0;width:58px;height:58px}
@@ -317,7 +318,7 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 /* The tag window: search and sorting on one line, the sorting list under its button. */
 .tagtools{display:flex;gap:12px;align-items:center;position:relative;flex:none}.tagtools>:first-child{flex:1;min-width:0}.tagsort{position:absolute;right:0;top:calc(100% + 8px);z-index:2;width:240px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:12px}.tagsort[hidden]{display:none}.tagsort button{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 22px;border:1px solid transparent;border-radius:22px;background:none;color:#62200C;font:inherit;cursor:pointer}.tagsort button[aria-selected=true]{border-color:#0255C9}
 .dlg.full>.end{margin-top:6px}
-main.tagpage{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}main.tagpage>.tagcats{margin-bottom:12px}
+main.tagpage{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}.tagtop{display:flex;flex-direction:column;gap:12px;flex:none;padding:0 16px 16px}
 .tagchips{gap:12px;flex:none}.tagchips>.chip{font-size:12px;padding:0 12px;cursor:pointer}
 .box>.bar[hidden]{display:none}.box>.bar>.btn:only-child{flex:1;margin:0}
 .tagbox{position:fixed;z-index:20;left:16px;right:16px;top:50%;transform:translateY(-50%);max-width:480px;max-height:calc(100% - 32px);margin:0 auto;overflow:auto;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:12px}.tagbox>*{flex:none}.tagbox>.tagcats{padding-top:12px;padding-bottom:12px}
@@ -353,7 +354,23 @@ h1,h2,h3,h4,b,strong,th{font-weight:600}
 .choice>:where(.cmd)+:where(*){margin-top:var(--label)}
 .choice>:where(.cmd)+:where(.rowlist){margin-top:0}
 .namegroup>.namein{margin-top:var(--part)}
+.parts>.tagrun+.tagrun{margin-top:var(--section)}
 .foldbody label{min-height:44px}
 /* The view: the text breaks where the sentences do. A check box stands at the first line of its text. */
-.viewchoice>span{white-space:pre-line}.viewchoice .r{min-height:44px;padding:0 22px}.viewchoice label{padding-left:22px}.viewrow{display:flex;align-items:center;gap:12px;padding-right:12px}.viewrow+.viewrow{margin-top:12px}.viewrow .r{flex:1;min-width:0}.dlg>.inset{padding:0 22px;font-weight:400}.btn.foldrow.strong{font-weight:600}
+.viewchoice>span{white-space:pre-line}.viewchoice .r{min-height:44px;padding:0 22px}.viewchoice label{padding-left:22px}.viewrow{display:flex;align-items:center;gap:12px;padding-right:12px}.viewrow+.viewrow{margin-top:12px}.viewrow .r{flex:1;min-width:0}.dlg>.inset{padding:0 22px;font-weight:400}.btn.foldrow.page>svg{transform:rotate(-90deg)}
+/* The log of the tags, in the edge colour also when it is closed; 24 between what was done. Clear cache stands at the left. */
+.btn.foldrow.filled{background:#E0D0C0}.tagrun{display:flex;flex-direction:column;gap:8px}.tagrun>span{padding:0 10px}.foldbody>.textlink{align-self:flex-start;padding:12px 10px}
 label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding-top:10px;padding-bottom:10px}label>input[type=checkbox]{margin-top:3px}
+/* The place of a photo on a map, with the photos near it, and the choices about it under Settings, View. */
+.box.photoplace .map{flex:1.4;min-height:200px}.box.photoplace .over-map{max-width:480px}
+.nearhead{display:flex;align-items:center;gap:12px;padding:16px 16px 12px;flex:none}.nearhead .cmd{padding-right:0}.nearhead .field{width:160px}
+.box.photoplace main.near{flex:1}.near .squares{direction:rtl}.near .ph.cur{border:3px solid #0255C9}
+.nearstrip{overflow-x:auto;touch-action:auto;padding:0 16px 16px}.nearstrip .ph:first-child{margin-left:0;margin-right:auto}.nearstrip .ph:last-child{margin-left:auto}.nearstrip .ph:only-child{margin:0 auto}
+.veil.clear{backdrop-filter:none;-webkit-backdrop-filter:none}
+.ask{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:420px;max-width:calc(100% - 32px);max-height:calc(100% - 32px);overflow:auto;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:24px;z-index:20}
+.ask h2{margin:0;padding:0 22px}.ask p{margin:0;padding:4px 22px 16px}.ask .within{padding-left:52px}.ask .within .field{width:190px;max-width:100%}.asks{display:flex;justify-content:flex-end;gap:12px;margin-top:24px}
+.askline{display:flex;align-items:flex-start;gap:12px;width:100%;padding:8px 22px;border:0;background:none;color:inherit;font:inherit;line-height:24px;text-align:left}.askline .tick{margin-top:3px}.askline b{display:block;font-weight:600}
+.samples{display:flex;flex-wrap:wrap;gap:8px}.map-sample{display:flex;flex-direction:column;gap:8px;max-width:100%;padding:8px 22px 14px;border:1px solid transparent;border-radius:22px;background:none;color:inherit;font:inherit;text-align:left}.map-sample.on{border-color:#62200C}
+.map.sample{flex:none;width:320px;max-width:100%;height:120px;min-height:0;border:1px solid #E0D0C0;pointer-events:none}
+.mini{display:block;width:240px;max-width:100%;height:150px;border:1px solid #E0D0C0;overflow:hidden}.mini .map.sample{width:100%;height:76px;border:0}.mini.low .map.sample{height:106px}
+.minigrid{display:flex;flex-wrap:wrap;gap:2px;padding:4px}.minigrid i{width:calc((100% - 10px) / 6);height:33px;background:#E0D0C0}.ministrip{display:flex;gap:2px;align-items:center;justify-content:center;height:42px}.ministrip i{width:20px;height:26px;background:#E0D0C0}.ministrip i.cur{width:24px;height:32px}.mini i.cur{border:2px solid #0255C9}

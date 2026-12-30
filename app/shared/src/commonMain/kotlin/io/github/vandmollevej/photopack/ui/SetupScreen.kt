@@ -211,7 +211,7 @@ internal fun SetupScreen(services: AppServices) {
                         when (step) {
                             Step.View -> ViewChoice(services, Res.string.view_intro, askNow = true)
                             Step.Folder -> FolderChoice(library.folders, albums.albums, settings, sync::choose)
-                            Step.Upload -> UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, settings, sync::choose)
+                            Step.Upload -> UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, settings, sync::choose)
                             Step.Screenshots -> ScreenshotChoice(settings, sync::choose)
                             Step.Network -> NetworkChoice(settings, sync::choose)
                             Step.Name -> NameChoice(settings, sync::choose)

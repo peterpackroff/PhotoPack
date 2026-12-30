@@ -383,6 +383,9 @@ internal enum class Kind {
     Line,
     Heading,
 
+    /** A filled box: the room is seen in full on both sides, also next to a line of a list. */
+    Block,
+
     /** The words over a field: far from what is before them, close to their own field. */
     Label,
 
@@ -393,12 +396,13 @@ internal enum class Kind {
 /** The room to set between two parts. What a line of a list has in itself is taken off, so that the room seen is the same. */
 internal fun roomBetween(before: Kind, now: Kind): Dp {
     fun air(kind: Kind) = if (kind == Kind.Row) Room.Part else 0.dp
-    fun apart(kind: Kind) = kind != Kind.Box && kind != Kind.Row
+    fun apart(kind: Kind) = kind != Kind.Box && kind != Kind.Block && kind != Kind.Row
     val seen = when {
         before == Kind.Label -> Room.Label
         apart(before) || apart(now) -> Room.Section
         else -> Room.Part
     }
+    if (before == Kind.Block || now == Kind.Block) return seen
     return (seen - air(before) - air(now)).coerceAtLeast(0.dp)
 }
 
@@ -410,6 +414,8 @@ private class PartData(private val change: (Part) -> Part) : ParentDataModifier 
 
 /** A line of a list, or a list of them. */
 internal fun Modifier.rowPart(): Modifier = then(PartData { it.copy(kind = Kind.Row) })
+
+internal fun Modifier.blockPart(): Modifier = then(PartData { it.copy(kind = Kind.Block) })
 
 internal fun Modifier.headingPart(): Modifier = then(PartData { it.copy(kind = Kind.Heading) })
 

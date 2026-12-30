@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.State
@@ -150,6 +151,25 @@ internal fun IconPill(icon: ImageVector, label: StringResource, onClick: () -> U
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize))
+    }
+}
+
+/** A brown row across the page that does something at once: its icon at the left, then its words, where the words of a dropdown stand. */
+@Composable
+internal fun IconRowButton(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(PillHeight)
+            .clip(CircleShape)
+            .background(PhotoPackColors.Brown)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = TextInset),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(TopIconSize))
+        Text(stringResource(label), color = PhotoPackColors.Cream)
     }
 }
 
