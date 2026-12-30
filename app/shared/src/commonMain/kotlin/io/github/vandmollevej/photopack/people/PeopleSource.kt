@@ -25,6 +25,7 @@ import io.github.vandmollevej.photopack.net.nameGroup
 import io.github.vandmollevej.photopack.net.notAPerson
 import io.github.vandmollevej.photopack.net.people
 import io.github.vandmollevej.photopack.net.personFaces
+import io.github.vandmollevej.photopack.net.personFilters
 import io.github.vandmollevej.photopack.net.peopleStatus
 import io.github.vandmollevej.photopack.net.personPhotos
 import io.github.vandmollevej.photopack.net.rejectGroup
@@ -42,6 +43,8 @@ interface PeopleSource {
     suspend fun people(cursor: String?): PeopleResult<PeoplePage>
 
     suspend fun personPhotos(personId: String, cursor: String?): PeopleResult<PhotoPage>
+
+    suspend fun personFilters(personId: String): PeopleResult<PersonFilters>
 
     suspend fun personFaces(personId: String, cursor: String?): PeopleResult<FacePage>
 
@@ -88,6 +91,8 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
     override suspend fun people(cursor: String?) = api.people(cursor, named = true)
 
     override suspend fun personPhotos(personId: String, cursor: String?) = api.personPhotos(personId, cursor)
+
+    override suspend fun personFilters(personId: String) = api.personFilters(personId)
 
     override suspend fun personFaces(personId: String, cursor: String?) = api.personFaces(personId, cursor)
 

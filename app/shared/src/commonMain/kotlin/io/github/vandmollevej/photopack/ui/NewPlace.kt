@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.library.GeotagsState
+import io.github.vandmollevej.photopack.net.MapPoint
 import io.github.vandmollevej.photopack.net.PlacePosition
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.places_address
@@ -88,8 +89,10 @@ internal class PlaceDraft {
     var picture by mutableStateOf("")
     var query by mutableStateOf("")
     var address by mutableStateOf<String?>(null)
-    var view by mutableStateOf(StreetView(PlacePosition(56.0, 10.5), 6.0))
-    var radius by mutableStateOf(150.0)
+    var view by mutableStateOf(NoPhotos)
+    val radius: Double get() = circleRadius(view)
+    /** Whether somebody has said where it is: moved the map, or chosen an address. */
+    var chosen by mutableStateOf(false)
 
     /** Starts over, with the map where the most photos are. */
     fun reset(state: GeotagsState) {
@@ -98,9 +101,59 @@ internal class PlaceDraft {
         picture = ""
         query = ""
         address = null
-        radius = 150.0
-        val most = state.points?.maxByOrNull { it.count }?.position
-        view = if (most == null) StreetView(PlacePosition(56.0, 10.5), 6.0) else StreetView(most, 16.0)
+        chosen = false
+        startAt(state.points)
+    }
+
+    /** The map begins where the most photos are. */
+    fun startAt(points: List<MapPoint>?) {
+        val most = points?.maxByOrNull { it.count }?.position
+        view = if (most == null) NoPhotos else viewOfCircle(most, NEW_RADIUS)
+    }
+}
+
+private const val NEW_RADIUS = 150.0
+private val NoPhotos = StreetView(PlacePosition(56.0, 10.5), CIRCLE_ZOOM)
+
+/** The street map with the circle of a place, and the address search over it, with its answers. */
+@Composable
+internal fun PlaceMap(
+    draft: PlaceDraft,
+    addresses: List<Address>,
+    loadTile: suspend (Int, Int, Int) -> ByteArray?,
+    onSearch: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier) {
+        StreetMap(
+            loadTile = loadTile,
+            view = draft.view,
+            onView = {
+                draft.view = it
+                draft.chosen = true
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        // The search lies over the map, and so do its answers.
+        Column(Modifier.padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubmitField(
+                draft.query,
+                stringResource(Res.string.places_address),
+                { draft.query = it },
+                Modifier.fillMaxWidth(),
+                onSearch = { onSearch(draft.query) },
+            )
+            if (addresses.isNotEmpty()) {
+                AddressList(addresses) { found ->
+                    draft.address = found.text
+                    draft.query = found.text
+                    draft.view = viewOfCircle(found.position, NEW_RADIUS)
+                    draft.chosen = true
+                    onClearSearch()
+                }
+            }
+        }
     }
 }
 
@@ -222,34 +275,7 @@ internal fun NewPlaceBox(
             cameraMessage?.let {
                 Text(stringResource(it), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset))
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                StreetMap(
-                    loadTile = loadTile,
-                    view = draft.view,
-                    onView = { draft.view = it },
-                    radius = draft.radius,
-                    onRadius = { draft.radius = it },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                // The search lies over the map, and so do its answers.
-                Column(Modifier.padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SubmitField(
-                        draft.query,
-                        stringResource(Res.string.places_address),
-                        { draft.query = it },
-                        Modifier.fillMaxWidth(),
-                        onSearch = { onSearch(draft.query) },
-                    )
-                    if (state.addresses.isNotEmpty()) {
-                        AddressList(state.addresses) { found ->
-                            draft.address = found.text
-                            draft.query = found.text
-                            draft.view = StreetView(found.position, 17.0)
-                            onClearSearch()
-                        }
-                    }
-                }
-            }
+            PlaceMap(draft, state.addresses, loadTile, onSearch, onClearSearch, Modifier.weight(1f).fillMaxWidth())
             // What stands for the place: an icon, a photo taken now, or one from a gallery.
             Row(
                 Modifier.padding(start = EdgePadding, end = EdgePadding, top = 12.dp),

@@ -51,6 +51,8 @@ import platform.Photos.PHImageManager
 import platform.Photos.PHImageRequestOptions
 import platform.Photos.PHImageRequestOptionsDeliveryModeHighQualityFormat
 import platform.Photos.PHPhotoLibrary
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIImageJPEGRepresentation
 import platform.darwin.dispatch_queue_create
 import platform.posix.memcpy
@@ -79,6 +81,11 @@ class IosPhotoLibrary : PhotoLibrary {
 
     override fun accessDenied(): Boolean = PHPhotoLibrary.authorizationStatusForAccessLevel(PHAccessLevelReadWrite).let {
         it == PHAuthorizationStatusDenied || it == PHAuthorizationStatusRestricted
+    }
+
+    override fun openSettings() {
+        val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
+        UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
     }
 
     override fun access(): PhotoAccess = when (PHPhotoLibrary.authorizationStatusForAccessLevel(PHAccessLevelReadWrite)) {

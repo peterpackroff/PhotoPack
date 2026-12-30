@@ -1,7 +1,7 @@
 body{margin:0;background:#F9F2E6;color:#62200C;font-family:system-ui,sans-serif}
 main{max-width:1000px;margin:0 auto;padding:16px}
 [hidden]{display:none}
-.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}.row>label:only-child{flex:1}
 .button{box-sizing:border-box;height:44px;min-width:96px;padding:0 16px;border:0;border-radius:22px;background:#0255C9;color:#F9F2E6;font:inherit}
 .quiet{box-sizing:border-box;height:44px;padding:0 16px;border:1px solid #E0D0C0;border-radius:22px;background:#F9F2E6;color:#62200C;font:inherit}
 .button:disabled{background:#E0D0C0;color:#62200C}
@@ -14,3 +14,5 @@ td{padding:8px 4px;border-bottom:1px solid #E0D0C0;overflow-wrap:anywhere;vertic
 .ddl{position:fixed;z-index:60;display:flex;flex-direction:column;overflow:auto;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:22px;padding:8px}
 .ddl button{min-height:44px;flex:none;display:flex;align-items:center;text-align:left;white-space:nowrap;padding:0 12px;border:1px solid transparent;border-radius:22px;background:none;color:#62200C;font:inherit;cursor:pointer}
 .ddl button[aria-selected=true]{border-color:#0255C9}
+.log{position:fixed;left:0;right:0;bottom:0;max-height:40vh;overflow:auto;background:#F9F2E6;border-top:1px solid #E0D0C0;padding:0 max(16px,calc(50% - 484px)) 16px}
+main:has(.log){padding-bottom:calc(40vh + 16px)}

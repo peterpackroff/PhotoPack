@@ -102,8 +102,12 @@ func (s *Server) hasNewTag(r *http.Request, u access.User, tags []string) (bool,
 	if err != nil {
 		return false, err
 	}
+	made, err := s.deps.Store.TagsMade(r.Context())
+	if err != nil {
+		return false, err
+	}
 	for _, t := range tags {
-		found := false
+		found := slices.ContainsFunc(made, func(m string) bool { return strings.EqualFold(m, t) })
 		for _, k := range known {
 			found = found || strings.EqualFold(k.Name, t)
 		}
@@ -132,7 +136,31 @@ type addressJSON struct {
 	Country   string  `json:"country,omitempty"`
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
+	// Place is the town the position is in, as the photos taken there say it, and CountryName its country in words.
+	Place       string `json:"place,omitempty"`
+	CountryName string `json:"country_name,omitempty"`
+	// Street is the road of the address without a number; only for the address at a position.
+	Street string `json:"street,omitempty"`
 }
+
+// locate fills in the country and the town of an address from its position, which is done here and asks nobody.
+func (a *addressJSON) locate() {
+	lookup, err := geo.Default()
+	if err != nil {
+		return
+	}
+	at := lookup.Find(a.Latitude, a.Longitude)
+	a.Country, a.Place, a.CountryName = at.Country, at.City, lookup.Name(at.Country)
+}
+
+// knownAddresses keeps what Nominatim said about a position, so that a photo that is looked at again asks nobody. It is
+// emptied when it is full.
+var knownAddresses = struct {
+	sync.Mutex
+	at map[string]addressJSON
+}{at: map[string]addressJSON{}}
+
+const maxKnownAddresses = 5000
 
 func (s *Server) ownPlaces(w http.ResponseWriter, r *http.Request, u access.User) {
 	fail := func() { writeError(w, http.StatusInternalServerError, "could not read the places") }
@@ -174,7 +202,7 @@ func (s *Server) ownPlaces(w http.ResponseWriter, r *http.Request, u access.User
 		out.Places = append(out.Places, j)
 	}
 	for _, a := range recent {
-		out.Addresses = append(out.Addresses, addressJSON{a.Address, a.Country, a.Latitude, a.Longitude})
+		out.Addresses = append(out.Addresses, addressJSON{Address: a.Address, Country: a.Country, Latitude: a.Latitude, Longitude: a.Longitude})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -298,10 +326,8 @@ func (s *Server) addresses(w http.ResponseWriter, r *http.Request, _ access.User
 		return
 	}
 	// The searches give no country code, and a place is saved with one: it is found from the position, here.
-	if lookup, err := geo.Default(); err == nil {
-		for i := range out {
-			out[i].Country = lookup.Find(out[i].Latitude, out[i].Longitude).Country
-		}
+	for i := range out {
+		out[i].locate()
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -313,6 +339,16 @@ func (s *Server) addressAt(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "lat and lon must be a position")
 		return
 	}
+	// Five decimals are about a metre.
+	key := strconv.FormatFloat(lat, 'f', 5, 64) + "," + strconv.FormatFloat(lon, 'f', 5, 64)
+	knownAddresses.Lock()
+	known, ok := knownAddresses.at[key]
+	knownAddresses.Unlock()
+	if ok {
+		known.Latitude, known.Longitude = lat, lon
+		writeJSON(w, http.StatusOK, []addressJSON{known})
+		return
+	}
 	data := fetch(r.Context(), http.MethodGet, "https://nominatim.openstreetmap.org/reverse?"+url.Values{
 		"lat": {r.URL.Query().Get("lat")}, "lon": {r.URL.Query().Get("lon")}, "format": {"jsonv2"},
 	}.Encode(), nil, nil, 1<<20)
@@ -322,13 +358,28 @@ func (s *Server) addressAt(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []addressJSON{}
 	if text := addressText(data); text != "" {
-		found := addressJSON{Address: text, Latitude: lat, Longitude: lon}
-		if lookup, err := geo.Default(); err == nil {
-			found.Country = lookup.Find(lat, lon).Country
+		found := addressJSON{Address: text, Latitude: lat, Longitude: lon, Street: streetOf(data)}
+		found.locate()
+		knownAddresses.Lock()
+		if len(knownAddresses.at) >= maxKnownAddresses {
+			clear(knownAddresses.at)
 		}
+		knownAddresses.at[key] = found
+		knownAddresses.Unlock()
 		out = append(out, found)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// streetOf is the road in an answer of Nominatim's reverse search, or nothing when there is none.
+func streetOf(data []byte) string {
+	var answer struct {
+		Address map[string]string `json:"address"`
+	}
+	if json.Unmarshal(data, &answer) != nil {
+		return ""
+	}
+	return answer.Address["road"]
 }
 
 // addressText is the short address of an answer of Nominatim's reverse search ("Street 1, 6200 Town"), its full

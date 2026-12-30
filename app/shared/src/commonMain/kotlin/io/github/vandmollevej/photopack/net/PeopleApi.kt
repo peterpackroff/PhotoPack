@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.net
 
+import io.github.vandmollevej.photopack.people.FilterChoice
+import io.github.vandmollevej.photopack.people.PersonFilters
 import io.ktor.http.HttpMethod
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.json.Json
@@ -214,7 +216,7 @@ suspend fun PhotoPackApi.people(cursor: String?, limit: Int = 100, minPhotos: In
     ) { e ->
         val o = e as? JsonObject ?: return@peopleCall null
         val items = o["items"] as? JsonArray ?: return@peopleCall null
-        PeoplePage(items.mapNotNull(::parsePerson), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() }, o["total"].asText()?.toIntOrNull())
+        PeoplePage(items.mapNotNull(::parsePerson), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() }, o["total"].asInt())
     }
 
 /** One page of the photos that a person is in, newest first. */
@@ -227,6 +229,24 @@ suspend fun PhotoPackApi.personPhotos(personId: String, cursor: String?, limit: 
         val o = e as? JsonObject ?: return@peopleCall null
         val items = o["items"] as? JsonArray ?: return@peopleCall null
         PhotoPage(items.mapNotNull(::parsePhoto), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() })
+    }
+
+/** What the photos of a person can be narrowed to. */
+suspend fun PhotoPackApi.personFilters(personId: String): PeopleResult<PersonFilters> =
+    peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}/filters") { e ->
+        val o = e as? JsonObject ?: return@peopleCall null
+        val photos = o["photos"].asIds()
+        fun choices(key: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { line ->
+            val c = line as? JsonObject ?: return@mapNotNull null
+            FilterChoice(
+                id = c["id"].asText() ?: return@mapNotNull null,
+                name = c["name"].asText().orEmpty(),
+                photos = (c["in"] as? JsonArray).orEmpty().mapNotNull { at -> at.asInt()?.let(photos::getOrNull) }.toSet(),
+                coverFaceId = c["cover_face_id"].asText(),
+                path = c["path"].asText(),
+            )
+        }
+        PersonFilters(choices("people"), choices("places"), choices("albums"), choices("tags"))
     }
 
 /** One page of the faces of a person that the user may see, the confirmed and the clearest first. */
@@ -331,11 +351,11 @@ suspend fun PhotoPackApi.answerFace(faceId: String, personId: String, yes: Boole
 
 /** The number of photos a group must be in before it is shown or asked about, as this user has chosen it. */
 suspend fun PhotoPackApi.minPhotos(): PeopleResult<Int> =
-    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("min_photos").asText()?.toIntOrNull() }
+    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("min_photos").asInt() }
 
 /** Whether only faces seen from the front are suggested to this user. */
 suspend fun PhotoPackApi.frontOnly(): PeopleResult<Boolean> =
-    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("front_only").asText()?.toBooleanStrictOrNull() }
+    peopleCall(HttpMethod.Get, "/people/preferences") { e -> (e as? JsonObject)?.get("front_only").asBool() }
 
 suspend fun PhotoPackApi.setFrontOnly(on: Boolean): PeopleResult<Unit> =
     peopleCall(HttpMethod.Put, "/people/preferences", body = buildJsonObject { put("front_only", JsonPrimitive(on)) }) { }

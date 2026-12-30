@@ -102,6 +102,24 @@
     <string name="settings_photo_strip">Tira de fotos</string>
     <string name="strip_original">Original</string>
     <string name="strip_cropped">Recortadas</string>
+    <string name="view_place">Lugar sobre la foto</string>
+    <string name="view_place_town">Localidad</string>
+    <string name="view_place_street">Calle y localidad</string>
+    <string name="view_place_full">Dirección completa</string>
+    <string name="view_map">Mapa</string>
+    <string name="view_map_simple">Sencillo</string>
+    <string name="view_map_streets">Calles</string>
+    <string name="view_map_houses">Casas</string>
+    <string name="view_near">Fotos junto al mapa</string>
+    <string name="view_near_below">Debajo</string>
+    <string name="view_near_strip">Tira</string>
+    <string name="near_photos">%1$s fotos a menos de</string>
+    <string name="near_photos_one">1 foto a menos de</string>
+    <string name="change_place">Cambiar ubicación</string>
+    <string name="change_only">Solo esta foto</string>
+    <string name="change_all">Las %1$s fotos tomadas a esta distancia de la ubicación anterior</string>
+    <string name="change_all_one">La única foto tomada a esta distancia de la ubicación anterior</string>
+    <string name="change_button">Cambiar</string>
     <string name="settings_cache_size">Tamaño máximo de caché</string>
     <string name="settings_megabytes">%1$d MB</string>
     <string name="settings_gigabytes">%1$d GB</string>
@@ -447,6 +465,8 @@
     <string name="details_add_caption">+ Añadir descripción</string>
     <string name="details_caption">Descripción</string>
     <string name="details_name">Nombre de archivo</string>
+    <string name="details_edit_name">Editar nombre</string>
+    <string name="details_adjust_location">Ajustar ubicación</string>
     <string name="details_screenshot">Captura de pantalla</string>
     <string name="details_not_saved">No se pudo guardar.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -455,18 +475,10 @@
     <string name="tags_add_icon">+ Añadir icono</string>
     <string name="tags_remove">Quitar %1$s</string>
     <string name="album_new_plus">+ Nuevo álbum</string>
-    <string-array name="viewer_weekdays">
-        <item>Lunes</item>
-        <item>Martes</item>
-        <item>Miércoles</item>
-        <item>Jueves</item>
-        <item>Viernes</item>
-        <item>Sábado</item>
-        <item>Domingo</item>
-    </string-array>
     <string name="settings_section_language">Idioma</string>
     <string name="settings_min_photos">Identificar %1$d caras parecidas antes de sugerir la persona</string>
     <string name="settings_front_only">Sugerir solo caras vistas de frente</string>
+    <string name="settings_not_read">No se pudieron cargar los ajustes. Inténtalo más tarde.</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vídeo</string>
@@ -531,6 +543,7 @@
     <string name="setup_help_convert">Las imágenes en el formato HEIC de Apple pueden verse borrosas. Selecciónalas, pulsa + y elige "Convertir a jpg". PhotoPack crea entonces una versión JPG nítida en la caché. La imagen se guarda solo en tu teléfono. El original y el servidor no cambian. Al vaciar la caché también se eliminan las versiones JPG.</string>
     <string name="close">Cerrar</string>
     <string name="filter_persons">Personas</string>
+    <string name="filter_together">Junto con</string>
     <string name="settings_section_notifications">Mensajes push</string>
     <string name="notify_intro">Avisarme cuando haya fotos nuevas en</string>
     <string name="notify_denied">Permite las notificaciones de PhotoPack en los Ajustes del teléfono.</string>
@@ -622,4 +635,13 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Tu almacenamiento está lleno. Las fotos nuevas no se suben hasta que haya espacio.</string>
+    <string name="places_radius">Radio</string>
+    <string name="tag_make">+ Crear una etiqueta</string>
+    <string name="tag_make_place">+ Crear un lugar</string>
+    <string name="tag_make_holiday">+ Crear unas vacaciones</string>
+    <string name="tag_make_event">+ Crear un evento</string>
+    <string name="tag_make_person">+ Crear una persona</string>
+    <string name="tag_new_holiday">Nuevas vacaciones</string>
+    <string name="tag_new_event">Nuevo evento</string>
+    <string name="tag_new_person">Nueva persona</string>
 </resources>

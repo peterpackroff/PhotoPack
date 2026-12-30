@@ -282,6 +282,8 @@ internal fun SortMenu(
     /** How the folders of an open album are ordered, at the bottom of its box; null where there is nothing to order. */
     order: AlbumOrder? = null,
     onOrder: (AlbumSort) -> Unit = {},
+    /** False on the page of a person, whose box has no View Options (the owner, 2026-12-30). */
+    viewOptions: Boolean = true,
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
     var options by remember { mutableStateOf(false) }
@@ -364,7 +366,7 @@ internal fun SortMenu(
                     ArrowRow(stringResource(Res.string.sort_name), order.ascending.takeIf { order.by == AlbumSort.Name }) { onOrder(AlbumSort.Name) }
                 }
             }
-            if (part != SortPart.Filter) {
+            if (part != SortPart.Filter && viewOptions) {
                 BoxDivider()
                 MenuRow(stringResource(Res.string.items_view_options), more = true, open = options) { options = !options }
                 if (options) {
