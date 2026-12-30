@@ -354,9 +354,6 @@
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Added</string>
     <string name="sort_captured">Captured</string>
-    <string name="view_zoom_in">Zoom In</string>
-    <string name="view_zoom_out">Zoom Out</string>
-    <string name="view_aspect_grid">Aspect Ratio Grid</string>
     <string name="view_show">Show:</string>
     <string name="action_copy">Copy</string>
     <string name="action_duplicate">Duplicate</string>
@@ -378,7 +375,6 @@
     <string name="items_shared">Shared with You</string>
     <string name="items_shared_by_me">Shared by Me</string>
     <string name="items_media">Media Types</string>
-    <string name="items_view_options">View Options</string>
     <string name="items_photos">Photos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videos</string>

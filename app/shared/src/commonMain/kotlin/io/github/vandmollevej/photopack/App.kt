@@ -6,6 +6,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.ui.LocalReachable
+import io.github.vandmollevej.photopack.ui.LocalStandardColumns
 import io.github.vandmollevej.photopack.ui.OverlayTrigger
 import io.github.vandmollevej.photopack.ui.veiled
 import io.github.vandmollevej.photopack.ui.WindowVeil
@@ -193,6 +194,7 @@ fun App(secureStore: SecureStore) {
                             CompositionLocalProvider(
                                 LocalReachable provides { api.info() is ApiResult.Ok },
                                 LocalMapStyle provides services.sync.settings.collectAsState().value.mapStyle,
+                                LocalStandardColumns provides services.sync.settings.collectAsState().value.galleryColumns,
                             ) {
                                 AppShell(services = services, startRoute = reopen, onLogout = logOut)
                             }

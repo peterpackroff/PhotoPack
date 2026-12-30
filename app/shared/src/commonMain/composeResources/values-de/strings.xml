@@ -347,9 +347,6 @@
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Hinzugefügt</string>
     <string name="sort_captured">Aufgenommen</string>
-    <string name="view_zoom_in">Vergrößern</string>
-    <string name="view_zoom_out">Verkleinern</string>
-    <string name="view_aspect_grid">Seitenverhältnis-Raster</string>
     <string name="view_show">Anzeigen:</string>
     <string name="action_copy">Kopieren</string>
     <string name="action_duplicate">Duplizieren</string>
@@ -371,7 +368,6 @@
     <string name="items_shared">Mit dir geteilt</string>
     <string name="items_shared_by_me">Von mir geteilt</string>
     <string name="items_media">Medienarten</string>
-    <string name="items_view_options">Darstellung</string>
     <string name="items_photos">Fotos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videos</string>

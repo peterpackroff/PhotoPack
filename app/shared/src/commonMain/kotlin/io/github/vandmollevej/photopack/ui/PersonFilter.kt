@@ -68,7 +68,6 @@ internal fun PersonFilterBox(
         onView = onView,
         onDismiss = onDismiss,
         teamAlbums = teamAlbums,
-        viewOptions = false,
         views = { ViewIcons(view.mode) { onView(view.copy(mode = it)) } },
         // The button stands where the one that opened the box stands, so that the box hangs right under it.
         header = {

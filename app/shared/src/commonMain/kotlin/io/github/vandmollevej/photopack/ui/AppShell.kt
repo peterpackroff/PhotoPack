@@ -209,7 +209,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     // What the filter box of an open album shows of it, and how.
     // The gallery opens as chosen under Settings; what is changed in it afterwards does not change that choice.
     val gallery by services.sync.settings.collectAsState()
-    var albumView by remember { mutableStateOf(LibraryView(mode = gallery.galleryMode, columns = gallery.galleryColumns)) }
+    var albumView by remember { mutableStateOf(LibraryView(mode = gallery.galleryMode)) }
     var albumViewOpen by remember { mutableStateOf(false) }
     var albumSort by remember { mutableStateOf(AlbumOrder.of(services.store.read(AlbumSortKey))) }
     var selection by remember { mutableStateOf(Selection()) }
@@ -232,10 +232,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var pageSharing by remember { mutableStateOf<Set<String>?>(null) }
     var period by remember { mutableStateOf<Zoom?>(null) }
     var jumpTo by remember { mutableStateOf<String?>(null) }
-    var view by remember { mutableStateOf(LibraryView(mode = gallery.galleryMode, columns = gallery.galleryColumns)) }
-    LaunchedEffect(gallery.galleryMode, gallery.galleryColumns) {
-        view = view.copy(mode = gallery.galleryMode, columns = gallery.galleryColumns)
-        albumView = albumView.copy(mode = gallery.galleryMode, columns = gallery.galleryColumns)
+    var view by remember { mutableStateOf(LibraryView(mode = gallery.galleryMode)) }
+    LaunchedEffect(gallery.galleryMode) {
+        view = view.copy(mode = gallery.galleryMode)
+        albumView = albumView.copy(mode = gallery.galleryMode)
     }
     // What the plus box works on: the marked photos, or the one that is open.
     var actionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -583,7 +583,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                         // Under a message the photos begin where it ends.
                                         topPadding = if (state.phase == LibraryPhase.Failed || shown.isEmpty() || note) 0.dp else barHeight,
                                         period = period,
-                                        columns = view.columns,
                                     )
                                 }
                             } else if (state.phase == LibraryPhase.Loading || (state.phase == LibraryPhase.Ready && !state.complete)) {
@@ -611,7 +610,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         photos = remember(albumsState.photos, albumView) { albumView.apply(albumsState.photos) },
                         oldestFirst = albumView.oldestFirst,
                         mode = albumView.mode,
-                        columns = albumView.columns,
+                        page = album.folderId to album.path,
                         selection = selection,
                         onSelectionChange = { selection = it },
                         thumbnails = thumbnails,
