@@ -248,13 +248,13 @@ internal fun PeopleFaces(
 internal fun FaceCross(modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(24.dp)
+            .size(32.dp)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(12.dp))
+        Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(16.dp))
     }
 }
 

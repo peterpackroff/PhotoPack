@@ -2165,7 +2165,7 @@ async function showGroup(id) {
   const remove = () => dialog(t('Delete the group “{0}”? The people and photos stay.', group.name),
     iconBtn('delete', t('Delete group'), async () => { await api('DELETE', 'people-groups/' + id); await showPeople(); }), cancel());
   const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton({ ...p, name: p.name && p.name.trim().split(' ')[0] }, () => showPerson(p)),
-    group.mine ? h('button.x', { title: t('Remove from group'), ariaLabel: t('Remove from group'), onclick: act(async () => { await setMember(id, p.id, false); await showGroup(id); }) }, svg('close', 12)) : null)));
+    group.mine ? h('button.x', { title: t('Remove from group'), ariaLabel: t('Remove from group'), onclick: act(async () => { await setMember(id, p.id, false); await showGroup(id); }) }, svg('close', 16)) : null)));
   box(group.name, showPeople, group.mine ? [iconBtn('delete', t('Delete group'), remove)] : [], h('main', null,
     group.mine ? h('div.tools', null, btn(t('Rename'), () => { name.hidden = !name.hidden; name.focus(); }, true), btn(t('+ Add people'), () => addToGroup(group))) : h('p', null, t('From {0}', group.owner_name)),
     name, faces));
@@ -2358,7 +2358,7 @@ async function showTraining() {
       h('button.big', photo ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: photo, name: '' }, async (tag) => { if (tag.face_id !== chosen) await api('POST', 'faces/' + chosen + '/unassign'); await showTraining(); })) } : {}, h('span.ph', null, facePic(chosen))),
       item.face_ids.length > 1 ? h('div.small', null, item.face_ids.map((id) => h('div.one' + (id === shown ? '.on' : ''), null,
         h('button.face', { onclick: () => { shown = id; drawSample(); } }, h('span.ph', null, facePic(id))),
-        h('button.x', { title: t('Not the same person: take this face out'), ariaLabel: t('Not the same person: take this face out'), onclick: act(() => takeOut(id)) }, svg('close', 12))))) : '');
+        h('button.x', { title: t('Not the same person: take this face out'), ariaLabel: t('Not the same person: take this face out'), onclick: act(() => takeOut(id)) }, svg('close', 16))))) : '');
   };
   // No other face takes the place of one that is taken out: the name is given to what is left.
   const takeOut = async (id) => {
