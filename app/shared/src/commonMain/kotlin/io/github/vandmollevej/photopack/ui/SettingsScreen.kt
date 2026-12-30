@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import io.github.vandmollevej.photopack.net.TagCount
 import io.github.vandmollevej.photopack.net.TagRun
+import io.github.vandmollevej.photopack.net.tags
 import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.tag_category_places
 import io.github.vandmollevej.photopack.resources.tag_category_holidays
@@ -137,6 +138,7 @@ import io.github.vandmollevej.photopack.resources.settings_section_screenshots
 import io.github.vandmollevej.photopack.resources.settings_section_upload
 import io.github.vandmollevej.photopack.resources.settings_used
 import io.github.vandmollevej.photopack.resources.sync_status
+import io.github.vandmollevej.photopack.resources.tags_search
 import io.github.vandmollevej.photopack.net.minPhotos
 import io.github.vandmollevej.photopack.net.setMinPhotos
 import io.github.vandmollevej.photopack.resources.settings_min_photos
@@ -495,6 +497,12 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
     var state by remember { mutableStateOf<TagAdmin?>(null) }
     var marked by remember { mutableStateOf(emptyList<String>()) }
     var filter by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf<TagSort?>(null) }
+    var ascending by remember { mutableStateOf(true) }
+    var sorting by remember { mutableStateOf(false) }
+    // When each tag was made, for the sorting by date.
+    var made by remember { mutableStateOf(emptyMap<String, Long>()) }
     var problem by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf<Problem?>(null) }
     var version by remember { mutableStateOf(0) }
@@ -511,6 +519,9 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
     }
     fun confirm(text: String, act: suspend () -> String?) {
         question = TagQuestion(text) { run(act) }
+    }
+    LaunchedEffect(version) {
+        (services.api.tags() as? ApiResult.Ok)?.let { known -> made = known.value.associate { it.name.lowercase() to it.created } }
     }
     LaunchedEffect(version) {
         while (true) {
@@ -532,30 +543,52 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().veiled(changing || question != null)) {
             ScreenFrame(Res.string.settings_section_tags, onBack) {
                 Column(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    // The search, the sorting and the categories stay while the tags scroll under them (the owner, 2026-12-30).
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, top = EdgePadding),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CategoryRow(filter) { filter = it }
-                        failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-                        problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
-                        if (now != null) {
-                            if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown, modifier = TextSides)
-                            if (now.tags.isEmpty()) {
-                                Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown, modifier = TextSides)
-                            } else {
-                                FlowRow(
-                                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    now.tags.filter { filter.isEmpty() || it.category == filter }.forEach { tag ->
-                                        val on = tag.name in marked
-                                        NamePill(tag.name, on, small = true) { marked = if (on) marked - tag.name else marked + tag.name }
+                        Box(Modifier.weight(1f)) { SearchField(search, { search = it }, Res.string.tags_search) }
+                        SortButton(sorting) { sorting = !sorting }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.padding(start = EdgePadding, end = EdgePadding, top = 12.dp)) { CategoryRow(filter) { filter = it } }
+                            Column(
+                                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
+                                problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
+                                if (now != null) {
+                                    if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown, modifier = TextSides)
+                                    if (now.tags.isEmpty()) {
+                                        Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown, modifier = TextSides)
+                                    } else {
+                                        FlowRow(
+                                            Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            val wanted = search.trim()
+                                            now.tags.filter { (filter.isEmpty() || it.category == filter) && it.name.contains(wanted, ignoreCase = true) }
+                                                .map { it.copy(created = made[it.name.lowercase()] ?: 0) }.ordered(sort, ascending).forEach { tag ->
+                                                val on = tag.name in marked
+                                                NamePill(tag.name, on, small = true) { marked = if (on) marked - tag.name else marked + tag.name }
+                                            }
+                                        }
                                     }
+                                    TagLog(services, now, !busy, ::confirm)
                                 }
                             }
-                            TagLog(services, now, !busy, ::confirm)
+                        }
+                        if (sorting) {
+                            TagSortMenu(sort, ascending, Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = EdgePadding)) { by, up ->
+                                sort = by
+                                ascending = up
+                                sorting = false
+                            }
                         }
                     }
                     // The bar is there only while something is marked.
