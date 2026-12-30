@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -95,7 +96,8 @@ func (p *Places) Find(address string) string {
 	if err != nil || at == nil {
 		return ""
 	}
-	if name := english(at["city"]); name != "" {
+	// Some towns come with their district, as "Aarhus (Aarhus N)".
+	if name, _, _ := strings.Cut(english(at["city"]), " ("); name != "" {
 		return name
 	}
 	country, _ := at["country"].(map[string]any)

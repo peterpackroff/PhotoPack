@@ -20,7 +20,7 @@ func object(n int, parts ...[]byte) []byte {
 // sample is a file with one node: addresses that start with a 0 bit are in Kolding, the others are not known.
 func sample() []byte {
 	small := func(n byte) []byte { return []byte{5<<5 | 1, n} }
-	place := object(1, str("city"), object(1, str("names"), object(1, str("en"), str("Kolding"))))
+	place := object(1, str("city"), object(1, str("names"), object(1, str("en"), str("Kolding (Vest)"))))
 	out := []byte{0, 0, 17, 0, 0, 1} // 1 node: 1+16 is the first place in the data
 	out = append(out, make([]byte, 16)...)
 	out = append(out, place...)
