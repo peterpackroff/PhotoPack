@@ -10,7 +10,8 @@
 			"urlTarget": "_syno_photopack"
 		},
 		"SYNO.SDS.PhotoPack.Permissions": {
-			"type": "url",
+			"type": "legacy",
+			"allowMultiple": false,
 			"title": "PhotoPack Permissions",
 			"icon": "PACKAGE_ICON_256.PNG",
 			"protocol": "https",

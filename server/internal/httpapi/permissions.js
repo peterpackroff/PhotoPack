@@ -33,7 +33,15 @@
     try { await action(); } catch (e) { say(e.message); }
   };
 
+  // Inside DSM's own window the administrator is already logged in to DSM, and that login is used.
+  let inDSM = false;
+  const dsmToken = () => {
+    try { return window.parent !== window ? window.parent.SYNO.SDS.Session.SynoToken || '' : ''; } catch (e) { return ''; }
+  };
+
   function showLogin(text) {
+    inDSM = false;
+    $('logout').hidden = false;
     sid = token = '';
     cookie('', '; Max-Age=0');
     $('app').hidden = true;
@@ -72,7 +80,7 @@
   // DSM's own API, as the administrator who is logged in here.
   async function core(fields) {
     const headers = token ? { 'X-SYNO-TOKEN': token } : {};
-    const answer = await fetch('/webapi/entry.cgi', { method: 'POST', headers, body: new URLSearchParams({ version: '1', ...fields, _sid: sid }) });
+    const answer = await fetch('/webapi/entry.cgi', { method: 'POST', headers, body: new URLSearchParams({ version: '1', ...fields, ...(sid ? { _sid: sid } : {}) }) });
     return answer.json();
   }
 
@@ -122,8 +130,7 @@
       if (album) { folder.textContent = album.path; continue; }
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'quiet';
-      button.textContent = t('Create shared album');
+            button.textContent = t('Create shared album');
       button.addEventListener('click', run(async () => {
         await makeShare(group);
         try { await save(); } catch (e) { throw new Error(t('The shared folder could not be made here. Make it in Control Panel, hidden in My Network Places, give the group and PhotoPack read and write access, and press the button again.')); }
@@ -133,14 +140,36 @@
     }
   }
 
+  function inviteButton(account) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const show = (invited) => {
+      button.className = invited ? '' : 'blue';
+      button.textContent = t(invited ? 'Invited' : 'Invite');
+    };
+    show(account.invited);
+    button.disabled = !account.email;
+    button.addEventListener('click', run(async () => {
+      button.disabled = true;
+      try {
+        await api('POST', 'admin/invite', { id: account.id });
+        show(true);
+      } finally { button.disabled = false; }
+    }));
+    return button;
+  }
+
   async function load() {
+    const [list, invitations] = await Promise.all([api('GET', 'admin/permissions'), api('GET', 'admin/invite')]);
     await loadGroups();
-    const list = await api('GET', 'admin/permissions');
+    $('invite').checked = invitations.on;
     const body = $('users');
     body.textContent = '';
     for (const user of list) {
+      const account = invitations.users.find((a) => a.id === user.id);
       const row = body.insertRow();
       row.insertCell().textContent = user.name;
+      row.insertCell().textContent = account ? account.email : '';
       const boxes = rights.map((right) => {
         const box = document.createElement('input');
         box.type = 'checkbox';
@@ -155,9 +184,30 @@
         await api('PUT', 'admin/permissions', change);
         say(t('Saved.'));
       })));
+      const test = row.insertCell();
+      test.className = 'testapp';
+      if (account) test.append(inviteButton(account));
     }
+  }
+
+  $('invite').addEventListener('change', run(async () => {
+    await api('PUT', 'admin/invite', { on: $('invite').checked });
+    say(t('Saved.'));
+  }));
+
+  async function start() {
+    token = dsmToken();
+    if (!token) { showLogin(''); return; }
+    try {
+      await load();
+      inDSM = true;
+      $('logout').hidden = true;
+      $('login').hidden = true;
+      $('app').hidden = false;
+    } catch (e) { showLogin(''); }
   }
 
   $('login').addEventListener('submit', run(login));
   $('logout').addEventListener('click', run(logout));
+  start();
 })();

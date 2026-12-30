@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/dsm"
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
@@ -32,13 +33,19 @@ var permissionsPageHTML string
 //go:embed permissions.js
 var permissionsPageJS string
 
+//go:embed permissions.css
+var permissionsCSSFile string
+
+// The window follows DSM's own design. Line endings as the browser reads them, so that the hash of the policy fits.
+var permissionsPageCSS = strings.ReplaceAll(permissionsCSSFile, "\r\n", "\n")
+
 var permissionsPolicy = func() string {
 	hash := func(s string) string {
 		sum := sha256.Sum256([]byte(s))
 		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 	}
-	return "default-src 'none'; connect-src 'self'; style-src " + hash(renamePageCSS) + "; script-src " + hash(inlineScript(permissionsPageJS)) +
-		"; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+	return "default-src 'none'; connect-src 'self'; style-src " + hash(permissionsPageCSS) + "; script-src " + hash(inlineScript(permissionsPageJS)) +
+		"; img-src data:; form-action 'none'; frame-ancestors 'self'; base-uri 'none'"
 }()
 
 func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
@@ -52,7 +59,7 @@ func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 			"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>PhotoPack - Permissions</title>\n<style>" +
-			renamePageCSS + "</style>\n</head>\n<body>\n" + permissionsPageHTML + "<script>" + inlineScript(permissionsPageJS) + "</script>\n</body>\n</html>\n"))
+			permissionsPageCSS + "</style>\n</head>\n<body>\n" + permissionsPageHTML + "<script>" + inlineScript(permissionsPageJS) + "</script>\n</body>\n</html>\n"))
 	})
 	admin := func(h userHandler) http.HandlerFunc {
 		return s.withUser(func(w http.ResponseWriter, r *http.Request, u access.User) {
@@ -63,6 +70,9 @@ func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/v1/admin/permissions", admin(s.permissionList))
 	mux.HandleFunc("PUT /api/v1/admin/permissions", admin(s.setPermission))
+	mux.HandleFunc("GET /api/v1/admin/invite", admin(s.inviteList))
+	mux.HandleFunc("PUT /api/v1/admin/invite", admin(s.setInvite))
+	mux.HandleFunc("POST /api/v1/admin/invite", admin(s.invite))
 }
 
 // permission returns what the user may do: an administrator may do everything.
@@ -462,11 +472,18 @@ type userPermissionJSON struct {
 	store.Permission
 }
 
-func (s *Server) permissionList(w http.ResponseWriter, r *http.Request, _ access.User) {
+func (s *Server) permissionList(w http.ResponseWriter, r *http.Request, u access.User) {
 	seen, err := s.deps.Store.SeenUsers(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list the users")
 		return
+	}
+	// Every account of the NAS can be given rights, also before it has used PhotoPack.
+	for _, a := range s.accounts(r.Context(), u) {
+		id := strings.ToLower(a.Name)
+		if !slices.ContainsFunc(seen, func(x store.SeenUser) bool { return x.ID == id }) {
+			seen = append(seen, store.SeenUser{ID: id, Name: a.Name})
+		}
 	}
 	out := []userPermissionJSON{}
 	for _, u := range seen {
@@ -480,7 +497,7 @@ func (s *Server) permissionList(w http.ResponseWriter, r *http.Request, _ access
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, _ access.User) {
+func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
 		ID string `json:"id"`
 		store.Permission
@@ -493,7 +510,8 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, _ access.
 		writeError(w, http.StatusInternalServerError, "could not save")
 		return
 	}
-	if !slices.ContainsFunc(seen, func(u store.SeenUser) bool { return u.ID == req.ID }) {
+	if !slices.ContainsFunc(seen, func(x store.SeenUser) bool { return x.ID == req.ID }) &&
+		!slices.ContainsFunc(s.accounts(r.Context(), u), func(a dsm.Account) bool { return strings.ToLower(a.Name) == req.ID }) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}

@@ -1,21 +1,18 @@
 <main>
-<h1>Permissions</h1>
 <p id="message" role="status"></p>
 
-<form id="login">
+<form id="login" hidden>
 <p>Log in with an administrator account.</p>
 <div class="row"><label for="account">User</label><input type="text" id="account" autocomplete="username"></div>
 <div class="row"><label for="password">Password</label><input type="password" id="password" autocomplete="current-password"></div>
 <div class="row" id="coderow" hidden><label for="code">Code</label><input type="text" id="code" inputmode="numeric" autocomplete="one-time-code"></div>
-<div class="row"><button class="button" type="submit">Log in</button></div>
+<div class="row"><button class="blue" type="submit">Log in</button></div>
 </form>
 
 <div id="app" hidden>
-<p>Administrators may do everything. A user is listed after having used PhotoPack once.</p>
-<table><thead><tr><th>User</th><th>Create new places</th><th>Edit shared photos</th><th>Create new tags</th><th>Manage tags</th></tr></thead><tbody id="users"></tbody></table>
-<h2>Shared albums</h2>
-<p>A new shared album is a shared folder, hidden in the network list and visible in File Station.</p>
+<label class="check"><input type="checkbox" id="invite">Invite users to test the app</label>
+<table id="usertable"><thead><tr><th>Name</th><th>Email</th><th>Create new places</th><th>Edit shared photos</th><th>Create new tags</th><th>Manage tags</th><th class="testapp">Test app</th></tr></thead><tbody id="users"></tbody></table>
 <table><thead><tr><th>Group</th><th>Shared folder</th><th>Rename and tag</th><th>Create folders</th></tr></thead><tbody id="groups"></tbody></table>
-<div class="row"><button class="button" id="logout" type="button">Log out</button></div>
+<div class="row"><button id="logout" type="button">Log out</button></div>
 </div>
 </main>
