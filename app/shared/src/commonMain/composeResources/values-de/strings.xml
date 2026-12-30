@@ -613,6 +613,7 @@
     <string name="view_intro">Wähle, welche Fotos du in der App sehen möchtest. Du kannst die Auswahl später unter "Einstellungen" ändern.</string>
     <string name="view_intro_settings">Neben deinem persönlichen Ordner kannst du Zugriff auf geteilte Gruppenordner und andere Inhalte haben, zu denen du eingeladen bist. Wähle, was du in der App sehen möchtest.\nBeachte, dass du Orte, Personen und Gesichter nur entsprechend der gewählten Ansicht siehst.</string>
     <string name="view_notify">Benachrichtige mich, wenn neue Inhalte mit mir geteilt werden</string>
+    <string name="folder_name_own">Nur du siehst diesen Namen.</string>
     <string name="storage_title">Speicherplatz</string>
     <string name="storage_allowed">Ihr Administrator hat Ihnen %1$s zugeteilt, davon sind %2$s belegt</string>
     <string name="storage_warn">Warnen, wenn mein Speicherplatz fast voll ist</string>

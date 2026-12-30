@@ -2,6 +2,7 @@ package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.vandmollevej.photopack.net.ViewChoices
+import io.github.vandmollevej.photopack.net.ViewFolder
 import io.github.vandmollevej.photopack.net.view
 import io.github.vandmollevej.photopack.net.saveView
 import io.github.vandmollevej.photopack.net.notifications
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.LibraryFolder
 import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.people_rename
 import io.github.vandmollevej.photopack.resources.sync_access
 import io.github.vandmollevej.photopack.resources.sync_access_ask
 import io.github.vandmollevej.photopack.resources.sync_access_denied
@@ -579,8 +581,9 @@ internal const val VIEW_PUSH_KEY = "view.push"
  * same in Settings and in the setup, under the words of each (the owner, 2026-12-30). Every tick is kept at once.
  */
 @Composable
-internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Boolean = false) {
+internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Boolean = false, renames: Boolean = false) {
     var view by remember { mutableStateOf<ViewChoices?>(null) }
+    var renaming by remember { mutableStateOf<ViewFolder?>(null) }
     val scope = rememberCoroutineScope()
     val ask = rememberAskNotices()
     val tell = rememberTellPhone(services)
@@ -605,21 +608,33 @@ internal fun ViewChoice(services: AppServices, intro: StringResource, askNow: Bo
 
     Text(stringResource(intro), color = PhotoPackColors.Brown, modifier = TextSides)
     val kept = view ?: return
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(if (renames) 12.dp else 0.dp)) {
         kept.folders.forEach { folder ->
-            Row(
-                Modifier.rowPart().fillMaxWidth().heightIn(min = PillHeight)
-                    .toggleable(folder.shown, role = Role.Checkbox) { on ->
-                        keep(kept.copy(folders = kept.folders.map { if (it.id == folder.id) it.copy(shown = on) else it }), reload = true)
-                    }
-                    .padding(start = TextInset, end = TextInset),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.width(26.dp)) { TickBox(folder.shown) }
-                Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown)
-                Text(folder.name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.rowPart().weight(1f).heightIn(min = PillHeight)
+                        .toggleable(folder.shown, role = Role.Checkbox) { on ->
+                            keep(kept.copy(folders = kept.folders.map { if (it.id == folder.id) it.copy(shown = on) else it }), reload = true)
+                        }
+                        .padding(start = TextInset, end = if (renames) 12.dp else TextInset),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.width(26.dp)) { TickBox(folder.shown) }
+                    Icon(Symbols.Folder, contentDescription = null, tint = PhotoPackColors.Brown)
+                    Text(folder.name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (renames) QuietPill(Res.string.people_rename, { renaming = folder }, Modifier.padding(end = 12.dp))
             }
+        }
+    }
+    renaming?.let { folder ->
+        Popup(onDismissRequest = { renaming = null }, properties = PopupProperties(focusable = true)) {
+            WindowVeil.Register()
+            RenameFolderBox(services, folder.id, folder.name, folder.own, onDismiss = {
+                renaming = null
+                scope.launch { services.api.view()?.let { view = it } }
+            })
         }
     }
     CheckRow(Res.string.view_notify, kept.notify, framed = true) { on ->

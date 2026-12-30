@@ -90,7 +90,7 @@ func TestAccessToSharedAlbum(t *testing.T) {
 		t.Fatalf("%+v", x)
 	}
 	call(200, "PUT", "/api/v1/team/name", "mum", `{"group":"family","name":"Ours"}`)
-	call(403, "PUT", "/api/v1/team/name", "child", `{"group":"family","name":"Mine"}`)
+	call(200, "PUT", "/api/v1/team/name", "child", `{"group":"family","name":"Mine"}`)
 	call(403, "POST", "/api/v1/shares", "child", `{"kind":"link","folder_id":"`+id+`"}`)
 	call(201, "POST", "/api/v1/shares", "mum", `{"kind":"link","folder_id":"`+id+`"}`)
 
@@ -160,7 +160,7 @@ func TestAccessToSharedAlbum(t *testing.T) {
 	_ = json.Unmarshal(call(200, "GET", "/api/v1/admin/activity", "boss", "").Body.Bytes(), &lines)
 	call(403, "GET", "/api/v1/admin/activity", "mum", "")
 	text, _ := json.Marshal(lines)
-	for _, want := range []string{"Invited {0} to see {1}", `["gran","Ours"]`, "Changed access for {0} in {1}", "Renamed the shared album {0} to {1}"} {
+	for _, want := range []string{"Invited {0} to see {1}", `["gran","family"]`, "Changed access for {0} in {1}", "Renamed a folder"} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("not in the log: %s\n%s", want, text)
 		}

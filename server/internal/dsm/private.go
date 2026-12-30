@@ -288,8 +288,19 @@ func (p *FileStation) ownFolder(u access.User) (string, error) {
 	if p.opt.OwnShare == "" || !plainName(u.Name) {
 		return "", nil
 	}
-	dir := path.Join(p.opt.OwnShare, u.Name)
-	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	// Who had a folder before it got a name of its own keeps the photos where they are.
+	home := path.Join(p.opt.OwnShare, u.Name)
+	dir := path.Join(home, PersonalName)
+	switch err := os.Mkdir(home, 0o700); {
+	case errors.Is(err, fs.ErrExist):
+		if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+			return home, nil
+		}
+		return dir, nil
+	case err != nil:
+		return "", err
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		return "", err
 	}
 	return dir, nil

@@ -135,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/myfolder", s.withUser(s.myFolder))
 	mux.HandleFunc("GET /api/v1/myfolder/places", s.withUser(s.myFolderPlaces))
 	mux.HandleFunc("POST /api/v1/myfolder", s.withUser(s.makeMyFolder))
+	mux.HandleFunc("PUT /api/v1/folders/{id}/name", s.withUser(s.nameFolder))
 	mux.HandleFunc("POST /api/v1/folders/{id}/scan", s.withUser(s.scanFolder))
 	mux.HandleFunc("GET /api/v1/admin/directories", s.withUser(s.directories))
 	mux.HandleFunc("GET /api/v1/admin/scans", s.withUser(s.scans))
@@ -235,6 +236,8 @@ type folderJSON struct {
 	Name   string     `json:"name"`
 	Kind   string     `json:"kind"`
 	Rights rightsJSON `json:"rights"`
+	// Own is the user's own folder: its new name is seen by everybody who sees it, and not only by the user.
+	Own bool `json:"own,omitempty"`
 	// Reading is true while the first reading of the folder is not done: photos show as they are found, so more will come.
 	Reading bool `json:"reading,omitempty"`
 }
@@ -486,6 +489,10 @@ func (s *Server) visibleFolders(r *http.Request, u access.User) ([]folderJSON, e
 	if err != nil {
 		return nil, err
 	}
+	named, err := s.folderNamer(r.Context(), u)
+	if err != nil {
+		return nil, err
+	}
 	out := []folderJSON{}
 	hidden := visibility.Hidden{}
 	for _, f := range all {
@@ -503,8 +510,9 @@ func (s *Server) visibleFolders(r *http.Request, u access.User) ([]folderJSON, e
 		if len(dirs) > 0 {
 			hidden[f.ID] = dirs
 		}
+		name, own := named(f)
 		out = append(out, folderJSON{
-			ID: f.ID, Name: f.Name, Kind: folderKind(f.RootPath),
+			ID: f.ID, Name: name, Own: own, Kind: folderKind(f.RootPath),
 			Rights: rightsJSON{Read: rights.Read, Upload: rights.Upload, Delete: rights.Delete, Share: rights.Share},
 		})
 	}
@@ -590,6 +598,7 @@ type viewFolderJSON struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`
+	Own   bool   `json:"own,omitempty"`
 	Shown bool   `json:"shown"`
 }
 
@@ -617,7 +626,7 @@ func (s *Server) getView(w http.ResponseWriter, r *http.Request, u access.User) 
 	}
 	out := viewJSON{Folders: []viewFolderJSON{}, Notify: notify != "0"}
 	for _, f := range visible {
-		out.Folders = append(out.Folders, viewFolderJSON{ID: f.ID, Name: f.Name, Kind: f.Kind, Shown: !hidden[f.ID]})
+		out.Folders = append(out.Folders, viewFolderJSON{ID: f.ID, Name: f.Name, Kind: f.Kind, Own: f.Own, Shown: !hidden[f.ID]})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

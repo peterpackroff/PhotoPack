@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"path"
@@ -30,7 +31,7 @@ const maxBody = 1 << 16
 var homeFolders = regexp.MustCompile(`(?i)^(/volume[0-9]+|/var/services)/homes(/|$)`)
 
 // ownFolders are the folders of the users in PhotoPack's own shared folder.
-var ownFolders = regexp.MustCompile(`^/volume[0-9]+/PhotoPack/[^/]+$`)
+var ownFolders = regexp.MustCompile(`^/volume[0-9]+/PhotoPack/([^/]+)(/[^/]+)?$`)
 
 // folderKind is "personal" for a folder in a user's own home, and "shared" for any other.
 func folderKind(root string) string {
@@ -38,6 +39,105 @@ func folderKind(root string) string {
 		return "personal"
 	}
 	return "shared"
+}
+
+// OwnRenamer gives the user's own folder another name on the disk. dsm.FileStation is one.
+type OwnRenamer interface {
+	RenameOwn(u access.User, root, name string) (moved string, own bool, err error)
+}
+
+// ownIn says whether a folder is the user's own in PhotoPack's own share, or in the user's home.
+func ownIn(u access.User, root string) bool {
+	if m := ownFolders.FindStringSubmatch(root); m != nil {
+		return strings.EqualFold(m[1], u.Name)
+	}
+	return homeFolders.MatchString(root) && strings.EqualFold(path.Base(path.Dir(root)), u.Name) && path.Base(root) == dsm.PrivateName
+}
+
+// folderNamer returns what the user calls a folder, and whether it is the user's own.
+func (s *Server) folderNamer(ctx context.Context, u access.User) (func(store.Folder) (string, bool), error) {
+	names, err := s.deps.Store.FolderNames(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	chosen, err := s.deps.Store.UserFolder(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	return func(f store.Folder) (string, bool) {
+		own := f.ID == chosen || ownIn(u, f.RootPath)
+		if name := names[f.ID]; name != "" {
+			return name, own
+		}
+		if own && f.Name == dsm.PrivateName {
+			return dsm.PersonalName, own
+		}
+		return f.Name, own
+	}, nil
+}
+
+// nameFolder gives a folder the name that the user wants. The user's own folder in PhotoPack's share gets it on the disk
+// too; the name of any other folder is only the user's own, and nobody else sees it.
+func (s *Server) nameFolder(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if decodeJSON(w, r, &req) {
+		s.giveName(w, r, u, r.PathValue("id"), req.Name)
+	}
+}
+
+func (s *Server) giveName(w http.ResponseWriter, r *http.Request, u access.User, id, name string) {
+	name = strings.TrimSpace(name)
+	if !validName(name) {
+		writeError(w, http.StatusBadRequest, "name must be 1 to 100 characters without control characters")
+		return
+	}
+	rights, err := s.deps.Access.Rights(r.Context(), u, access.FolderID(id))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	}
+	// The name and the photos must not part when the app goes away in the middle.
+	ctx := context.WithoutCancel(r.Context())
+	s.moveMu.Lock()
+	defer s.moveMu.Unlock()
+	f, err := s.deps.Store.Folder(ctx, id)
+	if errors.Is(err, store.ErrNotFound) || err == nil && !rights.Read {
+		writeError(w, http.StatusNotFound, "there is no such folder")
+		return
+	}
+	own := false
+	if disk, ok := s.deps.Private.(OwnRenamer); ok && err == nil {
+		var root string
+		root, own, err = disk.RenameOwn(u, f.RootPath, name)
+		switch {
+		case errors.Is(err, dsm.ErrFolderName):
+			writeError(w, http.StatusBadRequest, "A folder cannot have this name. Choose another.")
+			return
+		case errors.Is(err, fs.ErrExist):
+			writeError(w, http.StatusConflict, "There is already a folder with this name.")
+			return
+		case err == nil && own:
+			err = s.deps.Store.MoveFolder(ctx, id, root, name)
+		}
+	}
+	if err == nil {
+		mine := name
+		if own {
+			mine = "" // the folder itself has the name now
+		}
+		err = s.deps.Store.SetFolderName(ctx, u.ID, id, mine)
+	}
+	if err != nil {
+		log.Printf("the name of a folder: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not save")
+		return
+	}
+	if own && s.deps.Scanner != nil {
+		s.deps.Scanner.Queue(id)
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"name": name})
 }
 
 // requireAdmin answers 403 unless the caller is a DSM administrator. Being an administrator is only about
@@ -275,6 +375,10 @@ func (s *Server) attachPrivate(ctx context.Context, u access.User) {
 	if id, err := s.deps.Store.UserFolder(ctx, u.ID); err != nil || id != "" {
 		return
 	}
+	// Who has a folder in PhotoPack's own share, under whatever name, needs no other.
+	if id, err := s.ownAttached(ctx, u); err != nil || id != "" {
+		return
+	}
 	// A user who has been through the setup will not be asked again, and gets the folder in PhotoPack's own share.
 	done, _ := s.deps.Store.Meta(ctx, setupDoneKey(u))
 	if c, ok := s.deps.Private.(FolderChooser); ok && done == "" && c.ExistingFolder(u) == "" && c.CanChoose(ctx, u) {
@@ -312,6 +416,20 @@ func (s *Server) attachPrivate(ctx context.Context, u access.User) {
 	if s.deps.Scanner != nil {
 		s.deps.Scanner.Queue(f.ID)
 	}
+}
+
+// ownAttached is the id of the user's folder in PhotoPack's own share, "" when it has not been attached.
+func (s *Server) ownAttached(ctx context.Context, u access.User) (string, error) {
+	all, err := s.deps.Store.Folders(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, f := range all {
+		if m := ownFolders.FindStringSubmatch(f.RootPath); m != nil && strings.EqualFold(m[1], u.Name) {
+			return f.ID, nil
+		}
+	}
+	return "", nil
 }
 
 // FolderChooser lets a user who may use File Station say where the PhotoPack folder is to be. dsm.FileStation is one.
@@ -381,6 +499,20 @@ func (s *Server) makeMyFolder(w http.ResponseWriter, r *http.Request, u access.U
 	if !clean || parent == "" {
 		writeError(w, http.StatusBadRequest, "there is no such folder")
 		return
+	}
+	if parent == dsm.OwnPlace {
+		id, err := s.ownAttached(r.Context(), u)
+		if err == nil && id != "" {
+			err = s.deps.Store.SetUserFolder(r.Context(), u.ID, id)
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not attach the folder")
+			return
+		}
+		if id != "" {
+			writeJSON(w, http.StatusOK, map[string]string{"id": id})
+			return
+		}
 	}
 	var dir string
 	var created bool

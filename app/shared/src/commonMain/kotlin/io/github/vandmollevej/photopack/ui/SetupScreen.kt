@@ -151,7 +151,7 @@ internal fun SetupScreen(services: AppServices) {
     val writable = library.folders.filter { it.rights.upload }
     LaunchedEffect(writable, settings.folderId) {
         if (settings.folderId.isEmpty() && writable.isNotEmpty()) {
-            val folder = writable.firstOrNull { it.kind == "personal" && it.name == "PhotoPack" }
+            val folder = writable.firstOrNull { it.own || (it.kind == "personal" && it.name == "PhotoPack") }
                 ?: writable.firstOrNull { it.name.equals("photo", ignoreCase = true) } ?: writable.first()
             sync.choose(settings.copy(folderId = folder.id))
         }
