@@ -1635,6 +1635,33 @@ async function showPlace(country, place, from, to) {
     picked(btn(t('Set place'), () => placeBox(marked(), again))),
     picked(btn(t('Remove place'), () => change('clear'), true)), picked(btn(t('Reset place'), () => change('reset'), true)));
 }
+// Everything under a place that was tapped above a picture: the photos taken in a city of that name, in whatever country,
+// and the photos with a tag of that name, the newest first.
+async function showNamedPlace(name, from, to) {
+  let dates = '';
+  if (from) dates += '&from=' + from + 'T00:00:00Z';
+  if (to) dates += '&to=' + to + 'T23:59:59Z';
+  const found = await fetching((main) => box(name, leaveOver, [], main), 'squares', (async () => {
+    const countries = ((await allPlaces()).countries || []).filter((c) => (c.places || []).some((p) => p.name === name));
+    const all = new Map();
+    for (const query of [...countries.map((c) => PLACE_PARAMS(c, name)), 'tag=' + encodeURIComponent(name)]) {
+      let cursor = '';
+      do {
+        const data = await api('GET', 'photos?limit=500&' + query + dates + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+        for (const p of data.items) all.set(p.id, p);
+        cursor = data.next_cursor || '';
+      } while (cursor);
+    }
+    return [...all.values()].sort((a, b) => b.taken_at.localeCompare(a.taken_at));
+  })());
+  const period = () => {
+    const a = field(t('From'), from, 'date'), b = field(t('To'), to, 'date');
+    dialog(t('All time'), a, b, btn(t('OK'), () => showNamedPlace(name, a.value, b.value)), btn(t('All time'), () => showNamedPlace(name), true)).querySelector('.top .c').remove(); // a filter has no cross
+  };
+  const filter = round('filter_list', t('Filter'), period, !!(from || to));
+  filter.classList.add('top');
+  showPlaceSet(name, found, leaveOver, filter);
+}
 // The map is drawn here from the borders that come with PhotoPack: no picture tiles from anywhere else.
 let borders = null;
 async function worldMap(map, points, open, own) {
@@ -3785,7 +3812,7 @@ function openViewer(list, at) {
     view.classList.toggle('open', !!side);
     view.replaceChildren(
       h('header', null, round('arrow_back', t('Back'), close), h('span.when', null, when)),
-      h('div.vw', null, p.place ? h('div.where', null, svg('location_on', 18), p.place) : null, h('div.stage', null, pic)),
+      h('div.vw', null, p.place ? h('div.where', { role: 'button', tabIndex: 0, onclick: act(() => { close(); return showNamedPlace(p.place); }) }, svg('location_on', 18), p.place) : null, h('div.stage', null, pic)),
       ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), bar);
   };
   document.body.insertBefore(view, layer);

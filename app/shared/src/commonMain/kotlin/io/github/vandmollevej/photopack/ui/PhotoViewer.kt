@@ -127,6 +127,8 @@ data class ViewerActions(
     val onConvert: ((Photo) -> Unit)?,
     val onTakeBack: (Photo) -> Unit,
     val placeOf: (Photo) -> String?,
+    /** A tap on the place above the picture. */
+    val onPlace: (String) -> Unit,
     val onAlbum: (Photo) -> Unit,
     val onLocation: (Photo) -> Unit,
     val onTags: (Photo) -> Unit,
@@ -237,6 +239,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
                 photo = shown,
                 current = page == pager.settledPage,
                 place = actions.placeOf(shown),
+                onPlace = actions.onPlace,
                 services = services,
                 cache = cache,
                 onZoomed = { zoomed = it },
@@ -422,6 +425,7 @@ private fun Page(
     photo: Photo,
     current: Boolean,
     place: String?,
+    onPlace: (String) -> Unit,
     services: AppServices,
     cache: String,
     onZoomed: (Boolean) -> Unit,
@@ -538,7 +542,7 @@ private fun Page(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (!place.isNullOrBlank()) {
                 Row(
-                    Modifier.padding(horizontal = EdgePadding, vertical = EdgePadding / 4),
+                    Modifier.clickable { onPlace(place) }.padding(horizontal = EdgePadding, vertical = EdgePadding / 4),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(EdgePadding / 4),
                 ) {

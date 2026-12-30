@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.net.ApiResult
+import io.github.vandmollevej.photopack.net.PhotoFilter
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -581,6 +583,93 @@ private fun shownYears(photos: List<Photo>): String {
     val from = civilFromEpochMillis(photos.minOf { it.takenAtEpochMillis }, 0).year
     val to = civilFromEpochMillis(photos.maxOf { it.takenAtEpochMillis }, 0).year
     return if (from == to) "$from" else "$from – $to"
+}
+
+/**
+ * Everything under a place that was tapped above a picture: the photos taken in a city of that name, in whatever country,
+ * and the photos with a tag of that name, the newest first (the owner, 2026-12-29).
+ */
+@Composable
+internal fun NamedPlaceBox(services: AppServices, name: String, onOpen: (Photo) -> Unit, onClose: () -> Unit) {
+    var period by remember(name) { mutableStateOf<Period?>(null) }
+    var picking by remember(name) { mutableStateOf(false) }
+    var photos by remember(name, period) { mutableStateOf(emptyList<Photo>()) }
+    var loading by remember(name, period) { mutableStateOf(true) }
+    var problem by remember(name, period) { mutableStateOf<Problem?>(null) }
+    var attempt by remember(name) { mutableStateOf(0) }
+    var selection by remember(name) { mutableStateOf(Selection()) }
+    LaunchedEffect(name, period, attempt) {
+        loading = true
+        problem = null
+        val found = LinkedHashMap<String, Photo>()
+        val countries = when (val places = services.api.places()) {
+            is ApiResult.Ok -> places.value.countries.filter { country -> country.places.any { it.name == name } }.map { it.code }
+            is ApiResult.Failed -> {
+                problem = places.problem
+                emptyList()
+            }
+        }
+        val filters = countries.map { PhotoFilter(country = it, place = name) } + PhotoFilter(tag = name)
+        for (filter in filters) {
+            var cursor: String? = null
+            var pages = 0
+            do {
+                val page = services.api.photos(cursor, filter = filter.copy(from = period?.from, to = period?.to))
+                if (page !is ApiResult.Ok) {
+                    problem = (page as ApiResult.Failed).problem
+                    break
+                }
+                page.value.photos.forEach { found[it.id] = it }
+                photos = found.values.sortedByDescending { it.takenAtEpochMillis }
+                cursor = page.value.nextCursor?.takeIf { it != cursor }
+            } while (cursor != null && ++pages < 2_000)
+        }
+        loading = false
+    }
+    BigBox(
+        title = name,
+        onClose = { if (picking) picking = false else onClose() },
+        header = if (picking) {
+            null
+        } else {
+            {
+                if (photos.isNotEmpty()) Text(shownYears(photos), color = PhotoPackColors.Brown)
+                CircleButton(
+                    SearchSymbols.FilterList,
+                    stringResource(Res.string.search_filter),
+                    onClick = { picking = true },
+                    selected = period != null,
+                )
+            }
+        },
+    ) {
+        when {
+            picking -> PeriodPicker(
+                current = period,
+                startAt = photos.lastOrNull()?.takenAtEpochMillis,
+                onDone = {
+                    period = it
+                    selection = Selection()
+                    picking = false
+                },
+                onCancel = { picking = false },
+            )
+            photos.isNotEmpty() -> PhotoOverview(
+                photos = photos,
+                mode = ViewMode.Squares,
+                selection = selection,
+                onSelectionChange = { selection = it },
+                thumbnails = services.thumbnails,
+                modifier = Modifier.fillMaxSize(),
+                onOpen = onOpen,
+                period = Zoom.Month,
+                ruledTitles = true,
+            )
+            loading -> SkeletonGrid(3)
+            problem != null -> Message(problem!!.sentence()) { attempt++ }
+            else -> Message(Res.string.geotags_nothing)
+        }
+    }
 }
 
 @Composable

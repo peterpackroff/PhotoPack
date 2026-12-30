@@ -231,6 +231,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var viewedIds by remember { mutableStateOf(services.store.read(RecentViewedKey)?.split(',').orEmpty()) }
     var sharedIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var foundList by remember { mutableStateOf<Pair<String, List<Photo>>?>(null) }
+    // The place that was tapped above a picture.
+    var tappedPlace by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(viewing) {
         val id = viewing?.id ?: return@LaunchedEffect
         viewedIds = (listOf(id) + (viewedIds - id)).take(30)
@@ -403,7 +405,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val albumBoxOpen = albumSearchOpen || albumFilterOpen || albumSortOpen
     // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice || tappedPlace != null
     val sharedAlbum = openShared?.let { place -> albumsState.team.albums.firstOrNull { it.group == place.group } }
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null || openShared != null) albumsState.photos else state.photos
@@ -1078,6 +1080,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             foundPerson = null
             foundPhotos = null
             foundList = null
+            tappedPlace = null
             searchOpen = false
         }
         val pageButtons = PageButtons(footerHeight) { under ->
@@ -1095,6 +1098,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
             foundList?.let { (title, list) ->
                 FoundPhotos(services, title, emptyList(), mode, onOpen = { viewing = it }, onBack = { foundList = null }, fixed = list)
+            }
+            tappedPlace?.let { name ->
+                NamedPlaceBox(services, name, onOpen = { viewing = it }, onClose = { tappedPlace = null })
             }
         }
 
@@ -1224,6 +1230,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         onConvert = if (convertsHeic) ({ convert(listOf(it)) }) else null,
                         onTakeBack = { open(it, PlusBox.TakeBack) },
                         placeOf = { it.place },
+                        onPlace = {
+                            viewing = null
+                            tappedPlace = it
+                        },
                         onAlbum = { open(it, PlusBox.PickAlbum) },
                         onLocation = { open(it, PlusBox.Location) },
                         onTags = { open(it, PlusBox.Tags) },
