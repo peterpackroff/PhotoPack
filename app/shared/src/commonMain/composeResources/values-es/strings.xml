@@ -531,6 +531,7 @@
     <string name="setup_help_convert">Las imágenes en el formato HEIC de Apple pueden verse borrosas. Selecciónalas, pulsa + y elige "Convertir a jpg". PhotoPack crea entonces una versión JPG nítida en la caché. La imagen se guarda solo en tu teléfono. El original y el servidor no cambian. Al vaciar la caché también se eliminan las versiones JPG.</string>
     <string name="close">Cerrar</string>
     <string name="filter_persons">Personas</string>
+    <string name="filter_together">Junto con</string>
     <string name="settings_section_notifications">Mensajes push</string>
     <string name="notify_intro">Avisarme cuando haya fotos nuevas en</string>
     <string name="notify_denied">Permite las notificaciones de PhotoPack en los Ajustes del teléfono.</string>

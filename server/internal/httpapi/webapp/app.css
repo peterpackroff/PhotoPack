@@ -46,7 +46,7 @@ main{flex:1;min-height:0;overflow:auto;padding:0 72px 24px 24px}
 .row{display:flex;gap:4px;margin-bottom:4px}
 .squares{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell,170px),1fr));gap:4px;margin-bottom:4px}
 .squares.tight{gap:0;margin:0}
-h4.ruled{display:flex;align-items:center;gap:12px;margin:24px 0;font-weight:400}h4.ruled::before{content:'';flex:1;border-top:1px solid #E0D0C0}h4.ruled::after{content:'';width:16px;border-top:1px solid #E0D0C0}
+h4.ruled{display:flex;align-items:center;gap:12px;margin:24px 0;font-weight:400}h4.ruled.place{font-weight:600}.r.chosen{color:#0255C9}.r.chosen .tick{color:#62200C}h4.ruled::before{content:'';flex:1;border-top:1px solid #E0D0C0}h4.ruled::after{content:'';width:16px;border-top:1px solid #E0D0C0}
 .periods h2{text-align:right;font-weight:400;margin:16px 0 12px}
 .per{display:flex;flex-direction:row-reverse;flex-wrap:wrap;gap:4px}
 .per .ph{flex:0 0 calc((100% - (var(--n) - 1) * 4px) / var(--n));aspect-ratio:1}
