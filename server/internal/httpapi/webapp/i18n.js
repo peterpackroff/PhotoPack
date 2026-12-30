@@ -45,6 +45,8 @@ const TEXTS = {
   'Removed the passkey': ['Fjernede adgangsnøglen', 'A supprimé la clé d’accès', 'Eliminó la clave de acceso', 'Hat den Passkey entfernt'],
   'Changed the icon of the tag {0}': ['Ændrede ikonet for tagget {0}', 'A modifié l’icône de l’étiquette {0}', 'Cambió el icono de la etiqueta {0}', 'Hat das Symbol des Tags {0} geändert'],
   'Deleted the tags {0} everywhere': ['Slettede {0} fra alle billeder', 'A supprimé {0} de toutes les photos', 'Eliminó {0} de todas las fotos', 'Hat {0} von allen Fotos gelöscht'],
+  'Made the tag {0}': ['Oprettede tagget {0}', 'A créé l’étiquette {0}', 'Creó la etiqueta {0}', 'Hat den Tag {0} erstellt'],
+  'Changed the tag {0}': ['Ændrede tagget {0}', 'A modifié l’étiquette {0}', 'Modificó la etiqueta {0}', 'Hat den Tag {0} geändert'],
   'Changed the tags {0} to {1}': ['Ændrede tagget {0} til {1}', 'A remplacé l’étiquette {0} par {1}', 'Cambió la etiqueta {0} por {1}', 'Hat den Tag {0} in {1} geändert'],
   'Undid a change of tags': ['Fortrød en ændring af tags', 'A annulé un changement d’étiquettes', 'Deshizo un cambio de etiquetas', 'Hat eine Änderung von Tags rückgängig gemacht'],
   'Set how new files are named in {0}': ['Valgte, hvordan nye filer navngives i {0}', 'A choisi le nom des nouveaux fichiers dans {0}', 'Eligió cómo se nombran los archivos nuevos en {0}', 'Hat festgelegt, wie neue Dateien in {0} heißen'],
