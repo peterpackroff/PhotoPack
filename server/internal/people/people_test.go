@@ -611,9 +611,17 @@ func TestTheFacesOfAPersonArePagedAndFollowTheFolders(t *testing.T) {
 		e.record("private", "g", at(0, 20+i, 0.95))
 	}
 	a := e.people(both, "")[0]
-	if _, err := e.svc.Name(ctx, both, "u", a.ID, "Anna"); err != nil { // the best faces are confirmed, and come first
+	// Four faces are named at a time; the fifth is named after them and goes to the same Anna.
+	res, err := e.svc.Name(ctx, both, "u", a.ID, "Anna") // the named faces are confirmed
+	if err != nil {
 		t.Fatal(err)
 	}
+	for _, rest := range e.people(both, "unnamed") {
+		if _, err := e.svc.Name(ctx, both, "u", rest.ID, "Anna"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.ID = res.PersonID
 	all, err := e.svc.PersonFaces(ctx, both, a.ID, 0, 100)
 	if err != nil || len(all) != 5 || !all[0].Confirmed {
 		t.Fatalf("all faces: %v %v", all, err)
