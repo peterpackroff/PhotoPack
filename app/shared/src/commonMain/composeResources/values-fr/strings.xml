@@ -85,9 +85,8 @@
     <string name="training_done">Il n’y a plus rien à demander.</string>
     <string name="people_rename">Renommer</string>
     <string name="people_cancel">Annuler</string>
-    <string name="people_show_photos">Photos</string>
-    <string name="people_show_faces">Reconnus</string>
-    <string name="people_faces_hint">Touchez un visage qui n’est pas cette personne.</string>
+    <string name="people_edit">Modifier</string>
+    <string name="people_show_faces">Reconnu sur...</string>
     <string name="training_take_out">Pas la même personne : retirer ce visage</string>
     <string name="menu_settings">Réglages</string>
     <string name="menu_recycle_bin">Corbeille</string>

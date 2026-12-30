@@ -85,9 +85,8 @@
     <string name="training_done">No queda nada por preguntar.</string>
     <string name="people_rename">Renombrar</string>
     <string name="people_cancel">Cancelar</string>
-    <string name="people_show_photos">Fotos</string>
-    <string name="people_show_faces">Reconocidos</string>
-    <string name="people_faces_hint">Toca un rostro que no sea de esta persona.</string>
+    <string name="people_edit">Editar</string>
+    <string name="people_show_faces">Reconocido en...</string>
     <string name="training_take_out">No es la misma persona: quitar este rostro</string>
     <string name="menu_settings">Ajustes</string>
     <string name="menu_recycle_bin">Papelera</string>

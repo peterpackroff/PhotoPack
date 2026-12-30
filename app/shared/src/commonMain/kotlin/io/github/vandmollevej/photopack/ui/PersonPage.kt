@@ -25,6 +25,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
@@ -79,11 +83,9 @@ import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.library_retry
 import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.people_cancel
-import io.github.vandmollevej.photopack.resources.people_faces_hint
 import io.github.vandmollevej.photopack.resources.people_photos_count
-import io.github.vandmollevej.photopack.resources.people_rename
+import io.github.vandmollevej.photopack.resources.people_edit
 import io.github.vandmollevej.photopack.resources.people_show_faces
-import io.github.vandmollevej.photopack.resources.people_show_photos
 import io.github.vandmollevej.photopack.resources.people_unnamed
 import io.github.vandmollevej.photopack.resources.training_name_hint
 import io.github.vandmollevej.photopack.resources.training_not_a_face
@@ -103,10 +105,12 @@ internal fun PersonPage(
     services: AppServices,
     source: PeopleSource,
     faces: FaceImageLoader<ImageBitmap>,
-    person: Person,
+    opened: Person,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    // A new name stays on the page; a name that another person has makes the two one, under the other's id.
+    var person by remember(opened.id) { mutableStateOf(opened) }
     val photos = remember(person.id) { PersonPhotosController(source, person.id, scope) }
     val faceList = remember(person.id) { PersonFacesController(source, person.id, scope) }
     DisposableEffect(person.id) {
@@ -119,9 +123,10 @@ internal fun PersonPage(
     }
     val photoState by photos.state.collectAsState()
     val faceState by faceList.state.collectAsState()
-    var showFaces by remember(person.id) { mutableStateOf(false) }
-    var renaming by remember(person.id) { mutableStateOf(false) }
-    var typed by remember(person.id) { mutableStateOf(person.name.orEmpty()) }
+    // Edit: the name, the faces and the two ways to check them. It stays open when a new name moves the page to another id.
+    var editing by remember(opened.id) { mutableStateOf(false) }
+    var typed by remember(opened.id) { mutableStateOf(opened.name.orEmpty()) }
+    var sent by remember(opened.id) { mutableStateOf<String?>(null) }
     var selected by remember(person.id) { mutableStateOf<String?>(null) }
     val groups = remember(person.id) { GroupsController(source, scope) }
     val groupState by groups.state.collectAsState()
@@ -130,7 +135,25 @@ internal fun PersonPage(
     val name = person.name ?: stringResource(Res.string.people_unnamed)
 
     LaunchedEffect(faceState.renamed) {
-        if (faceState.renamed != null) onBack()
+        val done = faceState.renamed ?: return@LaunchedEffect
+        faceList.renameSeen()
+        person = person.copy(id = done.personId, name = sent)
+    }
+
+    // The name saves itself: on Done, when Edit closes, and when the page is left.
+    val unsaved = { typed.trim().takeIf { editing && it.isNotEmpty() && it != person.name && it != sent } }
+    val save = {
+        unsaved()?.let {
+            sent = it
+            faceList.rename(it)
+        }
+        Unit
+    }
+    val leaving by rememberUpdatedState({ unsaved()?.let { name -> CoroutineScope(Dispatchers.Default).launch { source.name(person.id, name) } } })
+    DisposableEffect(Unit) { onDispose { leaving() } }
+    val close = {
+        save()
+        editing = false
     }
 
     // The two ways to check who is in the person: face by face with a swipe, or many at once.
@@ -146,15 +169,7 @@ internal fun PersonPage(
         null -> Unit
     }
 
-    // True from a press on Save until the server has answered.
-    var saving by remember(person.id) { mutableStateOf(false) }
-    LaunchedEffect(faceState.busy) { if (!faceState.busy) saving = false }
-    val rename = {
-        saving = typed.isNotBlank()
-        faceList.rename(typed)
-    }
-
-    val buttons: (@Composable () -> Unit)? = if (person.name == null) null else {
+    val buttons: (@Composable () -> Unit)? = if (!editing || person.name == null) null else {
         {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircleButton(Symbols.Group, stringResource(Res.string.check_faces), { check = Check.Grid })
@@ -169,11 +184,11 @@ internal fun PersonPage(
     val room = buttonsBelow?.height ?: 0.dp
 
     // A tapped face is shown large, over the blurred page.
-    val large = selected.takeIf { showFaces && !showGroups }
+    val large = selected.takeIf { editing && !showGroups }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().veiled(large != null)) {
             Box(Modifier.fillMaxSize().hazeSource(under)) {
-            ScreenFrame(title = Res.string.menu_people, name = name, onBack = onBack, action = buttons) {
+            ScreenFrame(title = Res.string.menu_people, name = name, onBack = { if (editing) close() else onBack() }, action = buttons) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
@@ -184,36 +199,37 @@ internal fun PersonPage(
                         val newest = photoState.photos.firstOrNull()?.id
                         val face = faceState.faces.firstOrNull { it.photoId == newest }?.id
                         if (face == null && (photoState.loading || faceState.loading)) {
-                            SkeletonCell(round = true, modifier = Modifier.size(CheckCoverSize))
+                            SkeletonCell(round = true, modifier = Modifier.size(PersonFaceSize))
                         } else {
-                            FaceCircle(face ?: person.coverFaceId, faces, Modifier.size(CheckCoverSize))
+                            FaceCircle(face ?: person.coverFaceId, faces, Modifier.size(PersonFaceSize))
                         }
                         Spacer(Modifier.weight(1f))
                         if (person.name != null) {
-                            QuietPill(Res.string.people_groups, { showGroups = !showGroups }, Modifier.widthIn(min = RenameWidth))
+                            QuietPill(Res.string.people_groups, {
+                                close()
+                                showGroups = !showGroups
+                            }, Modifier.widthIn(min = RenameWidth))
                         }
-                        QuietPill(Res.string.people_rename, { renaming = !renaming }, Modifier.widthIn(min = RenameWidth))
+                        if (editing) {
+                            PillButton(Res.string.people_edit, close, Modifier.widthIn(min = RenameWidth))
+                        } else {
+                            QuietPill(Res.string.people_edit, {
+                                typed = person.name.orEmpty()
+                                sent = null
+                                showGroups = false
+                                editing = true
+                            }, Modifier.widthIn(min = RenameWidth))
+                        }
                     }
-                    if (renaming) {
-                        Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (editing) {
+                        Box(Modifier.padding(horizontal = EdgePadding)) {
                             NameField(
                                 value = typed,
                                 onValueChange = { typed = it },
                                 label = Res.string.training_name_hint,
                                 enabled = !faceState.busy,
-                                onDone = { rename() },
+                                onDone = save,
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                PillButton(
-                                    Res.string.training_save,
-                                    { rename() },
-                                    Modifier.weight(1f),
-                                    enabled = typed.isNotBlank() && !faceState.busy,
-                                    saving = saving,
-                                    kind = "person-rename",
-                                )
-                                QuietPill(Res.string.people_cancel, { renaming = false }, Modifier.weight(1f))
-                            }
                         }
                     }
                     faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
@@ -222,17 +238,7 @@ internal fun PersonPage(
                         PersonGroups(person.id, groupState.groups, groups)
                         return@Column
                     }
-                    // The two views: the photos of the person, and the faces of the person.
-                    Row(Modifier.padding(horizontal = EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (showFaces) {
-                            QuietPill(Res.string.people_show_photos, { showFaces = false }, Modifier.weight(1f))
-                            PillButton(Res.string.people_show_faces, {}, Modifier.weight(1f))
-                        } else {
-                            PillButton(Res.string.people_show_photos, {}, Modifier.weight(1f))
-                            QuietPill(Res.string.people_show_faces, { showFaces = true }, Modifier.weight(1f))
-                        }
-                    }
-                    if (showFaces) {
+                    if (editing) {
                         FacesView(faceState, faces, { selected = it }, faceList, room) { ResetPerson(services, person, onBack) }
                     } else {
                         PhotosView(services, person, photoState, photos, room)
@@ -384,7 +390,12 @@ private fun ColumnScope.FacesView(
         SkeletonGrid(4, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
         return
     } else {
-        Text(stringResource(Res.string.people_faces_hint), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset))
+        Text(
+            stringResource(Res.string.people_show_faces),
+            color = PhotoPackColors.Brown,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp),
+            modifier = Modifier.padding(horizontal = EdgePadding + TextInset),
+        )
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
@@ -424,6 +435,9 @@ private fun CheckHeader(faces: FaceImageLoader<ImageBitmap>, person: Person, nam
 
 // UNSPECIFIED: the size of the picture beside the question, as in the sketch that the owner saw.
 private val CheckCoverSize = 72.dp
+
+// The picture at the top of the page of a person, as the round buttons of the boxes (docs/DESIGN.md).
+private val PersonFaceSize = 128.dp
 
 /** "Is this [name]?" one face at a time: swipe right for yes, left for no. Every swipe goes to the server at once. */
 @Composable

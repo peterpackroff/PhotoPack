@@ -112,6 +112,9 @@ class PersonFacesController(
         }
     }
 
+    /** The new name has been taken in by the page. */
+    fun renameSeen() = mutableState.update { it.copy(renamed = null) }
+
     private companion object {
         const val MAX_PAGES = 200
     }

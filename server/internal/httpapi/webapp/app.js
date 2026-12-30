@@ -2168,27 +2168,31 @@ async function showPersonGroups(person) {
   });
   box(person.name, () => showPerson(person), [], h('main', null, lines, name));
 }
-async function showPerson(person) {
+async function showPerson(who, editing) {
+  const person = { ...who };
   const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
-  const rename = () => {
-    const name = field(t('Name'), person.name);
-    dialog(t('Rename'), name, saveBtn('person-rename', async () => { const r = await api('POST', 'people/' + person.id + '/name', { name: name.value.trim() }); closeLayer(); await showPerson({ ...person, id: r.person_id, name: name.value.trim() }); }), cancel());
+  // Edit: the name, the faces and the two ways to check them. The name saves itself.
+  const name = field(t('Name'), person.name);
+  let saving = null;
+  const save = () => {
+    const typed = name.value.trim();
+    if (!typed || typed === person.name) return saving;
+    const before = person.name;
+    person.name = typed;
+    saving = api('POST', 'people/' + person.id + '/name', { name: typed }).then((r) => { person.id = r.person_id; }, (e) => { person.name = before; say(e.message); });
+    return saving;
   };
-  const faces = async () => {
-    const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
-    dialog(t('Tap a face that is not this person.'), h('div.faces', null, f.items.map((face) => h('button.face', { onclick: act(() => large(face.id)) }, h('span.ph', null, facePic(face.id))))), btn(t('OK'), () => showPerson(person)), reset);
-  };
-  // A tapped face is shown large: say that it is not this person, or leave it. Closing goes back to the faces.
+  name.onchange = save;
+  const again = async () => { closeLayer(); await showPerson(person, true); };
+  // A tapped face is shown large: say that it is not this person, or leave it.
   const large = (id) => {
     const d = dialog('', h('div.stage', null, h('span.ph.card', null, facePic(id))),
-      h('div.savebar', null, btn(t('Not a person'), async () => { await api('POST', 'faces/' + id + '/ignore'); await faces(); }, true)),
-      h('div.foot.pair', null, btn(t('Not {0}', person.name || t('Unnamed')), async () => { await api('POST', 'faces/' + id + '/unassign'); await faces(); }), btn(t('Cancel'), faces, true)));
+      h('div.savebar', null, btn(t('Not a person'), async () => { await api('POST', 'faces/' + id + '/ignore'); await again(); }, true)),
+      h('div.foot.pair', null, btn(t('Not {0}', person.name || t('Unnamed')), async () => { await api('POST', 'faces/' + id + '/unassign'); await again(); }), btn(t('Cancel'), closeLayer, true)));
     d.classList.add('big');
-    d.querySelector('.top button').onclick = act(faces);
-    layer.firstChild.onclick = act(faces);
   };
   // The two ways to check who is in the person stand at the top, opposite the X.
-  const checks = person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
+  const checks = editing && person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
   const reset = h('button.plain', { onclick: act(() => dialog(t('Only the choices you made yourself are reset.'), btn(t('Reset'), async () => { await api('DELETE', 'people/' + person.id + '/choices'); closeLayer(); say(t('Saved')); await showPeople(); }), cancel())) }, t('Reset face-recognition for this person'));
   // The face of the person in the newest photo (by when it was taken, not by when it was named).
   const picture = h('span.ph.skel');
@@ -2205,7 +2209,16 @@ async function showPerson(person) {
     return person.cover_face_id;
   };
   newestFace().catch(() => person.cover_face_id).then((id) => { picture.classList.remove('skel'); picture.replaceChildren(facePic(id)); });
-  showSet(person.name || t('Unnamed'), data.items, showPeople, lead, person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null, btn(t('Rename'), rename, true), btn(t('Recognised'), faces, true), checks, round('menu', t('Menu'), menuBox));
+  const tools = [person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null,
+    btn(t('Edit'), async () => { await save(); await showPerson(person, !editing); }, !editing), checks, round('menu', t('Menu'), menuBox)];
+  const title = person.name || t('Unnamed');
+  if (!editing) return showSet(title, data.items, showPeople, lead, ...tools);
+  const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
+  state.tab = 'set'; redraw = () => {};
+  const main = h('main', null, lead, name, h('h3.facehead', null, t('Recognised in...')),
+    h('div.faces', null, f.items.map((face) => h('button.face', { onclick: act(() => large(face.id)) }, h('span.ph', null, facePic(face.id))))), reset);
+  currentMain = main; currentList = data.items;
+  box(title, showPeople, tools, main);
 }
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));

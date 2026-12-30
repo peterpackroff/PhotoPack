@@ -207,7 +207,7 @@ main.pages .icons>*{scroll-snap-align:start}
 .under{display:flex;flex-direction:column;padding-left:32px;flex:none}
 .foot{display:flex;justify-content:flex-end;position:sticky;bottom:-16px;background:#F9F2E6;padding:8px 0;flex:none}
 /* Checking who is in a person: the question, the card to swipe, the two pools, and the marked faces. */
-.who{display:flex;align-items:center;gap:12px}.who .ph{width:72px;height:72px;flex:none;border-radius:50%}
+.who{display:flex;align-items:center;gap:12px}.who .ph{width:72px;height:72px;flex:none;border-radius:50%}.who.lead .ph{width:128px;height:128px}.facehead{font-size:17px;font-weight:400;margin:12px 0}
 .check{display:flex;flex-direction:column;gap:12px}.stage{flex:1;display:flex;align-items:center;justify-content:center}
 .card{width:300px;max-width:70vw;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab}
 .pools{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.pools .list{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;align-content:start}

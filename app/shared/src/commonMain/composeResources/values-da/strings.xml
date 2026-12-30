@@ -85,9 +85,8 @@
     <string name="training_done">Der er ikke mere at spørge om.</string>
     <string name="people_rename">Omdøb</string>
     <string name="people_cancel">Annuller</string>
-    <string name="people_show_photos">Fotos</string>
-    <string name="people_show_faces">Genkendte</string>
-    <string name="people_faces_hint">Tryk på et ansigt, der ikke er denne person.</string>
+    <string name="people_edit">Rediger</string>
+    <string name="people_show_faces">Genkendt i...</string>
     <string name="training_take_out">Ikke samme person: tag dette ansigt ud</string>
     <string name="menu_settings">Indstillinger</string>
     <string name="menu_recycle_bin">Papirkurv</string>
