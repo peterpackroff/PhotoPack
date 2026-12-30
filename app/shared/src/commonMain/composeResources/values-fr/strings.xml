@@ -108,6 +108,7 @@
     <string name="settings_off">Désactivé</string>
     <string name="settings_used">Utilisé : %1$d Mo</string>
     <string name="settings_clear">Vider le cache</string>
+    <string name="settings_cache_photos">(~%1$s photos)</string>
     <string name="setup_title_upload">Envoi depuis ce téléphone</string>
     <string name="setup_title_screenshots">Captures d’écran et données mobiles</string>
     <string name="setup_title_files">Vidéos, Live Photos et noms de fichiers</string>
@@ -478,7 +479,7 @@
     <string name="people_group_delete">Supprimer le groupe</string>
     <string name="people_group_delete_ask">Supprimer le groupe “%1$s” ? Les personnes et les photos restent.</string>
     <string name="people_group_remove">Retirer du groupe</string>
-    <string name="recycle_rules_note">Les photos que vous supprimez dans PhotoPack vont dans la corbeille. Choisissez comment elle est vidée. Les photos retirées par ces règles sont supprimées définitivement.</string>
+    <string name="recycle_rules_note">Les photos que vous supprimez dans PhotoPack vont dans votre propre corbeille. Choisissez comment elle est vidée. Les photos retirées par ces règles sont supprimées définitivement.</string>
     <string name="recycle_rules_older">Supprimer au-delà de</string>
     <string name="recycle_rules_size">Supprimer les plus anciennes quand elles occupent plus de</string>
     <string name="recycle_rules_count">Supprimer les plus anciennes quand il y en a plus de</string>
@@ -614,7 +615,8 @@
     <string name="view_intro_settings">Outre votre dossier personnel, vous pouvez avoir accès à des dossiers de groupe partagés et à d’autres contenus auxquels vous êtes invité. Choisissez ce que vous voulez voir dans l’app.\nNotez que les lieux, les personnes et les visages affichés dépendent de l’affichage choisi.</string>
     <string name="view_notify">Prévenez-moi quand un nouveau contenu est partagé avec moi</string>
     <string name="folder_name_own">Vous êtes seul à voir ce nom.</string>
-    <string name="storage_title">Stockage</string>
+    <string name="settings_section_storage">Stockage</string>
+    <string name="storage_title">Limite de stockage</string>
     <string name="storage_allowed">Votre administrateur vous a accordé %1$s, dont %2$s utilisés</string>
     <string name="storage_warn">M’avertir quand mon stockage est presque plein</string>
     <string name="storage_used">Vous avez utilisé %1$s sur %2$s.</string>

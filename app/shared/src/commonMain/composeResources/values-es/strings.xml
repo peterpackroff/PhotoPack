@@ -108,6 +108,7 @@
     <string name="settings_off">No</string>
     <string name="settings_used">En uso: %1$d MB</string>
     <string name="settings_clear">Vaciar caché</string>
+    <string name="settings_cache_photos">(~%1$s fotos)</string>
     <string name="setup_title_upload">Subir desde este teléfono</string>
     <string name="setup_title_screenshots">Capturas y datos móviles</string>
     <string name="setup_title_files">Vídeos, Live Photos y nombres de archivo</string>
@@ -478,7 +479,7 @@
     <string name="people_group_delete">Eliminar grupo</string>
     <string name="people_group_delete_ask">¿Eliminar el grupo “%1$s”? Las personas y las fotos se conservan.</string>
     <string name="people_group_remove">Quitar del grupo</string>
-    <string name="recycle_rules_note">Las fotos que eliminas en PhotoPack van a la papelera. Elige cómo se vacía. Las fotos que quitan estas reglas se eliminan definitivamente.</string>
+    <string name="recycle_rules_note">Las fotos que eliminas en PhotoPack van a tu propia papelera. Elige cómo se vacía. Las fotos que quitan estas reglas se eliminan definitivamente.</string>
     <string name="recycle_rules_older">Eliminar cuando tengan más de</string>
     <string name="recycle_rules_size">Eliminar las más antiguas cuando ocupen más de</string>
     <string name="recycle_rules_count">Eliminar las más antiguas cuando haya más de</string>
@@ -614,7 +615,8 @@
     <string name="view_intro_settings">Además de tu carpeta personal puedes tener acceso a carpetas de grupo compartidas y a otro contenido al que te hayan invitado. Elige lo que quieres ver en la app.\nTen en cuenta que solo verás lugares, personas y caras según la vista elegida.</string>
     <string name="view_notify">Avísame cuando compartan contenido nuevo conmigo</string>
     <string name="folder_name_own">Solo tú ves este nombre.</string>
-    <string name="storage_title">Almacenamiento</string>
+    <string name="settings_section_storage">Almacenamiento</string>
+    <string name="storage_title">Límite de almacenamiento</string>
     <string name="storage_allowed">Tu administrador te ha asignado %1$s, de los que has usado %2$s</string>
     <string name="storage_warn">Avisarme cuando mi almacenamiento esté casi lleno</string>
     <string name="storage_used">Has usado %1$s de %2$s.</string>
