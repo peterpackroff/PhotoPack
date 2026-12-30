@@ -98,6 +98,10 @@
     <string name="settings_section_files">Archivos</string>
     <string name="settings_section_remove">Eliminar del teléfono</string>
     <string name="settings_section_cache">Caché</string>
+    <string name="settings_section_view">Vista</string>
+    <string name="settings_photo_strip">Tira de fotos</string>
+    <string name="strip_original">Original</string>
+    <string name="strip_cropped">Recortadas</string>
     <string name="settings_cache_size">Tamaño máximo de caché</string>
     <string name="settings_megabytes">%1$d MB</string>
     <string name="settings_gigabytes">%1$d GB</string>

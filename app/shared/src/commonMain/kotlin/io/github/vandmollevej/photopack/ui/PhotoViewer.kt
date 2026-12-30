@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -245,8 +246,9 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
         if (details) {
             PhotoDetailsList(photo, services, actions, Modifier.weight(1f - PictureShare).fillMaxWidth())
         } else BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = EdgePadding)) {
+            val cropped = services.sync.settings.collectAsState().value.stripCropped
             // Room at both ends, so that also the first and the last thumbnail can stand in the middle.
-            val side = ((maxWidth - thumbWidth(shapeOf(photo), selected = true) - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
+            val side = ((maxWidth - thumbWidth(shapeOf(photo).takeUnless { cropped }, selected = true) - CurrentThumbGap * 2) / 2).coerceAtLeast(0.dp)
             LazyRow(
                 state = strip,
                 reverseLayout = true,
@@ -255,7 +257,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 itemsIndexed(list, key = { _, item -> item.id }) { index, item ->
-                    StripThumb(item, selected = item.id == photo.id, services = services) {
+                    StripThumb(item, selected = item.id == photo.id, cropped = cropped, services = services) {
                         scope.launch { pager.scrollToPage(index) }
                     }
                 }
@@ -389,12 +391,12 @@ private fun thumbWidth(shape: Float?, selected: Boolean): Dp {
 }
 
 @Composable
-private fun StripThumb(photo: Photo, selected: Boolean, services: AppServices, onClick: () -> Unit) {
+private fun StripThumb(photo: Photo, selected: Boolean, cropped: Boolean, services: AppServices, onClick: () -> Unit) {
     val picture by rememberThumbnail(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }
     Box(
         Modifier
             .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
-            .width(thumbWidth(picture.image?.let { it.width.toFloat() / it.height } ?: shapeOf(photo), selected))
+            .width(thumbWidth(if (cropped) null else picture.image?.let { it.width.toFloat() / it.height } ?: shapeOf(photo), selected))
             .height(if (selected) CurrentThumbHeight else ThumbHeight)
             .background(PhotoPackColors.Edge)
             .loadingGradient(picture.loading)

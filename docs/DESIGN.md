@@ -269,6 +269,7 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 ## Thumbnails under an opened photo (the owner, 2026-12-29; app and web)
 
 - Each thumbnail has the height of the strip (64 dp, the chosen one 80 dp) and the width of its own shape: nothing is cut off, also not by the blue frame of the chosen one. The chosen one stays in the middle.
+- Settings > View > Photo strip chooses between this (Original, the default) and Cropped: every thumbnail 48 dp wide, the chosen one 60 dp. The two are shown as strips of empty boxes, one above the other, the chosen one with the brown ring; the strips end 22 dp inside the row and fade out over 48 dp at both ends (the owner, 2026-12-30). Kept on the device; only the strip, not the grids.
 
 ## Air around words (the owner, 2026-12-29; global rule, app and web)
 

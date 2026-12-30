@@ -65,6 +65,8 @@ data class SyncSettings(
     val setupSeen: Boolean = false,
     /** The step the setup was left at, so that it goes on from there. */
     val setupStep: Int = 0,
+    /** The thumbnails under an opened photo are all alike and cut; without this each has the shape of its picture. */
+    val stripCropped: Boolean = false,
 ) {
     val hasLimit: Boolean get() = maxDays > 0 || maxCount > 0 || maxVideos > 0 || maxGigabytes > 0
 
@@ -110,6 +112,7 @@ data class SyncSettings(
             put("faceEvery", faceEvery)
             put("setupSeen", setupSeen)
             put("setupStep", setupStep)
+            put("stripCropped", stripCropped)
         }
         store.write(KEY, json.toString())
     }
@@ -162,6 +165,7 @@ data class SyncSettings(
                 faceEvery = flag("faceEvery", !flag("setupSeen", false)),
                 setupSeen = flag("setupSeen", d.setupSeen),
                 setupStep = number("setupStep"),
+                stripCropped = flag("stripCropped", d.stripCropped),
             )
         }
     }

@@ -1,5 +1,21 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import io.github.vandmollevej.photopack.resources.settings_section_view
+import io.github.vandmollevej.photopack.resources.settings_photo_strip
+import io.github.vandmollevej.photopack.resources.strip_original
+import io.github.vandmollevej.photopack.resources.strip_cropped
 import io.github.vandmollevej.photopack.resources.settings_converted_local
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.semantics.Role
@@ -158,6 +174,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                         NameChoice(chosen, sync::choose)
                         ConflictRows(chosen, sync::choose)
                     }
+                    FoldRow(Res.string.settings_section_view) { StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) } }
                     FoldRow(Res.string.settings_section_remove) {
                         RemoveChoice(sync.library, chosen, sync::choose)
                         ClearUploaded(sync)
@@ -225,6 +242,51 @@ private fun FoldRow(title: StringResource, content: @Composable ColumnScope.() -
         DropArrow(open)
     }
     if (open) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}
+
+/** The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring. */
+@Composable
+private fun StripChoice(cropped: Boolean, choose: (Boolean) -> Unit) {
+    FieldLabel(Res.string.settings_photo_strip)
+    StripSample(Res.string.strip_original, !cropped, listOf(85, 48, 85, 99, 48, 85, 64)) { choose(false) }
+    StripSample(Res.string.strip_cropped, cropped, listOf(48, 48, 48, 54, 48, 48, 48)) { choose(true) }
+}
+
+@Composable
+private fun StripSample(name: StringResource, chosen: Boolean, widths: List<Int>, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(TextInset)
+    Column(
+        Modifier.fillMaxWidth().clip(shape)
+            .border(1.dp, if (chosen) PhotoPackColors.Brown else Color.Transparent, shape)
+            .semantics { selected = chosen }
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(name), color = PhotoPackColors.Brown, modifier = TextSides)
+        // The strip ends where the round of the framed rows begins, and fades out towards its ends.
+        Box(TextSides.fillMaxWidth().height(80.dp).fadedEnds().clipToBounds(), contentAlignment = Alignment.Center) {
+            Row(Modifier.wrapContentWidth(unbounded = true), verticalAlignment = Alignment.CenterVertically) {
+                widths.forEachIndexed { index, width ->
+                    // The middle one is the chosen photo, with its blue frame.
+                    if (index == widths.size / 2) {
+                        Box(Modifier.padding(horizontal = 9.dp).size((width + 6).dp, 80.dp).background(PhotoPackColors.Edge).border(3.dp, PhotoPackColors.RoyalBlue))
+                    } else {
+                        Box(Modifier.padding(horizontal = 1.dp).size(width.dp, 64.dp).background(PhotoPackColors.Edge))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.fadedEnds() = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    drawContent()
+    val fade = (48.dp.toPx() / size.width).coerceAtMost(0.5f)
+    drawRect(
+        Brush.horizontalGradient(0f to Color.Transparent, fade to Color.Black, 1f - fade to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
 }
 
 private class TagQuestion(val text: String, val yes: () -> Unit)

@@ -3045,6 +3045,24 @@ function foldRow(title, content) {
   draw();
   return h('div.fold-group', null, button, body);
 }
+// The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring.
+function stripChoice() {
+  const sample = (name, cropped, widths) => h('button.strip-sample', { onclick: () => { store.set('stripcrop', cropped); draw(); } }, h('span', null, name),
+    h('span.thumbs', null, widths.map((width, index) => {
+      // The middle one is the chosen photo, with its blue frame.
+      const box = h(index === (widths.length - 1) / 2 ? 'i.cur' : 'i');
+      box.style.width = (box.className ? width + 6 : width) + 'px';
+      return box;
+    })));
+  const samples = [sample(t('Original'), false, [85, 48, 85, 99, 48, 85, 64]), sample(t('Cropped'), true, [48, 48, 48, 54, 48, 48, 48])];
+  const draw = () => samples.forEach((s, index) => {
+    const on = (index === 1) === store.get('stripcrop', false);
+    s.classList.toggle('on', on);
+    s.ariaPressed = String(on);
+  });
+  draw();
+  return [h('span.cmd', null, t('Photo strip')), samples];
+}
 function showSettings() {
   closeLayer();
   state.tab = 'settings';
@@ -3054,6 +3072,7 @@ function showSettings() {
   box(t('Settings'), leaveOver, [], h('main', null, h('div.folds', null,
     sharing,
     foldRow(t('Upload'), () => uploadControls()),
+    foldRow(t('View'), () => stripChoice()),
     foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
     foldRow(t('Push messages'), () => pushControls()),
     foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
@@ -3678,7 +3697,7 @@ function openViewer(list, at) {
     // of its own shape, so that nothing of it is cut off.
     const thumbButton = (q) => {
       const button = h('button.ph' + (q === p ? '.cur' : ''), { title: q.name, onclick: () => { at = list.indexOf(q); draw(); } }, lazy(thumb(q.id, 'medium')));
-      if (q.width > 0 && q.height > 0) {
+      if (!store.get('stripcrop', false) && q.width > 0 && q.height > 0) {
         const shape = q.turn === 90 || q.turn === 270 ? q.height / q.width : q.width / q.height;
         button.style.width = (q === p ? 74 * shape + 6 : 64 * shape) + 'px';
       }
