@@ -49,8 +49,8 @@ internal fun PushChoice(services: AppServices) {
     val days = REMIND_DAYS.associateWith { stringResource(Res.string.push_days, it) }
     val gigabytes = BIN_GIGABYTES.associateWith { stringResource(Res.string.settings_gigabytes, it) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Stack {
+        Stack(Modifier.headingPart()) {
             FieldLabel(Res.string.push_remind)
             Dropdown(chosen.remindDays, REMIND_DAYS, {
                 when (it) {
@@ -67,11 +67,11 @@ internal fun PushChoice(services: AppServices) {
         SharedMessages(services)
         CheckRow(Res.string.push_bin, chosen.bin) { choose(chosen.copy(bin = it), on = it) }
         if (chosen.bin) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stack(Modifier.headingPart()) {
                 FieldLabel(Res.string.push_bin_limit)
                 Dropdown(chosen.binGigabytes, BIN_GIGABYTES, { gigabytes[it] ?: it.toString() }, { choose(chosen.copy(binGigabytes = it)) }, Modifier.fillMaxWidth(0.5f))
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stack(Modifier.headingPart()) {
                 FieldLabel(Res.string.push_bin_percent)
                 Dropdown(chosen.binPercent, BIN_PERCENT, { "$it %" }, { choose(chosen.copy(binPercent = it)) }, Modifier.fillMaxWidth(0.5f))
             }

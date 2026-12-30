@@ -239,7 +239,8 @@ private fun FoldRow(title: StringResource, content: @Composable ColumnScope.() -
         Text(stringResource(title), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
         DropArrow(open)
     }
-    if (open) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    // The same room between the parts as in every box.
+    if (open) Stack(Modifier.fillMaxWidth(), above = LineSpace, content = content)
 }
 
 /** The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring. */

@@ -331,3 +331,7 @@ h1,h2,h3,h4,b,strong,th{font-weight:600}
 :is(.dlg,.drop)>.top+:is(.r,label,.under){margin-top:12px}
 :is(.dlg,.drop)>.top+hr,:is(.dlg,.drop)>hr:first-child{display:none}
 :is(.dlg,.drop)>:is(small,h4){display:block;min-height:0;margin-bottom:0;font-weight:600;font-size:inherit}
+/* The questions of Settings are headings too: 24 over and under them. */
+.choice{gap:24px;margin-top:24px}
+.choice:first-child{margin-top:12px}
+.foldbody label{min-height:44px}

@@ -120,12 +120,12 @@ private fun Line(text: StringResource) = Text(stringResource(text), color = Phot
 
 /** The words over a field or a set of choices: a little heavier than body text, and close to what is under them. */
 @Composable
-internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
 
 @Composable
 private fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
     // One block, so that a question stands by its own answers and apart from those of the question before it.
-    Column {
+    Stack(Modifier.headingPart()) {
         FieldLabel(title)
         // Where there are two to choose between, they share one pill (the owner, 2026-12-30).
         PillChoice(listOf(stringResource(first), stringResource(second)), if (secondChosen) 1 else 0, { onChoose(it == 1) }, Modifier.fillMaxWidth())
@@ -272,7 +272,7 @@ internal fun ScreenshotChoice(settings: SyncSettings, choose: (SyncSettings) -> 
     if (!settings.screenshotsApart) return
     var name by remember { mutableStateOf(settings.screenshotFolder) }
     // The name of a field stands right above it.
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Stack(Modifier.headingPart()) {
         FieldLabel(Res.string.sync_screenshot_folder)
         LoginField(
             value = name,
@@ -357,15 +357,15 @@ private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit)
 }
 
 @Composable
-private fun Example(label: StringResource, name: String) = Column {
-    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+private fun Example(label: StringResource, name: String) = Stack(Modifier.headingPart()) {
+    Text(stringResource(label), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
     Text(name, color = PhotoPackColors.Brown, modifier = TextSides)
 }
 
 /** What happens to a photo whose name is taken on the server by another file. */
 @Composable
-internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = Column {
-    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+internal fun ConflictRows(settings: SyncSettings, choose: (SyncSettings) -> Unit) = Stack(Modifier.headingPart()) {
+    Text(stringResource(Res.string.sync_conflicts), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = Modifier.headingPart().then(TextSides))
     listOf(
         ConflictPolicy.Ask to Res.string.sync_conflicts_ask,
         ConflictPolicy.KeepBoth to Res.string.conflict_keep_both,
@@ -464,7 +464,7 @@ internal fun LimitChoice(title: StringResource, values: List<Int>, value: Int, l
     // A number from before there was a picker takes the nearest one in the list.
     val at = values.indexOfFirst { it >= value }.let { if (it < 0) values.lastIndex else it }
     // More air above than between the words and their field.
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Stack(Modifier.headingPart()) {
         FieldLabel(title)
         DropdownField(label(values[at]), modifier = Modifier.fillMaxWidth(0.5f)) { open = true }
     }
@@ -519,7 +519,7 @@ internal fun CacheSizeChoice(cache: CacheController) {
     } else {
         stringResource(Res.string.settings_gigabytes, megabytes / 1024)
     }
-    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Stack(Modifier.headingPart()) {
         DropdownField(size(settings.maxMegabytes), open, Modifier.fillMaxWidth(0.5f)) { open = !open }
         if (open) {
             val sizes = CacheSettings.MAX_CHOICES.associateWith { size(it) }
