@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -359,6 +360,19 @@ internal fun BoxDivider() {
 /** The room seen over and under a line and a heading: twice that between two boxes (the owner, 2026-12-30). */
 private val SectionSpace = 24.dp
 
+/**
+ * True on a page with even room (Storage): 28 over and 16 under the heading of a section, 16 between everything else, and 8
+ * between the words over a field and the field (the owner, 2026-12-30).
+ */
+internal val LocalEvenRoom = staticCompositionLocalOf { false }
+
+/** The room a check box has in itself, over and under its words, on a page with even room. */
+internal val EvenRowAir = 8.dp
+
+/** The room seen over and under the heading of a section of a page (the owner, 2026-12-30). */
+private val TitleOver = 28.dp
+private val TitleUnder = 16.dp
+
 /** What a part of a box is, as far as the room around it goes. A part with no mark is a box. */
 private enum class Kind {
     Box,
@@ -368,8 +382,14 @@ private enum class Kind {
     Line,
     Heading,
 
+    /** The heading of a section of a page: more room over it than under it, so that it is seen to belong to what follows. */
+    Title,
+
     /** A filled box: the room is seen in full on both sides, also next to a line of a list. */
     Block,
+
+    /** The words over a field: a heading, but on a page with even room right above its field. */
+    Label,
 }
 
 private data class Part(val kind: Kind = Kind.Box, val weight: Float = 0f, val fill: Boolean = true, val align: Alignment.Horizontal? = null)
@@ -381,7 +401,11 @@ private class PartData(private val change: (Part) -> Part) : ParentDataModifier 
 /** A line of a list, or a list of them. */
 internal fun Modifier.rowPart(): Modifier = then(PartData { it.copy(kind = Kind.Row) })
 
+internal fun Modifier.titlePart(): Modifier = then(PartData { it.copy(kind = Kind.Title) })
+
 internal fun Modifier.blockPart(): Modifier = then(PartData { it.copy(kind = Kind.Block) })
+
+internal fun Modifier.labelPart(): Modifier = then(PartData { it.copy(kind = Kind.Label) })
 
 internal fun Modifier.headingPart(): Modifier = then(PartData { it.copy(kind = Kind.Heading) })
 
@@ -405,20 +429,27 @@ private object StackScope : ColumnScope {
  */
 @Composable
 internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @Composable ColumnScope.() -> Unit) {
+    val even = LocalEvenRoom.current
     Layout({ StackScope.content() }, modifier) { all, constraints ->
         fun part(m: Measurable) = m.parentData as? Part ?: Part()
         // Never a line where the content starts (the owner, 2026-12-30).
         val measurables = all.dropWhile { part(it).kind == Kind.Line }
         val parts = measurables.map { part(it) }
-        fun air(p: Part) = if (p.kind == Kind.Row) LineSpace else 0.dp
-        fun section(p: Part) = p.kind == Kind.Line || p.kind == Kind.Heading
+        fun air(p: Part) = if (p.kind != Kind.Row) 0.dp else if (even) EvenRowAir else LineSpace
+        fun section(p: Part) = p.kind == Kind.Line || p.kind == Kind.Heading || p.kind == Kind.Title || p.kind == Kind.Label
         val gaps = IntArray(parts.size) { i ->
             val now = parts[i]
             val gap = if (i == 0) {
                 if (above == null) 0.dp else SectionSpace - above - air(now)
             } else {
                 val before = parts[i - 1]
-                if (before.kind == Kind.Block || now.kind == Kind.Block) {
+                if (even) {
+                    when {
+                        now.kind == Kind.Title -> TitleOver
+                        before.kind == Kind.Label -> 8.dp
+                        else -> TitleUnder
+                    } - air(before) - air(now)
+                } else if (before.kind == Kind.Block || now.kind == Kind.Block) {
                     LineSpace
                 } else {
                     (if (section(before) || section(now)) SectionSpace else LineSpace) - air(before) - air(now)

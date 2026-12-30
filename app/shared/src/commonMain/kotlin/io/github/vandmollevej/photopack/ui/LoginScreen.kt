@@ -159,13 +159,16 @@ internal fun LoginField(
  */
 @Composable
 internal fun CheckRow(label: StringResource, checked: Boolean, enabled: Boolean = true, framed: Boolean = false, onCheckedChange: (Boolean) -> Unit) {
+    // On a page with even room the box has less of it in itself, so that the lines are as far apart as everything else.
+    val even = LocalEvenRoom.current
+    val air = if (even) EvenRowAir else 10.dp
     Row(
         Modifier
             .rowPart()
             .fillMaxWidth()
-            .heightIn(min = PillHeight)
+            .heightIn(min = if (even) 0.dp else PillHeight)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(start = if (framed) TextInset else LocalTickInset.current, end = TextInset, top = 10.dp, bottom = 10.dp),
+            .padding(start = if (framed) TextInset else LocalTickInset.current, end = TextInset, top = air, bottom = air),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
