@@ -318,7 +318,9 @@ internal fun SortMenu(
                 ).forEach { (filter, icon) ->
                     // The shared albums open a list of their own under their line, as the media types do.
                     val list = filter == ItemFilter.SharedToAlbum
-                    MenuRow(stringResource(filter.title), filter = view.filter == filter, icon = icon, more = list, open = list && shared) {
+                    // "All Items" has no icon: its words stand where the icons of the others do, a little heavier, so that it stands out.
+                    val all = filter == ItemFilter.All
+                    MenuRow(stringResource(filter.title), filter = view.filter == filter, icon = icon, more = list, open = list && shared, iconSlot = !all, weight = FontWeight.SemiBold.takeIf { all }) {
                         if (list) shared = !shared else show(filter)
                     }
                     if (list && shared) {
@@ -423,6 +425,7 @@ internal fun MenuRow(
     filter: Boolean? = null,
     /** False in a list where no row has an icon: the text then stands right after the tick. */
     iconSlot: Boolean = true,
+    weight: FontWeight? = null,
     onClick: () -> Unit,
 ) {
     val ink = PhotoPackColors.Brown
@@ -435,7 +438,7 @@ internal fun MenuRow(
     ) {
         if (filter != null) FilterTick(filter) else TickMark(chosen)
         if (iconSlot) Box(Modifier.size(TopIconSize)) { if (icon != null) Icon(icon, contentDescription = null, tint = ink) }
-        Text(title, color = ink, modifier = Modifier.weight(1f))
+        Text(title, color = ink, fontWeight = weight, modifier = Modifier.weight(1f))
         if (more) {
             Icon(SearchSymbols.ChevronRight, contentDescription = null, tint = ink, modifier = Modifier.size(IconSize).rotate(if (open) 90f else 0f))
         }

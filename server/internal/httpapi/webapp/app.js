@@ -1179,6 +1179,8 @@ function searchField(placeholder, menu, filtered, value) {
 }
 // A line of a filter.
 const pickRow = (icon, label, on, run) => filterRow(icon, label, run, on);
+// "All Items" has no icon: its words stand where the icons of the others do, a little heavier.
+function allItems(row) { row.children[1].remove(); row.classList.add('all'); return row; }
 // "Persons", which opens to everybody with a name, A to Z. A tap on a name narrows to that person; on the chosen one, back.
 function personChoices(chosen, choose) {
   const names = h('div', { hidden: true });
@@ -1219,7 +1221,7 @@ function filterBox(part) {
   });
   const order = [by(t('Added'), 'added'), by(t('Captured'), 'captured')];
   const filters = [h('small', null, t('Filter:')),
-    filter('', t('All Items'), 'all'), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
+    allItems(filter('', t('All Items'), 'all')), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
     filter('share', t('Shared by Me'), 'byme'), filterRow('group', t('Shared to shared album'), () => loadTeam().then(teamFilterBox), state.filter === 'team' && !state.media, true), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
     filterRow('photo_library', t('Media Types'), mediaBox, !!state.media, true), personChoices(state.person, choosePerson)];
   const view = row('', t('View Options'), viewBox);
