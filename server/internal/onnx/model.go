@@ -9,7 +9,7 @@ import (
 
 // supported lists the operators this package can run.
 var supported = map[string]bool{
-	"Conv": true, "BatchNormalization": true, "Relu": true, "PRelu": true, "Sigmoid": true,
+	"Conv": true, "BatchNormalization": true, "Relu": true, "PRelu": true, "Sigmoid": true, "Div": true, "Exp": true, "ReduceSum": true,
 	"MaxPool": true, "Resize": true, "Add": true, "Sub": true, "Mul": true,
 	"Transpose": true, "Reshape": true, "Flatten": true, "Dropout": true, "Gemm": true,
 }
@@ -256,7 +256,19 @@ func (m *Model) exec(n *nodeProto, vals map[string]*Tensor) ([]*Tensor, error) {
 			return nil, err
 		}
 		return one(opResize(n, x, optional(2), optional(3)))
-	case "Add", "Sub", "Mul":
+	case "Exp":
+		x, err := arg(0)
+		if err != nil {
+			return nil, err
+		}
+		return one(opExp(x), nil)
+	case "ReduceSum":
+		x, err := arg(0)
+		if err != nil {
+			return nil, err
+		}
+		return one(opReduceSum(n, x))
+	case "Add", "Sub", "Mul", "Div":
 		a, err := arg(0)
 		if err != nil {
 			return nil, err

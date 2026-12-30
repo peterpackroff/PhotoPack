@@ -964,7 +964,7 @@ function cell(p, list, main) {
   const mark = h('span.mark', null, svg('check', 18));
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
     p.shared_in ? h('span.shared', { title: t('Shared to shared album') }, svg('check', 13)) : null,
-    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.livemark', null, svg('motion_photos_on', 16)) : null);
+    p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.livemark', null, svg('motion_photos_on', 18), 'LIVE') : null);
   e.dataset.id = p.id;
   e.pick = {
     has: () => state.marked.has(p.id),
