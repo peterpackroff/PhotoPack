@@ -622,4 +622,13 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Din lagerplads er brugt op. Nye billeder overføres ikke, før der er plads.</string>
+    <string name="places_radius">Radius</string>
+    <string name="tag_make">+ Opret nyt tag</string>
+    <string name="tag_make_place">+ Opret nyt sted</string>
+    <string name="tag_make_holiday">+ Opret ny ferie</string>
+    <string name="tag_make_event">+ Opret ny begivenhed</string>
+    <string name="tag_make_person">+ Opret ny person</string>
+    <string name="tag_new_holiday">Ny ferie</string>
+    <string name="tag_new_event">Ny begivenhed</string>
+    <string name="tag_new_person">Ny person</string>
 </resources>

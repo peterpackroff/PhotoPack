@@ -3,13 +3,17 @@ package io.github.vandmollevej.photopack.ui
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -33,12 +37,15 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.TileLayer
 import io.github.vandmollevej.photopack.domain.parseTile
 import io.github.vandmollevej.photopack.net.PlacePosition
+import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.places_radius
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlin.math.PI
 import kotlin.math.atan
@@ -49,13 +56,26 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlin.math.tan
+import org.jetbrains.compose.resources.stringResource
 
 private const val EARTH = 40_075_016.686
 private const val MAX_TILE_ZOOM = 14
 private const val MIN_ZOOM = 3.0
 private const val MAX_ZOOM = 18.0
-internal const val MIN_RADIUS = 20.0
-internal const val MAX_RADIUS = 50_000.0
+
+/** The least zoom under the circle, where it is about 50 km. */
+internal const val CIRCLE_ZOOM = 8.0
+
+/** From the middle of the circle to its edge on the screen, in dp. It never changes: the zoom says how large it is on the earth. */
+private const val CIRCLE_SIZE = 90.0
+
+/** How many metres the circle is from its middle to its edge in [view]. */
+internal fun circleRadius(view: StreetView): Double =
+    CIRCLE_SIZE * EARTH * cos(view.center.latitude * PI / 180) / (256.0 * 2.0.pow(view.zoom))
+
+/** The view where the circle round [center] is [radius] metres. */
+internal fun viewOfCircle(center: PlacePosition, radius: Double) =
+    StreetView(center, (ln(CIRCLE_SIZE * EARTH * cos(center.latitude * PI / 180) / (256.0 * radius)) / ln(2.0)).coerceIn(CIRCLE_ZOOM, MAX_ZOOM))
 
 /** Where the map is: its middle and how far it is zoomed in (the zoom of web maps). */
 internal data class StreetView(val center: PlacePosition, val zoom: Double)
@@ -138,26 +158,22 @@ private fun tileOf(layers: List<TileLayer>): Tile {
 
 /**
  * A map with streets, drawn by the app in its own colours from vector tiles that the NAS fetches: land cream, water and
- * buildings in the edge colour, roads and their names brown. A circle of [radius] metres lies in the middle of it: the
- * map is moved under the circle, and the blue knob on its right side is dragged to make it larger or smaller.
+ * buildings in the edge colour, roads and their names brown. A circle lies in the middle of it: the map is moved under the
+ * circle, and zooming makes its radius, which stands over it, larger or smaller (the owner, 2026-12-30).
  */
 @Composable
 internal fun StreetMap(
     loadTile: suspend (z: Int, x: Int, y: Int) -> ByteArray?,
     view: StreetView,
     onView: (StreetView) -> Unit,
-    radius: Double,
-    onRadius: (Double) -> Unit,
     modifier: Modifier = Modifier,
-    /** Without the circle and its knob. */
+    /** Whether the circle and its radius are there. */
     circle: Boolean = true,
     pin: MapPin? = null,
 ) {
     val tiles = remember { mutableStateMapOf<Triple<Int, Int, Int>, Tile>() }
     val now = rememberUpdatedState(view)
-    val radiusNow = rememberUpdatedState(radius)
     val changeView = rememberUpdatedState(onView)
-    val changeRadius = rememberUpdatedState(onRadius)
     val pinNow = rememberUpdatedState(pin)
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.bodySmall.copy(color = PhotoPackColors.Brown)
@@ -166,7 +182,6 @@ internal fun StreetMap(
         val height = constraints.maxHeight.toFloat()
         val density = LocalDensity.current.density
         fun worldPixels(zoom: Double) = 256.0 * density * 2.0.pow(zoom)
-        fun metresPerPixel(at: StreetView) = EARTH * cos(at.center.latitude * PI / 180) / worldPixels(at.zoom)
 
         val size = worldPixels(view.zoom)
         val left = mercatorX(view.center.longitude) * size - width / 2
@@ -199,10 +214,10 @@ internal fun StreetMap(
         Canvas(
             Modifier.fillMaxSize().pointerInput(width, height) {
                 detectTapGestures { pinNow.value?.onPlace?.invoke(under(it)) }
-            }.pointerInput(width, height) {
+            }.pointerInput(width, height, circle) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     val at = now.value
-                    val next = (at.zoom + ln(zoom.toDouble()) / ln(2.0)).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                    val next = (at.zoom + ln(zoom.toDouble()) / ln(2.0)).coerceIn(if (circle) CIRCLE_ZOOM else MIN_ZOOM, MAX_ZOOM)
                     val pixels = worldPixels(at.zoom)
                     val x = mercatorX(at.center.longitude) - pan.x / pixels
                     val y = mercatorY(at.center.latitude) - pan.y / pixels
@@ -252,8 +267,7 @@ internal fun StreetMap(
             }
             if (circle) {
                 val middle = Offset(width / 2, height / 2)
-                val around = (radius / metresPerPixel(view)).toFloat()
-                drawCircle(PhotoPackColors.RoyalBlue, around, middle, style = Stroke(2.dp.toPx()))
+                drawCircle(PhotoPackColors.RoyalBlue, CIRCLE_SIZE.dp.toPx(), middle, style = Stroke(2.dp.toPx()))
                 drawCircle(PhotoPackColors.RoyalBlue, 5.dp.toPx(), middle)
             }
         }
@@ -285,28 +299,25 @@ internal fun StreetMap(
             }
             return@BoxWithConstraints
         }
-        val circle = (radius / metresPerPixel(view)).toFloat()
-        val knob = 44.dp
-        val half = with(LocalDensity.current) { knob.toPx() / 2 }
-        Box(
-            Modifier
-                .offset { IntOffset((width / 2 + circle - half).roundToInt(), (height / 2 - half).roundToInt()) }
-                .size(knob)
-                .pointerInput(width, height) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        changeRadius.value((radiusNow.value + drag.x * metresPerPixel(now.value)).coerceIn(MIN_RADIUS, MAX_RADIUS))
-                    }
-                },
-            contentAlignment = Alignment.Center,
+        val metres = circleRadius(view).roundToInt()
+        val tall = NameHeight
+        Row(
+            Modifier.align(Alignment.Center)
+                // Just over the circle.
+                .offset(y = -(CIRCLE_SIZE.dp + 12.dp + tall / 2))
+                .height(tall).clip(CircleShape)
+                .background(PhotoPackColors.Cream)
+                .border(1.dp, PhotoPackColors.Edge, CircleShape)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(28.dp).clip(CircleShape).background(PhotoPackColors.RoyalBlue))
+            Text(stringResource(Res.string.places_radius) + ": ", color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (metres < 1000) "$metres m" else "${metres / 1000}.${metres % 1000 / 100} km",
+                color = PhotoPackColors.Brown,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+            )
         }
-        val metres = radius.roundToInt()
-        Text(
-            if (metres < 1000) "$metres m" else "${metres / 1000}.${metres % 1000 / 100} km",
-            color = PhotoPackColors.Brown,
-            modifier = Modifier.align(Alignment.Center).offset { IntOffset(0, (circle + 24.dp.toPx()).roundToInt()) },
-        )
     }
 }

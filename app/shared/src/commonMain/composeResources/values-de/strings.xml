@@ -622,4 +622,13 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Ihr Speicherplatz ist voll. Neue Fotos werden erst hochgeladen, wenn wieder Platz ist.</string>
+    <string name="places_radius">Radius</string>
+    <string name="tag_make">+ Neuen Tag erstellen</string>
+    <string name="tag_make_place">+ Neuen Ort erstellen</string>
+    <string name="tag_make_holiday">+ Neuen Urlaub erstellen</string>
+    <string name="tag_make_event">+ Neues Ereignis erstellen</string>
+    <string name="tag_make_person">+ Neue Person erstellen</string>
+    <string name="tag_new_holiday">Neuer Urlaub</string>
+    <string name="tag_new_event">Neues Ereignis</string>
+    <string name="tag_new_person">Neue Person</string>
 </resources>

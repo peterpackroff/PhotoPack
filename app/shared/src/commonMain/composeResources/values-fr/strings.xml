@@ -622,4 +622,13 @@
     <string name="storage_gigabytes">%1$s Go</string>
     <string name="storage_megabytes">%1$s Mo</string>
     <string name="problem_storage_full">Votre stockage est plein. Les nouvelles photos ne sont pas transférées tant qu’il n’y a pas de place.</string>
+    <string name="places_radius">Rayon</string>
+    <string name="tag_make">+ Créer un tag</string>
+    <string name="tag_make_place">+ Créer un lieu</string>
+    <string name="tag_make_holiday">+ Créer des vacances</string>
+    <string name="tag_make_event">+ Créer un événement</string>
+    <string name="tag_make_person">+ Créer une personne</string>
+    <string name="tag_new_holiday">Nouvelles vacances</string>
+    <string name="tag_new_event">Nouvel événement</string>
+    <string name="tag_new_person">Nouvelle personne</string>
 </resources>

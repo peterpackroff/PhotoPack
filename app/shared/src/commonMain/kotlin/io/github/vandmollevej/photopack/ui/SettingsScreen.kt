@@ -23,6 +23,15 @@ import io.github.vandmollevej.photopack.net.TagRun
 import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.tag_category_places
 import io.github.vandmollevej.photopack.resources.tag_category_holidays
+import io.github.vandmollevej.photopack.resources.tag_make
+import io.github.vandmollevej.photopack.resources.tag_make_place
+import io.github.vandmollevej.photopack.resources.tag_make_holiday
+import io.github.vandmollevej.photopack.resources.tag_make_event
+import io.github.vandmollevej.photopack.resources.tag_make_person
+import io.github.vandmollevej.photopack.resources.tag_new_holiday
+import io.github.vandmollevej.photopack.resources.tag_new_event
+import io.github.vandmollevej.photopack.resources.tag_new_person
+import io.github.vandmollevej.photopack.resources.tag_new
 import io.github.vandmollevej.photopack.resources.tag_category_events
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
@@ -44,11 +53,13 @@ import io.github.vandmollevej.photopack.resources.settings_converted_local
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.RecycleRules
 import io.github.vandmollevej.photopack.net.recycleRules
 import io.github.vandmollevej.photopack.net.saveRecycleRules
 import io.github.vandmollevej.photopack.resources.menu_recycle_bin
+import io.github.vandmollevej.photopack.resources.places_new
 import io.github.vandmollevej.photopack.resources.places_save
 import io.github.vandmollevej.photopack.resources.recycle_rules_note
 import io.github.vandmollevej.photopack.resources.recycle_rules_older
@@ -61,8 +72,10 @@ import io.github.vandmollevej.photopack.resources.recycle_rules_not_saved
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import io.github.vandmollevej.photopack.resources.face_heading
@@ -420,6 +433,15 @@ private fun PageRow(title: StringResource, open: () -> Unit) {
     }
 }
 
+/** What stands on the button that makes a tag of a category, and on its box. */
+private fun makeWords(category: String): Pair<StringResource, StringResource> = when (category) {
+    PlaceCategory -> Res.string.tag_make_place to Res.string.places_new
+    "beach_access" -> Res.string.tag_make_holiday to Res.string.tag_new_holiday
+    "celebration" -> Res.string.tag_make_event to Res.string.tag_new_event
+    "person" -> Res.string.tag_make_person to Res.string.tag_new_person
+    else -> Res.string.tag_make to Res.string.tag_new
+}
+
 private class TagQuestion(val text: String, val yes: () -> Unit)
 
 // The main categories of a tag, each by the name of its icon, as the server keeps them.
@@ -463,13 +485,13 @@ internal fun CategoryRow(chosen: String, choose: (String) -> Unit) {
 
 /** A pill with a name in it: blue when it is the chosen one. */
 @Composable
-private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, small: Boolean = false, onClick: () -> Unit) {
+private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, small: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
         modifier.height(if (small) NameHeight else PillHeight).clip(CircleShape)
             .background(if (on) PhotoPackColors.RoyalBlue else PhotoPackColors.Cream)
             .border(1.dp, if (on) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
             .semantics { selected = on }
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onHold)
             .padding(horizontal = if (small) 12.dp else TextInset),
         contentAlignment = Alignment.Center,
     ) {
@@ -485,8 +507,9 @@ private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, s
 
 /**
  * Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
- * and filter the tags. A touch marks a tag; the blue button in the bottom bar renames the one marked or merges several.
- * With the log and undo.
+ * and filter the tags. A touch marks a tag; the blue button in the bottom bar renames the one marked or merges several. A
+ * place has a location of its own: a touch opens it, and holding it marks it. The light brown button makes a tag of the
+ * chosen category. The log with undo stands fast at the bottom, also when the keyboard is up.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -500,6 +523,9 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
     var version by remember { mutableStateOf(0) }
     var changing by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf<TagQuestion?>(null) }
+    var making by remember { mutableStateOf(false) }
+    // The place that is open, or a new one that has no tag yet.
+    var placing by remember { mutableStateOf<PlaceTag?>(null) }
     fun run(act: suspend () -> String?) {
         changing = false
         question = null
@@ -526,17 +552,32 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
             delay(2000)
         }
     }
+    placing?.let { open ->
+        PlaceTagBox(
+            services,
+            open,
+            onDone = {
+                placing = null
+                version++
+            },
+            onClose = { placing = null },
+        )
+        return
+    }
     val now = state
     val busy = now?.runs?.any { it.working } == true
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().veiled(changing || question != null)) {
-            ScreenFrame(Res.string.settings_section_tags, onBack) {
+        Box(Modifier.fillMaxSize().veiled(changing || making || question != null)) {
+            ScreenFrame(Res.string.settings_section_tags, onBack, underKeyboard = true) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                val room = maxHeight
                 Column(Modifier.fillMaxSize()) {
                     Column(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CategoryRow(filter) { filter = it }
+                        MakeButton(makeWords(filter).first) { if (filter == PlaceCategory) placing = PlaceTag(null) else making = true }
                         failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
                         problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
                         if (now != null) {
@@ -551,11 +592,12 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
                                 ) {
                                     now.tags.filter { filter.isEmpty() || it.category == filter }.forEach { tag ->
                                         val on = tag.name in marked
-                                        NamePill(tag.name, on, small = true) { marked = if (on) marked - tag.name else marked + tag.name }
+                                        val mark = { marked = if (on) marked - tag.name else marked + tag.name }
+                                        val opens = tag.category == PlaceCategory && marked.isEmpty()
+                                        NamePill(tag.name, on, small = true, onHold = if (opens) mark else null) { if (opens) placing = PlaceTag(tag) else mark() }
                                     }
                                 }
                             }
-                            TagLog(services, now, !busy, ::confirm)
                         }
                     }
                     // The bar is there only while something is marked.
@@ -569,12 +611,30 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
                             )
                         }
                     }
+                    if (now != null) TagLog(services, now, !busy, ::confirm, Modifier.heightIn(max = room * 0.55f))
+                }
                 }
             }
         }
         if (changing && now != null) {
             val tags = now.tags.filter { it.name in marked }.sortedBy { marked.indexOf(it.name) }
             ChangeTags(services, tags, onDismiss = { changing = false }, run = ::run, confirm = ::confirm)
+        }
+        if (making) {
+            NewTagBox(
+                services,
+                filter,
+                title = makeWords(filter).second,
+                onPlace = { name ->
+                    making = false
+                    placing = PlaceTag(null, name)
+                },
+                onDone = {
+                    making = false
+                    version++
+                },
+                onClose = { making = false },
+            )
         }
         question?.let { asked ->
             BoxOverlay(
@@ -642,7 +702,7 @@ private fun ChangeTags(
                 modifier = Modifier.fillMaxWidth(),
             )
             // A name that no file has as a tag cannot be taken out of any file.
-            if (tags.any { it.count > 0 }) {
+            if (tags.any { it.count > 0 || it.made }) {
                 Text(
                     stringResource(Res.string.action_delete),
                     color = PhotoPackColors.Brown,
@@ -661,12 +721,17 @@ private fun ChangeTags(
 
 /** What has been done to the tags, newest first, each with Undo while it can be taken back. */
 @Composable
-private fun TagLog(services: AppServices, now: TagAdmin, idle: Boolean, confirm: (String, suspend () -> String?) -> Unit) {
+private fun TagLog(services: AppServices, now: TagAdmin, idle: Boolean, confirm: (String, suspend () -> String?) -> Unit, modifier: Modifier) {
     val may = now.writable && idle
     if (now.runs.isNotEmpty()) {
-        FoldRow(Res.string.tag_admin_log, filled = true) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                now.runs.forEach { run -> TagRunEntry(services, run, may, confirm) }
+        Column(modifier.fillMaxWidth()) {
+            HorizontalDivider(color = PhotoPackColors.Edge)
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
+                FoldRow(Res.string.tag_admin_log, filled = true) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        now.runs.forEach { run -> TagRunEntry(services, run, may, confirm) }
+                    }
+                }
             }
         }
     }
