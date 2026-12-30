@@ -224,13 +224,12 @@ internal enum class ItemFilter(val title: StringResource) {
     }
 }
 
-/** What the sorting box sets: the order, what is shown, and how (the View Options). */
+/** What the sorting box sets: the order, what is shown, and how. */
 internal data class LibraryView(
     val byAdded: Boolean = false,
     /** The oldest first, instead of the newest. */
     val oldestFirst: Boolean = false,
     val filter: ItemFilter = ItemFilter.All,
-    val columns: Int = 3,
     val mode: ViewMode = ViewMode.Filled,
     val screenshots: Boolean = true,
     /** With [ItemFilter.SharedToAlbum]: a group or "group/folder"; "" is every shared album. */
@@ -259,8 +258,7 @@ private fun LibraryView.ordered(added: Boolean) = copy(byAdded = added, oldestFi
 internal enum class SortPart { All, Order, Filter }
 
 /**
- * The box of the sorting icon, after the one of the iPhone's own Library: Added or Captured, the filter, the media types and
- * the view options. On the search page it also has what to search among, when [onKind] is given.
+ * The box of the sorting icon, after the one of the iPhone's own Library: Added or Captured, the filter and the media types. On the search page it also has what to search among, when [onKind] is given.
  */
 @Composable
 internal fun SortMenu(
@@ -282,13 +280,10 @@ internal fun SortMenu(
     /** How the folders of an open album are ordered, at the bottom of its box; null where there is nothing to order. */
     order: AlbumOrder? = null,
     onOrder: (AlbumSort) -> Unit = {},
-    /** False on the page of a person, whose box has no View Options (the owner, 2026-12-30). */
-    viewOptions: Boolean = true,
     /** The line with the days that the photos are of, in the box of a place. */
     dates: (@Composable () -> Unit)? = null,
 ) {
     var media by remember { mutableStateOf(view.filter.isMedia) }
-    var options by remember { mutableStateOf(false) }
     var shared by remember { mutableStateOf(view.filter == ItemFilter.SharedToAlbum) }
     fun show(filter: ItemFilter) {
         onView(view.copy(filter = filter))
@@ -362,6 +357,11 @@ internal fun SortMenu(
                 MenuRow(stringResource(Res.string.items_media), filter = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
                 if (media) {
                     ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), filter = view.filter == it) { show(it) } }
+                    // Whether the screenshots stand among the other photos (the owner, 2026-12-30).
+                    MenuHeading(stringResource(Res.string.view_show))
+                    MenuRow(stringResource(Res.string.items_screenshots), filter = view.screenshots, icon = SearchSymbols.Screenshot) {
+                        onView(view.copy(screenshots = !view.screenshots))
+                    }
                 }
                 persons?.invoke()
             }
@@ -370,26 +370,6 @@ internal fun SortMenu(
                 Column(Modifier.fillMaxWidth()) {
                     ArrowRow(stringResource(Res.string.sort_date), order.ascending.takeIf { order.by == AlbumSort.Date }) { onOrder(AlbumSort.Date) }
                     ArrowRow(stringResource(Res.string.sort_name), order.ascending.takeIf { order.by == AlbumSort.Name }) { onOrder(AlbumSort.Name) }
-                }
-            }
-            if (part != SortPart.Filter && viewOptions) {
-                BoxDivider()
-                MenuRow(stringResource(Res.string.items_view_options), more = true, open = options) { options = !options }
-                if (options) {
-                    MenuRow(stringResource(Res.string.view_zoom_in), icon = SearchSymbols.ZoomIn) {
-                        onView(view.copy(columns = (view.columns - 2).coerceAtLeast(1)))
-                    }
-                    MenuRow(stringResource(Res.string.view_zoom_out), icon = SearchSymbols.ZoomOut) {
-                        onView(view.copy(columns = (view.columns + 2).coerceAtMost(7)))
-                    }
-                    MenuRow(stringResource(Res.string.view_aspect_grid), filter = view.mode == ViewMode.ActualSize, icon = SearchSymbols.AspectRatio) {
-                        onView(view.copy(mode = if (view.mode == ViewMode.ActualSize) ViewMode.Filled else ViewMode.ActualSize))
-                    }
-                    BoxDivider()
-                    MenuHeading(stringResource(Res.string.view_show))
-                    MenuRow(stringResource(Res.string.items_screenshots), filter = view.screenshots, icon = SearchSymbols.Screenshot) {
-                        onView(view.copy(screenshots = !view.screenshots))
-                    }
                 }
             }
         }

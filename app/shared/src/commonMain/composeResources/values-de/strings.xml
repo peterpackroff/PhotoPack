@@ -127,6 +127,7 @@
     <string name="settings_off">Aus</string>
     <string name="settings_used">Belegt: %1$d MB</string>
     <string name="settings_clear">Cache leeren</string>
+    <string name="settings_cache_photos">(~%1$s Fotos)</string>
     <string name="setup_title_upload">Von diesem Telefon hochladen</string>
     <string name="setup_title_screenshots">Bildschirmfotos und mobile Daten</string>
     <string name="setup_title_files">Videos, Live Photos und Dateinamen</string>
@@ -351,9 +352,6 @@
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Hinzugefügt</string>
     <string name="sort_captured">Aufgenommen</string>
-    <string name="view_zoom_in">Vergrößern</string>
-    <string name="view_zoom_out">Verkleinern</string>
-    <string name="view_aspect_grid">Seitenverhältnis-Raster</string>
     <string name="view_show">Anzeigen:</string>
     <string name="action_copy">Kopieren</string>
     <string name="action_duplicate">Duplizieren</string>
@@ -375,7 +373,6 @@
     <string name="items_shared">Mit dir geteilt</string>
     <string name="items_shared_by_me">Von mir geteilt</string>
     <string name="items_media">Medienarten</string>
-    <string name="items_view_options">Darstellung</string>
     <string name="items_photos">Fotos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videos</string>
@@ -491,7 +488,7 @@
     <string name="people_group_delete">Gruppe löschen</string>
     <string name="people_group_delete_ask">Die Gruppe “%1$s” löschen? Personen und Fotos bleiben.</string>
     <string name="people_group_remove">Aus der Gruppe entfernen</string>
-    <string name="recycle_rules_note">Fotos, die du in PhotoPack löschst, kommen in den Papierkorb. Wähle, wie er geleert wird. Fotos, die durch diese Regeln entfernt werden, werden endgültig gelöscht.</string>
+    <string name="recycle_rules_note">Fotos, die du in PhotoPack löschst, kommen in deinen eigenen Papierkorb. Wähle, wie er geleert wird. Fotos, die durch diese Regeln entfernt werden, werden endgültig gelöscht.</string>
     <string name="recycle_rules_older">Löschen, wenn älter als</string>
     <string name="recycle_rules_size">Die ältesten löschen, wenn sie mehr belegen als</string>
     <string name="recycle_rules_count">Die ältesten löschen, wenn es mehr sind als</string>
@@ -628,7 +625,8 @@
     <string name="view_intro_settings">Neben deinem persönlichen Ordner kannst du Zugriff auf geteilte Gruppenordner und andere Inhalte haben, zu denen du eingeladen bist. Wähle, was du in der App sehen möchtest.\nBeachte, dass du Orte, Personen und Gesichter nur entsprechend der gewählten Ansicht siehst.</string>
     <string name="view_notify">Benachrichtige mich, wenn neue Inhalte mit mir geteilt werden</string>
     <string name="folder_name_own">Nur du siehst diesen Namen.</string>
-    <string name="storage_title">Speicherplatz</string>
+    <string name="settings_section_storage">Speicher</string>
+    <string name="storage_title">Speicherlimit</string>
     <string name="storage_allowed">Ihr Administrator hat Ihnen %1$s zugeteilt, davon sind %2$s belegt</string>
     <string name="storage_warn">Warnen, wenn mein Speicherplatz fast voll ist</string>
     <string name="storage_used">Sie haben %1$s von %2$s belegt.</string>

@@ -127,6 +127,7 @@
     <string name="settings_off">Off</string>
     <string name="settings_used">Used now: %1$d MB</string>
     <string name="settings_clear">Clear cache</string>
+    <string name="settings_cache_photos">(~%1$s photos)</string>
     <string name="setup_title_upload">Upload from this phone</string>
     <string name="setup_title_screenshots">Screenshots and mobile data</string>
     <string name="setup_title_files">Videos, Live Photos and file names</string>
@@ -208,7 +209,7 @@
     <string name="sync_days">%1$d days</string>
     <string name="sync_delete_from_server">Images deleted from within the PhotoPack app will also be deleted from the server</string>
     <string name="delete_do_not_warn">Do not warn me again</string>
-    <string name="sync_clear_uploaded">Clear photos uploaded from phone</string>
+    <string name="sync_clear_uploaded">Clear uploaded photos from the phone</string>
     <string name="sync_videos">Also upload videos</string>
     <string name="sync_videos_wifi">Upload videos only on Wi-Fi</string>
     <string name="sync_rename_uploaded">Rename images already uploaded</string>
@@ -358,9 +359,6 @@
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Added</string>
     <string name="sort_captured">Captured</string>
-    <string name="view_zoom_in">Zoom In</string>
-    <string name="view_zoom_out">Zoom Out</string>
-    <string name="view_aspect_grid">Aspect Ratio Grid</string>
     <string name="view_show">Show:</string>
     <string name="action_copy">Copy</string>
     <string name="action_duplicate">Duplicate</string>
@@ -382,7 +380,6 @@
     <string name="items_shared">Shared with You</string>
     <string name="items_shared_by_me">Shared by Me</string>
     <string name="items_media">Media Types</string>
-    <string name="items_view_options">View Options</string>
     <string name="items_photos">Photos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videos</string>
@@ -498,7 +495,7 @@
     <string name="people_group_delete">Delete group</string>
     <string name="people_group_delete_ask">Delete the group “%1$s”? The people and photos stay.</string>
     <string name="people_group_remove">Remove from group</string>
-    <string name="recycle_rules_note">Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.</string>
+    <string name="recycle_rules_note">Photos you delete in PhotoPack go to your own recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.</string>
     <string name="recycle_rules_older">Delete when older than</string>
     <string name="recycle_rules_size">Delete the oldest when they take up more than</string>
     <string name="recycle_rules_count">Delete the oldest when there are more than</string>
@@ -628,7 +625,8 @@
     <string name="view_intro_settings">Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.</string>
     <string name="view_notify">Tell me when new content is shared with me</string>
     <string name="folder_name_own">Only you see this name.</string>
-    <string name="storage_title">Storage</string>
+    <string name="settings_section_storage">Storage</string>
+    <string name="storage_title">Storage limit</string>
     <string name="storage_allowed">Your admin has allowed %1$s of which %2$s is used</string>
     <string name="storage_warn">Warn me when my storage is almost full</string>
     <string name="storage_used">You have used %1$s of %2$s.</string>

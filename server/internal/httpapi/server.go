@@ -56,6 +56,7 @@ type Deps struct {
 	Notifications *Notifications   // may be nil: nobody is then told of new photos
 	Mailbox       Mailbox          // may be nil: the mail address of a user is then not filled in
 	Accounts      Accounts         // may be nil: the windows then list only those who have used PhotoPack
+	OwnShare      string           // PhotoPack's own shared folder, "" when there is none
 	Quotas        Quotas           // may be nil: nobody then has a limit
 }
 

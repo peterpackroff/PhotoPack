@@ -124,6 +124,8 @@ internal fun AlbumGrid(
     onOpenShared: (TeamAlbum) -> Unit = {},
     /** What the albums are ordered by; a new order starts at the top. */
     order: Any? = null,
+    /** The recycle bin of the user, which always stands last. */
+    last: (@Composable () -> Unit)? = null,
 ) {
     val state = remember(order) { LazyGridState() }
     Box(modifier) {
@@ -149,6 +151,7 @@ internal fun AlbumGrid(
             items(albums, key = { it.key }) { album ->
                 AlbumTile(album, thumbnails, Modifier.clickable(role = Role.Button) { onOpen(album) }, label(album))
             }
+            if (last != null) item(key = "recycle-bin") { last() }
         }
         ScrollBar(state, Modifier.align(Alignment.TopEnd).matchParentSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding()))
     }

@@ -53,7 +53,42 @@ func TestOwnShare(t *testing.T) {
 	if err := p.Trash(context.Background(), access.User{Name: "anna"}, []string{dir + "/a.jpg"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(share + "/#recycle/anna/" + PersonalName + "/a.jpg"); err != nil {
+	if _, err := os.Stat(share + "/anna/#recycle/" + PersonalName + "/a.jpg"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestMoveBins(t *testing.T) {
+	share := filepath.ToSlash(t.TempDir())
+	p := &FileStation{opt: FileStationOptions{OwnShare: share}}
+	put := func(name, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(share+name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(share+name, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(name, text string) {
+		t.Helper()
+		if got, err := os.ReadFile(share + name); err != nil || string(got) != text {
+			t.Fatalf("%s: %q %v", name, got, err)
+		}
+	}
+	put("/anna/Mine/x.jpg", "x")
+	put("/#recycle/anna/Mine/a.jpg", "old")
+	put("/#recycle/gone/b.jpg", "b") // the user has no folder any more
+	p.MoveBins()
+	want("/anna/#recycle/Mine/a.jpg", "old")
+	want("/#recycle/gone/b.jpg", "b")
+
+	// What is there already is never written over.
+	put("/#recycle/anna/Mine/a.jpg", "other")
+	put("/#recycle/anna/Mine/c.jpg", "c")
+	p.MoveBins()
+	want("/anna/#recycle/Mine/a.jpg", "old")
+	want("/anna/#recycle/Mine/c.jpg", "c")
+	want("/#recycle/anna/Mine/a.jpg", "other")
+	want("/anna/Mine/x.jpg", "x")
 }
