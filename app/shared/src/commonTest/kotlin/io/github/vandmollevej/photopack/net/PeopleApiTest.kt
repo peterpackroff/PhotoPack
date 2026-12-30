@@ -238,7 +238,7 @@ class PeopleApiTest {
         assertEquals("""{"into":"p2"}""", bodies[0])
         assertEquals("""{"person_id":"p3"}""", bodies[1])
         for (index in 2..4) assertEquals("""{"faces":["f1","f2"]}""", bodies[index])
-        // Older callers omit the list; the server chooses its last displayed sample.
+        // Without faces no body is sent; the server chooses its last displayed sample.
         assertIs<PeopleResult.Ok<Unit>>(api.skipGroup("g1"))
         assertIs<PeopleResult.Ok<Unit>>(api.ignorePerson("g1"))
         assertIs<PeopleResult.Ok<Unit>>(api.notAPerson("g1"))
