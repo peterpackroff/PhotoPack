@@ -128,7 +128,7 @@ data class ViewerActions(
     val onTakeBack: (Photo) -> Unit,
     val placeOf: (Photo) -> String?,
     /** A tap on the place above the picture. */
-    val onPlace: (String) -> Unit,
+    val onPlace: (Photo, String) -> Unit,
     val onAlbum: (Photo) -> Unit,
     val onLocation: (Photo) -> Unit,
     val onTags: (Photo) -> Unit,
@@ -239,7 +239,7 @@ fun PhotoViewer(photos: List<Photo>, start: Photo, services: AppServices, action
                 photo = shown,
                 current = page == pager.settledPage,
                 place = actions.placeOf(shown),
-                onPlace = actions.onPlace,
+                onPlace = { actions.onPlace(shown, it) },
                 services = services,
                 cache = cache,
                 onZoomed = { zoomed = it },
@@ -394,7 +394,7 @@ private fun thumbWidth(shape: Float?, selected: Boolean): Dp {
 }
 
 @Composable
-private fun StripThumb(photo: Photo, selected: Boolean, cropped: Boolean, services: AppServices, onClick: () -> Unit) {
+internal fun StripThumb(photo: Photo, selected: Boolean, cropped: Boolean, services: AppServices, onClick: () -> Unit) {
     val picture by rememberThumbnail(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }
     Box(
         Modifier
@@ -541,6 +541,7 @@ private fun Page(
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (!place.isNullOrBlank()) {
+                val words = placeWords(photo, place, current, services)
                 Row(
                     Modifier.clickable { onPlace(place) }.padding(horizontal = EdgePadding, vertical = EdgePadding / 4),
                     verticalAlignment = Alignment.CenterVertically,
@@ -548,7 +549,7 @@ private fun Page(
                 ) {
                     Icon(Symbols.LocationOn, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(SmallIconSize))
                     Text(
-                        place,
+                        words,
                         color = PhotoPackColors.Brown,
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,

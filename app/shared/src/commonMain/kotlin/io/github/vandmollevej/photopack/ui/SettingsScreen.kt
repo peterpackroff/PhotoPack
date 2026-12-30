@@ -1,5 +1,19 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.view_near_strip
+import io.github.vandmollevej.photopack.resources.view_near_below
+import io.github.vandmollevej.photopack.resources.view_near
+import io.github.vandmollevej.photopack.resources.view_map_houses
+import io.github.vandmollevej.photopack.resources.view_map_streets
+import io.github.vandmollevej.photopack.resources.view_map_simple
+import io.github.vandmollevej.photopack.resources.view_map
+import io.github.vandmollevej.photopack.resources.view_place_full
+import io.github.vandmollevej.photopack.resources.view_place_street
+import io.github.vandmollevej.photopack.resources.view_place_town
+import io.github.vandmollevej.photopack.resources.view_place
+import io.github.vandmollevej.photopack.sync.PlaceShown
+import io.github.vandmollevej.photopack.sync.MapStyle
+import io.github.vandmollevej.photopack.net.PlacePosition
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import io.github.vandmollevej.photopack.net.Storage
@@ -185,6 +199,9 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
             ) {
                 ViewChoice(services, Res.string.view_intro_settings, renames = true)
                 StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
+                PlaceChoice(chosen.placeShown) { sync.choose(chosen.copy(placeShown = it)) }
+                MapChoice(services, chosen.mapStyle) { sync.choose(chosen.copy(mapStyle = it)) }
+                NearChoice(services, chosen.mapStrip) { sync.choose(chosen.copy(mapStrip = it)) }
             }
         }
         return
@@ -323,6 +340,123 @@ private fun StripSample(name: StringResource, chosen: Boolean, widths: List<Int>
                 }
             }
         }
+    }
+}
+
+/** What stands above an opened photo about its place, each with an example. */
+@Composable
+private fun PlaceChoice(chosen: PlaceShown, choose: (PlaceShown) -> Unit) {
+    Column {
+        FieldLabel(Res.string.view_place)
+        listOf(
+            Triple(PlaceShown.Town, Res.string.view_place_town, "Gråsten"),
+            Triple(PlaceShown.Street, Res.string.view_place_street, "Torvet, Gråsten"),
+            Triple(PlaceShown.Full, Res.string.view_place_full, "Torvet 1, 6300 Gråsten, Denmark"),
+        ).forEach { (shown, name, example) ->
+            TickChoice(shown == chosen, { choose(shown) }) {
+                Column {
+                    Text(stringResource(name), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+                    Text(example, color = PhotoPackColors.Brown)
+                }
+            }
+        }
+    }
+}
+
+/** The place that the samples of the map show. */
+private val SamplePlace = PlacePosition(54.9205, 9.5935)
+
+/** The three ways to draw the map, each as a small map: a tap chooses, and the chosen one has the brown ring. */
+@Composable
+private fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(Res.string.view_map)
+        listOf(
+            MapStyle.Simple to Res.string.view_map_simple,
+            MapStyle.Streets to Res.string.view_map_streets,
+            MapStyle.Houses to Res.string.view_map_houses,
+        ).forEach { (style, name) ->
+            Sample(name, style == chosen, { choose(style) }) {
+                SampleMap(services, Modifier.fillMaxWidth().height(120.dp).border(1.dp, PhotoPackColors.Edge), style, 16.0)
+            }
+        }
+    }
+}
+
+/** Where the photos near an opened one lie on its map: in squares below it, or in a strip at the bottom. */
+@Composable
+private fun NearChoice(services: AppServices, strip: Boolean, choose: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(Res.string.view_near)
+        Row {
+            Sample(Res.string.view_near_below, !strip, { choose(false) }) {
+                Column(Modifier.size(130.dp, 180.dp).border(1.dp, PhotoPackColors.Edge)) {
+                    SampleMap(services, Modifier.fillMaxWidth().height(90.dp), LocalMapStyle.current, 15.0)
+                    Column(Modifier.padding(4.dp).clipToBounds(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(2) { line ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                repeat(3) { at ->
+                                    val first = line == 0 && at == 2
+                                    Box(
+                                        Modifier.size(39.dp).background(PhotoPackColors.Edge)
+                                            .then(if (first) Modifier.border(2.dp, PhotoPackColors.RoyalBlue) else Modifier),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Sample(Res.string.view_near_strip, strip, { choose(true) }) {
+                Column(Modifier.size(130.dp, 180.dp).border(1.dp, PhotoPackColors.Edge)) {
+                    SampleMap(services, Modifier.fillMaxWidth().height(136.dp), LocalMapStyle.current, 15.0)
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(5) { at ->
+                            if (at == 2) {
+                                Box(Modifier.size(24.dp, 32.dp).background(PhotoPackColors.Edge).border(2.dp, PhotoPackColors.RoyalBlue))
+                            } else {
+                                Box(Modifier.size(20.dp, 26.dp).background(PhotoPackColors.Edge))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SampleMap(services: AppServices, modifier: Modifier, style: MapStyle, zoom: Double) = StreetMap(
+    loadTile = services.api::tile,
+    view = StreetView(SamplePlace, zoom),
+    onView = {},
+    radius = MIN_RADIUS,
+    onRadius = {},
+    modifier = modifier,
+    circle = false,
+    pin = if (zoom < 16) null else MapPin(SamplePlace, {}, {}, {}),
+    style = style,
+    still = true,
+)
+
+/** A sample with its name over it, in a brown ring when it is the chosen one. */
+@Composable
+private fun Sample(name: StringResource, chosen: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(TextInset)
+    Column(
+        Modifier.clip(shape)
+            .border(1.dp, if (chosen) PhotoPackColors.Brown else Color.Transparent, shape)
+            .semantics { selected = chosen }
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(name), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = 12.dp))
+        content()
     }
 }
 
