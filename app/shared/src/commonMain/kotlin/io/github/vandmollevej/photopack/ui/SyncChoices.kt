@@ -394,16 +394,7 @@ internal fun RemoveChoice(library: PhotoLibrary, settings: SyncSettings, choose:
     if (settings.remove) {
         AllOrNew(Res.string.sync_remove_scope, settings.removeOnlyNew) { choose(settings.copy(removeOnlyNew = it)) }
     }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = PillHeight)
-            .toggleable(value = settings.useLimits, role = Role.Checkbox) { choose(settings.copy(useLimits = it)) }
-            .padding(horizontal = TextInset),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TickBox(settings.useLimits)
-        Text(stringResource(Res.string.sync_remove_limits), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
-    }
+    CheckRow(Res.string.sync_remove_limits, settings.useLimits) { choose(settings.copy(useLimits = it)) }
     // The permission is given in the Settings of the phone, so it is read again while this is open.
     var granted by remember { mutableStateOf(library.mayDeleteWithoutAsking()) }
     LaunchedEffect(library) {
@@ -547,7 +538,8 @@ internal fun ClearUploaded(sync: SyncController) {
     val scope = rememberCoroutineScope()
     // Asked here only when the phone itself will not ask.
     var asking by remember { mutableStateOf(emptyList<String>()) }
-    QuietPill(
+    IconRowButton(
+        SearchSymbols.Delete,
         Res.string.sync_clear_uploaded,
         onClick = {
             scope.launch {
@@ -560,7 +552,6 @@ internal fun ClearUploaded(sync: SyncController) {
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth(),
     )
     if (asking.isEmpty()) return
     Popup(onDismissRequest = { asking = emptyList() }, properties = PopupProperties(focusable = true)) {

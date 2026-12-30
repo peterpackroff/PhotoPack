@@ -47,7 +47,7 @@ func TestTheDataInsideTheProgramKnowsTheWorld(t *testing.T) {
 	}
 }
 
-func TestTheCityIsTheBigCityAround(t *testing.T) {
+func TestTheCityIsTheOneThePhotoWasTakenIn(t *testing.T) {
 	l, err := Default()
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,9 @@ func TestTheCityIsTheBigCityAround(t *testing.T) {
 		city     string
 	}{
 		{"Paris", 48.8566, 2.3522, "Paris"},
-		{"a suburb of Paris", 48.9, 2.45, "Paris"},
+		{"Gråsten, a small town 13 km from Sønderborg", 54.9205, 9.5935, "Gråsten"},
+		{"Rinkenæs, a village beside Gråsten", 54.8943, 9.5606, "Rinkenæs"},
+		{"Sønderborg", 54.9093, 9.8074, "Sønderborg"},
 		{"Berlin", 52.5200, 13.4050, "Berlin"},
 		{"Copenhagen", 55.6761, 12.5683, "Copenhagen"},
 		{"Aarhus, which GeoNames spells in Danish", 56.1629, 10.2039, "Århus"},
@@ -81,7 +83,7 @@ func TestTheDataIsComplete(t *testing.T) {
 	if n := len(l.Countries()); n < 230 {
 		t.Errorf("only %d countries", n)
 	}
-	if n := len(l.cities); n < 50000 {
+	if n := len(l.cities); n < 120000 {
 		t.Errorf("only %d cities", n)
 	}
 	for code, name := range map[string]string{"DK": "Denmark", "FR": "France", "NO": "Norway"} {
