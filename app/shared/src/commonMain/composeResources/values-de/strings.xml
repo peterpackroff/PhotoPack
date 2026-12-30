@@ -654,4 +654,13 @@
     <string name="security_last_trusted">Mindestens ein Gerät muss vertraut sein.</string>
     <string name="untrusted_device">Dieses Gerät ist nicht vertraut, daher werden deine Fotos hier nicht angezeigt.</string>
     <string name="untrusted_how">Öffne PhotoPack auf einem vertrauten Gerät und wähle Einstellungen und Sicherheit. Setze bei diesem Gerät das Häkchen „Vertraut“.</string>
+    <string name="places_radius">Radius</string>
+    <string name="tag_make">+ Neuen Tag erstellen</string>
+    <string name="tag_make_place">+ Neuen Ort erstellen</string>
+    <string name="tag_make_holiday">+ Neuen Urlaub erstellen</string>
+    <string name="tag_make_event">+ Neues Ereignis erstellen</string>
+    <string name="tag_make_person">+ Neue Person erstellen</string>
+    <string name="tag_new_holiday">Neuer Urlaub</string>
+    <string name="tag_new_event">Neues Ereignis</string>
+    <string name="tag_new_person">Neue Person</string>
 </resources>

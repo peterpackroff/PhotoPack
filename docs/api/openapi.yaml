@@ -318,12 +318,21 @@ paths:
       tags: [photos]
       summary: List the tags in the files of the photos the user may see
       responses:
-        "200": { description: "items: [{name, count, icon?}]" }
+        "200": { description: "items: [{name, count, icon?, category?, created}]; also the tags made with /admin/tags/new that no photo has yet" }
     post:
       tags: [photos]
-      summary: Write tags into the files of photos (XMP, and IPTC keywords in a JPEG that has them). Body {photo_ids, tags}
+      summary: Write tags into the files of photos (XMP, and IPTC keywords in a JPEG that has them). A photo without a location gets that of the tag when the tag is a place with one. Body {photo_ids, tags}
       responses:
         "200": { description: "{tagged, failed: [{photo_id, error}]}" }
+  /admin/tags/new:
+    post:
+      tags: [photos]
+      summary: 'Make a tag that no photo has yet, for those who may manage tags. Body {name, category?, place?: {latitude, longitude, radius, address?}}; place is only for the category location_on. /admin/tags/change takes the same place'
+      responses:
+        "204": { description: Saved }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409": { description: There is already a tag with that name }
   /tags/remove:
     post:
       tags: [photos]

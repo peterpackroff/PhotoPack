@@ -654,4 +654,13 @@
     <string name="security_last_trusted">At least one device must be trusted.</string>
     <string name="untrusted_device">This device is not trusted, so your photos are not shown here.</string>
     <string name="untrusted_how">Open PhotoPack on a trusted device, and choose Settings and Security. Tick “Trusted” next to this device.</string>
+    <string name="places_radius">Radius</string>
+    <string name="tag_make">+ Create new tag</string>
+    <string name="tag_make_place">+ Create new place</string>
+    <string name="tag_make_holiday">+ Create new holiday</string>
+    <string name="tag_make_event">+ Create new event</string>
+    <string name="tag_make_person">+ Create new person</string>
+    <string name="tag_new_holiday">New holiday</string>
+    <string name="tag_new_event">New event</string>
+    <string name="tag_new_person">New person</string>
 </resources>

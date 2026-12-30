@@ -237,8 +237,6 @@ internal fun PhotoPlaceBox(
                     loadTile = api::tile,
                     view = view,
                     onView = { view = it },
-                    radius = MIN_RADIUS,
-                    onRadius = {},
                     modifier = Modifier.fillMaxSize(),
                     circle = false,
                     pin = MapPin(

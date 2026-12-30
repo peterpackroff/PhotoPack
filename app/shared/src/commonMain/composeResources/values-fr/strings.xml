@@ -654,4 +654,13 @@
     <string name="security_last_trusted">Au moins un appareil doit être de confiance.</string>
     <string name="untrusted_device">Cet appareil n’est pas de confiance, vos photos ne sont donc pas affichées ici.</string>
     <string name="untrusted_how">Ouvrez PhotoPack sur un appareil de confiance, puis choisissez Réglages et Sécurité. Cochez « De confiance » à côté de cet appareil.</string>
+    <string name="places_radius">Rayon</string>
+    <string name="tag_make">+ Créer un tag</string>
+    <string name="tag_make_place">+ Créer un lieu</string>
+    <string name="tag_make_holiday">+ Créer des vacances</string>
+    <string name="tag_make_event">+ Créer un événement</string>
+    <string name="tag_make_person">+ Créer une personne</string>
+    <string name="tag_new_holiday">Nouvelles vacances</string>
+    <string name="tag_new_event">Nouvel événement</string>
+    <string name="tag_new_person">Nouvelle personne</string>
 </resources>
