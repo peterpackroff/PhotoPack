@@ -667,7 +667,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                 if (albumsState.loading) {
                                     SkeletonGrid(2, name = true, gap = 16.dp, padding = PaddingValues(start = EdgePadding, top = barHeight, end = EdgePadding))
                                 } else {
-                                    NoAlbums(albumsState, albums::refresh, Modifier.padding(top = barHeight).padding(EdgePadding))
+                                    Column(Modifier.padding(top = barHeight).padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                        NoAlbums(albumsState, albums::refresh)
+                                        // The recycle bin is there also without an album, as wide as one.
+                                        if (albumsState.listFailure == null) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                                RecycleTile(services, route, Modifier.weight(1f).clickable(role = Role.Button) { route = Route.RecycleBin })
+                                                Box(Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
                                 }
                             } else {
                                 AlbumGrid(
