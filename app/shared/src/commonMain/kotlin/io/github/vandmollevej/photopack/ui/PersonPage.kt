@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.clickable
+import io.github.vandmollevej.photopack.domain.Photo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.rememberUpdatedState
@@ -182,13 +183,28 @@ internal fun PersonPage(
     val buttonsBelow = LocalPageButtons.current
     val under = rememberHazeState()
     val room = buttonsBelow?.height ?: 0.dp
+    val selection = buttonsBelow?.selection ?: Selection()
+    val mark: (Selection) -> Unit = { buttonsBelow?.mark?.invoke(it, photoState.photos) }
+    // Nothing stays marked when the page shows something else or is left.
+    val unmark by rememberUpdatedState({ mark(Selection()) })
+    LaunchedEffect(editing, showGroups) { if (editing || showGroups) unmark() }
+    DisposableEffect(person.id) { onDispose { unmark() } }
+    // Read again when the marked photos have been changed.
+    val revision = buttonsBelow?.revision ?: 0
+    val seen = remember(person.id) { revision }
+    LaunchedEffect(revision) {
+        if (revision != seen) {
+            photos.retry()
+            faceList.retry()
+        }
+    }
 
     // A tapped face is shown large, over the blurred page.
     val large = selected.takeIf { editing && !showGroups }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().veiled(large != null)) {
             Box(Modifier.fillMaxSize().hazeSource(under)) {
-            ScreenFrame(title = Res.string.menu_people, name = name, onBack = { if (editing) close() else onBack() }, action = buttons) {
+            ScreenFrame(title = Res.string.menu_people, name = name, onBack = { if (selection.isSelecting) unmark() else if (editing) close() else onBack() }, action = buttons) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = EdgePadding),
@@ -241,7 +257,7 @@ internal fun PersonPage(
                     if (editing) {
                         FacesView(faceState, faces, { selected = it }, faceList, room) { ResetPerson(services, person, onBack) }
                     } else {
-                        PhotosView(services, person, photoState, photos, room)
+                        PhotosView(services, person, photoState, photos, room, selection, mark)
                     }
                 }
             }
@@ -254,7 +270,15 @@ internal fun PersonPage(
 }
 
 /** The left column and the camera as the page of a person shows them; [height] is the room they take at the bottom. */
-internal class PageButtons(val height: Dp, val draw: @Composable BoxScope.(HazeState) -> Unit)
+internal class PageButtons(
+    val height: Dp,
+    /** The marked photos of the page; the plus of the column acts on them. */
+    val selection: Selection,
+    /** Grows when photos have been changed, so that the page reads them again. */
+    val revision: Int,
+    val mark: (Selection, List<Photo>) -> Unit,
+    val draw: @Composable BoxScope.(HazeState) -> Unit,
+)
 
 internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }
 
@@ -343,7 +367,7 @@ private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Un
 internal val RenameWidth = 96.dp
 
 @Composable
-private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController, room: Dp) {
+private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController, room: Dp, selection: Selection, onSelect: (Selection) -> Unit) {
     if (state.problem != null) {
         RetryWhenBack(state.problem, photos::retry)
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -363,8 +387,8 @@ private fun ColumnScope.PhotosView(services: AppServices, person: Person, state:
     PhotoOverview(
         photos = state.photos,
         mode = ViewMode.Squares,
-        selection = Selection(),
-        onSelectionChange = {},
+        selection = selection,
+        onSelectionChange = onSelect,
         thumbnails = services.thumbnails,
         bottomPadding = room,
         modifier = Modifier.weight(1f),

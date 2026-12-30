@@ -222,6 +222,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var tagChange by remember { mutableStateOf<TagChange?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var routeRun by remember { mutableStateOf(0) }
+    // The photos of the person page that is open, so that the plus can act on the marked ones.
+    var pagePhotos by remember { mutableStateOf<List<Photo>>(emptyList()) }
+    var pageSharing by remember { mutableStateOf<Set<String>?>(null) }
     var period by remember { mutableStateOf<Zoom?>(null) }
     var jumpTo by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf(LibraryView()) }
@@ -740,6 +743,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
 
         // The left column; on the page of a person [leave] closes that page before a button does its work.
+        // On that page the plus stands only while photos are marked.
         val column: @Composable (Modifier, HazeState, (() -> Unit)?) -> Unit = { place, under, leave ->
             BoxWithConstraints(
                 place
@@ -748,7 +752,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 contentAlignment = Alignment.BottomStart,
             ) {
                 // All the places, the burger button and the plus. A column taller than the screen is made smaller to fit.
-                val places = 1 + (if (plus != null && leave == null) 1 else 0) +
+                val columnPlus = if (leave == null) plus else if (selection.isSelecting) Res.string.plus to PlusBox.Actions else null
+                val places = 1 + (if (columnPlus != null) 1 else 0) +
                     if (editing) toolRows(footer) + MAX_ALBUMS else footer.items.size
                 val shrunk = ((maxHeight - BottomPadding * 2) / ((CircleSize + 12.dp) * places)).coerceAtMost(1f)
                 val size = CircleSize * shrunk
@@ -760,7 +765,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     verticalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     CompositionLocalProvider(LocalGlass provides under) {
-                    plus.takeIf { leave == null }?.let { (label, box) ->
+                    columnPlus?.let { (label, box) ->
                         CircleButton(
                             Symbols.Add,
                             stringResource(label),
@@ -1143,8 +1148,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             foundList = null
             tappedPlace = null
             searchOpen = false
+            selection = Selection()
         }
-        val pageButtons = PageButtons(footerHeight) { under ->
+        val pageButtons = PageButtons(footerHeight, selection, revision, mark = { next, photos ->
+            selection = next
+            pagePhotos = photos
+        }) { under ->
             column(Modifier.fillMaxSize(), under, leavePage)
             CameraButton(Modifier.align(Alignment.BottomEnd).pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(underButtons).padding(BottomPadding), onClick = openCamera)
         }
@@ -1165,7 +1174,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
 
-        val targets = (state.photos + shown).distinctBy { it.id }.filter { it.id in actionIds }
+        val targets = (state.photos + shown + pagePhotos).distinctBy { it.id }.filter { it.id in actionIds }
         val writable = state.folders.filter { it.rights.upload }
         // Does something with the photos on the server, says how it went and reads the library again.
         fun act(action: suspend (List<String>) -> ApiResult<ActionResult>) {
@@ -1305,6 +1314,50 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
 
+        // The sync's questions cover the photos, but not a screen that is open.
+        val syncSettings by services.sync.settings.collectAsState()
+        if (syncSettings.setupSeen) SyncPrompts(services)
+        val askNotices = rememberAskNotices()
+        LaunchedEffect(syncSettings.setupSeen) {
+            if (syncSettings.setupSeen && services.store.read("notices.asked") == null) {
+                services.store.write("notices.asked", "1")
+                askNotices()
+            }
+        }
+        // Told again at every start, also for a setup from before the server kept it.
+        LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
+
+        // Last, so that it covers everything, the footer included.
+        Box(Modifier.fillMaxSize().veiled(menuState.isOpen || (route != null && (plusBox != null || download != null)))) {
+            CompositionLocalProvider(LocalPageButtons provides pageButtons) {
+                // A new run starts the screen afresh, also when the menu opens the one that is shown.
+                key(routeRun) {
+                    route?.let {
+                        RouteScreen(it, services, sharing, newShare, sharingAlbum, onShared = { result ->
+                            scope.launch {
+                                actionMessage = if (result.failed == 0) getString(Res.string.share_done) else getString(Res.string.action_failed, result.changed, result.failed)
+                            }
+                            library.reload()
+                            albums.reread()
+                        }, onBack = {
+                            route = null
+                            sharingAlbum = null
+                            newShare = false
+                            sharing = emptySet()
+                        })
+                    }
+                }
+            }
+        }
+
+        pageSharing?.let { ids ->
+            SharingScreen(services, onBack = { pageSharing = null }, marked = ids, onShared = { result ->
+                scope.launch {
+                    actionMessage = if (result.failed == 0) getString(Res.string.share_done) else getString(Res.string.action_failed, result.changed, result.failed)
+                }
+            })
+        }
+
         tagging?.let {
             PhotoPeopleScreen(it, services, faces, onBack = {
                 tagging = null
@@ -1354,11 +1407,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         onDuplicate = { act { services.api.duplicate(it) } },
                         onConvert = targets.filter { it.heic }.takeIf { convertsHeic && it.isNotEmpty() }?.let { photos -> { convert(photos) } },
                         onShare = {
-                            sharing = actionIds
-                            sharingAlbum = null
+                            // From the page of a person the Share screen lies over the page, which is there again after it.
+                            if (route != null || foundPerson != null) {
+                                pageSharing = actionIds
+                            } else {
+                                sharing = actionIds
+                                sharingAlbum = null
+                                route = Route.Sharing
+                            }
                             selection = Selection()
                             plusBox = null
-                            route = Route.Sharing
                         },
                         onDownload = { startDownload(targets) },
                         favorite = favorite,
@@ -1450,43 +1508,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 },
             )
             null -> Unit
-        }
-
-
-        // The sync's questions cover the photos, but not a screen that is open.
-        val syncSettings by services.sync.settings.collectAsState()
-        if (syncSettings.setupSeen) SyncPrompts(services)
-        val askNotices = rememberAskNotices()
-        LaunchedEffect(syncSettings.setupSeen) {
-            if (syncSettings.setupSeen && services.store.read("notices.asked") == null) {
-                services.store.write("notices.asked", "1")
-                askNotices()
-            }
-        }
-        // Told again at every start, also for a setup from before the server kept it.
-        LaunchedEffect(syncSettings.setupSeen) { if (syncSettings.setupSeen) services.api.setupDone() }
-
-        // Last, so that it covers everything, the footer included.
-        Box(Modifier.fillMaxSize().veiled(menuState.isOpen)) {
-            CompositionLocalProvider(LocalPageButtons provides pageButtons) {
-                // A new run starts the screen afresh, also when the menu opens the one that is shown.
-                key(routeRun) {
-                    route?.let {
-                        RouteScreen(it, services, sharing, newShare, sharingAlbum, onShared = { result ->
-                            scope.launch {
-                                actionMessage = if (result.failed == 0) getString(Res.string.share_done) else getString(Res.string.action_failed, result.changed, result.failed)
-                            }
-                            library.reload()
-                            albums.reread()
-                        }, onBack = {
-                            route = null
-                            sharingAlbum = null
-                            newShare = false
-                            sharing = emptySet()
-                        })
-                    }
-                }
-            }
         }
 
         // Above everything, the column included: the whole screen is blurred, and the box shows in its full height.
