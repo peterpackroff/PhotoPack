@@ -6,7 +6,7 @@
 			"icon": "PACKAGE_ICON_256.PNG",
 			"protocol": "https",
 			"port": "5001",
-			"url": "/photopack/api/v1/info",
+			"url": "/photopack/",
 			"urlTarget": "_syno_photopack"
 		}
 	},
