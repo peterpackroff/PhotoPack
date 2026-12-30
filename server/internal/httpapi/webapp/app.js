@@ -1555,7 +1555,7 @@ async function showPlaces() {
   const { el: searchBar, input: search } = searchField(t('Search'), (close) => [personChoices(placesPerson, (p) => { close(); placesPerson = p ? p.id : null; return showPlaces(); })], !!placesPerson);
   const rows = h('div');
   const folded = {};
-  let geoOrder = { by: 'date', up: false };
+  let geoOrder = { by: 'count', up: false }; // the country with the most photos first, until an order is chosen
   const summary = (n) => t(n.count === 1 ? '{0} photo' : '{0} photos', n.count) + (n.count && n.first ? ' · ' + String(n.first).slice(0, 10) + ' – ' + String(n.last).slice(0, 10) : '');
   const line = (name, n, open, icon, arrow) => h('div.line', null,
     h('button.place', { onclick: act(open) }, icon || null, h('span', null, h('strong', null, name), h('br'), h('small', null, summary(n)))), arrow || null);
@@ -1567,7 +1567,7 @@ async function showPlaces() {
   const draw = () => {
     const wanted = search.value.trim().toLowerCase();
     const hit = (t) => String(t).toLowerCase().includes(wanted);
-    const countries = [...data.countries].sort((a, b) => (geoOrder.up ? 1 : -1) * (geoOrder.by === 'date' ? String(a.last).localeCompare(String(b.last)) : a.name.localeCompare(b.name)))
+    const countries = [...data.countries].sort((a, b) => (geoOrder.up ? 1 : -1) * (geoOrder.by === 'count' ? a.count - b.count : geoOrder.by === 'date' ? String(a.last).localeCompare(String(b.last)) : a.name.localeCompare(b.name)))
       .filter((c) => hit(c.name) || (c.places || []).some((p) => hit(p.name)));
     rows.replaceChildren(
       ...own.places.filter((p) => hit(p.name)).map((p) => line(p.name, p, () => showOwnPlace(p, showPlaces), placeMark(p, icons, 24))),

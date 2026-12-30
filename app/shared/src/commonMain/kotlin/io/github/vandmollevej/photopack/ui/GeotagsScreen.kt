@@ -152,7 +152,8 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     var camera by remember { mutableStateOf<MapCamera?>(null) }
     var query by remember { mutableStateOf("") }
     // Older builds kept "date" and "name".
-    var order by remember { mutableStateOf(AlbumOrder.of(services.store.read(SORT_KEY)?.replaceFirstChar { it.uppercase() })) }
+    // Null until an order is chosen in the sort box: the country with the most photos is then first.
+    var order by remember { mutableStateOf(services.store.read(SORT_KEY)?.let { stored -> AlbumOrder.of(stored.replaceFirstChar { it.uppercase() }) }) }
     var sortOpen by remember { mutableStateOf(false) }
     var sortAt by remember { mutableStateOf(Rect.Zero) }
     val atTop = state.open == null && !picking && !pickingPeriod
@@ -317,11 +318,13 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
         ArrowSortBox(
             sortAt,
             listOf(stringResource(Res.string.geotags_sort_date), stringResource(Res.string.geotags_sort_name)),
-            chosen = if (order.by == AlbumSort.Date) 0 else 1,
-            ascending = order.ascending,
+            chosen = order?.let { if (it.by == AlbumSort.Date) 0 else 1 } ?: -1,
+            ascending = order?.ascending == true,
             onChoose = {
-                order = order.chose(if (it == 0) AlbumSort.Date else AlbumSort.Name)
-                services.store.write(SORT_KEY, order.stored)
+                val by = if (it == 0) AlbumSort.Date else AlbumSort.Name
+                val chosen = order?.chose(by) ?: AlbumOrder(by)
+                order = chosen
+                services.store.write(SORT_KEY, chosen.stored)
                 sortOpen = false
             },
             onDismiss = { sortOpen = false },
@@ -360,7 +363,7 @@ private fun PlacesList(
     icons: IconSet?,
     query: String,
     onQueryChange: (String) -> Unit,
-    order: AlbumOrder,
+    order: AlbumOrder?,
     sorting: Boolean,
     onSort: (Rect) -> Unit,
     onOpen: (OpenPlace) -> Unit,
@@ -390,11 +393,18 @@ private fun PlacesList(
                 }
             }
             val wanted = query.trim()
-            // A country is found by its name and by the name of a city in it; by date, the one with the newest photo is first.
+            // A country is found by its name and by the name of a city in it. The one with the most photos is first; by
+            // date, the one with the newest photo.
             val countries = summary.countries
                 .filter { c -> c.name.contains(wanted, ignoreCase = true) || c.places.any { it.name.contains(wanted, ignoreCase = true) } }
-                .let { found -> if (order.by == AlbumSort.Date) found.sortedByDescending { it.last } else found.sortedBy { it.name.lowercase() } }
-                .let { found -> if (order.reversed) found.reversed() else found }
+                .let { found ->
+                    when (order?.by) {
+                        null -> found.sortedByDescending { it.count }
+                        AlbumSort.Date -> found.sortedByDescending { it.last }
+                        AlbumSort.Name -> found.sortedBy { it.name.lowercase() }
+                    }
+                }
+                .let { found -> if (order?.reversed == true) found.reversed() else found }
             val noPlace = summary.noPlace?.takeIf { stringResource(Res.string.geotags_no_place).contains(wanted, ignoreCase = true) }
             val own = state.own?.places.orEmpty().filter { it.name.contains(wanted, ignoreCase = true) }
             // The top country is open to begin with; a tap on the arrow folds or unfolds.
