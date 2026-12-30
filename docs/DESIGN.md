@@ -265,6 +265,7 @@ The web page has own places as described above for the app: the same list, New p
 - Everywhere, in the app and on the web, tags and names are 40 high. Buttons and fields are never that height, so the two are not taken for each other.
 - Face training: the names a group looks like stand to the right, two side by side, with the first name only. The person's face (50, white frame) stands out of the blue pill, more above than below; the cross in a cream ring is inside the pill.
 - Face training follows one person at a time (the owner, 2026-12-30, app and web): after somebody is named, the faces that look like that person come first, until there are none left. The names suggested are those that the shown faces look like, and a "no" is about the shown faces only. The name field has a cross that empties it, no magnifying glass, and it is emptied as soon as the name is sent.
+- Skip, Not a person and Ignore person forever are about the shown faces only; the rest of the group is still asked about (the owner, 2026-12-30, app and web).
 - "Ignore person forever" is an underlined text at the bottom and does not ask first.
 
 ## Notifications about new photos (the owner, 2026-12-29)

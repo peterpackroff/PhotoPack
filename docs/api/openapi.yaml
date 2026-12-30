@@ -1443,9 +1443,16 @@ paths:
   /people/{personId}/skip:
     post:
       tags: [people]
-      summary: Leave a group of faces alone for a day (the user does not know who it is)
+      summary: Leave the shown faces of a group alone for a day (the user does not know who it is)
       parameters:
         - { name: personId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                faces: { type: array, items: { type: string }, description: The faces that the user was shown; without it the ones that the server showed last }
       responses:
         "200":
           description: Skipped
@@ -1468,18 +1475,32 @@ paths:
   /people/{personId}/ignore:
     post:
       tags: [people]
-      summary: Never ask about or show this person again
+      summary: Never ask about or show this person (of a group without a name, the shown faces) again
       parameters:
         - { name: personId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                faces: { type: array, items: { type: string }, description: The faces that the user was shown; without it the ones that the server showed last }
       responses:
         "200":
           description: Done
   /people/{personId}/not-a-person:
     post:
       tags: [people]
-      summary: The whole group is not a person; all its faces are ignored
+      summary: The shown faces of a group are not a person; they are ignored
       parameters:
         - { name: personId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                faces: { type: array, items: { type: string }, description: The faces that the user was shown; without it the ones that the server showed last }
       responses:
         "200":
           description: Done

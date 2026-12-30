@@ -2888,10 +2888,10 @@ async function showTraining(person, back) {
       h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id, faces: item.face_ids }); await again(); }) }, h('span', null, svg('close')))))) : null,
     known,
     nameField,
-    h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await again(); }, true),
-      btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await again(); }, true)),
+    h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip', { faces: item.face_ids }); await again(); }, true),
+      btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person', { faces: item.face_ids }); await again(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
-    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await again(); }) }, t('Ignore person forever')))));
+    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore', { faces: item.face_ids }); await again(); }) }, t('Ignore person forever')))));
   people = (await api('GET', 'people?filter=names')).items;
   match();
 }

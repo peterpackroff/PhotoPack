@@ -455,7 +455,7 @@ func TestSkippedGroupsComeBackAfterADay(t *testing.T) {
 	e := newEnv(t)
 	e.record("open", "g", at(0, 10, 0.95))
 	g := e.people(open, "")[0]
-	if err := e.svc.Skip(ctx, open, g.ID); err != nil {
+	if err := e.svc.Skip(ctx, open, "u", g.ID); err != nil {
 		t.Fatal(err)
 	}
 	if items, _ := e.svc.Training(ctx, open, "u", 5, 1, false); len(items) != 0 {
@@ -949,5 +949,65 @@ func TestOldAnswersAboutWholeGroupsAreTakenBack(t *testing.T) {
 	}
 	if err := db.db.QueryRow(`SELECT COUNT(*) FROM people WHERE name = 'Anna'`).Scan(&named); err != nil || named != 1 {
 		t.Errorf("names are kept: %d %v", named, err)
+	}
+}
+
+// Skip, Not a person and Ignore person are about the shown faces. The rest of a big group is still asked about, and what
+// was put away does not come back with it.
+func TestTheThreeButtonsAreAboutTheShownFaces(t *testing.T) {
+	for name, press := range map[string]func(e *env, it TrainingItem) error{
+		"skip": func(e *env, it TrainingItem) error { return e.svc.Skip(ctx, open, "u", it.PersonID, it.Faces...) },
+		"not a person": func(e *env, it TrainingItem) error {
+			return e.svc.NotAPerson(ctx, open, "u", it.PersonID, it.Faces...)
+		},
+		"ignore": func(e *env, it TrainingItem) error {
+			return e.svc.IgnorePerson(ctx, open, "u", it.PersonID) // an app that sends no faces means the shown ones
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			for i := 0; i < 10; i++ {
+				e.record("open", "g", at(0, 10+i, 0.95))
+			}
+			gone := map[string]bool{}
+			for _, left := range []int{10, 6, 2} {
+				items, err := e.svc.Training(ctx, open, "u", 5, 1, false)
+				if err != nil || len(items) != 1 || items[0].FaceCnt != left {
+					t.Fatalf("%d faces must be left to ask about: %+v %v", left, items, err)
+				}
+				for _, id := range items[0].Faces {
+					if gone[id] {
+						t.Fatalf("a face is asked about again")
+					}
+					gone[id] = true
+				}
+				if err := press(e, items[0]); err != nil {
+					t.Fatal(err)
+				}
+				for id := range e.svc.ix.profiles {
+					e.svc.dirty[id] = true
+				}
+				if err := e.svc.Consolidate(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if items, _ := e.svc.Training(ctx, open, "u", 5, 1, false); len(items) != 0 {
+				t.Fatalf("nothing is left: %+v", items)
+			}
+			if name == "skip" {
+				return
+			}
+			if err := e.svc.ResetChoices(ctx, "u"); err != nil {
+				t.Fatal(err)
+			}
+			items, _ := e.svc.Training(ctx, open, "u", 20, 1, false)
+			back := 0
+			for _, it := range items {
+				back += it.FaceCnt
+			}
+			if back != 10 {
+				t.Errorf("all come back when the choices are taken back: %d", back)
+			}
+		})
 	}
 }

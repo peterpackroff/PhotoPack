@@ -56,7 +56,7 @@ interface PeopleSource {
 
     suspend fun reject(groupId: String, notPersonId: String, faces: List<String>): PeopleResult<Unit>
 
-    suspend fun skip(groupId: String): PeopleResult<Unit>
+    suspend fun skip(groupId: String, faces: List<String>): PeopleResult<Unit>
 
     suspend fun unassign(faceId: String): PeopleResult<Unit>
 
@@ -64,9 +64,9 @@ interface PeopleSource {
 
     suspend fun faceCrop(faceId: String): ThumbnailResult
 
-    suspend fun ignorePerson(personId: String): PeopleResult<Unit>
+    suspend fun ignorePerson(personId: String, faces: List<String>): PeopleResult<Unit>
 
-    suspend fun notAPerson(personId: String): PeopleResult<Unit>
+    suspend fun notAPerson(personId: String, faces: List<String>): PeopleResult<Unit>
 
     suspend fun checkFaces(personId: String): PeopleResult<List<String>>
 
@@ -104,7 +104,7 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
 
     override suspend fun reject(groupId: String, notPersonId: String, faces: List<String>) = api.rejectGroup(groupId, notPersonId, faces)
 
-    override suspend fun skip(groupId: String) = api.skipGroup(groupId)
+    override suspend fun skip(groupId: String, faces: List<String>) = api.skipGroup(groupId, faces)
 
     override suspend fun unassign(faceId: String) = api.unassignFace(faceId)
 
@@ -112,9 +112,9 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
 
     override suspend fun faceCrop(faceId: String) = api.faceCrop(faceId)
 
-    override suspend fun ignorePerson(personId: String) = api.ignorePerson(personId)
+    override suspend fun ignorePerson(personId: String, faces: List<String>) = api.ignorePerson(personId, faces)
 
-    override suspend fun notAPerson(personId: String) = api.notAPerson(personId)
+    override suspend fun notAPerson(personId: String, faces: List<String>) = api.notAPerson(personId, faces)
 
     override suspend fun checkFaces(personId: String) = api.checkFaces(personId)
 

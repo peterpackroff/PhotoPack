@@ -575,8 +575,24 @@ func (s *Server) personReject(w http.ResponseWriter, r *http.Request, u access.U
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
-func (s *Server) personSkip(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
-	if err := s.deps.People.Skip(r.Context(), readable, r.PathValue("id")); err != nil {
+// shownFaces reads the faces that the user was shown from the body. The body may be left out, as an older app does.
+func shownFaces(w http.ResponseWriter, r *http.Request) ([]string, bool) {
+	var req struct {
+		Faces []string `json:"faces"`
+	}
+	if r.ContentLength == 0 {
+		return nil, true
+	}
+	ok := decodeJSON(w, r, &req)
+	return req.Faces, ok
+}
+
+func (s *Server) personSkip(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	faces, ok := shownFaces(w, r)
+	if !ok {
+		return
+	}
+	if err := s.deps.People.Skip(r.Context(), readable, u.ID, r.PathValue("id"), faces...); err != nil {
 		peopleError(w, err)
 		return
 	}
@@ -584,16 +600,24 @@ func (s *Server) personSkip(w http.ResponseWriter, r *http.Request, _ access.Use
 }
 
 func (s *Server) personIgnore(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
-	if err := s.deps.People.IgnorePerson(r.Context(), readable, u.ID, r.PathValue("id")); err != nil {
+	faces, ok := shownFaces(w, r)
+	if !ok {
+		return
+	}
+	if err := s.deps.People.IgnorePerson(r.Context(), readable, u.ID, r.PathValue("id"), faces...); err != nil {
 		peopleError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
-// personNotAPerson ignores every face of a group that is not a person at all.
+// personNotAPerson ignores the shown faces of a group, which are not a person at all.
 func (s *Server) personNotAPerson(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
-	if err := s.deps.People.NotAPerson(r.Context(), readable, u.ID, r.PathValue("id")); err != nil {
+	faces, ok := shownFaces(w, r)
+	if !ok {
+		return
+	}
+	if err := s.deps.People.NotAPerson(r.Context(), readable, u.ID, r.PathValue("id"), faces...); err != nil {
 		peopleError(w, err)
 		return
 	}

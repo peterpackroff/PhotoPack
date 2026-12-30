@@ -218,14 +218,14 @@ class TrainingController(
         if (shown == null || shown == faceId) PeopleResult.Ok(Unit) else source.unassign(shown)
     }
 
-    /** "I do not know": the group is left alone for a day. */
-    fun skip() = answer { item -> source.skip(item.personId) }
+    /** "I do not know": the shown faces are left alone for a day. */
+    fun skip() = answer { item -> source.skip(item.personId, item.faceIds) }
 
-    /** "Ignore person": the group is never asked about or shown again. */
-    fun ignorePerson() = answer { item -> source.ignorePerson(item.personId) }
+    /** "Ignore person": the shown faces, and new ones like them, are never asked about or shown again. */
+    fun ignorePerson() = answer { item -> source.ignorePerson(item.personId, item.faceIds) }
 
-    /** "Not a person": every face of the group is ignored, and it is never asked about again. */
-    fun notAPerson() = answer { item -> source.notAPerson(item.personId) }
+    /** "Not a person": the shown faces are ignored, and never asked about again. */
+    fun notAPerson() = answer { item -> source.notAPerson(item.personId, item.faceIds) }
 
     private companion object {
         /** How many groups are asked for at a time. */

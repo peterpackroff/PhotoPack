@@ -317,20 +317,20 @@ suspend fun PhotoPackApi.rejectGroup(personId: String, notPersonId: String, face
     ) { }
 
 /** Leaves a group of faces alone for a day. */
-suspend fun PhotoPackApi.skipGroup(personId: String): PeopleResult<Unit> =
-    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/skip") { }
+suspend fun PhotoPackApi.skipGroup(personId: String, faces: List<String> = emptyList()): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/skip", body = shownFaces(faces)) { }
 
 /** Says that a face is not the person that it is placed in. */
 suspend fun PhotoPackApi.unassignFace(faceId: String): PeopleResult<Unit> =
     peopleCall(HttpMethod.Post, "/faces/${faceId.encodeURLPathPart()}/unassign") { }
 
 /** Hides a person or a group for good: never asked about, never listed. */
-suspend fun PhotoPackApi.ignorePerson(personId: String): PeopleResult<Unit> =
-    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/ignore") { }
+suspend fun PhotoPackApi.ignorePerson(personId: String, faces: List<String> = emptyList()): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/ignore", body = shownFaces(faces)) { }
 
 /** The whole group is not a person: all its faces are ignored. */
-suspend fun PhotoPackApi.notAPerson(personId: String): PeopleResult<Unit> =
-    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/not-a-person") { }
+suspend fun PhotoPackApi.notAPerson(personId: String, faces: List<String> = emptyList()): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Post, "/people/${personId.encodeURLPathPart()}/not-a-person", body = shownFaces(faces)) { }
 
 /** The faces that the program placed in a person and that nobody has answered about. */
 suspend fun PhotoPackApi.checkFaces(personId: String, limit: Int = 30): PeopleResult<List<String>> =
@@ -454,3 +454,8 @@ suspend fun PhotoPackApi.setGroupMember(groupId: String, personId: String, membe
         if (member) HttpMethod.Put else HttpMethod.Delete,
         "/people-groups/${groupId.encodeURLPathPart()}/people/${personId.encodeURLPathPart()}",
     ) { }
+
+/** The faces that the user was shown, which an answer is about. */
+private fun shownFaces(faces: List<String>) = buildJsonObject {
+    if (faces.isNotEmpty()) put("faces", JsonArray(faces.map(::JsonPrimitive)))
+}

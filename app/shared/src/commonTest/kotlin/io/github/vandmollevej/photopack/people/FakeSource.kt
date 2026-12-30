@@ -122,13 +122,17 @@ internal class FakeSource : PeopleSource {
         return reply
     }
 
+    /** The faces that the last Skip, Not a person or Ignore person was about. */
+    var answeredFaces: List<String> = emptyList()
+
     override suspend fun reject(groupId: String, notPersonId: String, faces: List<String>): PeopleResult<Unit> {
         calls += "reject:$groupId:$notPersonId:${faces.joinToString("+")}"
         return PeopleResult.Ok(Unit)
     }
 
-    override suspend fun skip(groupId: String): PeopleResult<Unit> {
+    override suspend fun skip(groupId: String, faces: List<String>): PeopleResult<Unit> {
         calls += "skip:$groupId"
+        answeredFaces = faces
         val reply = answerReply()
         if (reply is PeopleResult.Ok) queue.removeAll { it.personId == groupId }
         return reply
@@ -151,15 +155,17 @@ internal class FakeSource : PeopleSource {
         return reply
     }
 
-    override suspend fun notAPerson(personId: String): PeopleResult<Unit> {
+    override suspend fun notAPerson(personId: String, faces: List<String>): PeopleResult<Unit> {
         calls += "notAPerson:$personId"
+        answeredFaces = faces
         val reply = answerReply()
         if (reply is PeopleResult.Ok) queue.removeAll { it.personId == personId }
         return reply
     }
 
-    override suspend fun ignorePerson(personId: String): PeopleResult<Unit> {
+    override suspend fun ignorePerson(personId: String, faces: List<String>): PeopleResult<Unit> {
         calls += "ignorePerson:$personId"
+        answeredFaces = faces
         val reply = answerReply()
         if (reply is PeopleResult.Ok) queue.removeAll { it.personId == personId }
         return reply

@@ -345,13 +345,13 @@ func (s *Service) Consolidate(ctx context.Context) error {
 		}
 		delete(s.dirty, id)
 		g := s.ix.profiles[id]
-		if g == nil || g.named || g.confirmed+g.auto == 0 {
+		if g == nil || g.named || g.ignored || g.confirmed+g.auto == 0 {
 			continue
 		}
 		var bestID string
 		var best float32 = mergeThreshold
 		for pid, p := range s.ix.byScope[g.scope] {
-			if pid == id || p.named || p.confirmed+p.auto == 0 {
+			if pid == id || p.named || p.ignored || p.confirmed+p.auto == 0 {
 				continue
 			}
 			if sc := facecv.Similarity(&g.mean, &p.mean); sc >= best {
@@ -765,18 +765,18 @@ type candidate struct {
 	emb vec
 }
 
-// candidatesOf lists the faces of a group that the user may see, in the order of sampleOf.
+// candidatesOf lists the faces of a group that the user may see and that were not skipped in the last day, in the order of sampleOf.
 func (s *Service) candidatesOf(ctx context.Context, readable []string, groupID string, frontOnly bool) ([]candidate, error) {
 	in, args := inList(readable)
 	args = append([]any{groupID}, args...)
 	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
-	args = append(args, hiddenArgs...)
+	args = append(append(args, hiddenArgs...), s.now().Add(-skipFor).Unix())
 	front := ""
 	if frontOnly {
 		front = ` AND ` + fromFront("")
 	}
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT id, emb FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state NOT IN ('`+StateIgnored+`', '`+StateManual+`')`+isFace("")+front+hidden+`
+SELECT id, emb FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state NOT IN ('`+StateIgnored+`', '`+StateManual+`')`+isFace("")+front+hidden+` AND skipped_at < ?
 ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MIN(size_px, 400.0) DESC, id`, args...)
 	if err != nil {
 		return nil, err
@@ -928,7 +928,7 @@ func (s *Service) Training(ctx context.Context, readable []string, user string, 
 	rows, err := s.db.db.QueryContext(ctx, `
 SELECT p.id, COUNT(*), COUNT(DISTINCT f.photo_id)
 FROM people p JOIN faces f ON f.person_id = p.id
-WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+front+hidden+` AND p.skipped_at < ?
+WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` AND f.state != '`+StateIgnored+`'`+front+hidden+` AND f.skipped_at < ?
 GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id`, args...)
 	if err != nil {
 		return nil, err
@@ -1365,12 +1365,19 @@ func (s *Service) Reject(ctx context.Context, readable []string, user, groupID, 
 	return tx.Commit()
 }
 
-// Skip leaves a group alone for a day: the user does not know who it is.
-func (s *Service) Skip(ctx context.Context, readable []string, groupID string) error {
+// Skip leaves the shown faces of a group (faces; see shownFaces) alone for a day: the user does not know who it is.
+func (s *Service) Skip(ctx context.Context, readable []string, user, groupID string, faces ...string) error {
 	if _, err := s.visiblePerson(ctx, readable, groupID); err != nil {
 		return err
 	}
-	_, err := s.db.db.ExecContext(ctx, `UPDATE people SET skipped_at = ? WHERE id = ?`, s.now().Unix(), groupID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	shown, err := s.shownFaces(ctx, readable, user, groupID, faces)
+	if err != nil {
+		return err
+	}
+	in, args := inList(shown)
+	_, err = s.db.db.ExecContext(ctx, `UPDATE faces SET skipped_at = ? WHERE id IN `+in, append([]any{s.now().Unix()}, args...)...)
 	return err
 }
 
@@ -1479,54 +1486,92 @@ func (s *Service) Ignore(ctx context.Context, readable []string, user, faceID st
 	return nil
 }
 
-// NotAPerson says that a whole group is not a person (a statue, a drawing): every face in it is ignored, and the group is
-// never asked about or listed again. The faces stay together, so that new photos of the same thing join them.
-func (s *Service) NotAPerson(ctx context.Context, readable []string, user, personID string) error {
+// NotAPerson says that the shown faces of a group (faces; see shownFaces) are not a person (a statue, a drawing): they are
+// ignored, and new faces that look like them are not asked about either. The rest of the group stays. Of a person that has a
+// name every face is meant.
+func (s *Service) NotAPerson(ctx context.Context, readable []string, user, personID string, faces ...string) error {
+	return s.putAway(ctx, readable, user, personID, faces, func(tx execer, target string, shown []string) error {
+		for _, id := range shown {
+			if _, err := tx.ExecContext(ctx, `UPDATE faces SET state = ? WHERE id = ?`, StateIgnored, id); err != nil {
+				return err
+			}
+			if err := s.db.log(ctx, tx, user, "ignore", id, target, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// putAway puts the shown faces of a group in a group of their own that is never asked about or listed again, and leaves the
+// rest of the group as it is. A person with a name, or a group of which every face was shown, is put away itself. mark
+// writes what was said about the faces.
+func (s *Service) putAway(ctx context.Context, readable []string, user, personID string, faces []string, mark func(tx execer, target string, shown []string) error) error {
+	ctx = context.WithoutCancel(ctx) // as in Name
 	p, err := s.visiblePerson(ctx, readable, personID)
 	if err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var shown []string
+	if p.Name == "" {
+		if shown, err = s.shownFaces(ctx, readable, user, p.ID, faces); err != nil {
+			return err
+		}
+	}
 	tx, err := s.db.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	in, args := inList(readable)
-	args = append([]any{p.ID, StateIgnored}, args...)
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM faces WHERE person_id = ? AND state != ? AND folder_id IN `+in, args...)
-	if err != nil {
+	target := p.ID
+	if p.Name != "" {
+		in, args := inList(readable)
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM faces WHERE person_id = ? AND state != ? AND folder_id IN `+in, append([]any{p.ID, StateIgnored}, args...)...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			shown = append(shown, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	} else {
+		var all int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM faces WHERE person_id = ? AND state != ?`, p.ID, StateIgnored).Scan(&all); err != nil {
+			return err
+		}
+		if all > len(shown) {
+			target = newID()
+			if _, err := tx.ExecContext(ctx, `INSERT INTO people(id, scope, created_at) VALUES(?, ?, ?)`, target, p.Scope, s.now().Unix()); err != nil {
+				return err
+			}
+			for _, id := range shown {
+				if _, err := tx.ExecContext(ctx, `UPDATE faces SET person_id = ? WHERE id = ?`, target, id); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE people SET ignored = 1 WHERE id = ?`, target); err != nil {
 		return err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, `UPDATE faces SET state = ? WHERE id = ?`, StateIgnored, id); err != nil {
-			return err
-		}
-		if err := s.db.log(ctx, tx, user, "ignore", id, p.ID, ""); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE people SET ignored = 1 WHERE id = ?`, p.ID); err != nil {
+	if err := mark(tx, target, shown); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
+		s.ix.built = false
 		return err
 	}
-	s.ix.built = false
+	s.refreshLocked(ctx, p.ID, target)
 	return nil
 }
 
@@ -1544,23 +1589,16 @@ func (s *Service) refreshLocked(ctx context.Context, ids ...string) {
 	}
 }
 
-// IgnorePerson hides a person or a group for good: it is never asked about and never listed. Its faces stay together, so
-// that new photos of the same face join it and are not asked about either.
-func (s *Service) IgnorePerson(ctx context.Context, readable []string, user, personID string) error {
-	if _, err := s.visiblePerson(ctx, readable, personID); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, err := s.db.db.ExecContext(ctx, `UPDATE people SET ignored = 1 WHERE id = ?`, personID); err != nil {
-		return err
-	}
-	// Confirmed faces are kept when the photos are read again by a new program, so the person stays ignored.
-	if _, err := s.db.db.ExecContext(ctx, `UPDATE faces SET state = ? WHERE person_id = ? AND state = ?`, StateConfirmed, personID, StateAuto); err != nil {
-		return err
-	}
-	s.ix.built = false
-	return s.db.log(ctx, s.db.db, user, "ignore_person", "", personID, "")
+// IgnorePerson hides a person, or the shown faces of a group (faces; see shownFaces), for good: they are never asked about
+// and never listed. The faces stay together, so that new photos of the same face join them and are not asked about either.
+func (s *Service) IgnorePerson(ctx context.Context, readable []string, user, personID string, faces ...string) error {
+	return s.putAway(ctx, readable, user, personID, faces, func(tx execer, target string, _ []string) error {
+		// Confirmed faces are kept when the photos are read again by a new program, so the person stays ignored.
+		if _, err := tx.ExecContext(ctx, `UPDATE faces SET state = ? WHERE person_id = ? AND state = ?`, StateConfirmed, target, StateAuto); err != nil {
+			return err
+		}
+		return s.db.log(ctx, tx, user, "ignore_person", "", target, "")
+	})
 }
 
 // CheckFaces lists the faces that the program placed in a person and that nobody has answered about, the clearest first.
