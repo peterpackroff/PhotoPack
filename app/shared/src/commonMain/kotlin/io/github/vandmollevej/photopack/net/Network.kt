@@ -2,13 +2,26 @@ package io.github.vandmollevej.photopack.net
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.http.encodedPath
+import kotlin.random.Random
+
+private const val DeviceNameKey = "photopack_device"
 
 /**
  * The one HTTP client of the app. The engine (OkHttp on Android, NSURLSession on iPhone) is picked by the platform.
  * Nothing is logged, because requests carry passwords. Redirects are not followed: a login must go only to the
  * address the user chose.
  */
-fun createHttpClient(): HttpClient = HttpClient {
+fun createHttpClient(store: SecureStore): HttpClient = HttpClient {
+    // Tells PhotoPack which phone this is, so that the owner of the account hears of a login from a new one.
+    val device = store.read(DeviceNameKey) ?: Random.nextBytes(16).joinToString("") { it.toUByte().toString(16).padStart(2, '0') }
+        .also { store.write(DeviceNameKey, it) }
+    install(createClientPlugin("PhotoPackDevice") {
+        onRequest { request, _ ->
+            if (request.url.encodedPath.contains("/photopack/")) request.headers.append("X-PhotoPack-Device", device)
+        }
+    })
     install(HttpTimeout) {
         connectTimeoutMillis = 5_000
         requestTimeoutMillis = 30_000

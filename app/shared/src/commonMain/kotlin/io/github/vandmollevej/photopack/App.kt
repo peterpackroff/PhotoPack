@@ -75,7 +75,7 @@ fun App(secureStore: SecureStore) {
     PhotoPackTheme {
         remember(secureStore) { SaveTimes.use(secureStore) }
         val scope = rememberCoroutineScope()
-        val http = remember { createHttpClient() }
+        val http = remember { createHttpClient(secureStore) }
         DisposableEffect(http) { onDispose { http.close() } }
         val controller = remember(secureStore) { LoginController(secureStore, scope, http).apply { start() } }
         val folder = rememberCacheFolder()

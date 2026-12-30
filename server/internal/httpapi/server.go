@@ -80,6 +80,7 @@ type Server struct {
 	passMu     sync.Mutex
 	passKey    []byte               // signs the cookie of the second step of a browser
 	challenges map[string]challenge // the passkey challenges that wait for an answer, by user
+	logins     sync.Map             // the logins whose device has been noted since the start, see noteDevice
 	// Limits on what can be tried (see package ratelimit).
 	visitLimit, missLimit, passwordLimit, passwordIPLimit, createLimit, changeLimit *ratelimit.Limiter
 }
@@ -185,6 +186,7 @@ func (s *Server) withUser(h userHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "the second step of the login is missing")
 			return
 		}
+		s.noteDevice(w, r, u)
 		h(w, r, u)
 	}
 }

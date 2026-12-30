@@ -2,6 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"log"
 	"net/http"
 	"net/mail"
@@ -31,6 +34,71 @@ func (s *Server) accountEmail(ctx context.Context, u access.User) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	return s.deps.Mailbox.Email(ctx, u)
+}
+
+const deviceCookie = "ppdev"
+
+// noteDevice mails the owner of the account when a login comes from a device that has not been seen before. An app
+// names its phone in a header; a browser gets a cookie. A login is looked at once, whatever it asks for afterwards.
+func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u access.User) {
+	if s.deps.Store == nil || u.Session.SID == "" {
+		return
+	}
+	if _, seen := s.logins.LoadOrStore(u.ID+"\x00"+u.Session.SID, true); seen {
+		return
+	}
+	device, kind := r.Header.Get("X-PhotoPack-Device"), "the PhotoPack app"
+	switch {
+	case device != "":
+	case r.Header.Get("Sec-Fetch-Site") != "":
+		kind = "a web browser: " + clip(r.UserAgent())
+		if c, err := r.Cookie(deviceCookie); err == nil && c.Value != "" {
+			device = c.Value
+			break
+		}
+		device = rand.Text()
+		http.SetCookie(w, &http.Cookie{Name: deviceCookie, Value: device, Path: "/", MaxAge: 400 * 24 * 60 * 60,
+			HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: scheme(r) == "https"})
+	default:
+		kind = "another program: " + clip(r.UserAgent())
+		device = kind
+	}
+	sum := sha256.Sum256([]byte(device))
+	key := "device:" + u.ID + ":" + hex.EncodeToString(sum[:16])
+	if known, err := s.deps.Store.Meta(r.Context(), key); err != nil || known != "" {
+		return
+	}
+	when := s.now()
+	if err := s.deps.Store.SetMeta(r.Context(), key, when.UTC().Format(time.RFC3339)); err != nil {
+		return
+	}
+	setup, err := s.deps.Store.MailSetupOf(r.Context())
+	if err != nil || setup.Host == "" || setup.Sender == "" {
+		return
+	}
+	// The mail must not hold the login up, and goes on when the request is over.
+	ctx := context.WithoutCancel(r.Context())
+	go func() {
+		to := s.accountEmail(ctx, u)
+		if !validAddress(to) {
+			return
+		}
+		body := "Your account " + u.Name + " was used to log in to PhotoPack from a new device.\n\n" +
+			"Time: " + when.Format("2 January 2006 15:04 MST") + "\nDevice: " + kind + "\n\n" +
+			"If it was not you, change your password."
+		if err := notify.SendMail(ctx, setup, to, "PhotoPack: login from a new device", body); err != nil {
+			log.Printf("the mail about a new device could not be sent: %v", err)
+		}
+	}()
+}
+
+// clip keeps what a client says about itself short and on one line.
+func clip(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 200 {
+		s = strings.ToValidUTF8(s[:200], "")
+	}
+	return s
 }
 
 func validAddress(a string) bool {

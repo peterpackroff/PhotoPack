@@ -27,7 +27,7 @@ suspend fun syncOnce(store: SecureStore, library: PhotoLibrary, dataFolder: Stri
     var offline = false
     var failed = false
     var binBytes: Long? = null
-    val http = createHttpClient()
+    val http = createHttpClient(store)
     try {
         coroutineScope {
             val login = LoginController(store, this, http).apply { start() }
