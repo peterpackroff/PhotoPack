@@ -67,17 +67,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.Selection
-import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.net.Person
 import io.github.vandmollevej.photopack.net.Problem
+import io.github.vandmollevej.photopack.net.TeamAlbum
 import io.github.vandmollevej.photopack.net.resetPersonChoices
 import io.github.vandmollevej.photopack.resources.people_reset_person
 import io.github.vandmollevej.photopack.resources.settings_reset
 import io.github.vandmollevej.photopack.resources.settings_reset_people_note
+import io.github.vandmollevej.photopack.people.ChosenFilters
 import io.github.vandmollevej.photopack.people.FaceImageLoader
 import io.github.vandmollevej.photopack.people.PeopleSource
 import io.github.vandmollevej.photopack.people.PersonFacesController
 import io.github.vandmollevej.photopack.people.PersonFacesState
+import io.github.vandmollevej.photopack.people.PersonFilters
 import io.github.vandmollevej.photopack.people.PersonPhotosController
 import io.github.vandmollevej.photopack.people.PersonPhotosState
 import io.github.vandmollevej.photopack.resources.Res
@@ -197,12 +199,29 @@ internal fun PersonPage(
         }
     }
 
+    // The same views and filter as in the gallery, which it opens with too (the owner, 2026-12-30).
+    var view by remember(person.id) { mutableStateOf(LibraryView()) }
+    var chosen by remember(person.id) { mutableStateOf(ChosenFilters()) }
+    var filterOpen by remember(person.id) { mutableStateOf(false) }
+    var filters by remember(person.id) { mutableStateOf(PersonFilters()) }
+    LaunchedEffect(person.id, revision) {
+        // An older server has none, and the box is then without these lines.
+        (source.personFilters(person.id) as? PeopleResult.Ok)?.let { filters = it.value }
+    }
+
     // A tapped face is shown large, over the blurred page.
     val large = selected.takeIf { editing && !showGroups }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().veiled(large != null)) {
+        Box(Modifier.fillMaxSize().veiled(large != null || filterOpen)) {
             // The plus stands at the top while photos are marked.
-            val top = if (selection.isSelecting) buttonsBelow?.plus else buttons
+            val top: (@Composable () -> Unit)? = if (editing || showGroups) {
+                buttons
+            } else {
+                {
+                    if (selection.isSelecting) buttonsBelow?.plus?.invoke()
+                    PersonFilterButton(filterOpen, view, chosen) { filterOpen = true }
+                }
+            }
             ScreenFrame(title = Res.string.menu_people, name = name, onBack = { if (selection.isSelecting) unmark() else if (editing) close() else onBack() }, action = top) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -256,12 +275,30 @@ internal fun PersonPage(
                     if (editing) {
                         FacesView(faceState, faces, { selected = it }, faceList, room) { ResetPerson(services, person, onBack) }
                     } else {
-                        PhotosView(services, person, photoState, photos, room, selection, mark)
+                        PhotosView(services, person, photoState, photos, room, selection, mark, view, filters, chosen)
                     }
                 }
             }
         }
         large?.let { LargeFace(it, name, faces, faceState.busy, faceList) { selected = null } }
+        if (filterOpen) {
+            PersonFilterBox(
+                view = view,
+                onView = {
+                    unmark()
+                    view = it
+                },
+                teamAlbums = LocalPageButtons.current?.teamAlbums.orEmpty(),
+                filters = filters,
+                chosen = chosen,
+                onChosen = {
+                    unmark()
+                    chosen = it
+                },
+                faces = faces,
+                onDismiss = { filterOpen = false },
+            )
+        }
     }
 }
 
@@ -274,6 +311,8 @@ internal class PageButtons(
     val revision: Int,
     val mark: (Selection, List<Photo>) -> Unit,
     val plus: @Composable () -> Unit,
+    /** The shared albums that the filter of the page can narrow to. */
+    val teamAlbums: List<TeamAlbum> = emptyList(),
 )
 
 internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }
@@ -363,7 +402,21 @@ private fun ResetPerson(services: AppServices, person: Person, onReset: () -> Un
 internal val RenameWidth = 96.dp
 
 @Composable
-private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController, room: Dp, selection: Selection, onSelect: (Selection) -> Unit) {
+private fun ColumnScope.PhotosView(
+    services: AppServices,
+    person: Person,
+    state: PersonPhotosState,
+    photos: PersonPhotosController,
+    room: Dp,
+    selection: Selection,
+    onSelect: (Selection) -> Unit,
+    view: LibraryView,
+    filters: PersonFilters,
+    chosen: ChosenFilters,
+) {
+    val narrowed = chosen.any || view.filter != ItemFilter.All
+    val shown = remember(state.photos, view, filters, chosen) { chosen.apply(view.apply(state.photos), filters) }
+    val places = remember(shown, filters, chosen) { chosen.byPlace(shown, filters) }?.map { (place, list) -> place.title() to list }
     if (state.problem != null) {
         RetryWhenBack(state.problem, photos::retry)
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -375,14 +428,18 @@ private fun ColumnScope.PhotosView(services: AppServices, person: Person, state:
         return
     } else {
         Text(
-            stringResource(Res.string.people_photos_count, person.photos),
+            stringResource(Res.string.people_photos_count, if (narrowed) shown.size else person.photos),
             color = PhotoPackColors.Brown,
             modifier = Modifier.padding(horizontal = EdgePadding + TextInset),
         )
     }
     PhotoOverview(
-        photos = state.photos,
-        mode = ViewMode.Squares,
+        photos = shown,
+        mode = view.mode,
+        columns = view.columns,
+        oldestFirst = view.oldestFirst,
+        order = listOf(view.byAdded, view.filter, view.team, chosen),
+        groups = places,
         selection = selection,
         onSelectionChange = onSelect,
         thumbnails = services.thumbnails,

@@ -1138,7 +1138,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         val pageButtons = PageButtons(BottomPadding, selection, revision, mark = { next, photos ->
             selection = next
             pagePhotos = photos
-        }, plus = pagePlus)
+        }, plus = pagePlus, teamAlbums = albumsState.team.albums)
 
         // What was opened from the search covers the app.
         Box(Modifier.fillMaxSize().veiled(overAll)) {
@@ -1651,7 +1651,7 @@ private fun AlbumViewButton(open: Boolean, view: LibraryView, onClick: () -> Uni
 
 /** The views as icons side by side, the chosen one with a brown ring (requirement R71; the owner, 2026-12-30). */
 @Composable
-private fun ViewIcons(mode: ViewMode, onChoose: (ViewMode) -> Unit) {
+internal fun ViewIcons(mode: ViewMode, onChoose: (ViewMode) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         ViewMode.entries.forEach { each ->
             val icon = when (each) {

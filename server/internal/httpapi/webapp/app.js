@@ -731,10 +731,23 @@ let narrowing = state, narrowed = () => render();
 // Every album starts with everything shown; the view and the order stay.
 const albumLook = { view: 'squares', sort: 'captured', oldestFirst: false, showScreenshots: true };
 const freshLook = () => Object.assign(albumLook, { filter: 'all', media: '', team: '', person: null, personIds: null });
-const lookFiltered = () => albumLook.filter !== 'all' || !!albumLook.media || !!albumLook.person;
+// The look of the open page: of the albums, or of the page of a person, which has more to choose from.
+let openLook = albumLook;
+const lookFiltered = () => openLook.filter !== 'all' || !!openLook.media || !!openLook.person || !!openLook.chosen && KINDS.some((k) => openLook.chosen[k].size);
+// What the photos of a person can be narrowed to. Everybody who is chosen must be in a photo; of the places, albums and
+// tags it is enough to have one of each.
+const KINDS = ['people', 'places', 'albums', 'tags'];
+const choiceName = (c) => (c.path ? folderTitle(c.path) : c.name || t('No place'));
+function chosenShow({ chosen, choices }, id) {
+  return KINDS.every((kind) => {
+    const picked = choices[kind].filter((c) => chosen[kind].has(c.id));
+    return !picked.length || (kind === 'people' ? picked.every((c) => c.photos.has(id)) : picked.some((c) => c.photos.has(id)));
+  });
+}
 function shown(all = lib.photos, s = state) {
   const list = all.filter((p) => {
     if (s.person && !s.personIds.has(p.id)) return false;
+    if (s.chosen && !chosenShow(s, p.id)) return false;
     if (!s.showScreenshots && p.screenshot && s.media !== 'screenshot') return false;
     if (s.media === 'screenshot' && !p.screenshot) return false;
     if (s.media && s.media !== 'screenshot' && p.media !== s.media) return false;
@@ -931,7 +944,13 @@ function showPlaceSet(title, items, back, ...tools) {
 function grid(main, list, view) {
   const dated = view === 'squares';
   const sections = [];
-  if (dated) {
+  if (list.places) {
+    // Under each chosen place, in place of the days; a long one is drawn in parts.
+    for (const place of list.places) {
+      const items = list.filter((p) => place.photos.has(p.id));
+      for (let i = 0; i < items.length; i += 120) sections.push({ title: i ? '' : choiceName(place), month: items[i].taken_at.slice(0, 7), items: items.slice(i, i + 120) });
+    }
+  } else if (dated) {
     for (const p of list) {
       const taken = (list.order || state.sort) === 'added' ? p.added_at : p.taken_at;
       const key = list.byMonth ? monthAndYear(taken.slice(0, 7)) : day(taken);
@@ -949,7 +968,7 @@ function grid(main, list, view) {
     let count = 0;
     while (next < sections.length && count < atLeast) {
       const s = sections[next++];
-      const box = h('section', null, s.title ? h(list.byMonth ? 'h4.ruled' : 'h4', null, list.byMonth ? h('span', null, s.title) : s.title) : null, rowsOf(s.items, view, list, main));
+      const box = h('section', null, s.title ? h(list.places ? 'h4.ruled.place' : list.byMonth ? 'h4.ruled' : 'h4', null, list.byMonth || list.places ? h('span', null, s.title) : s.title) : null, rowsOf(s.items, view, list, main));
       box.dataset.month = s.month;
       main.insertBefore(box, end);
       count += s.items.length;
@@ -1221,9 +1240,34 @@ async function choosePerson(person, look = state, after = render) {
   look.person = person ? person.id : null;
   closeLayer(); after();
 }
+// "Together with", Places, Albums and Tags on the page of a person: each opens to its choices, more than one can be
+// chosen, and the names of the chosen ones are blue (the owner, 2026-12-30). The box stays open while choosing.
+function personFilterRows(look) {
+  const kind = (key, icon, label) => {
+    const choices = look.choices[key], chosen = look.chosen[key];
+    if (!choices.length) return null;
+    if (chosen.size) look.unfolded.add(key);
+    const names = h('div', { hidden: !look.unfolded.has(key) }, choices.map((c) => h('button.r.pick' + (chosen.has(c.id) ? '.chosen' : ''), {
+      ariaPressed: String(chosen.has(c.id)),
+      onclick: () => {
+        const at = layer.lastChild.scrollTop;
+        if (!chosen.delete(c.id)) chosen.add(c.id);
+        state.marked.clear(); narrowed(); filterBox('album');
+        layer.lastChild.scrollTop = at;
+      },
+    }, h('b', null, filterTick(chosen.has(c.id))), key === 'people' ? h('span.ph', null, facePic(c.cover_face_id)) : null, h('span', null, choiceName(c)))));
+    const head = row(icon, label, () => {
+      names.hidden = !names.hidden; head.classList.toggle('open', !names.hidden);
+      if (names.hidden) look.unfolded.delete(key); else look.unfolded.add(key);
+    }, undefined, true);
+    head.classList.toggle('open', !names.hidden);
+    return h('div.persons', null, head, names);
+  };
+  return [kind('people', 'person', t('Together with')), kind('places', 'location_on', t('Places')), kind('albums', 'folder', t('Albums')), kind('tags', 'sell', t('Tags'))].filter(Boolean);
+}
 // The whole box, or only its order or only its filter, as the two buttons of the search have it.
 function filterBox(part) {
-  const inAlbum = part === 'album', look = inAlbum ? albumLook : state;
+  const inAlbum = part === 'album', look = inAlbum ? openLook : state;
   narrowing = look;
   narrowed = inAlbum ? () => redraw() : () => render();
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((p) => h('button' + (state.period === p ? '.on' : ''), { onclick: () => { state.period = p; closeLayer(); render(); } }, t(p))));
@@ -1243,13 +1287,15 @@ function filterBox(part) {
   const filters = [h('small.head', null, t('Filter:')),
     allItems(filter('', t('All Items'), 'all')), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
     filter('share', t('Shared by Me'), 'byme'), filterRow('group', t('Shared to shared album'), () => loadTeam().then(teamFilterBox), look.filter === 'team' && !look.media, true), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
-    filterRow('photo_library', t('Media Types'), mediaBox, !!look.media, true), personChoices(look.person, (p) => choosePerson(p, narrowing, narrowed))];
+    filterRow('photo_library', t('Media Types'), mediaBox, !!look.media, true),
+    ...(look.chosen ? personFilterRows(look) : [personChoices(look.person, (p) => choosePerson(p, narrowing, narrowed))])];
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
   const kind = (icon, label, value) => filterRow(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
   const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
   if (part === 'order') menu(order, h('hr'), view);
   else if (part === 'filter') menu(...kinds, ...filters);
+  else if (look.chosen) menu(views, order, h('hr'), ...filters);
   else if (inAlbum) menu(views, order, h('hr'), ...filters, h('hr'), view);
   else menu(seg, views, order, h('hr'), ...filters, h('hr'), view);
   layer.lastChild.classList.add('sorts');
@@ -1259,7 +1305,8 @@ function filterBox(part) {
 // blue meanwhile.
 const underFilter = () => hangUnder('Sort and filter');
 function hangUnder(label) {
-  const button = document.querySelector('.sub button[aria-label="' + t(label) + '"]'), box = layer.lastChild;
+  // The last one: a page over another has its own.
+  const button = [...document.querySelectorAll('.sub button[aria-label="' + t(label) + '"]')].pop(), box = layer.lastChild;
   if (!button || !button.offsetParent) return;
   const at = button.getBoundingClientRect(), wasOn = button.classList.contains('on');
   box.classList.add('wide');
@@ -1356,6 +1403,8 @@ async function searchBox() {
 function lookedAt(items) {
   const list = shown(items, items.look);
   list.order = items.look.sort;
+  const { chosen, choices } = items.look;
+  if (chosen?.places.size) list.places = choices.places.filter((c) => chosen.places.has(c.id));
   return list;
 }
 const lookButton = () => round('filter_list', t('Sort and filter'), () => filterBox('album'), lookFiltered());
@@ -1367,11 +1416,12 @@ function showSet(title, items, back, ...tools) {
   under = asPage ? null : under || { tab: state.tab, main: currentMain, list: currentList, redraw };
   const draw = () => {
     const main = h('main');
+    if (items.look) openLook = items.look;
     // An open album has the filter button, and shows what its box leaves.
     const list = items.look ? lookedAt(items) : items;
     currentMain = main; currentList = list;
     if (asPage) frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, ...(items.look ? [lookButton()] : [])), main);
-    else box(title, back, tools, main);
+    else box(title, back, [...tools, items.look ? lookButton() : null], main);
     if (lead) main.append(lead);
     if (!list.length) main.append(h('p', null, t('Nothing here yet')));
     else grid(main, list, items.look ? items.look.view : 'squares');
@@ -2457,9 +2507,16 @@ async function showPersonGroups(person) {
   });
   box(person.name, () => showPerson(person), [], h('main', null, lines, name));
 }
+// Who else is in the photos of a person, and their places, albums and tags, each with the ids of its photos.
+async function personChoicesOf(person) {
+  const data = await api('GET', 'people/' + person.id + '/filters');
+  return Object.fromEntries(KINDS.map((k) => [k, data[k].map((c) => ({ ...c, photos: new Set(c.in.map((i) => data.photos[i])) }))]));
+}
 async function showPerson(who, editing) {
   const person = { ...who };
-  const data = await fetching((main) => box(person.name || t('Unnamed'), person.back || showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
+  const [photos, choices] = await fetching((main) => box(person.name || t('Unnamed'), person.back || showPeople, [], main), 'squares',
+    Promise.all([photosOf(person), editing ? null : personChoicesOf(person)]));
+  const data = { items: photos };
   // Edit: the name, the faces and the two ways to check them. The name saves itself.
   const name = field(t('Name'), person.name);
   let saving = null;
@@ -2501,7 +2558,12 @@ async function showPerson(who, editing) {
   const tools = [person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null,
     btn(t('Edit'), async () => { await save(); await showPerson(person, !editing); }, !editing), checks];
   const title = person.name || t('Unnamed');
-  if (!editing) return showSet(title, data.items, person.back || showPeople, lead, ...tools);
+  if (!editing) {
+    // It opens as the gallery does, and has the filter of the gallery (the owner, 2026-12-30).
+    data.items.look = { view: 'actual', sort: 'captured', oldestFirst: false, showScreenshots: true, filter: 'all', media: '', team: '', person: null, personIds: null,
+      choices, chosen: Object.fromEntries(KINDS.map((k) => [k, new Set()])), unfolded: new Set() };
+    return showSet(title, data.items, person.back || showPeople, lead, ...tools);
+  }
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
   state.tab = 'set'; redraw = () => {};
   const main = h('main', null, lead, name, h('h3.facehead', null, t('Recognised in...')),
@@ -2866,7 +2928,7 @@ async function showTeam(group, sub) {
   const query = 'photos?limit=500&folder_id=' + a.folder_id + (sub ? '&album=' + encodeURIComponent(sub) : '');
   const items = (await api('GET', query)).items;
   if (albumLook.of !== group + '/' + sub) { freshLook(); albumLook.of = group + '/' + sub; }
-  items.look = albumLook;
+  items.look = openLook = albumLook;
   const title = sub ? folderTitle(sub) : a.name;
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
