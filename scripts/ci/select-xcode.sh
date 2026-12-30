@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Picks the newest stable Xcode on the runner and checks that it has the iOS 26 SDK or newer,
-# which Apple requires for uploads to App Store Connect.
+# Picks the newest stable Xcode on the runner and checks that it has the iOS 27 SDK or newer,
+# which Apple requires for uploads to App Store Connect from April 2027.
 #
 # Environment (all optional):
-#   MIN_XCODE_MAJOR       the oldest major version that is accepted (default 26)
+#   MIN_XCODE_MAJOR       the oldest major version that is accepted (default 27)
 #   XCODE_APPS_DIR        where the Xcode_*.app folders are (default /Applications)
 #   SELECT_XCODE_DRY_RUN  when set, do not run xcodebuild or xcrun (used by the self-test)
 set -euo pipefail
 export LC_ALL=C
 
-min_major=${MIN_XCODE_MAJOR:-26}
+min_major=${MIN_XCODE_MAJOR:-27}
 apps_dir=${XCODE_APPS_DIR:-/Applications}
 
 fail() {
@@ -31,6 +31,11 @@ for app in "$apps_dir"/Xcode_*.app; do
   # Releases only: 26, 26.2, 26.2.1. Not 26.3_Release_Candidate and not 27_beta.
   case "$ver" in
     "" | *[!0-9.]* | .* | *.) continue ;;
+  esac
+  # GitHub also links a plain name to a beta or release candidate: Xcode_27.3.app -> Xcode_27.3_Release_Candidate.app
+  real=$(cd -P "$app" && pwd)
+  case "${real##*/}" in
+    *[Bb]eta* | *Release_Candidate*) continue ;;
   esac
   r=$(rank "$ver")
   if [ "$r" -gt "$best_rank" ]; then

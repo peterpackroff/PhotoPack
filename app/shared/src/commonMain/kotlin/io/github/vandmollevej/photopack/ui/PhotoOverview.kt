@@ -64,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.LaunchedEffect
@@ -134,15 +135,18 @@ fun PhotoOverview(
     oldestFirst: Boolean = false,
     /** What else orders or filters the list; when it or [oldestFirst] changes, the list starts at the top again. */
     order: Any? = null,
+    /** Photos under names of their own, in this order, in place of the sections by date. */
+    groups: List<Pair<String, List<Photo>>>? = null,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
     // The order goes with the sections, so that the list moves to the top when the newly ordered ones are there.
     val asked = order to oldestFirst
-    val grouped by produceState(asked to emptyList<Section>(), photos, mode.byDay, period, oldestFirst, order) {
+    val grouped by produceState(asked to emptyList<Section>(), photos, mode.byDay, period, oldestFirst, order, groups) {
         value = asked to withContext(Dispatchers.Default) {
             when {
                 photos.isEmpty() -> emptyList()
+                groups != null -> groups.mapIndexed { index, (name, list) -> Section("$GroupKey$index$GroupKey$name", list.byTime(oldestFirst)) }
                 period != null -> groupTimeline(photos, period, oldestFirst = oldestFirst)
                 mode.byDay -> groupTimeline(photos, Zoom.Day, oldestFirst = oldestFirst)
                 else -> listOf(Section(OneRun, photos.byTime(oldestFirst)))
@@ -282,27 +286,17 @@ private val DetailPictureSize = 72.dp
 /** The key of the one section of a view without dates. */
 private const val OneRun = "all"
 
+/** Stands first in the key of a section with a name of its own, and before the name; no date has it. */
+private const val GroupKey = '\u0000'
+
 /** A month is written by its name, "December 2026"; a year and a day as their keys. */
 private fun sectionTitle(key: String): String =
     if (key.length == 7) "${MonthNames[key.substring(5).toInt() - 1]} ${key.take(4)}" else key
 
 @Composable
 private fun DayTitle(day: String, ruled: Boolean = false) {
-    if (ruled) {
-        // The grid runs from the right; the line is drawn from the left, with the title near its right end.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.weight(1f).height(1.dp).background(PhotoPackColors.Edge))
-                Text(sectionTitle(day), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodyLarge)
-                Box(Modifier.size(width = 16.dp, height = 1.dp).background(PhotoPackColors.Edge))
-            }
-        }
-        return
-    }
+    if (day.startsWith(GroupKey)) return RuledTitle(day.substringAfterLast(GroupKey), FontWeight.SemiBold)
+    if (ruled) return RuledTitle(sectionTitle(day))
     // The title of a year or a month (keys of 4 and 7 characters) stands at the left, with air above it and close to its
     // own pictures. The 4 dp between the items of the grid is part of both distances.
     if (day.length < 10) {
@@ -322,6 +316,23 @@ private fun DayTitle(day: String, ruled: Boolean = false) {
         style = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
     )
+}
+
+/** A title in a dividing line. */
+@Composable
+private fun RuledTitle(title: String, weight: FontWeight? = null) {
+    // The grid runs from the right; the line is drawn from the left, with the title near its right end.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.weight(1f).height(1.dp).background(PhotoPackColors.Edge))
+            Text(title, color = PhotoPackColors.Brown, fontWeight = weight, style = MaterialTheme.typography.bodyLarge)
+            Box(Modifier.size(width = 16.dp, height = 1.dp).background(PhotoPackColors.Edge))
+        }
+    }
 }
 
 /** A short line under the last photo shows that this is the bottom. */

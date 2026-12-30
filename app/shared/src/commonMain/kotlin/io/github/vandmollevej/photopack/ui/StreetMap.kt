@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -46,6 +47,7 @@ import io.github.vandmollevej.photopack.domain.parseTile
 import io.github.vandmollevej.photopack.net.PlacePosition
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.places_radius
+import io.github.vandmollevej.photopack.sync.MapStyle
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlin.math.PI
 import kotlin.math.atan
@@ -89,7 +91,12 @@ internal class MapPin(
     val onPlace: (PlacePosition) -> Unit,
     val onDrag: (PlacePosition) -> Unit,
     val onTap: (PlacePosition) -> Unit,
+    /** The finger that dragged it is lifted. */
+    val onDropped: (PlacePosition) -> Unit = {},
 )
+
+/** How the maps are drawn, as chosen in Settings under View. */
+internal val LocalMapStyle = compositionLocalOf { MapStyle.Simple }
 
 private fun mercatorX(longitude: Double) = (longitude + 180) / 360
 
@@ -170,6 +177,11 @@ internal fun StreetMap(
     /** Whether the circle and its radius are there. */
     circle: Boolean = true,
     pin: MapPin? = null,
+    /** A ring of so many metres round a place, which stays where it is when the map is moved. */
+    ring: Pair<PlacePosition, Double>? = null,
+    style: MapStyle = LocalMapStyle.current,
+    /** Only a picture of a map: it cannot be moved, and a touch goes to what it lies in. */
+    still: Boolean = false,
 ) {
     val tiles = remember { mutableStateMapOf<Triple<Int, Int, Int>, Tile>() }
     val now = rememberUpdatedState(view)
@@ -182,8 +194,11 @@ internal fun StreetMap(
         val height = constraints.maxHeight.toFloat()
         val density = LocalDensity.current.density
         fun worldPixels(zoom: Double) = 256.0 * density * 2.0.pow(zoom)
+        fun metresPerPixel(at: StreetView) = EARTH * cos(at.center.latitude * PI / 180) / worldPixels(at.zoom)
 
         val size = worldPixels(view.zoom)
+        // Inside the drawing "size" is that of the canvas.
+        val size0 = size
         val left = mercatorX(view.center.longitude) * size - width / 2
         val top = mercatorY(view.center.latitude) * size - height / 2
         val z = floor(view.zoom).toInt().coerceIn(0, MAX_TILE_ZOOM)
@@ -212,7 +227,7 @@ internal fun StreetMap(
             )
         }
         Canvas(
-            Modifier.fillMaxSize().pointerInput(width, height) {
+            if (still) Modifier.fillMaxSize() else Modifier.fillMaxSize().pointerInput(width, height) {
                 detectTapGestures { pinNow.value?.onPlace?.invoke(under(it)) }
             }.pointerInput(width, height, circle) {
                 detectTransformGestures { _, pan, zoom, _ ->
@@ -237,8 +252,10 @@ internal fun StreetMap(
                     clipRect(0f, 0f, tile.extent, tile.extent)
                 }) {
                     drawPath(tile.water, PhotoPackColors.Edge)
-                    drawPath(tile.buildings, PhotoPackColors.Edge)
-                    tile.roads.forEach { road ->
+                    if (style != MapStyle.Simple) drawPath(tile.buildings, PhotoPackColors.Edge)
+                    if (style == MapStyle.Houses) drawPath(tile.buildings, PhotoPackColors.Brown, style = Stroke(1.dp.toPx() / scale))
+                    // The simple map leaves out the paths, which are the thinnest.
+                    tile.roads.filter { style != MapStyle.Simple || it.width > 1f }.forEach { road ->
                         drawPath(
                             road.path,
                             PhotoPackColors.Brown,
@@ -248,7 +265,7 @@ internal fun StreetMap(
                 }
             }
             // Names of streets only when near enough to tell the streets apart.
-            if (view.zoom >= 15) {
+            if (view.zoom >= 15 && style != MapStyle.Simple) {
                 wanted.forEach names@{ key ->
                     val tile = tiles[key] ?: return@names
                     val scale = (tileSize / tile.extent).toFloat()
@@ -265,6 +282,10 @@ internal fun StreetMap(
                     }
                 }
             }
+            ring?.let { (at, metres) ->
+                val middle = Offset((mercatorX(at.longitude) * size0 - left).toFloat(), (mercatorY(at.latitude) * size0 - top).toFloat())
+                drawCircle(PhotoPackColors.RoyalBlue, (metres / metresPerPixel(view)).toFloat(), middle, style = Stroke(2.dp.toPx()))
+            }
             if (circle) {
                 val middle = Offset(width / 2, height / 2)
                 drawCircle(PhotoPackColors.RoyalBlue, CIRCLE_SIZE.dp.toPx(), middle, style = Stroke(2.dp.toPx()))
@@ -280,11 +301,11 @@ internal fun StreetMap(
                 Modifier
                     .offset { IntOffset((x - reach).roundToInt(), (y - reach).roundToInt()) }
                     .size(44.dp)
-                    .pointerInput(width, height) {
+                    .then(if (still) Modifier else Modifier.pointerInput(width, height) {
                         detectTapGestures { pinNow.value?.let { p -> p.at?.let(p.onTap) } }
                     }
                     .pointerInput(width, height) {
-                        detectDragGestures { change, drag ->
+                        detectDragGestures(onDragEnd = { pinNow.value?.let { p -> p.at?.let(p.onDropped) } }) { change, drag ->
                             change.consume()
                             val held = pinNow.value?.at ?: return@detectDragGestures
                             val pixels = worldPixels(now.value.zoom)
@@ -292,7 +313,7 @@ internal fun StreetMap(
                                 position(mercatorX(held.longitude) + drag.x / pixels, mercatorY(held.latitude) + drag.y / pixels),
                             )
                         }
-                    },
+                    }),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Symbols.LocationOn, contentDescription = null, tint = PhotoPackColors.RoyalBlue, modifier = Modifier.size(40.dp))
