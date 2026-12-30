@@ -894,7 +894,7 @@ type Recycled struct {
 	FolderID, RelPath, VideoPath, UserID string
 	Size, MTime                          int64
 	DeletedAt                            time.Time
-	TakenAt                              int64 // when the picture was taken; 0 when not known
+	TakenAt                              int64  // when the picture was taken; 0 when not known
 	Run                                  string // the deletion it was part of, as in the log of the user
 }
 

@@ -41,9 +41,9 @@ type ownChangeJSON struct {
 	Country string   `json:"country,omitempty"`
 	// CountryName is the English name of the country.
 	CountryName string `json:"country_name,omitempty"`
-	Changed int      `json:"changed"`
-	Failed  int      `json:"failed"`
-	Undo    string   `json:"undo,omitempty"` // the address below /api/v1/ that takes it back
+	Changed     int    `json:"changed"`
+	Failed      int    `json:"failed"`
+	Undo        string `json:"undo,omitempty"` // the address below /api/v1/ that takes it back
 }
 
 func (s *Server) ownLog(w http.ResponseWriter, r *http.Request, u access.User) {
