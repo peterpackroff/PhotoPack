@@ -47,6 +47,7 @@ func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u access.Use
 	if _, seen := s.logins.LoadOrStore(u.ID+"\x00"+u.Session.SID, true); seen {
 		return
 	}
+	s.note(r.Context(), u.Name, store.Activity{Event: "Logged in"})
 	device, kind := r.Header.Get("X-PhotoPack-Device"), "the PhotoPack app"
 	switch {
 	case device != "":

@@ -159,7 +159,14 @@ type createAlbumRequest struct {
 // createAlbum makes a new folder directly in an attached folder.
 func (s *Server) createAlbum(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req createAlbumRequest
-	if !decodeJSON(w, r, &req) || !s.mayWrite(w, r, u, req.FolderID) {
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	// In a shared album the right to make folders is one of its own.
+	if team, err := s.teamAlbum(r.Context(), req.FolderID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	} else if team == nil && !s.mayWrite(w, r, u, req.FolderID) {
 		return
 	}
 	f, err := s.deps.Store.Folder(r.Context(), req.FolderID)
@@ -250,6 +257,16 @@ func (s *Server) moveToAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 		why, err := check.check(id)
 		if err != nil {
 			why = "could not move"
+		}
+		if why == "" {
+			// To take a photo out of a shared album is to delete it there.
+			if p, err := s.deps.Store.PhotoByID(ctx, id); err == nil && p.FolderID != target.ID {
+				if ok, err := s.mayDeleteIn(ctx, u, p); err != nil {
+					why = "could not move"
+				} else if !ok {
+					why = "not allowed"
+				}
+			}
 		}
 		var newID string
 		if why == "" {

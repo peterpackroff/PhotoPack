@@ -394,6 +394,11 @@ func (s *Service) Owned(ctx context.Context, ownerID string) ([]Share, error) {
 	return s.list(ctx, `owner_id = ?`, ownerID)
 }
 
+// OfFolder returns the shares of a whole folder, whoever made them, newest first.
+func (s *Service) OfFolder(ctx context.Context, folderID string) ([]Share, error) {
+	return s.list(ctx, `folder_id = ?`, folderID)
+}
+
 // ReceivedBy returns the shares of others that name the user or one of the user's groups, newest first.
 func (s *Service) ReceivedBy(ctx context.Context, userID string, groups []string) ([]Share, error) {
 	all, err := s.list(ctx, `owner_id <> ? AND id IN (SELECT share_id FROM share_people WHERE kind IN ('user', 'group'))`, userID)

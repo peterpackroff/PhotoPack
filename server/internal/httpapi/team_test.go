@@ -41,7 +41,7 @@ func TestSharedAlbum(t *testing.T) {
 	if err := os.Mkdir(shared, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ok(send("PUT", "/api/v1/admin/team", "admin", `{"group":"family","path":"`+filepath.ToSlash(shared)+`","can_edit":false,"can_mkdir":true}`), http.StatusOK)
+	ok(send("PUT", "/api/v1/admin/team", "admin", `{"group":"family","path":"`+filepath.ToSlash(shared)+`","can_read":true,"can_upload":true,"can_edit":false,"can_mkdir":true}`), http.StatusOK)
 	all, err := f.server.deps.Store.TeamAlbums(t.Context())
 	if err != nil || len(all) != 1 {
 		t.Fatalf("%v %v", all, err)

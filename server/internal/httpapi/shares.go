@@ -209,6 +209,9 @@ func (s *Server) listShares(w http.ResponseWriter, r *http.Request, u access.Use
 		if scope == "with_me" {
 			// What others no longer share with me is simply gone.
 			ok, err := s.deps.Shares.OwnerMayStillShare(r.Context(), sh)
+			if err == nil && ok {
+				ok, err = s.inviteShows(r.Context(), u, sh)
+			}
 			if err != nil {
 				writeError(w, http.StatusInternalServerError, "could not list the shares")
 				return
@@ -354,8 +357,9 @@ func validPassword(p string) bool {
 	return n >= minPassword && n <= maxPassword
 }
 
-// recipients checks who a share is for: users must be in a group of the owner, and a group must be one of the owner's.
-func (s *Server) recipients(w http.ResponseWriter, u access.User, userIDs []string, group string) (users, groups []string, ok bool) {
+// recipients checks who a share is for: users must be in a group of the owner, and a group must be one of the owner's. A
+// shared album (anyone) can be shown to every user of the NAS.
+func (s *Server) recipients(w http.ResponseWriter, u access.User, userIDs []string, group string, anyone bool) (users, groups []string, ok bool) {
 	mine := func(g string) bool {
 		return slices.ContainsFunc(s.sharingGroups(u.Groups), func(x string) bool { return strings.EqualFold(x, g) })
 	}
@@ -377,7 +381,7 @@ func (s *Server) recipients(w http.ResponseWriter, u access.User, userIDs []stri
 		if s.deps.Directory != nil {
 			theirs, err = s.deps.Directory.GroupsOf(name)
 		}
-		if err != nil || strings.EqualFold(name, u.ID) || !slices.ContainsFunc(theirs, mine) {
+		if err != nil || strings.EqualFold(name, u.ID) || (!anyone && !slices.ContainsFunc(theirs, mine)) {
 			// The same answer for a user who does not exist and one in another group.
 			writeError(w, http.StatusBadRequest, "no such user in your groups: "+name)
 			return nil, nil, false
@@ -400,6 +404,29 @@ func (s *Server) shareable(w http.ResponseWriter, r *http.Request, u access.User
 		writeError(w, http.StatusInternalServerError, "could not check the rights")
 	}
 	return false
+}
+
+// isTeam says whether the folder is a shared album. On failure it has already answered.
+func (s *Server) isTeam(w http.ResponseWriter, r *http.Request, folderID string) (team, ok bool) {
+	a, err := s.teamAlbum(r.Context(), folderID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+	}
+	return a != nil, err == nil
+}
+
+// linkable checks that the user may make links in the folder, when the share is one, and answers when not.
+func (s *Server) linkable(w http.ResponseWriter, r *http.Request, u access.User, kind shares.Kind, folderID string) bool {
+	if kind != shares.KindLink {
+		return true
+	}
+	ok, err := s.mayLinkIn(r.Context(), u, folderID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+	} else if !ok {
+		writeError(w, http.StatusForbidden, "you may not make links in this folder")
+	}
+	return err == nil && ok
 }
 
 func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.User) {
@@ -445,7 +472,11 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 			bad("give user_ids for users, or group for a group")
 			return
 		}
-		users, groups, ok := s.recipients(w, u, req.UserIDs, req.Group)
+		team, ok := s.isTeam(w, r, req.FolderID)
+		if !ok {
+			return
+		}
+		users, groups, ok := s.recipients(w, u, req.UserIDs, req.Group, team)
 		if !ok {
 			return
 		}
@@ -480,7 +511,7 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 		bad("give either folder_id or photo_ids")
 		return
 	case req.FolderID != "":
-		if !s.shareable(w, r, u, req.FolderID) {
+		if !s.shareable(w, r, u, req.FolderID) || !s.linkable(w, r, u, req.Kind, req.FolderID) {
 			return
 		}
 		f, err := s.deps.Store.Folder(r.Context(), req.FolderID)
@@ -516,7 +547,7 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request, u access.Us
 		checked := map[string]bool{}
 		for _, p := range photos {
 			if !checked[p.FolderID] {
-				if !s.shareable(w, r, u, p.FolderID) {
+				if !s.shareable(w, r, u, p.FolderID) || !s.linkable(w, r, u, req.Kind, p.FolderID) {
 					return
 				}
 				checked[p.FolderID] = true
@@ -687,14 +718,18 @@ func (s *Server) changeShare(w http.ResponseWriter, r *http.Request, u access.Us
 		c.Invited = &invited
 	}
 	if req.UserIDs != nil {
-		users, _, ok := s.recipients(w, u, *req.UserIDs, "")
+		team, ok := s.isTeam(w, r, sh.FolderID)
+		if !ok {
+			return
+		}
+		users, _, ok := s.recipients(w, u, *req.UserIDs, "", team)
 		if !ok {
 			return
 		}
 		c.Users = &users
 	}
 	if req.Group != nil {
-		_, groups, ok := s.recipients(w, u, nil, *req.Group)
+		_, groups, ok := s.recipients(w, u, nil, *req.Group, false)
 		if !ok {
 			return
 		}
@@ -750,7 +785,9 @@ func (s *Server) visibleShare(w http.ResponseWriter, r *http.Request, u access.U
 	}
 	ok := false
 	if err == nil && (sh.OwnerID == u.ID || sh.SharedWith(u.ID, s.sharingGroups(u.Groups))) && sh.Ended(s.now()) == "" {
-		ok, err = s.deps.Shares.OwnerMayStillShare(r.Context(), sh)
+		if ok, err = s.deps.Shares.OwnerMayStillShare(r.Context(), sh); err == nil && ok {
+			ok, err = s.inviteShows(r.Context(), u, sh)
+		}
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not read the share")

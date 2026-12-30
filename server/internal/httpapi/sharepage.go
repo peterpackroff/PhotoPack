@@ -308,6 +308,7 @@ func (s *Server) sharePageView(w http.ResponseWriter, r *http.Request, sh shares
 		return
 	}
 	_ = s.deps.Shares.Opened(r.Context(), sh.ID)
+	s.noteLink(r.Context(), sh, "The link to {0} was opened")
 	d := pageData{Title: sh.Title, Token: token, Count: count, OneTime: sh.OneTime, Download: !sh.NoDownload, NextCursor: next}
 	for _, p := range items {
 		// Only the name of the file, never where it lies.
@@ -358,6 +359,7 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, sh shares.Share) 
 		s.renderPage(w, http.StatusGone, pageData{Message: "This link has already been used."})
 		return false
 	}
+	s.noteLink(r.Context(), sh, "Files were fetched through the link to {0}")
 	return true
 }
 

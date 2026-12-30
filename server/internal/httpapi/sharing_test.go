@@ -391,11 +391,11 @@ func TestNothingIsSharedWithTheNasOwnGroups(t *testing.T) {
 	s := &Server{deps: Deps{Directory: fakeDirectory{"other": {"users"}}}}
 	me := access.User{ID: "owner", Name: "owner", Admin: true, Groups: []string{"users", "administrators", "docker"}}
 	for _, group := range append(me.Groups, "family") {
-		if _, _, ok := s.recipients(httptest.NewRecorder(), me, nil, group); ok {
+		if _, _, ok := s.recipients(httptest.NewRecorder(), me, nil, group, false); ok {
 			t.Errorf("shared with %s", group)
 		}
 	}
-	if _, _, ok := s.recipients(httptest.NewRecorder(), me, []string{"other"}, ""); ok {
+	if _, _, ok := s.recipients(httptest.NewRecorder(), me, []string{"other"}, "", false); ok {
 		t.Error("shared with a user who is only in users")
 	}
 	if rec := f.api("POST", "/api/v1/shares", "owner", `{"kind":"group","group":"others","photo_ids":["a"]}`); rec.Code != http.StatusBadRequest {

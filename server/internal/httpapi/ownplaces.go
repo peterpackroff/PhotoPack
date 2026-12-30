@@ -72,6 +72,7 @@ func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/v1/admin/permissions", admin(s.permissionList))
 	mux.HandleFunc("PUT /api/v1/admin/permissions", admin(s.setPermission))
+	mux.HandleFunc("GET /api/v1/admin/activity", admin(s.activityList))
 	mux.HandleFunc("GET /api/v1/admin/invite", admin(s.inviteList))
 	mux.HandleFunc("PUT /api/v1/admin/invite", admin(s.setInvite))
 	mux.HandleFunc("POST /api/v1/admin/invite", admin(s.invite))
@@ -83,7 +84,7 @@ func (s *Server) ownPlaceRoutes(mux *http.ServeMux) {
 // permission returns what the user may do: an administrator may do everything.
 func (s *Server) permission(ctx context.Context, u access.User) (store.Permission, error) {
 	if u.Admin {
-		return store.Permission{CreatePlaces: true, EditShared: true, CreateTags: true, ManageTags: true}, nil
+		return store.Permission{UseApp: true, CreatePlaces: true, EditShared: true, CreateTags: true, ManageTags: true, NamePeople: true}, nil
 	}
 	return s.deps.Store.PermissionOf(ctx, u.ID)
 }
@@ -504,8 +505,13 @@ func (s *Server) permissionList(w http.ResponseWriter, r *http.Request, u access
 
 func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
-		ID string `json:"id"`
-		store.Permission
+		ID           string `json:"id"`
+		UseApp       *bool  `json:"use_app"`
+		CreatePlaces *bool  `json:"create_places"`
+		EditShared   *bool  `json:"edit_shared"`
+		CreateTags   *bool  `json:"create_tags"`
+		ManageTags   *bool  `json:"manage_tags"`
+		NamePeople   *bool  `json:"name_people"`
 	}
 	if !decodeShareJSON(w, r, &req) {
 		return
@@ -515,12 +521,26 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request, u access.
 		writeError(w, http.StatusInternalServerError, "could not save")
 		return
 	}
+	// What is not sent stays as it is.
+	p, err := s.deps.Store.UserPermission(r.Context(), req.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save")
+		return
+	}
+	for _, c := range []struct{ sent, saved *bool }{
+		{req.UseApp, &p.UseApp}, {req.CreatePlaces, &p.CreatePlaces}, {req.EditShared, &p.EditShared},
+		{req.CreateTags, &p.CreateTags}, {req.ManageTags, &p.ManageTags}, {req.NamePeople, &p.NamePeople},
+	} {
+		if c.sent != nil {
+			*c.saved = *c.sent
+		}
+	}
 	if !slices.ContainsFunc(seen, func(x store.SeenUser) bool { return x.ID == req.ID }) &&
 		!slices.ContainsFunc(s.accounts(r.Context(), u), func(a dsm.Account) bool { return strings.ToLower(a.Name) == req.ID }) {
 		writeError(w, http.StatusNotFound, "not found")
 		return
 	}
-	if err := s.deps.Store.SetPermission(r.Context(), req.ID, req.Permission); err != nil {
+	if err := s.deps.Store.SetPermission(r.Context(), req.ID, p); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save")
 		return
 	}

@@ -104,6 +104,9 @@ func New(cfg config.Config, deps Deps) *Server {
 		s.now = time.Now
 	}
 	s.zipSem = make(chan struct{}, 2)
+	if deps.Access != nil {
+		s.deps.Access = ruled{inner: deps.Access, s: s}
+	}
 	s.visitLimit = ratelimit.New(600, 100*time.Millisecond, s.now)
 	s.missLimit = ratelimit.New(20, time.Minute, s.now)
 	s.passwordLimit = ratelimit.New(5, 3*time.Minute, s.now)
@@ -189,8 +192,15 @@ func (s *Server) withUser(h userHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "the second step of the login is missing")
 			return
 		}
+		if may, err := s.permission(r.Context(), u); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check the rights")
+			return
+		} else if !may.UseApp {
+			writeError(w, http.StatusForbidden, "you may not use PhotoPack")
+			return
+		}
 		s.noteDevice(w, r, u)
-		h(w, r, u)
+		s.logged(h)(w, r, u)
 	}
 }
 
@@ -322,21 +332,24 @@ func (s *Server) shareMarks(ctx context.Context, u access.User, items []store.Ph
 	if err != nil {
 		return nil, nil, err
 	}
-	if withMe, err = s.inShares(ctx, received, items); err != nil {
+	if withMe, err = s.inShares(ctx, u, received, items); err != nil {
 		return nil, nil, err
 	}
-	byMe, err = s.inShares(ctx, owned, items)
+	byMe, err = s.inShares(ctx, u, owned, items)
 	return withMe, byMe, err
 }
 
 // inShares says which of the photos are in one of the shares that still works.
-func (s *Server) inShares(ctx context.Context, found []shares.Share, items []store.Photo) (map[string]bool, error) {
+func (s *Server) inShares(ctx context.Context, u access.User, found []shares.Share, items []store.Photo) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, sh := range found {
 		if sh.Ended(s.now()) != "" {
 			continue
 		}
 		ok, err := s.deps.Shares.OwnerMayStillShare(ctx, sh)
+		if err == nil && ok {
+			ok, err = s.inviteShows(ctx, u, sh)
+		}
 		if err != nil {
 			return nil, err
 		}

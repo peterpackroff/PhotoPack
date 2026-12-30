@@ -217,7 +217,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	switch conflict {
 	case "", "fail", "keep_both":
 	case "replace":
-		if team, err := s.teamAlbum(r.Context(), folderID); err != nil || (team != nil && !u.Admin) {
+		if who, team, err := s.rightsIn(r.Context(), u, folderID); err != nil || (team && !who.Admin) {
 			writeError(w, http.StatusForbidden, "you may not delete in this folder, so the old file cannot be replaced")
 			return
 		}
@@ -648,7 +648,7 @@ func (s *Server) datePhotos(w http.ResponseWriter, r *http.Request, u access.Use
 		writeError(w, http.StatusBadRequest, "taken_at must be an RFC 3339 time")
 		return
 	}
-	s.changeEach(w, r, u, req.PhotoIDs, access.Upload, func(ctx context.Context, id string) string {
+	s.changeEach(w, r, u, req.PhotoIDs, "", func(ctx context.Context, id string) string {
 		if err := s.deps.Store.SetTakenAt(ctx, id, at); err != nil {
 			return "could not change"
 		}

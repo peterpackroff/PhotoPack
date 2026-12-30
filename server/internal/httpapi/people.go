@@ -61,23 +61,23 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/people/{id}", s.withPeople(s.personOne))
 	mux.HandleFunc("GET /api/v1/people/{id}/photos", s.withPeople(s.personPhotos))
 	mux.HandleFunc("GET /api/v1/people/{id}/faces", s.withPeople(s.personFaces))
-	mux.HandleFunc("POST /api/v1/people/{id}/name", s.withPeople(s.personName))
-	mux.HandleFunc("POST /api/v1/people/{id}/merge", s.withPeople(s.personMerge))
-	mux.HandleFunc("POST /api/v1/people/{id}/reject", s.withPeople(s.personReject))
+	mux.HandleFunc("POST /api/v1/people/{id}/name", s.withPeople(s.naming(s.personName)))
+	mux.HandleFunc("POST /api/v1/people/{id}/merge", s.withPeople(s.naming(s.personMerge)))
+	mux.HandleFunc("POST /api/v1/people/{id}/reject", s.withPeople(s.naming(s.personReject)))
 	mux.HandleFunc("POST /api/v1/people/{id}/skip", s.withPeople(s.personSkip))
 	mux.HandleFunc("POST /api/v1/people/{id}/ignore", s.withPeople(s.personIgnore))
 	mux.HandleFunc("POST /api/v1/people/{id}/not-a-person", s.withPeople(s.personNotAPerson))
 	mux.HandleFunc("GET /api/v1/people/{id}/check", s.withPeople(s.personCheck))
-	mux.HandleFunc("POST /api/v1/faces/{id}/answer", s.withPeople(s.faceAnswer))
+	mux.HandleFunc("POST /api/v1/faces/{id}/answer", s.withPeople(s.naming(s.faceAnswer)))
 	mux.HandleFunc("GET /api/v1/people/preferences", s.withPeople(s.preferencesGet))
 	mux.HandleFunc("PUT /api/v1/people/preferences", s.withPeople(s.preferencesPut))
 	mux.HandleFunc("DELETE /api/v1/people/choices", s.withPeople(s.peopleReset))
 	mux.HandleFunc("DELETE /api/v1/people/{id}/choices", s.withPeople(s.personReset))
 	mux.HandleFunc("GET /api/v1/faces/{id}/crop", s.withPeople(s.faceCrop))
-	mux.HandleFunc("POST /api/v1/faces/{id}/unassign", s.withPeople(s.faceUnassign))
+	mux.HandleFunc("POST /api/v1/faces/{id}/unassign", s.withPeople(s.naming(s.faceUnassign)))
 	mux.HandleFunc("POST /api/v1/faces/{id}/ignore", s.withPeople(s.faceIgnore))
 	mux.HandleFunc("GET /api/v1/photos/{id}/people", s.withPeople(s.photoPeople))
-	mux.HandleFunc("POST /api/v1/photos/{id}/people", s.withPeople(s.addPhotoPerson))
+	mux.HandleFunc("POST /api/v1/photos/{id}/people", s.withPeople(s.naming(s.addPhotoPerson)))
 	mux.HandleFunc("GET /api/v1/admin/people", s.withUser(s.adminPeopleGet))
 	mux.HandleFunc("PUT /api/v1/admin/people", s.withUser(s.adminPeoplePut))
 	mux.HandleFunc("DELETE /api/v1/admin/people/data", s.withUser(s.adminPeopleWipe))
@@ -499,6 +499,22 @@ func (s *Server) trainingNext(w http.ResponseWriter, r *http.Request, u access.U
 		out[i] = t
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+// naming lets only those through who may say who is in the photos.
+func (s *Server) naming(h peopleHandler) peopleHandler {
+	return func(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+		may, err := s.permission(r.Context(), u)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check the rights")
+			return
+		}
+		if !may.NamePeople {
+			writeError(w, http.StatusForbidden, "you may not name people")
+			return
+		}
+		h(w, r, u, readable)
+	}
 }
 
 func (s *Server) personName(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {

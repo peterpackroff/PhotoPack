@@ -202,12 +202,20 @@ func (s *Server) emptyFor(ctx context.Context, userID string, rules store.Recycl
 	if err != nil {
 		return err
 	}
+	gone := 0
+	defer func() {
+		if gone > 0 {
+			s.note(ctx, userID, store.Activity{Event: "The recycle bin was emptied by the rules", Count: gone})
+		}
+	}()
 	for _, b := range overRules(files, rules, s.now()) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if why := s.purgeOne(ctx, folders[b.item.FolderID], b.item); why != "" {
 			log.Printf("recycle bin: a file stays: %s", why)
+		} else {
+			gone++
 		}
 	}
 	return nil

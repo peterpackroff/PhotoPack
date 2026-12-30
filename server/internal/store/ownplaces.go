@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS user_permission(
   places INTEGER NOT NULL,
   shared_edit INTEGER NOT NULL,
   tags INTEGER NOT NULL,
-  manage_tags INTEGER NOT NULL DEFAULT 0
+  manage_tags INTEGER NOT NULL DEFAULT 0,
+  use_app INTEGER NOT NULL DEFAULT 1,
+  name_people INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS seen_user(user_id TEXT PRIMARY KEY, name TEXT NOT NULL);
 `
@@ -163,17 +165,21 @@ func (s *Store) RecentAddresses(ctx context.Context) ([]Address, error) {
 	return out, rows.Err()
 }
 
-// migratePermission adds the right to manage tags to a table that an earlier version made.
+// migratePermission adds the later rights to a table that an earlier version made.
 func migratePermission(db *sql.DB) error {
-	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('user_permission') WHERE name = 'manage_tags'`).Scan(&n); err != nil {
-		return err
+	for _, c := range [][2]string{{"manage_tags", "0"}, {"use_app", "1"}, {"name_people", "1"}} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('user_permission') WHERE name = ?`, c[0]).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE user_permission ADD COLUMN ` + c[0] + ` INTEGER NOT NULL DEFAULT ` + c[1]); err != nil {
+			return err
+		}
 	}
-	if n > 0 {
-		return nil
-	}
-	_, err := db.Exec(`ALTER TABLE user_permission ADD COLUMN manage_tags INTEGER NOT NULL DEFAULT 0`)
-	return err
+	return nil
 }
 
 // migrateOwnPlacePicture adds the picture to places that an earlier version made; they keep their icon.
@@ -191,21 +197,23 @@ func migrateOwnPlacePicture(db *sql.DB) error {
 
 // Permission is what a user may do besides what DSM says about the folders.
 type Permission struct {
+	UseApp       bool `json:"use_app"` // log in to PhotoPack at all
 	CreatePlaces bool `json:"create_places"`
 	EditShared   bool `json:"edit_shared"`
 	CreateTags   bool `json:"create_tags"`
 	ManageTags   bool `json:"manage_tags"` // merge, rename and delete tags
+	NamePeople   bool `json:"name_people"`
 }
 
 // DefaultPermission is what a user may do before an administrator has said anything: what could be done before stays, and
 // making places is given to nobody.
-var DefaultPermission = Permission{EditShared: true, CreateTags: true}
+var DefaultPermission = Permission{UseApp: true, EditShared: true, CreateTags: true, NamePeople: true}
 
 // PermissionOf returns what the user may do.
 func (s *Store) PermissionOf(ctx context.Context, userID string) (Permission, error) {
 	var p Permission
-	err := s.db.QueryRowContext(ctx, `SELECT places, shared_edit, tags, manage_tags FROM user_permission WHERE user_id = ?`, userID).
-		Scan(&p.CreatePlaces, &p.EditShared, &p.CreateTags, &p.ManageTags)
+	err := s.db.QueryRowContext(ctx, `SELECT places, shared_edit, tags, manage_tags, use_app, name_people FROM user_permission WHERE user_id = ?`, userID).
+		Scan(&p.CreatePlaces, &p.EditShared, &p.CreateTags, &p.ManageTags, &p.UseApp, &p.NamePeople)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultPermission, nil
 	}
@@ -214,9 +222,10 @@ func (s *Store) PermissionOf(ctx context.Context, userID string) (Permission, er
 
 // SetPermission saves what a user may do.
 func (s *Store) SetPermission(ctx context.Context, userID string, p Permission) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO user_permission(user_id, places, shared_edit, tags, manage_tags) VALUES(?,?,?,?,?)
-ON CONFLICT(user_id) DO UPDATE SET places = excluded.places, shared_edit = excluded.shared_edit, tags = excluded.tags, manage_tags = excluded.manage_tags`,
-		userID, p.CreatePlaces, p.EditShared, p.CreateTags, p.ManageTags)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO user_permission(user_id, places, shared_edit, tags, manage_tags, use_app, name_people) VALUES(?,?,?,?,?,?,?)
+ON CONFLICT(user_id) DO UPDATE SET places = excluded.places, shared_edit = excluded.shared_edit, tags = excluded.tags, manage_tags = excluded.manage_tags,
+  use_app = excluded.use_app, name_people = excluded.name_people`,
+		userID, p.CreatePlaces, p.EditShared, p.CreateTags, p.ManageTags, p.UseApp, p.NamePeople)
 	return err
 }
 

@@ -116,6 +116,16 @@ func (c *changeCheck) check(photoID string) (string, error) {
 		if need == "" {
 			need = access.Upload
 		}
+		if c.need == "" {
+			// In a shared album the right to change photos is one of its own, beside the right to add some.
+			team, err := c.s.teamAlbum(c.r.Context(), p.FolderID)
+			if err != nil {
+				return "", err
+			}
+			if team != nil {
+				need = access.Read
+			}
+		}
 		ferr = access.Authorize(c.r.Context(), c.s.deps.Access, c.u, access.FolderID(p.FolderID), need)
 		c.byFolder[p.FolderID] = ferr
 	}

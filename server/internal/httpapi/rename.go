@@ -87,7 +87,11 @@ func (s *Server) renameFolders(ctx context.Context, u access.User) ([]store.Fold
 		if err != nil {
 			return nil, err
 		}
-		if rights.Read && rights.Upload {
+		edit, err := s.mayEditIn(ctx, u, f.ID)
+		if err != nil {
+			return nil, err
+		}
+		if rights.Read && rights.Upload && edit {
 			out = append(out, f)
 		}
 	}

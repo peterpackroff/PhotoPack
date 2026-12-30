@@ -17,7 +17,22 @@ CREATE TABLE IF NOT EXISTS team_album(
   folder_id TEXT NOT NULL UNIQUE,
   name TEXT NOT NULL,
   can_edit INTEGER NOT NULL DEFAULT 0,
-  can_mkdir INTEGER NOT NULL DEFAULT 0
+  can_mkdir INTEGER NOT NULL DEFAULT 0,
+  can_read INTEGER NOT NULL DEFAULT 1,
+  can_upload INTEGER NOT NULL DEFAULT 1,
+  can_link INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS team_rule(
+  group_name TEXT NOT NULL COLLATE NOCASE,
+  user_id TEXT NOT NULL,
+  guest INTEGER NOT NULL,
+  can_read INTEGER NOT NULL,
+  can_upload INTEGER NOT NULL,
+  can_edit INTEGER NOT NULL,
+  can_mkdir INTEGER NOT NULL,
+  can_link INTEGER NOT NULL,
+  admin INTEGER NOT NULL,
+  PRIMARY KEY(group_name, user_id, guest)
 );
 CREATE TABLE IF NOT EXISTS team_share_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -38,13 +53,33 @@ CREATE TABLE IF NOT EXISTS team_auto(user_id TEXT PRIMARY KEY, enabled INTEGER N
 CREATE TABLE IF NOT EXISTS team_auto_dest(user_id TEXT NOT NULL, group_name TEXT NOT NULL COLLATE NOCASE, path TEXT NOT NULL, PRIMARY KEY(user_id, group_name));
 `
 
-// TeamAlbum is the shared album of a DSM group. CanEdit and CanMkdir say what its members may do in it.
+// TeamRights is what somebody may do in a shared album, or in a folder of their own.
+type TeamRights struct {
+	CanRead   bool `json:"can_read"`
+	CanUpload bool `json:"can_upload"`
+	CanEdit   bool `json:"can_edit"`  // rename the album, and change tags, names and places of its photos
+	CanMkdir  bool `json:"can_mkdir"` // make folders in it
+	CanLink   bool `json:"can_link"`  // make links that anyone can open
+}
+
+// AllTeamRights is every right.
+var AllTeamRights = TeamRights{CanRead: true, CanUpload: true, CanEdit: true, CanMkdir: true, CanLink: true}
+
+// TeamAlbum is the shared album of a DSM group. The rights are those of a member who has none of their own.
 type TeamAlbum struct {
 	Group    string
 	FolderID string
 	Name     string // what the apps call it; the shared folder keeps its own name
-	CanEdit  bool   // rename the album, and change tags, names and places of its photos
-	CanMkdir bool   // make folders in it
+	TeamRights
+}
+
+// TeamRule is what an administrator has chosen for one person in a shared album: a member of the group, or a guest, whom
+// a member has invited to see it.
+type TeamRule struct {
+	Group, UserID string
+	Guest         bool
+	TeamRights
+	Admin bool // may do everything in this album, also delete what others have put there
 }
 
 // TeamShare is one line of the history of shared photos.
@@ -61,7 +96,7 @@ type TeamShare struct {
 
 // TeamAlbums lists the shared albums by group.
 func (s *Store) TeamAlbums(ctx context.Context) ([]TeamAlbum, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT group_name, folder_id, name, can_edit, can_mkdir FROM team_album ORDER BY name COLLATE NOCASE`)
+	rows, err := s.db.QueryContext(ctx, `SELECT group_name, folder_id, name, can_read, can_upload, can_edit, can_mkdir, can_link FROM team_album ORDER BY name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +104,7 @@ func (s *Store) TeamAlbums(ctx context.Context) ([]TeamAlbum, error) {
 	var out []TeamAlbum
 	for rows.Next() {
 		var a TeamAlbum
-		if err := rows.Scan(&a.Group, &a.FolderID, &a.Name, &a.CanEdit, &a.CanMkdir); err != nil {
+		if err := rows.Scan(&a.Group, &a.FolderID, &a.Name, &a.CanRead, &a.CanUpload, &a.CanEdit, &a.CanMkdir, &a.CanLink); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -79,10 +114,53 @@ func (s *Store) TeamAlbums(ctx context.Context) ([]TeamAlbum, error) {
 
 // SaveTeamAlbum makes or changes the shared album of a group.
 func (s *Store) SaveTeamAlbum(ctx context.Context, a TeamAlbum) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO team_album(group_name, folder_id, name, can_edit, can_mkdir) VALUES(?, ?, ?, ?, ?)
-		ON CONFLICT(group_name) DO UPDATE SET folder_id = excluded.folder_id, name = excluded.name, can_edit = excluded.can_edit, can_mkdir = excluded.can_mkdir`,
-		a.Group, a.FolderID, a.Name, a.CanEdit, a.CanMkdir)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO team_album(group_name, folder_id, name, can_read, can_upload, can_edit, can_mkdir, can_link) VALUES(?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(group_name) DO UPDATE SET folder_id = excluded.folder_id, name = excluded.name, can_read = excluded.can_read,
+			can_upload = excluded.can_upload, can_edit = excluded.can_edit, can_mkdir = excluded.can_mkdir, can_link = excluded.can_link`,
+		a.Group, a.FolderID, a.Name, a.CanRead, a.CanUpload, a.CanEdit, a.CanMkdir, a.CanLink)
 	return err
+}
+
+// TeamRules lists what has been chosen for single people, in all the shared albums.
+func (s *Store) TeamRules(ctx context.Context) ([]TeamRule, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT group_name, user_id, guest, can_read, can_upload, can_edit, can_mkdir, can_link, admin FROM team_rule ORDER BY group_name, user_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TeamRule
+	for rows.Next() {
+		var r TeamRule
+		if err := rows.Scan(&r.Group, &r.UserID, &r.Guest, &r.CanRead, &r.CanUpload, &r.CanEdit, &r.CanMkdir, &r.CanLink, &r.Admin); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// SaveTeamRule saves what one person may do in a shared album.
+func (s *Store) SaveTeamRule(ctx context.Context, r TeamRule) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO team_rule(group_name, user_id, guest, can_read, can_upload, can_edit, can_mkdir, can_link, admin)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.Group, r.UserID, r.Guest, r.CanRead, r.CanUpload, r.CanEdit, r.CanMkdir, r.CanLink, r.Admin)
+	return err
+}
+
+// migrateTeam adds the later rights to albums that an earlier version made; what could be done in them stays.
+func migrateTeam(db *sql.DB) error {
+	for _, column := range []string{"can_read", "can_upload", "can_link"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('team_album') WHERE name = ?`, column).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE team_album ADD COLUMN ` + column + ` INTEGER NOT NULL DEFAULT 1`); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteTeamAlbum makes the folder of a group an ordinary folder again. No file and no line of the history is removed.

@@ -41,6 +41,9 @@ func (s *Server) teamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/team", admin(s.teamAdminList))
 	mux.HandleFunc("PUT /api/v1/admin/team", admin(s.teamAdminSave))
 	mux.HandleFunc("DELETE /api/v1/admin/team", admin(s.teamAdminRemove))
+	mux.HandleFunc("PUT /api/v1/admin/team/rule", admin(s.teamAdminRule))
+	mux.HandleFunc("GET /api/v1/admin/rules", admin(s.getRules))
+	mux.HandleFunc("PUT /api/v1/admin/rules", admin(s.putRules))
 }
 
 // member reports whether the user is in the group.
@@ -75,20 +78,20 @@ func (s *Server) teamFolders(ctx context.Context) (map[string]bool, error) {
 	return out, nil
 }
 
-// mayEditIn reports whether the user may change the photos of a folder. Only shared albums add a rule to DSM's.
+// mayEditIn reports whether the user may change the photos of a folder, as the administrator has chosen.
 func (s *Server) mayEditIn(ctx context.Context, u access.User, folderID string) (bool, error) {
-	a, err := s.teamAlbum(ctx, folderID)
-	if err != nil || a == nil || u.Admin {
-		return err == nil, err
-	}
-	return a.CanEdit && member(u, a.Group), nil
+	p, _, err := s.rightsIn(ctx, u, folderID)
+	return p.CanEdit, err
 }
 
 // mayDeleteIn reports whether the user may delete the photo: in a shared album only what is the user's own.
 func (s *Server) mayDeleteIn(ctx context.Context, u access.User, p store.Photo) (bool, error) {
-	a, err := s.teamAlbum(ctx, p.FolderID)
-	if err != nil || a == nil || u.Admin {
+	who, team, err := s.rightsIn(ctx, u, p.FolderID)
+	if err != nil || !team || who.Admin {
 		return err == nil, err
+	}
+	if !who.Member {
+		return false, nil // who has been invited never deletes
 	}
 	flags, err := s.deps.Store.FlagsOf(ctx, u.ID, []string{p.ID})
 	if err != nil {
@@ -106,12 +109,12 @@ func (s *Server) mayDeleteIn(ctx context.Context, u access.User, p store.Photo) 
 
 // mayMkdir answers the request itself when the user may not make a folder here.
 func (s *Server) mayMkdir(w http.ResponseWriter, r *http.Request, u access.User, folderID string) bool {
-	a, err := s.teamAlbum(r.Context(), folderID)
+	p, _, err := s.rightsIn(r.Context(), u, folderID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not check the rights")
 		return false
 	}
-	if a == nil || u.Admin || (a.CanMkdir && member(u, a.Group)) {
+	if p.CanMkdir {
 		return true
 	}
 	writeError(w, http.StatusForbidden, "you may not make folders in this shared album")
@@ -234,7 +237,8 @@ type teamAutoJSON struct {
 	Destinations map[string]string `json:"destinations"`
 }
 
-// myTeamAlbums are the shared albums of the user's groups that DSM lets the user read.
+// myTeamAlbums are the shared albums that the user sees: those of the user's groups, and those where a guest may do more
+// than look.
 func (s *Server) myTeamAlbums(r *http.Request, u access.User) ([]store.TeamAlbum, []folderJSON, error) {
 	visible, err := s.visibleFolders(r, u)
 	if err != nil {
@@ -248,7 +252,7 @@ func (s *Server) myTeamAlbums(r *http.Request, u access.User) ([]store.TeamAlbum
 	var rights []folderJSON
 	for _, a := range all {
 		at := slices.IndexFunc(visible, func(f folderJSON) bool { return f.ID == a.FolderID })
-		if at >= 0 && member(u, a.Group) {
+		if at >= 0 {
 			out, rights = append(out, a), append(rights, visible[at])
 		}
 	}
@@ -302,8 +306,13 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request, u access.User)
 			fail()
 			return
 		}
+		who, err := s.placeIn(r.Context(), u, a)
+		if err != nil {
+			fail()
+			return
+		}
 		j := teamAlbumJSON{Group: a.Group, FolderID: a.FolderID, Name: a.Name, Covers: []string{}, Folders: []teamFolderJSON{},
-			CanEdit: u.Admin || a.CanEdit, CanMkdir: u.Admin || a.CanMkdir}
+			CanEdit: who.CanEdit, CanMkdir: who.CanMkdir}
 		for _, p := range page {
 			j.Covers = append(j.Covers, p.ID)
 		}
@@ -332,8 +341,9 @@ func (s *Server) teamList(w http.ResponseWriter, r *http.Request, u access.User)
 	writeJSON(w, http.StatusOK, map[string]any{"albums": out, "auto": teamAutoJSON{auto.Enabled, auto.Destinations}})
 }
 
-// myTeamAlbum finds the shared album of a group of the user that the user may write in, and answers itself when there is none.
-func (s *Server) myTeamAlbum(w http.ResponseWriter, r *http.Request, u access.User, group string) (store.TeamAlbum, store.Folder, bool) {
+// myTeamAlbum finds the shared album that the user sees, and answers itself when there is none, or when the user may not
+// put photos into it and upload is asked for.
+func (s *Server) myTeamAlbum(w http.ResponseWriter, r *http.Request, u access.User, group string, upload bool) (store.TeamAlbum, store.Folder, bool) {
 	mine, rights, err := s.myTeamAlbums(r, u)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not read the shared albums")
@@ -343,7 +353,7 @@ func (s *Server) myTeamAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 		if !strings.EqualFold(a.Group, group) {
 			continue
 		}
-		if !rights[i].Rights.Upload {
+		if upload && !rights[i].Rights.Upload {
 			writeError(w, http.StatusForbidden, "you may not change this folder")
 			return store.TeamAlbum{}, store.Folder{}, false
 		}
@@ -537,7 +547,7 @@ func (s *Server) teamShare(w http.ResponseWriter, r *http.Request, u access.User
 		writeError(w, http.StatusBadRequest, "album must be the name of a folder")
 		return
 	}
-	a, target, ok := s.myTeamAlbum(w, r, u, req.Group)
+	a, target, ok := s.myTeamAlbum(w, r, u, req.Group, true)
 	if !ok {
 		return
 	}
@@ -616,7 +626,7 @@ func (s *Server) teamShare(w http.ResponseWriter, r *http.Request, u access.User
 }
 
 // teamRevoke takes photos back: the copies are removed from the shared album for good, the originals stay. Only the one
-// who shared a photo, or an administrator, can.
+// who shared a photo, or an administrator of the album, can.
 func (s *Server) teamRevoke(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
 		PhotoIDs []string `json:"photo_ids"`
@@ -638,7 +648,12 @@ func (s *Server) teamRevoke(w http.ResponseWriter, r *http.Request, u access.Use
 	}
 	result := changedJSON{Failed: []failedJSON{}}
 	for _, l := range lines {
-		if l.SourceID == "" || (l.OwnerID != u.ID && !u.Admin) {
+		who, _, err := s.rightsIn(ctx, u, l.FolderID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check the rights")
+			return
+		}
+		if l.SourceID == "" || (l.OwnerID != u.ID && !who.Admin) {
 			result.Failed = append(result.Failed, failedJSON{PhotoID: l.CopyID, Error: "not allowed"})
 			continue
 		}
@@ -695,10 +710,15 @@ func (s *Server) teamSetAuto(w http.ResponseWriter, r *http.Request, u access.Us
 	if !decodeJSON(w, r, &req) {
 		return
 	}
+	mine, _, err := s.myTeamAlbums(r, u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the shared albums")
+		return
+	}
 	a := store.TeamAuto{Enabled: req.Enabled, Destinations: map[string]string{}}
 	for group, dir := range req.Destinations {
 		dir = path.Clean(dir)
-		if !member(u, group) || (dir != "." && !albums.ValidPath(dir)) {
+		if dir != "." && !albums.ValidPath(dir) || !slices.ContainsFunc(mine, func(x store.TeamAlbum) bool { return strings.EqualFold(x.Group, group) }) {
 			writeError(w, http.StatusBadRequest, "there is no such shared album")
 			return
 		}
@@ -720,7 +740,7 @@ func (s *Server) teamMkdir(w http.ResponseWriter, r *http.Request, u access.User
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	_, f, ok := s.myTeamAlbum(w, r, u, req.Group)
+	_, f, ok := s.myTeamAlbum(w, r, u, req.Group, false)
 	if !ok || !s.mayMkdir(w, r, u, f.ID) || !s.openAlbum(w, r, u, f, req.Path) {
 		return
 	}
@@ -736,11 +756,14 @@ func (s *Server) teamRename(w http.ResponseWriter, r *http.Request, u access.Use
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	a, _, ok := s.myTeamAlbum(w, r, u, req.Group)
+	a, _, ok := s.myTeamAlbum(w, r, u, req.Group, false)
 	if !ok {
 		return
 	}
-	if !u.Admin && !a.CanEdit {
+	if may, err := s.mayEditIn(r.Context(), u, a.FolderID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	} else if !may {
 		writeError(w, http.StatusForbidden, "you may not rename this shared album")
 		return
 	}
@@ -760,8 +783,10 @@ type teamAdminJSON struct {
 	Group    string `json:"group"`
 	Name     string `json:"name"`
 	Path     string `json:"path"`
-	CanEdit  bool   `json:"can_edit"`
-	CanMkdir bool   `json:"can_mkdir"`
+	store.TeamRights
+	// Rules are the members who have a choice of their own; Guests have been invited by a member.
+	Rules  []teamPersonJSON `json:"rules"`
+	Guests []teamPersonJSON `json:"guests"`
 	// Shared is how many photos are in the history of the album and still there.
 	Shared int `json:"shared"`
 }
@@ -783,7 +808,12 @@ func (s *Server) teamAdminList(w http.ResponseWriter, r *http.Request, _ access.
 			writeError(w, http.StatusInternalServerError, "could not read the shared albums")
 			return
 		}
-		out = append(out, teamAdminJSON{Group: a.Group, Name: a.Name, Path: f.RootPath, CanEdit: a.CanEdit, CanMkdir: a.CanMkdir, Shared: len(lines)})
+		rules, guests, err := s.teamPeople(r.Context(), a)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the shared albums")
+			return
+		}
+		out = append(out, teamAdminJSON{Group: a.Group, Name: a.Name, Path: f.RootPath, TeamRights: a.TeamRights, Rules: rules, Guests: guests, Shared: len(lines)})
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -793,8 +823,7 @@ func (s *Server) teamAdminSave(w http.ResponseWriter, r *http.Request, _ access.
 	var req struct {
 		Group    string `json:"group"`
 		Path     string `json:"path"`
-		CanEdit  bool   `json:"can_edit"`
-		CanMkdir bool   `json:"can_mkdir"`
+		store.TeamRights
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -833,12 +862,19 @@ func (s *Server) teamAdminSave(w http.ResponseWriter, r *http.Request, _ access.
 			s.deps.Scanner.Queue(f.ID)
 		}
 	}
-	a.CanEdit, a.CanMkdir = req.CanEdit, req.CanMkdir
+	old := a
+	a.TeamRights = req.TeamRights
 	if err := s.deps.Store.SaveTeamAlbum(r.Context(), a); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save")
 		return
 	}
-	writeJSON(w, http.StatusOK, teamAdminJSON{Group: a.Group, Name: a.Name, Path: req.Path, CanEdit: a.CanEdit, CanMkdir: a.CanMkdir})
+	if at >= 0 {
+		if err := s.followGroup(r.Context(), old, a); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, teamAdminJSON{Group: a.Group, Name: a.Name, Path: req.Path, TeamRights: a.TeamRights, Rules: []teamPersonJSON{}, Guests: []teamPersonJSON{}})
 }
 
 // teamAdminRemove stops a folder being a shared album. Its files stay.
