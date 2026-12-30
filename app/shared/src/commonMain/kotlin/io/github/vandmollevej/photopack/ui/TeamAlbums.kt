@@ -255,11 +255,11 @@ internal fun TeamInviteBox(services: AppServices, album: TeamAlbum, onDismiss: (
             } else if (list != null) {
                 MenuHeading(stringResource(Res.string.team_only_view))
                 list.forEach { name ->
-                    MenuRow(name, chosen = name in chosen, iconSlot = false) { chosen = if (name in chosen) chosen - name else chosen + name }
+                    CheckRow(name, name in chosen) { on -> chosen = if (on) chosen + name else chosen - name }
                 }
                 BoxDivider()
                 MenuHeading(stringResource(Res.string.share_expires_after))
-                Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h, iconSlot = false) { hours = h } }
+                Lifetimes.forEach { (h, label) -> CheckRow(label, hours == h) { hours = h } }
             }
             problem?.let { Line(failure ?: stringResource(it.sentence())) }
         }
