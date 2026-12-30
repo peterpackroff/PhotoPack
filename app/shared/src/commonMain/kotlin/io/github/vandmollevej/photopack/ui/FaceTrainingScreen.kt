@@ -202,19 +202,12 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
                         Box(Modifier.size(SampleSize).clickable(enabled = canAnswer, role = Role.Button) { tapped = id }) {
                             val edge = if (id == shown) PhotoPackColors.RoyalBlue else Color.White
                             FaceCircle(id, faces, Modifier.fillMaxSize().border(3.dp, edge, CircleShape))
-                            Box(
+                            FaceCross(
                                 Modifier
                                     .align(Alignment.TopEnd)
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(PhotoPackColors.Cream)
-                                    .border(1.dp, PhotoPackColors.Edge, CircleShape)
                                     .semantics { contentDescription = takeOutLabel }
                                     .clickable(enabled = canAnswer, role = Role.Button) { controller.takeOut(id) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(12.dp))
-                            }
+                            )
                         }
                     }
                 }
