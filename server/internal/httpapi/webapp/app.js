@@ -2201,7 +2201,7 @@ async function showGroup(id, editing) {
   name.onchange = save;
   const remove = () => dialog(t('Delete the group “{0}”? The people and photos stay.', group.name),
     iconBtn('delete', t('Delete group'), async () => { await api('DELETE', 'people-groups/' + id); await showPeople(); }), cancel());
-  const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton({ ...p, name: p.name && p.name.trim().split(' ')[0] }, () => showPerson(p)),
+  const faces = h('div.faces', null, group.people.map((p) => h('div.cell', null, faceButton({ ...p, name: p.name && p.name.trim().split(' ')[0] }, () => showPerson({ ...p, back: () => showGroup(id) })),
     edit ? h('button.x', { title: t('Remove from group'), ariaLabel: t('Remove from group'), onclick: act(async () => { await save(); await setMember(id, p.id, false); await showGroup(id, true); }) }, svg('close', 16)) : null)));
   const tools = [group.mine ? btn(t('Edit'), async () => { await save(); await showGroup(id, !edit); }, !edit) : null,
     edit ? iconBtn('delete', t('Delete group'), remove) : null];
@@ -2244,7 +2244,7 @@ async function showPersonGroups(person) {
 }
 async function showPerson(who, editing) {
   const person = { ...who };
-  const data = await fetching((main) => box(person.name || t('Unnamed'), showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
+  const data = await fetching((main) => box(person.name || t('Unnamed'), person.back || showPeople, [], main), 'squares', api('GET', 'people/' + person.id + '/photos?limit=500'));
   // Edit: the name, the faces and the two ways to check them. The name saves itself.
   const name = field(t('Name'), person.name);
   let saving = null;
@@ -2286,13 +2286,13 @@ async function showPerson(who, editing) {
   const tools = [person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null,
     btn(t('Edit'), async () => { await save(); await showPerson(person, !editing); }, !editing), checks, round('menu', t('Menu'), menuBox)];
   const title = person.name || t('Unnamed');
-  if (!editing) return showSet(title, data.items, showPeople, lead, ...tools);
+  if (!editing) return showSet(title, data.items, person.back || showPeople, lead, ...tools);
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
   state.tab = 'set'; redraw = () => {};
   const main = h('main', null, lead, name, h('h3.facehead', null, t('Recognised in...')),
     h('div.faces', null, f.items.map((face) => h('button.face', { onclick: act(() => large(face.id)) }, h('span.ph', null, facePic(face.id))))), reset);
   currentMain = main; currentList = data.items;
-  box(title, showPeople, tools, main);
+  box(title, person.back || showPeople, tools, main);
 }
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));
