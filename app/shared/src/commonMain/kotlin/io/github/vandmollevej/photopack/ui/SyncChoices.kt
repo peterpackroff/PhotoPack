@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import io.github.vandmollevej.photopack.resources.recycle_rules_photos
@@ -130,11 +133,14 @@ private fun TwoChoices(title: StringResource, first: StringResource, second: Str
     Column {
         FieldLabel(title)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Choice(stringResource(first), !secondChosen) { onChoose(false) }
-            Choice(stringResource(second), secondChosen) { onChoose(true) }
+            // Where there are two to choose between, the chosen one has a brown ring round it (the owner, 2026-12-30).
+            Choice(stringResource(first), !secondChosen, ring(!secondChosen)) { onChoose(false) }
+            Choice(stringResource(second), secondChosen, ring(secondChosen)) { onChoose(true) }
         }
     }
 }
+
+private fun ring(chosen: Boolean) = Modifier.border(1.dp, if (chosen) PhotoPackColors.Brown else Color.Transparent, CircleShape)
 
 @Composable
 private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) =
@@ -241,14 +247,12 @@ internal fun UploadChoice(
     choose: (SyncSettings) -> Unit,
 ) {
     // One sentence: what is needed, after a no where it is changed, or what PhotoPack has been given.
-    Line(
-        when {
-            access == PhotoAccess.None && denied -> Res.string.sync_access_denied
-            access == PhotoAccess.None -> Res.string.sync_access
-            access == PhotoAccess.Limited -> Res.string.sync_access_limited
-            else -> Res.string.sync_access_granted
-        },
-    )
+    when {
+        access == PhotoAccess.None && denied -> Line(Res.string.sync_access_denied)
+        access == PhotoAccess.None -> Line(Res.string.sync_access)
+        access == PhotoAccess.Limited -> Line(Res.string.sync_access_limited)
+        else -> AccessGranted()
+    }
     if (access == PhotoAccess.None && !denied) {
         PillButton(Res.string.sync_access_ask, onAskAccess, Modifier.fillMaxWidth())
     }
@@ -258,6 +262,17 @@ internal fun UploadChoice(
         choose(settings.copy(deleteOnServer = !it))
     }
     CheckRow(Res.string.sync_delete_from_server, settings.deleteFromServer) { choose(settings.copy(deleteFromServer = it)) }
+}
+
+/** That PhotoPack has all the photos: a square box in the light colour with a tick at its side, so that it stands out. */
+@Composable
+private fun AccessGranted() = Row(
+    Modifier.fillMaxWidth().background(PhotoPackColors.Edge).padding(horizontal = TextInset, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    Text(stringResource(Res.string.sync_access_granted), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+    Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
 }
 
 /** Whether screenshots have a folder of their own, its name, and whether those on the NAS are moved there (requirement R60). */
@@ -290,21 +305,34 @@ internal fun NetworkChoice(settings: SyncSettings, choose: (SyncSettings) -> Uni
 
 @Composable
 internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    CheckRow(Res.string.sync_date_in_name, settings.dateInName) { choose(settings.copy(dateInName = it)) }
-    if (settings.dateInName) DateInName(settings, choose)
-    CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) }
-    if (!settings.screenshotPrefix) return
-    CheckRow(Res.string.sync_rename_screenshots, settings.renameScreenshots) { choose(settings.copy(renameScreenshots = it)) }
-    Example(Res.string.sync_before, EXAMPLE_NAME)
-    Example(Res.string.sync_after, SyncSettings.SCREENSHOT_PREFIX + EXAMPLE_NAME)
+    NameGroup(
+        settings.dateInName,
+        head = { CheckRow(Res.string.sync_date_in_name, settings.dateInName) { choose(settings.copy(dateInName = it)) } },
+    ) {
+        NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
+        Example(Res.string.sync_before, EXAMPLE_NAME)
+        Example(Res.string.sync_after, settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))
+        CheckRow(Res.string.sync_rename_uploaded, settings.renameUploaded) { choose(settings.copy(renameUploaded = it)) }
+    }
+    NameGroup(
+        settings.screenshotPrefix,
+        head = { CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) } },
+    ) {
+        Example(Res.string.sync_before, EXAMPLE_NAME)
+        Example(Res.string.sync_after, SyncSettings.SCREENSHOT_PREFIX + EXAMPLE_NAME)
+        CheckRow(Res.string.sync_rename_screenshots, settings.renameScreenshots) { choose(settings.copy(renameScreenshots = it)) }
+    }
 }
 
+/** A choice about names and, when it is on, what it does: all in one brown frame, so that they are seen to belong together. */
 @Composable
-private fun DateInName(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
-    NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
-    Example(Res.string.sync_before, EXAMPLE_NAME)
-    Example(Res.string.sync_after, settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))
-    CheckRow(Res.string.sync_rename_uploaded, settings.renameUploaded) { choose(settings.copy(renameUploaded = it)) }
+private fun NameGroup(on: Boolean, head: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().then(if (on) Modifier.border(1.dp, PhotoPackColors.Brown, RoundedCornerShape(22.dp)).padding(bottom = 12.dp) else Modifier),
+) {
+    head()
+    if (on) {
+        Column(Modifier.fillMaxWidth().padding(start = 31.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }
 }
 
 @Composable

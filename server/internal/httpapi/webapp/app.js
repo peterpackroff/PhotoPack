@@ -2974,17 +2974,23 @@ function uploadControls() {
   const dated = check(t('Rewrite your images...'), saved.dateInName);
   const prefixed = check(t('Put "Screenshot - " first in the name of screenshots'), saved.screenshotPrefix);
   const renamed = check(t('Rename screenshots already uploaded'), saved.renameScreenshots);
-  renamed.hidden = !saved.screenshotPrefix;
   const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg');
   const form = h('select.field', null, NAME_FORMATS.map((f) => h('option', { value: f, selected: f === (saved.nameFormat || 'DateFirst') }, example(f))));
   const after = h('span', null, example(saved.nameFormat || 'DateFirst'));
-  const names = h('div', null, form, h('b', null, t('Before:')), h('span', null, 'IMG_0042.jpg'), h('br'), h('b', null, t('After:')), after);
-  names.hidden = !saved.dateInName;
-  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, screenshotPrefix: prefixed.box.checked, renameScreenshots: renamed.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
+  const sample = (label, name) => h('div', null, h('b', null, t(label)), h('br'), name);
+  const names = h('div.namein', null, form, sample('Before:', h('span', null, 'IMG_0042.jpg')), sample('After:', after));
+  const shotNames = h('div.namein', null, sample('Before:', h('span', null, 'IMG_0042.jpg')), sample('After:', h('span', null, SHOT_PREFIX + 'IMG_0042.jpg')), renamed);
+  // What a choice about names does stands with it in one brown frame.
+  const dateGroup = h('div.namegroup', null, dated, names);
+  const shotGroup = h('div.namegroup', null, prefixed, shotNames);
+  const show = (group, body, on) => { group.classList.toggle('on', !!on); body.hidden = !on; };
+  show(dateGroup, names, saved.dateInName);
+  show(shotGroup, shotNames, saved.screenshotPrefix);
+  const save = () => { store.set('upload', { folder: saved.folder, path: saved.path, screenshots: shots.box.checked, screenshotFolder: shotFolder.value.trim(), dateInName: dated.box.checked, screenshotPrefix: prefixed.box.checked, renameScreenshots: renamed.box.checked, nameFormat: form.value }); show(dateGroup, names, dated.box.checked); after.textContent = example(form.value); };
   [shots.box, shotFolder, dated.box, form].forEach((e) => { e.onchange = save; });
-  prefixed.box.onchange = () => { renamed.hidden = !prefixed.box.checked; save(); };
+  prefixed.box.onchange = () => { show(shotGroup, shotNames, prefixed.box.checked); save(); };
   renamed.box.onchange = act(async () => { save(); if (renamed.box.checked) await renameScreenshots(); });
-  return [h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dated, names, prefixed, renamed];
+  return [h('span.cmd', null, t('Where to store your photos')), tree, shots, shotFolder, dateGroup, shotGroup];
 }
 function cacheControls() {
   const room = h('select.field.short', null, [250, 500, 1024, 2048, 5120, 10240, 20480, 51200].map((n) => h('option', { value: n, selected: n === store.get('jpgroom', 10240) }, n < 1024 ? n + ' MB' : n / 1024 + ' GB')));
