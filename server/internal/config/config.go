@@ -58,7 +58,7 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		AuthCGI:      "/usr/syno/synoman/webman/modules/authenticate.cgi",
 		AdminGroup:   "administrators",
 		WriteFiles:   true,
-		FaceWorkers:  2,
+		FaceWorkers:  1,
 	}
 	if p := getenv("PHOTOPACK_PORT"); p != "" {
 		n, err := strconv.Atoi(p)

@@ -103,6 +103,24 @@
     <string name="settings_photo_strip">Bande de photos</string>
     <string name="strip_original">Original</string>
     <string name="strip_cropped">Recadrées</string>
+    <string name="view_place">Lieu au-dessus de la photo</string>
+    <string name="view_place_town">Ville</string>
+    <string name="view_place_street">Rue et ville</string>
+    <string name="view_place_full">Adresse complète</string>
+    <string name="view_map">Carte</string>
+    <string name="view_map_simple">Simple</string>
+    <string name="view_map_streets">Rues</string>
+    <string name="view_map_houses">Maisons</string>
+    <string name="view_near">Photos près de la carte</string>
+    <string name="view_near_below">Dessous</string>
+    <string name="view_near_strip">Bande</string>
+    <string name="near_photos">%1$s photos à moins de</string>
+    <string name="near_photos_one">1 photo à moins de</string>
+    <string name="change_place">Changer le lieu</string>
+    <string name="change_only">Seulement cette photo</string>
+    <string name="change_all">Les %1$s photos prises à cette distance de l’ancien lieu</string>
+    <string name="change_all_one">La seule photo prise à cette distance de l’ancien lieu</string>
+    <string name="change_button">Changer</string>
     <string name="settings_cache_size">Taille maximale du cache</string>
     <string name="settings_megabytes">%1$d Mo</string>
     <string name="settings_gigabytes">%1$d Go</string>
@@ -461,6 +479,7 @@
     <string name="settings_section_language">Langue</string>
     <string name="settings_min_photos">Identifier %1$d visages semblables avant de proposer la personne</string>
     <string name="settings_front_only">Ne proposer que les visages vus de face</string>
+    <string name="settings_not_read">Impossible de charger les réglages. Réessayez plus tard.</string>
     <string name="kind_photo">Photo</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Vidéo</string>
@@ -617,4 +636,13 @@
     <string name="storage_gigabytes">%1$s Go</string>
     <string name="storage_megabytes">%1$s Mo</string>
     <string name="problem_storage_full">Votre stockage est plein. Les nouvelles photos ne sont pas transférées tant qu’il n’y a pas de place.</string>
+    <string name="places_radius">Rayon</string>
+    <string name="tag_make">+ Créer un tag</string>
+    <string name="tag_make_place">+ Créer un lieu</string>
+    <string name="tag_make_holiday">+ Créer des vacances</string>
+    <string name="tag_make_event">+ Créer un événement</string>
+    <string name="tag_make_person">+ Créer une personne</string>
+    <string name="tag_new_holiday">Nouvelles vacances</string>
+    <string name="tag_new_event">Nouvel événement</string>
+    <string name="tag_new_person">Nouvelle personne</string>
 </resources>

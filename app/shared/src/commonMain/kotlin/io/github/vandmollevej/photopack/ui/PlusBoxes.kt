@@ -312,8 +312,6 @@ internal fun LocationBox(api: PhotoPackApi, onDismiss: () -> Unit, onChoose: (Ad
                 loadTile = api::tile,
                 view = view,
                 onView = { view = it },
-                radius = MIN_RADIUS,
-                onRadius = {},
                 modifier = Modifier.fillMaxSize(),
                 circle = false,
                 pin = MapPin(pin, onPlace = { move(it); ask(it) }, onDrag = move, onTap = ask),

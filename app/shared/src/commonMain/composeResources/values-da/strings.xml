@@ -103,6 +103,24 @@
     <string name="settings_photo_strip">Filmstribe</string>
     <string name="strip_original">Original</string>
     <string name="strip_cropped">Beskåret</string>
+    <string name="view_place">Sted over billedet</string>
+    <string name="view_place_town">By</string>
+    <string name="view_place_street">Vej og by</string>
+    <string name="view_place_full">Hele adressen</string>
+    <string name="view_map">Kort</string>
+    <string name="view_map_simple">Enkelt</string>
+    <string name="view_map_streets">Veje</string>
+    <string name="view_map_houses">Huse</string>
+    <string name="view_near">Billeder ved kortet</string>
+    <string name="view_near_below">Under</string>
+    <string name="view_near_strip">Stribe</string>
+    <string name="near_photos">%1$s billeder inden for</string>
+    <string name="near_photos_one">1 billede inden for</string>
+    <string name="change_place">Skift sted</string>
+    <string name="change_only">Kun dette billede</string>
+    <string name="change_all">Alle %1$s billeder taget inden for denne afstand af det gamle sted</string>
+    <string name="change_all_one">Det ene billede taget inden for denne afstand af det gamle sted</string>
+    <string name="change_button">Skift</string>
     <string name="settings_cache_size">Maksimal cachestørrelse</string>
     <string name="settings_megabytes">%1$d MB</string>
     <string name="settings_gigabytes">%1$d GB</string>
@@ -461,6 +479,7 @@
     <string name="settings_section_language">Sprog</string>
     <string name="settings_min_photos">Find %1$d ens ansigter, før personen foreslås</string>
     <string name="settings_front_only">Foreslå kun ansigter set forfra</string>
+    <string name="settings_not_read">Indstillingerne kunne ikke hentes. Prøv igen senere.</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
@@ -617,4 +636,13 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Din lagerplads er brugt op. Nye billeder overføres ikke, før der er plads.</string>
+    <string name="places_radius">Radius</string>
+    <string name="tag_make">+ Opret nyt tag</string>
+    <string name="tag_make_place">+ Opret nyt sted</string>
+    <string name="tag_make_holiday">+ Opret ny ferie</string>
+    <string name="tag_make_event">+ Opret ny begivenhed</string>
+    <string name="tag_make_person">+ Opret ny person</string>
+    <string name="tag_new_holiday">Ny ferie</string>
+    <string name="tag_new_event">Ny begivenhed</string>
+    <string name="tag_new_person">Ny person</string>
 </resources>

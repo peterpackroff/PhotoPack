@@ -85,8 +85,8 @@ func (s *Server) listTags(w http.ResponseWriter, r *http.Request, u access.User)
 	}
 	out := []listedTagJSON{}
 	for _, t := range categorized {
-		// The names that no photo has as a tag stand only on the page of all tags.
-		if t.Count == 0 {
+		// The names that no photo has as a tag stand only on the page of all tags; a tag that was made there can be given.
+		if t.Count == 0 && !t.Made {
 			continue
 		}
 		key := strings.ToLower(t.Name)
@@ -105,14 +105,14 @@ func validTag(t string) bool {
 }
 
 // addTags writes tags into the files of photos, as the native tags of each file, and reads the file again. A file that
-// cannot be written is said; it gets no tag.
+// cannot be written is said; it gets no tag. A photo without a location gets that of the tag, when the tag is a place with one.
 func (s *Server) addTags(w http.ResponseWriter, r *http.Request, u access.User) {
-	s.writeTags(w, r, u, filewrite.AddKeywords)
+	s.writeTags(w, r, u, true, filewrite.AddKeywords)
 }
 
 // removeTags takes tags out of the files of photos; the other tags of each file stay.
 func (s *Server) removeTags(w http.ResponseWriter, r *http.Request, u access.User) {
-	s.writeTags(w, r, u, func(root, rel string, tags []string) error {
+	s.writeTags(w, r, u, false, func(root, rel string, tags []string) error {
 		return filewrite.EditKeywords(root, rel, func(have []string) ([]string, error) {
 			return slices.DeleteFunc(have, func(h string) bool {
 				return slices.ContainsFunc(tags, func(t string) bool { return strings.EqualFold(t, h) })
@@ -123,7 +123,7 @@ func (s *Server) removeTags(w http.ResponseWriter, r *http.Request, u access.Use
 
 type keywordWriter func(root, rel string, tags []string) error
 
-func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User, write keywordWriter) {
+func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User, locate bool, write keywordWriter) {
 	var req struct {
 		PhotoIDs []string `json:"photo_ids"`
 		Tags     []string `json:"tags"`
@@ -182,6 +182,7 @@ func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User
 	}{Failed: []failedJSON{}}
 	folders := map[string]store.Folder{}
 	seen := map[string]bool{}
+	var tagged []string
 	for _, id := range req.PhotoIDs {
 		if seen[id] {
 			continue
@@ -200,6 +201,11 @@ func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User
 			continue
 		}
 		result.Tagged++
+		tagged = append(tagged, id)
+	}
+	// Only adding gives a location, and only to who may change that of shared photos.
+	if locate && allowed.EditShared {
+		s.locateTagged(ctx, u.ID, tagged, tags)
 	}
 	if result.Tagged > 0 {
 		for _, t := range made {

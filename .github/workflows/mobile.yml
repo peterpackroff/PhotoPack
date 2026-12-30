@@ -54,12 +54,12 @@ jobs:
     # Not on a push to main: that would repeat the pull request's run on the same files, and macOS runners are the scarce ones.
     # To check main: gh workflow run mobile.yml --ref main
     if: github.event_name != 'push'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26 or newer
+      - name: Select Xcode 27 or newer
         run: bash scripts/ci/select-xcode.sh
 
       # The release scripts run on macOS too, where the tools (sed, awk, openssl) differ from Linux.
