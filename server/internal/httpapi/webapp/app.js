@@ -3722,6 +3722,24 @@ function tagChangeText(from, to, changed) {
   return to ? t(one ? 'The tags “{0}” were merged into “{1}” in {2} photo' : 'The tags “{0}” were merged into “{1}” in {2} photos', names, to, changed)
     : t(one ? 'The tags “{0}” were deleted from {1} photo' : 'The tags “{0}” were deleted from {1} photos', names, changed);
 }
+// What each kind of change in the log did, as a sentence, and what is asked before it is taken back.
+const changeText = {
+  tags: (c) => tagChangeText(c.from, c.to || '', c.changed),
+  names: (c) => t(c.changed === 1 ? '{0} file in “{1}” was renamed' : '{0} files in “{1}” were renamed', c.changed, c.folder || ''),
+  places: (c) => {
+    const one = c.changed === 1;
+    if (c.action === 'set') return t(one ? 'The location was changed to “{0}” in {1} photo' : 'The location was changed to “{0}” in {1} photos', c.to || countryName(c.country, c.country_name), c.changed);
+    if (c.action === 'clear') return t(one ? 'The location was removed from {0} photo' : 'The location was removed from {0} photos', c.changed);
+    return t(one ? '{0} photo got the location of the file back' : '{0} photos got the location of the file back', c.changed);
+  },
+  deleted: (c) => t(c.changed === 1 ? '{0} photo was moved to the recycle bin' : '{0} photos were moved to the recycle bin', c.changed),
+};
+const changeUndo = {
+  tags: 'Give the photos the tags they had before?',
+  names: 'Give the files their old names back? Automatic renaming of new files in this folder is stopped too.',
+  places: 'Give the photos the location they had before?',
+  deleted: 'Take the photos back from the recycle bin?',
+};
 // Said only when there is something to say: that a change is going on, was stopped or taken back, or that files failed.
 const changeState = (state, failed) => [state === 'done' ? null : h('span', null, cap(t(state))), failed ? h('span', null, t('{0} failed', failed)) : null];
 // The page Log (LS-6 of the owner's drawings, 2026-12-30), as in the app: whether the user's own changes are kept, how many
@@ -3746,9 +3764,9 @@ function showLog() {
   const warn = () => dialog('', h('h2', null, t('Warning')), h('span', null, t('Everything in your log is deleted. Your changes stay, but they can no longer be undone.')),
     atEnd(iconBtn('delete', t('Delete'), () => run(() => api('DELETE', 'log')))));
   const entry = (c) => h('div.tagrun', null, h('span', null, day(c.at) + '  ' + c.user),
-    h('span', null, c.kind === 'names' ? t(c.changed === 1 ? '{0} file in “{1}” was renamed' : '{0} files in “{1}” were renamed', c.changed, c.folder || '') : tagChangeText(c.from, c.to || '', c.changed)),
+    h('span', null, changeText[c.kind](c)),
     changeState(c.state, c.failed),
-    c.undo ? btn(t('Undo'), () => dialog('', h('span', null, t(c.kind === 'names' ? 'Give the files their old names back? Automatic renaming of new files in this folder is stopped too.' : 'Give the photos the tags they had before?')),
+    c.undo ? btn(t('Undo'), () => dialog('', h('span', null, t(changeUndo[c.kind])),
       atEnd(btn(t('Yes'), () => run(() => api('POST', c.undo, {}))))), true) : null);
   const load = async () => {
     clearTimeout(timer);
@@ -3756,7 +3774,7 @@ function showLog() {
     keep.box.checked = now.on;
     size.value = now.size;
     list.replaceChildren(...(now.items.length ? [h('span.cmd', null, t('Latest changes')), h('div.entries', null, now.items.map(entry)),
-      h('button.btn.clearlog', { onclick: act(warn) }, svg('delete'), h('span', null, t('Clear log')))] : []));
+      iconWordBtn('delete', t('Clear log'), warn)] : []));
     if (now.items.some((c) => c.state === 'running' || c.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
   };
   keep.box.onchange = act(() => run(() => api('PUT', 'log', { on: keep.box.checked })));

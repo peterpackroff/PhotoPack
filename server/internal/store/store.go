@@ -184,6 +184,7 @@ func Open(path string) (*Store, error) {
 		func() error { _, err := db.Exec(activitySchema); return err },
 		func() error { _, err := db.Exec(messageSchema); return err },
 		func() error { _, err := db.Exec(ownLogSchema); return err },
+		func() error { return migrateOwnLog(db) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -894,18 +895,19 @@ type Recycled struct {
 	Size, MTime                          int64
 	DeletedAt                            time.Time
 	TakenAt                              int64 // when the picture was taken; 0 when not known
+	Run                                  string // the deletion it was part of, as in the log of the user
 }
 
 // SaveRecycled remembers who deleted a file. A later deletion from the same place takes over.
 func (s *Store) SaveRecycled(ctx context.Context, r Recycled) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO recycled(folder_id, rel_path, video_path, user_id, size, mtime, deleted_at, taken_at)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, r.FolderID, r.RelPath, r.VideoPath, r.UserID, r.Size, r.MTime, r.DeletedAt.Unix(), r.TakenAt)
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO recycled(folder_id, rel_path, video_path, user_id, size, mtime, deleted_at, taken_at, run_id)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.FolderID, r.RelPath, r.VideoPath, r.UserID, r.Size, r.MTime, r.DeletedAt.Unix(), r.TakenAt, r.Run)
 	return err
 }
 
 // RecycledBy returns what the user has deleted, newest first.
 func (s *Store) RecycledBy(ctx context.Context, userID string) ([]Recycled, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT folder_id, rel_path, video_path, size, mtime, deleted_at, taken_at FROM recycled
+	rows, err := s.db.QueryContext(ctx, `SELECT folder_id, rel_path, video_path, size, mtime, deleted_at, taken_at, run_id FROM recycled
 WHERE user_id = ? ORDER BY deleted_at DESC, rel_path`, userID)
 	if err != nil {
 		return nil, err
@@ -915,7 +917,7 @@ WHERE user_id = ? ORDER BY deleted_at DESC, rel_path`, userID)
 	for rows.Next() {
 		r := Recycled{UserID: userID}
 		var at int64
-		if err := rows.Scan(&r.FolderID, &r.RelPath, &r.VideoPath, &r.Size, &r.MTime, &at, &r.TakenAt); err != nil {
+		if err := rows.Scan(&r.FolderID, &r.RelPath, &r.VideoPath, &r.Size, &r.MTime, &at, &r.TakenAt, &r.Run); err != nil {
 			return nil, err
 		}
 		r.DeletedAt = time.Unix(at, 0)

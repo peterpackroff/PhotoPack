@@ -654,6 +654,16 @@
     <string name="log_tags_deleted_one">Las etiquetas «%1$s» se eliminaron de %2$d foto</string>
     <string name="log_files">Se cambió el nombre de %1$d archivos en «%2$s»</string>
     <string name="log_files_one">Se cambió el nombre de %1$d archivo en «%2$s»</string>
+    <string name="log_place">La ubicación se cambió a «%1$s» en %2$d fotos</string>
+    <string name="log_place_one">La ubicación se cambió a «%1$s» en %2$d foto</string>
+    <string name="log_place_removed">La ubicación se quitó de %1$d fotos</string>
+    <string name="log_place_removed_one">La ubicación se quitó de %1$d foto</string>
+    <string name="log_place_reset">%1$d fotos recuperaron la ubicación del archivo</string>
+    <string name="log_place_reset_one">%1$d foto recuperó la ubicación del archivo</string>
+    <string name="log_deleted">%1$d fotos se movieron a la papelera</string>
+    <string name="log_deleted_one">%1$d foto se movió a la papelera</string>
+    <string name="log_undo_place">¿Devolver a las fotos la ubicación que tenían?</string>
+    <string name="log_undo_deleted">¿Recuperar las fotos de la papelera?</string>
     <string name="log_undo_names">¿Devolver a los archivos sus nombres anteriores? También se detendrá el cambio automático de nombre en esta carpeta.</string>
     <string name="places_radius">Radio</string>
     <string name="tag_make">+ Crear una etiqueta</string>

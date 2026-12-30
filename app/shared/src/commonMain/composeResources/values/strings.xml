@@ -654,6 +654,16 @@
     <string name="log_tags_deleted_one">The tags “%1$s” were deleted from %2$d photo</string>
     <string name="log_files">%1$d files in “%2$s” were renamed</string>
     <string name="log_files_one">%1$d file in “%2$s” was renamed</string>
+    <string name="log_place">The location was changed to “%1$s” in %2$d photos</string>
+    <string name="log_place_one">The location was changed to “%1$s” in %2$d photo</string>
+    <string name="log_place_removed">The location was removed from %1$d photos</string>
+    <string name="log_place_removed_one">The location was removed from %1$d photo</string>
+    <string name="log_place_reset">%1$d photos got the location of the file back</string>
+    <string name="log_place_reset_one">%1$d photo got the location of the file back</string>
+    <string name="log_deleted">%1$d photos were moved to the recycle bin</string>
+    <string name="log_deleted_one">%1$d photo was moved to the recycle bin</string>
+    <string name="log_undo_place">Give the photos the location they had before?</string>
+    <string name="log_undo_deleted">Take the photos back from the recycle bin?</string>
     <string name="log_undo_names">Give the files their old names back? Automatic renaming of new files in this folder is stopped too.</string>
     <string name="places_radius">Radius</string>
     <string name="tag_make">+ Create new tag</string>

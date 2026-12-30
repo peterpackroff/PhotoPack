@@ -384,7 +384,7 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 		})
 		// Tags that are merged into a place give their photos its tag, and so its location.
 		if it.State == store.TagItemDone && len(run.From) > 1 && run.To != "" && !hadTag(it.Before, run.To) {
-			s.locateTagged(ctx, u.ID, []string{it.PhotoID}, []string{run.To})
+			s.locateTagged(ctx, u, []string{it.PhotoID}, []string{run.To}, true)
 		}
 		return it
 	})

@@ -654,6 +654,16 @@
     <string name="log_tags_deleted_one">Les tags « %1$s » ont été supprimés de %2$d photo</string>
     <string name="log_files">%1$d fichiers de « %2$s » ont été renommés</string>
     <string name="log_files_one">%1$d fichier de « %2$s » a été renommé</string>
+    <string name="log_place">Le lieu a été remplacé par « %1$s » pour %2$d photos</string>
+    <string name="log_place_one">Le lieu a été remplacé par « %1$s » pour %2$d photo</string>
+    <string name="log_place_removed">Le lieu a été retiré de %1$d photos</string>
+    <string name="log_place_removed_one">Le lieu a été retiré de %1$d photo</string>
+    <string name="log_place_reset">%1$d photos ont retrouvé le lieu du fichier</string>
+    <string name="log_place_reset_one">%1$d photo a retrouvé le lieu du fichier</string>
+    <string name="log_deleted">%1$d photos ont été placées dans la corbeille</string>
+    <string name="log_deleted_one">%1$d photo a été placée dans la corbeille</string>
+    <string name="log_undo_place">Rendre aux photos leur ancien lieu ?</string>
+    <string name="log_undo_deleted">Récupérer les photos de la corbeille ?</string>
     <string name="log_undo_names">Rendre aux fichiers leurs anciens noms ? Le renommage automatique des nouveaux fichiers de ce dossier sera aussi arrêté.</string>
     <string name="places_radius">Rayon</string>
     <string name="tag_make">+ Créer un tag</string>

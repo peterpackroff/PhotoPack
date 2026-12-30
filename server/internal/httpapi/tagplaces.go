@@ -142,7 +142,7 @@ func (s *Server) moveMade(ctx context.Context, from []string, to string) error {
 
 // locateTagged gives the photos that just got the tags the location of the first of them that has one. A photo that has a
 // location already keeps it. The caller has checked that the user may change the photos.
-func (s *Server) locateTagged(ctx context.Context, userID string, ids, tags []string) {
+func (s *Server) locateTagged(ctx context.Context, u access.User, ids, tags []string, quiet bool) {
 	if len(ids) == 0 {
 		return
 	}
@@ -171,7 +171,7 @@ func (s *Server) locateTagged(ctx context.Context, userID string, ids, tags []st
 		}
 		found := lookup.Find(at.Latitude, at.Longitude)
 		batch, err := s.deps.Store.EditPlaces(ctx, store.PlaceEdit{
-			UserID: userID, Action: store.PlaceSet, Country: found.Country, Place: found.City,
+			UserID: u.ID, User: u.Name, Quiet: quiet, Action: store.PlaceSet, Country: found.Country, Place: found.City,
 			Latitude: &at.Latitude, Longitude: &at.Longitude, PhotoID: without,
 		})
 		if err != nil {

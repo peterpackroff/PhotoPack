@@ -4,11 +4,14 @@ package httpapi
 // of it. Undoing goes to the addresses of tagadmin.go and rename.go.
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
+	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
@@ -22,17 +25,22 @@ func (s *Server) ownLogRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/log", s.withUser(s.ownLog))
 	mux.HandleFunc("PUT /api/v1/log", s.withUser(s.setOwnLog))
 	mux.HandleFunc("DELETE /api/v1/log", s.withUser(s.clearOwnLog))
+	mux.HandleFunc("POST /api/v1/log/deletions/{id}/undo", s.withUser(s.undoDeletion))
 }
 
 type ownChangeJSON struct {
 	ID      string   `json:"id"`
-	Kind    string   `json:"kind"` // "tags" or "names"
+	Kind    string   `json:"kind"` // as in the store: "tags", "names", "places" or "deleted"
 	At      string   `json:"at"`
 	User    string   `json:"user"`
 	State   string   `json:"state"`
 	From    []string `json:"from,omitempty"`
 	To      string   `json:"to,omitempty"`
 	Folder  string   `json:"folder,omitempty"`
+	Action  string   `json:"action,omitempty"` // for "places": "set", "clear" or "reset"
+	Country string   `json:"country,omitempty"`
+	// CountryName is the English name of the country.
+	CountryName string `json:"country_name,omitempty"`
 	Changed int      `json:"changed"`
 	Failed  int      `json:"failed"`
 	Undo    string   `json:"undo,omitempty"` // the address below /api/v1/ that takes it back
@@ -45,6 +53,9 @@ func (s *Server) ownLog(w http.ResponseWriter, r *http.Request, u access.User) {
 			writeError(w, http.StatusInternalServerError, "could not read the log")
 		}
 		return err != nil
+	}
+	if fail(s.deps.Store.ClaimPlaces(ctx, u.ID, u.Name)) {
+		return
 	}
 	set, err := s.deps.Store.LogSettings(ctx, u.Name)
 	if fail(err) {
@@ -76,17 +87,28 @@ func (s *Server) ownLog(w http.ResponseWriter, r *http.Request, u access.User) {
 	for _, f := range all {
 		names[f.ID] = f.Name
 	}
+	countries, err := geo.Default()
+	if fail(err) {
+		return
+	}
 	busy := slices.ContainsFunc(list, func(c store.OwnChange) bool {
 		return c.State == store.TagRunRunning || c.State == store.TagRunUndoing
 	})
 	out := []ownChangeJSON{}
 	for _, c := range list {
-		x := ownChangeJSON{ID: c.ID, Kind: "tags", At: c.CreatedAt.Format(time.RFC3339), User: u.Name, State: c.State, From: c.From, To: c.To,
-			Folder: names[c.FolderID], Changed: c.Changed, Failed: c.Failed}
+		x := ownChangeJSON{ID: c.ID, Kind: c.Kind, At: c.CreatedAt.Format(time.RFC3339), User: u.Name, State: c.State, From: c.From, To: c.To,
+			Folder: names[c.FolderID], Action: c.Action, Changed: c.Changed, Failed: c.Failed}
+		if c.Country != "" {
+			x.Country, x.CountryName = c.Country, countries.Name(c.Country)
+		}
 		undo, may := "admin/tags/runs/", allowed.ManageTags && s.cfg.WriteFiles
-		if c.Names {
-			x.Kind = "names"
+		switch c.Kind {
+		case store.ChangeNames:
 			undo, may = "rename/runs/", folders[c.FolderID]
+		case store.ChangePlaces:
+			undo, may = "geotags/", true
+		case store.ChangeDeleted:
+			undo, may = "log/deletions/", c.InBin > 0
 		}
 		// One that was stopped may have changed a file more than it has counted.
 		if may && !busy && (c.State == store.TagRunStopped || (c.State == store.TagRunDone && c.Changed > 0)) {
@@ -132,4 +154,43 @@ func (s *Server) clearOwnLog(w http.ResponseWriter, r *http.Request, u access.Us
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// undoDeletion takes the photos of a deletion back from the recycle bin, those of them that still lie there.
+func (s *Server) undoDeletion(w http.ResponseWriter, r *http.Request, u access.User) {
+	s.moveMu.Lock()
+	defer s.moveMu.Unlock()
+	ctx := context.WithoutCancel(r.Context())
+	own, folders, rights, err := s.ownDeleted(ctx, u, 0)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list the recycle bin")
+		return
+	}
+	result := restoreResultJSON{Failed: []restoreFailedJSON{}}
+	for _, item := range own {
+		if item.Run != r.PathValue("id") {
+			continue
+		}
+		why := "not allowed"
+		if rights[item.FolderID].Upload {
+			why = s.restoreOne(ctx, folders[item.FolderID], item)
+		}
+		if why != "" {
+			result.Failed = append(result.Failed, restoreFailedJSON{FolderID: item.FolderID, Path: item.RelPath, Error: why})
+			continue
+		}
+		result.Restored++
+	}
+	if result.Restored == 0 {
+		if len(result.Failed) > 0 {
+			writeError(w, http.StatusConflict, result.Failed[0].Error)
+			return
+		}
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if err := s.deps.Store.DeletionUndone(ctx, r.PathValue("id")); err != nil {
+		log.Printf("log: %v", err)
+	}
+	writeJSON(w, http.StatusOK, result)
 }

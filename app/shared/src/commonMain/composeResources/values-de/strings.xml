@@ -654,6 +654,16 @@
     <string name="log_tags_deleted_one">Die Tags „%1$s“ wurden aus %2$d Foto gelöscht</string>
     <string name="log_files">%1$d Dateien in „%2$s“ wurden umbenannt</string>
     <string name="log_files_one">%1$d Datei in „%2$s“ wurde umbenannt</string>
+    <string name="log_place">Der Ort wurde bei %2$d Fotos in „%1$s“ geändert</string>
+    <string name="log_place_one">Der Ort wurde bei %2$d Foto in „%1$s“ geändert</string>
+    <string name="log_place_removed">Der Ort wurde von %1$d Fotos entfernt</string>
+    <string name="log_place_removed_one">Der Ort wurde von %1$d Foto entfernt</string>
+    <string name="log_place_reset">%1$d Fotos haben wieder den Ort aus der Datei</string>
+    <string name="log_place_reset_one">%1$d Foto hat wieder den Ort aus der Datei</string>
+    <string name="log_deleted">%1$d Fotos wurden in den Papierkorb verschoben</string>
+    <string name="log_deleted_one">%1$d Foto wurde in den Papierkorb verschoben</string>
+    <string name="log_undo_place">Den Fotos ihren früheren Ort zurückgeben?</string>
+    <string name="log_undo_deleted">Die Fotos aus dem Papierkorb zurückholen?</string>
     <string name="log_undo_names">Den Dateien ihre alten Namen zurückgeben? Das automatische Umbenennen neuer Dateien in diesem Ordner wird ebenfalls beendet.</string>
     <string name="places_radius">Radius</string>
     <string name="tag_make">+ Neuen Tag erstellen</string>

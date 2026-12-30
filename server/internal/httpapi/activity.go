@@ -122,6 +122,7 @@ var events = map[string]func(*change) store.Activity{
 	"POST /api/v1/duplicates/unignore":   said("Changed which photos are duplicates"),
 	"PUT /api/v1/folders/{id}/files":     one("Uploaded a photo to {0}|Uploaded {n} photos to {0}"),
 	"POST /api/v1/recycle/restore":       counted("Restored a photo from the recycle bin|Restored {n} photos from the recycle bin", "restored"),
+	"POST /api/v1/log/deletions/{id}/undo": counted("Restored a photo from the recycle bin|Restored {n} photos from the recycle bin", "restored"),
 	"POST /api/v1/recycle/purge":         counted("Deleted a photo in the recycle bin for good|Deleted {n} photos in the recycle bin for good", "purged"),
 	"PUT /api/v1/recycle/rules":          said("Changed the rules of the recycle bin"),
 	"POST /api/v1/geotags":               counted("Changed the place of a photo in {0}|Changed the place of {n} photos in {0}", "changed"),

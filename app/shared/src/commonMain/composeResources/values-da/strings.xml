@@ -654,6 +654,16 @@
     <string name="log_tags_deleted_one">Tagsene «%1$s» blev slettet fra %2$d billede</string>
     <string name="log_files">%1$d filer i «%2$s» blev omdøbt</string>
     <string name="log_files_one">%1$d fil i «%2$s» blev omdøbt</string>
+    <string name="log_place">Lokationen blev ændret til «%1$s» på %2$d billeder</string>
+    <string name="log_place_one">Lokationen blev ændret til «%1$s» på %2$d billede</string>
+    <string name="log_place_removed">Lokationen blev fjernet fra %1$d billeder</string>
+    <string name="log_place_removed_one">Lokationen blev fjernet fra %1$d billede</string>
+    <string name="log_place_reset">%1$d billeder fik filens egen lokation tilbage</string>
+    <string name="log_place_reset_one">%1$d billede fik filens egen lokation tilbage</string>
+    <string name="log_deleted">%1$d billeder blev flyttet til papirkurven</string>
+    <string name="log_deleted_one">%1$d billede blev flyttet til papirkurven</string>
+    <string name="log_undo_place">Giv billederne den lokation, de havde før?</string>
+    <string name="log_undo_deleted">Hent billederne tilbage fra papirkurven?</string>
     <string name="log_undo_names">Giv filerne deres gamle navne tilbage? Automatisk omdøbning af nye filer i mappen stoppes også.</string>
     <string name="places_radius">Radius</string>
     <string name="tag_make">+ Opret nyt tag</string>

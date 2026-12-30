@@ -104,6 +104,36 @@ func TestTheOwnLogIsKeptAsTheUserChooses(t *testing.T) {
 	}
 }
 
+func TestTheOwnLogTellsOfPlaces(t *testing.T) {
+	h, _ := filesLibrary(t, true)
+	change := func(body string) {
+		t.Helper()
+		if rec := postAs(h, "/api/v1/geotags", "admin", body); rec.Code != http.StatusOK {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+	}
+	change(`{"photo_ids":["ph-a.jpg","ph-b.jpg"],"action":"set","country":"DK","place":"Billund"}`)
+	got := readOwnLog(t, h, "admin").Items
+	if len(got) != 1 || got[0].Kind != "places" || got[0].Action != "set" || got[0].To != "Billund" || got[0].CountryName != "Denmark" || got[0].Changed != 2 || got[0].Undo == "" {
+		t.Fatalf("%+v", got)
+	}
+	if other := readOwnLog(t, h, "parent").Items; len(other) != 0 {
+		t.Fatalf("the change of another user is shown: %+v", other)
+	}
+	if rec := postAs(h, "/api/v1/"+got[0].Undo, "admin", `{}`); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code, rec.Body.String())
+	}
+	if got = readOwnLog(t, h, "admin").Items; got[0].State != store.TagRunUndone || got[0].Undo != "" {
+		t.Fatalf("%+v", got)
+	}
+	sendAs(h, "DELETE", "/api/v1/log", "admin", "")
+	sendAs(h, "PUT", "/api/v1/log", "admin", `{"on":false}`)
+	change(`{"photo_ids":["ph-a.jpg"],"action":"clear"}`)
+	if got = readOwnLog(t, h, "admin").Items; len(got) != 0 {
+		t.Fatalf("cleared and switched off: %+v", got)
+	}
+}
+
 func TestTheOldestChangesGoWhenThereAreMore(t *testing.T) {
 	st, err := store.Open(t.TempDir() + "/index.sqlite")
 	if err != nil {

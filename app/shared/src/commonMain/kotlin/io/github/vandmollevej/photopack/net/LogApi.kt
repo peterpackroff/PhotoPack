@@ -8,18 +8,20 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /**
- * One change in the user's own log: of tags ([from] became [to], which is empty when they were deleted), or, when [names]
- * is set, of the names of the files in [folder]. [undo] is the address that takes it back, null when it cannot be.
+ * One change in the user's own log, of a [kind]: "tags" ([from] became [to], which is empty when they were deleted), "names"
+ * (of the files in [folder]), "places" ([action] is "set", to [to], "clear" or "reset") or "deleted" (photos were put in the
+ * recycle bin). [undo] is the address that takes it back, null when it cannot be.
  */
 data class OwnChange(
     val id: String,
-    val names: Boolean,
+    val kind: String,
     val date: String,
     val user: String,
     val state: String,
     val from: List<String>,
     val to: String,
     val folder: String,
+    val action: String,
     val changed: Int,
     val failed: Int,
     val undo: String?,
@@ -39,13 +41,14 @@ suspend fun PhotoPackApi.ownLog(): ApiResult<OwnLog> = getJson("/log") { element
             val c = e as? JsonObject ?: return@mapNotNull null
             OwnChange(
                 id = c["id"].asText() ?: return@mapNotNull null,
-                names = c["kind"].asText() == "names",
+                kind = c["kind"].asText().orEmpty(),
                 date = c["at"].asText().orEmpty().take(10),
                 user = c["user"].asText().orEmpty(),
                 state = c["state"].asText().orEmpty(),
                 from = (c["from"] as? JsonArray).orEmpty().mapNotNull { it.asText() },
-                to = c["to"].asText().orEmpty(),
+                to = c["to"].asText()?.takeIf { it.isNotEmpty() } ?: c["country_name"].asText().orEmpty(),
                 folder = c["folder"].asText().orEmpty(),
+                action = c["action"].asText().orEmpty(),
                 changed = c["changed"].asInt() ?: 0,
                 failed = c["failed"].asInt() ?: 0,
                 undo = c["undo"].asText()?.takeIf { it.isNotEmpty() },

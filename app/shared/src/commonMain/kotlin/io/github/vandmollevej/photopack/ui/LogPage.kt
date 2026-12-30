@@ -1,22 +1,16 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,10 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.ApiResult
@@ -48,12 +39,20 @@ import io.github.vandmollevej.photopack.resources.geotags_undo
 import io.github.vandmollevej.photopack.resources.log_and
 import io.github.vandmollevej.photopack.resources.log_clear
 import io.github.vandmollevej.photopack.resources.log_clear_question
+import io.github.vandmollevej.photopack.resources.log_deleted
+import io.github.vandmollevej.photopack.resources.log_deleted_one
 import io.github.vandmollevej.photopack.resources.log_entries
 import io.github.vandmollevej.photopack.resources.log_files
 import io.github.vandmollevej.photopack.resources.log_files_one
 import io.github.vandmollevej.photopack.resources.log_keep
 import io.github.vandmollevej.photopack.resources.log_keep_help
 import io.github.vandmollevej.photopack.resources.log_latest
+import io.github.vandmollevej.photopack.resources.log_place
+import io.github.vandmollevej.photopack.resources.log_place_one
+import io.github.vandmollevej.photopack.resources.log_place_removed
+import io.github.vandmollevej.photopack.resources.log_place_removed_one
+import io.github.vandmollevej.photopack.resources.log_place_reset
+import io.github.vandmollevej.photopack.resources.log_place_reset_one
 import io.github.vandmollevej.photopack.resources.log_size
 import io.github.vandmollevej.photopack.resources.log_size_help
 import io.github.vandmollevej.photopack.resources.log_tag
@@ -64,7 +63,9 @@ import io.github.vandmollevej.photopack.resources.log_tags
 import io.github.vandmollevej.photopack.resources.log_tags_deleted
 import io.github.vandmollevej.photopack.resources.log_tags_deleted_one
 import io.github.vandmollevej.photopack.resources.log_tags_one
+import io.github.vandmollevej.photopack.resources.log_undo_deleted
 import io.github.vandmollevej.photopack.resources.log_undo_names
+import io.github.vandmollevej.photopack.resources.log_undo_place
 import io.github.vandmollevej.photopack.resources.period_all
 import io.github.vandmollevej.photopack.resources.recycle_warning
 import io.github.vandmollevej.photopack.resources.tag_admin_failed
@@ -148,7 +149,7 @@ internal fun LogPage(services: AppServices, onBack: () -> Unit) {
                                     now.items.forEach { change -> LogEntry(change) { undoing = change } }
                                 }
                             }
-                            ClearLogButton { clearing = true }
+                            IconWordPill(SearchSymbols.Delete, Res.string.log_clear, { clearing = true }, Modifier.padding(top = 12.dp))
                         }
                     }
                 }
@@ -193,7 +194,14 @@ internal fun LogPage(services: AppServices, onBack: () -> Unit) {
                 },
             ) {
                 Text(
-                    stringResource(if (change.names) Res.string.log_undo_names else Res.string.tag_admin_undo_question),
+                    stringResource(
+                        when (change.kind) {
+                            "names" -> Res.string.log_undo_names
+                            "places" -> Res.string.log_undo_place
+                            "deleted" -> Res.string.log_undo_deleted
+                            else -> Res.string.tag_admin_undo_question
+                        },
+                    ),
                     color = PhotoPackColors.Brown,
                     modifier = TextSides,
                 )
@@ -208,16 +216,29 @@ private fun LogEntry(change: OwnChange, undo: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(change.date + "  " + change.user, color = PhotoPackColors.Brown, modifier = words)
         Text(
-            if (change.names) {
-                stringResource(if (change.changed == 1) Res.string.log_files_one else Res.string.log_files, change.changed, change.folder)
-            } else {
-                tagChangeText(change.from, change.to, change.changed)
-            },
+            changeText(change),
             color = PhotoPackColors.Brown,
             modifier = words,
         )
         ChangeState(change.state, change.failed, words)
         if (change.undo != null) QuietPill(Res.string.geotags_undo, onClick = undo, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** What a change did, as a sentence. */
+@Composable
+private fun changeText(change: OwnChange): String {
+    val number = change.changed
+    val one = number == 1
+    return when (change.kind) {
+        "names" -> stringResource(if (one) Res.string.log_files_one else Res.string.log_files, number, change.folder)
+        "deleted" -> stringResource(if (one) Res.string.log_deleted_one else Res.string.log_deleted, number)
+        "places" -> when (change.action) {
+            "set" -> stringResource(if (one) Res.string.log_place_one else Res.string.log_place, change.to, number)
+            "clear" -> stringResource(if (one) Res.string.log_place_removed_one else Res.string.log_place_removed, number)
+            else -> stringResource(if (one) Res.string.log_place_reset_one else Res.string.log_place_reset, number)
+        }
+        else -> tagChangeText(change.from, change.to, number)
     }
 }
 
@@ -253,18 +274,4 @@ internal fun ChangeState(state: String, failed: Int, modifier: Modifier) {
     }
     if (word != null) Text(stringResource(word).replaceFirstChar { it.uppercase() }, color = PhotoPackColors.Brown, modifier = modifier)
     if (failed > 0) Text(stringResource(Res.string.tag_admin_failed, failed), color = PhotoPackColors.Brown, modifier = modifier)
-}
-
-/** Blue and half as wide as the page, with the recycle bin before the words, as Clear cache. */
-@Composable
-private fun ClearLogButton(onClick: () -> Unit) {
-    Row(
-        Modifier.padding(top = 12.dp).fillMaxWidth(0.5f).height(PillHeight).clip(CircleShape).background(PhotoPackColors.RoyalBlue)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-    ) {
-        Icon(SearchSymbols.Delete, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(24.dp))
-        Text(stringResource(Res.string.log_clear), color = PhotoPackColors.Cream, maxLines = 1)
-    }
 }
