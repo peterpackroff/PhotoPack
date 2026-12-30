@@ -96,6 +96,12 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return
 	}
+	// The runs before the tags: who sees that a run is over stops asking, and must have the tags as the run left them.
+	runs, err := s.deps.Store.TagRuns(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the log")
+		return
+	}
 	tags, err := s.deps.Store.Tags(r.Context(), ids)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list tags")
@@ -104,11 +110,6 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 	out, err := s.categorizedTags(r.Context(), ids, tags)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list tags")
-		return
-	}
-	runs, err := s.deps.Store.TagRuns(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not read the log")
 		return
 	}
 	// The log names files; who is not an administrator sees only their own changes.
