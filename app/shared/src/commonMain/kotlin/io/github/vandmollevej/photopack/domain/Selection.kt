@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.domain
 
+import kotlin.math.roundToInt
+
 /** The photos the user has marked. Holding a finger on a photo starts a selection (requirement R43). */
 data class Selection(val ids: Set<String> = emptySet()) {
     val isSelecting: Boolean get() = ids.isNotEmpty()
@@ -40,3 +42,11 @@ fun dragScrollShare(y: Float, top: Float, bottom: Float, edge: Float): Float {
     val down = ((y - (bottom - edge)) / edge).coerceIn(0f, 1f)
     return down * down - up * up
 }
+
+/** How many pictures stand side by side in a grid: to begin with, and at the most. */
+const val StandardColumns = 3
+const val MostColumns = 6
+
+/** How many pictures stand side by side when two fingers that began at [from] of them are [spread] times as far apart. */
+fun pinchedColumns(from: Int, spread: Float): Int =
+    if (spread > 0f) (from / spread).roundToInt().coerceIn(1, MostColumns) else from

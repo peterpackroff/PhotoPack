@@ -352,9 +352,6 @@
     <string name="items_filter">Filtro:</string>
     <string name="sort_added">Añadido</string>
     <string name="sort_captured">Capturado</string>
-    <string name="view_zoom_in">Acercar</string>
-    <string name="view_zoom_out">Alejar</string>
-    <string name="view_aspect_grid">Cuadrícula proporcional</string>
     <string name="view_show">Mostrar:</string>
     <string name="action_copy">Copiar</string>
     <string name="action_duplicate">Duplicar</string>
@@ -376,7 +373,6 @@
     <string name="items_shared">Compartido contigo</string>
     <string name="items_shared_by_me">Compartido por mí</string>
     <string name="items_media">Tipos de contenido</string>
-    <string name="items_view_options">Opciones de vista</string>
     <string name="items_photos">Fotos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Vídeos</string>

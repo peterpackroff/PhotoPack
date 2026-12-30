@@ -352,9 +352,6 @@
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Tilføjet</string>
     <string name="sort_captured">Optaget</string>
-    <string name="view_zoom_in">Zoom ind</string>
-    <string name="view_zoom_out">Zoom ud</string>
-    <string name="view_aspect_grid">Gitter med billedformat</string>
     <string name="view_show">Vis:</string>
     <string name="action_copy">Kopiér</string>
     <string name="action_duplicate">Dupliker</string>
@@ -376,7 +373,6 @@
     <string name="items_shared">Delt med dig</string>
     <string name="items_shared_by_me">Delt af mig</string>
     <string name="items_media">Medietyper</string>
-    <string name="items_view_options">Visningsmuligheder</string>
     <string name="items_photos">Fotos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videoer</string>
