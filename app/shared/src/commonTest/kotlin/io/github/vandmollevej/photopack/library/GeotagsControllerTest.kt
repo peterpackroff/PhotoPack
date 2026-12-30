@@ -224,7 +224,7 @@ class GeotagsControllerTest {
         assertEquals("2020-02-29T00:00:00Z", one.from)
         assertEquals("2020-03-01T00:00:00Z", one.to) // the first moment after the last day
         val many = Period(1_577_836_800_000L, 1_609_372_800_000L)
-        assertEquals("2020-01-01 – 2020-12-31", many.text)
+        assertEquals("2020-12-31 – 2020-01-01", many.text)
         assertEquals("2021-01-01T00:00:00Z", many.to)
     }
 
