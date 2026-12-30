@@ -6,12 +6,11 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
-import io.github.vandmollevej.photopack.net.addTags
+import io.github.vandmollevej.photopack.net.removeTags
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -42,11 +41,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
@@ -68,8 +72,9 @@ import kotlin.math.roundToInt
 
 private val CardShape = RoundedCornerShape(24.dp)
 
-/** Three tags are in sight in their row: three circles of 44 and the room between them. */
-private val TagWindow = 148.dp
+/** The cross on a tag, and the room around it that takes the tap. */
+private val TagCross = 18.dp
+private val TagShape = RoundedCornerShape(20.dp)
 
 /**
  * What is under the picture after a swipe up: the album, the people, the place, the tags, the caption, and the date with
@@ -86,6 +91,9 @@ internal fun PhotoDetailsList(photo: Photo, services: AppServices, actions: View
 private class Edits {
     var name by mutableStateOf<String?>(null)
     var caption by mutableStateOf<String?>(null)
+
+    /** The name can be typed in: "Edit name" was tapped. */
+    var naming by mutableStateOf(false)
     var savedName by mutableStateOf<String?>(null)
     var savedCaption by mutableStateOf<String?>(null)
 
@@ -152,7 +160,10 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
             val error = edits.save(photo, services, details)
             saving = false
             problem = error?.ifBlank { notSaved }
-            if (error == null) saved++
+            if (error == null) {
+                edits.naming = false
+                saved++
+            }
         }
     }
     Column(modifier) {
@@ -189,32 +200,30 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
                     Link(stringResource(Res.string.details_add_location))
                 } else {
                     Text(place, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.details_adjust_location), color = PhotoPackColors.RoyalBlue, maxLines = 1)
                 }
             }
-            DetailCard({ actions.onTags(photo) }) {
-                CardIcon(SearchSymbols.Tag)
-                Row(Modifier.width(TagWindow).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
-                    tags.sortedByDescending { it.count }.forEach { tag ->
-                        val on = details?.tags.orEmpty().any { it.equals(tag.name, ignoreCase = true) }
-                        val add: () -> Unit = {
+            // The tags of this photo, each with its whole name; the cross takes it off the photo.
+            val own = details?.tags.orEmpty()
+            DetailCard({ actions.onTags(photo) }, if (own.isEmpty()) Alignment.CenterVertically else Alignment.Top) {
+                CardIcon(SearchSymbols.Tag, if (own.isEmpty()) Modifier else Modifier.padding(top = (NameHeight - TopIconSize) / 2))
+                TagLines(Modifier.weight(1f)) {
+                    own.forEach { name ->
+                        val icon = tags.firstOrNull { it.name.equals(name, ignoreCase = true) }?.icon?.let { symbols?.icon(it) }
+                        OwnTag(name, icon) {
                             scope.launch {
-                                if (!on && services.api.addTags(listOf(photo.id), listOf(tag.name)) is ApiResult.Ok) saved++
-                            }
-                        }
-                        val icon = tag.icon?.let { symbols?.icon(it) }
-                        val ink = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown
-                        val shape = if (icon != null) Modifier.size(NameHeight) else Modifier.height(NameHeight)
-                        IconRing(shape.clip(CircleShape).clickable(role = Role.Button, onClick = add), on) {
-                            if (icon != null) {
-                                Icon(icon, contentDescription = tag.name, tint = ink)
-                            } else {
-                                Text(tag.name, color = ink, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+                                val result = services.api.removeTags(listOf(photo.id), listOf(name))
+                                if (result is ApiResult.Ok && result.value.failed == 0) {
+                                    problem = null
+                                    saved++
+                                } else {
+                                    problem = notSaved
+                                }
                             }
                         }
                     }
+                    Text(stringResource(Res.string.details_add_tags), color = PhotoPackColors.RoyalBlue, maxLines = 1)
                 }
-                Link(stringResource(Res.string.details_add_tags))
             }
             Caption(edits, details?.caption.orEmpty(), save)
             DateCard(photo, details, edits, save) { actions.onDate(photo) }
@@ -248,7 +257,7 @@ private fun Details(photo: Photo, services: AppServices, actions: ViewerActions,
 }
 
 @Composable
-private fun DetailCard(onClick: (() -> Unit)?, content: @Composable RowScope.() -> Unit) {
+private fun DetailCard(onClick: (() -> Unit)?, alignment: Alignment.Vertical = Alignment.CenterVertically, content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -257,15 +266,68 @@ private fun DetailCard(onClick: (() -> Unit)?, content: @Composable RowScope.() 
             .then(if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
             .heightIn(min = 56.dp)
             .padding(horizontal = TextInset, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = alignment,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )
 }
 
 @Composable
-private fun CardIcon(icon: ImageVector) {
-    Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
+private fun CardIcon(icon: ImageVector, modifier: Modifier = Modifier) {
+    Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown, modifier = modifier.size(TopIconSize))
+}
+
+/** A tag that the photo has. A name too long for one line goes on to the next, so that all of it can be read. */
+@Composable
+private fun OwnTag(name: String, icon: ImageVector?, onRemove: () -> Unit) {
+    Row(
+        Modifier.heightIn(min = NameHeight).background(PhotoPackColors.RoyalBlue, TagShape).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = name, tint = PhotoPackColors.Cream)
+        } else {
+            Text(name, color = PhotoPackColors.Cream, modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp))
+        }
+        Box(Modifier.size(NameHeight).clip(CircleShape).clickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.Center) {
+            Icon(PeopleSymbols.Close, stringResource(Res.string.tags_remove, name), Modifier.size(TagCross), tint = PhotoPackColors.Cream)
+        }
+    }
+}
+
+/** The tags after each other, and the last of [content] at the right: on their line when there is room, else on the next. */
+@Composable
+private fun TagLines(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gap = 8.dp.roundToPx()
+        val lineGap = 12.dp.roundToPx()
+        val lines = mutableListOf(mutableListOf<Placeable>())
+        var used = 0
+        measurables.forEach { measurable ->
+            val item = measurable.measure(Constraints(maxWidth = width))
+            if (lines.last().isNotEmpty() && used + gap + item.width > width) {
+                lines += mutableListOf<Placeable>()
+                used = 0
+            }
+            used += (if (lines.last().isEmpty()) 0 else gap) + item.width
+            lines.last() += item
+        }
+        val heights = lines.map { line -> line.maxOfOrNull { it.height } ?: 0 }
+        val height = heights.sum() + lineGap * (lines.size - 1)
+        layout(width, height.coerceAtLeast(constraints.minHeight)) {
+            val last = lines.last().lastOrNull()
+            var y = 0
+            lines.forEachIndexed { i, line ->
+                var x = 0
+                line.forEach { item ->
+                    item.placeRelative(if (item === last) width - item.width else x, y + (heights[i] - item.height) / 2)
+                    x += item.width + gap
+                }
+                y += heights[i] + lineGap
+            }
+        }
+    }
 }
 
 /** The blue words at the right of a card. */
@@ -301,14 +363,11 @@ private fun Caption(edits: Edits, caption: String, onDone: () -> Unit) {
     }
 }
 
-/** "Monday • 28 Dec 2026 • 09.11", the name of the file, and the size. */
+/** "28 Dec 2026 • 09.11", the name of the file, which can be typed in after "Edit name", and the size. */
 @Composable
 private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone: () -> Unit, onDate: () -> Unit) {
     val months = stringArrayResource(Res.array.viewer_months)
-    val weekdays = stringArrayResource(Res.array.viewer_weekdays)
     val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
-    val days = photo.takenAtEpochMillis.floorDiv(86_400_000L)
-    val weekday = weekdays.getOrNull((days + 3).mod(7L).toInt()).orEmpty() // 1 January 1970 was a Thursday.
     val minutes = (photo.takenAtEpochMillis.mod(86_400_000L) / 60_000L).toInt()
     val time = "${(minutes / 60).toString().padStart(2, '0')}.${(minutes % 60).toString().padStart(2, '0')}"
     val month = months.getOrNull(date.month - 1).orEmpty().take(3)
@@ -321,24 +380,40 @@ private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone:
 
     Column(
         Modifier.fillMaxWidth().border(1.dp, PhotoPackColors.Edge, CardShape).padding(horizontal = TextInset, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onDate),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("$weekday • ${date.day} $month ${date.year} • $time", color = PhotoPackColors.Brown, modifier = TextSides.weight(1f))
+            Text("${date.day} $month ${date.year} • $time", color = PhotoPackColors.Brown, modifier = Modifier.weight(1f).padding(start = TextInset))
             Text(stringResource(Res.string.action_adjust_date), color = PhotoPackColors.RoyalBlue, maxLines = 1)
         }
-        if (details != null) {
+        if (details != null && edits.naming) {
+            val field = remember { FocusRequester() }
+            LaunchedEffect(Unit) { field.requestFocus() }
             PillField(
                 typed,
                 { edits.name = it.take(100) },
                 stringResource(Res.string.details_name),
+                Modifier.focusRequester(field),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onDone() }),
+                keyboardActions = KeyboardActions(onDone = {
+                    if (typed.isBlank()) edits.name = null
+                    edits.naming = false
+                    onDone()
+                }),
             )
+        } else if (details != null) {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { edits.naming = true },
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(typed, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f).padding(start = TextInset))
+                Text(stringResource(Res.string.details_edit_name), color = PhotoPackColors.RoyalBlue, maxLines = 1)
+            }
         }
         if (width > 0 && height > 0) {
             val megapixels = (width.toLong() * height / 1_000_000f).roundToInt()

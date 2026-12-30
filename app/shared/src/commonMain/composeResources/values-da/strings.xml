@@ -102,6 +102,24 @@
     <string name="settings_photo_strip">Filmstribe</string>
     <string name="strip_original">Original</string>
     <string name="strip_cropped">Beskåret</string>
+    <string name="view_place">Sted over billedet</string>
+    <string name="view_place_town">By</string>
+    <string name="view_place_street">Vej og by</string>
+    <string name="view_place_full">Hele adressen</string>
+    <string name="view_map">Kort</string>
+    <string name="view_map_simple">Enkelt</string>
+    <string name="view_map_streets">Veje</string>
+    <string name="view_map_houses">Huse</string>
+    <string name="view_near">Billeder ved kortet</string>
+    <string name="view_near_below">Under</string>
+    <string name="view_near_strip">Stribe</string>
+    <string name="near_photos">%1$s billeder inden for</string>
+    <string name="near_photos_one">1 billede inden for</string>
+    <string name="change_place">Skift sted</string>
+    <string name="change_only">Kun dette billede</string>
+    <string name="change_all">Alle %1$s billeder taget inden for denne afstand af det gamle sted</string>
+    <string name="change_all_one">Det ene billede taget inden for denne afstand af det gamle sted</string>
+    <string name="change_button">Skift</string>
     <string name="settings_cache_size">Maksimal cachestørrelse</string>
     <string name="settings_megabytes">%1$d MB</string>
     <string name="settings_gigabytes">%1$d GB</string>
@@ -127,7 +145,7 @@
     <string name="setup_help_limit">Sæt flueben her for at beholde dine nyeste fotos og videoer på telefonen. Derefter kan du vælge, hvor gamle de må være, hvor mange billeder, hvor mange videoer, og hvor meget plads de må fylde tilsammen.\n\nNår en af grænserne overskrides, fjernes de ældste først. En grænse, der står til Ikke angivet, tæller ikke.</string>
     <string name="setup_help_cache_title">Maksimal cachestørrelse</string>
     <string name="setup_help_cache">PhotoPack gemmer små kopier af de billeder, du ser på, så de vises med det samme næste gang. Dette er den største plads, de må fylde på telefonen. Der fjernes intet fra serveren eller fra dine egne fotos. Du kan tømme cachen under Indstillinger.</string>
-    <string name="setup_help_clear_title">Ryd fotos uploadet fra telefonen</string>
+    <string name="setup_help_clear_title">Ryd uploadede fotos fra telefonen</string>
     <string name="setup_help_clear">Fjerner nu, én gang, de fotos på telefonen, der er bekræftet på serveren. De bliver liggende på serveren. Fotos, der ikke er uploadet endnu, røres ikke.</string>
     <string name="welcome_title">Velkommen til PhotoPack</string>
     <string name="welcome_what">PhotoPack er et galleri og en mediesamler, der hjælper dig med at frigøre plads på din enhed.</string>
@@ -189,7 +207,7 @@
     <string name="sync_days">%1$d dage</string>
     <string name="sync_delete_from_server">Billeder, der slettes i PhotoPack-appen, slettes også på serveren</string>
     <string name="delete_do_not_warn">Advar mig ikke igen</string>
-    <string name="sync_clear_uploaded">Ryd fotos uploadet fra telefonen</string>
+    <string name="sync_clear_uploaded">Ryd uploadede fotos fra telefonen</string>
     <string name="sync_videos">Upload også videoer</string>
     <string name="sync_videos_wifi">Upload kun videoer via Wi-Fi</string>
     <string name="sync_rename_uploaded">Omdøb allerede uploadede billeder</string>
@@ -443,6 +461,8 @@
     <string name="details_add_caption">+ Tilføj billedtekst</string>
     <string name="details_caption">Billedtekst</string>
     <string name="details_name">Filnavn</string>
+    <string name="details_edit_name">Ret navn</string>
+    <string name="details_adjust_location">Ret lokation</string>
     <string name="details_screenshot">Skærmbillede</string>
     <string name="details_not_saved">Det kunne ikke gemmes.</string>
     <string name="details_size">%1$s MP • %2$d × %3$d</string>
@@ -451,18 +471,10 @@
     <string name="tags_add_icon">+ Tilføj ikon</string>
     <string name="tags_remove">Fjern %1$s</string>
     <string name="album_new_plus">+ Nyt album</string>
-    <string-array name="viewer_weekdays">
-        <item>Mandag</item>
-        <item>Tirsdag</item>
-        <item>Onsdag</item>
-        <item>Torsdag</item>
-        <item>Fredag</item>
-        <item>Lørdag</item>
-        <item>Søndag</item>
-    </string-array>
     <string name="settings_section_language">Sprog</string>
     <string name="settings_min_photos">Find %1$d ens ansigter, før personen foreslås</string>
     <string name="settings_front_only">Foreslå kun ansigter set forfra</string>
+    <string name="settings_not_read">Indstillingerne kunne ikke hentes. Prøv igen senere.</string>
     <string name="kind_photo">Foto</string>
     <string name="kind_live">Live</string>
     <string name="kind_video">Video</string>
@@ -527,6 +539,7 @@
     <string name="setup_help_convert">Billeder i Apples HEIC-format kan se slørede ud. Vælg dem, tryk på + og vælg "Convert to jpg". Så laver PhotoPack en skarp JPG-udgave i cachen. Billedet gemmes kun på din telefon. Originalen og serveren ændres ikke. Tømmer du cachen, fjernes JPG-udgaverne også.</string>
     <string name="close">Luk</string>
     <string name="filter_persons">Personer</string>
+    <string name="filter_together">Sammen med</string>
     <string name="settings_section_notifications">Push-beskeder</string>
     <string name="notify_intro">Giv besked, når der kommer nye billeder i</string>
     <string name="notify_denied">Tillad notifikationer for PhotoPack i telefonens Indstillinger.</string>
@@ -618,4 +631,13 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Din lagerplads er brugt op. Nye billeder overføres ikke, før der er plads.</string>
+    <string name="places_radius">Radius</string>
+    <string name="tag_make">+ Opret nyt tag</string>
+    <string name="tag_make_place">+ Opret nyt sted</string>
+    <string name="tag_make_holiday">+ Opret ny ferie</string>
+    <string name="tag_make_event">+ Opret ny begivenhed</string>
+    <string name="tag_make_person">+ Opret ny person</string>
+    <string name="tag_new_holiday">Ny ferie</string>
+    <string name="tag_new_event">Ny begivenhed</string>
+    <string name="tag_new_person">Ny person</string>
 </resources>

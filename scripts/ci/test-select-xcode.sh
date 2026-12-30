@@ -10,7 +10,7 @@ failures=0
 
 run() { # run <apps dir> [min major]; prints the output, and the exit status after it
   local status=0 out
-  out=$(XCODE_APPS_DIR=$1 MIN_XCODE_MAJOR=${2:-26} SELECT_XCODE_DRY_RUN=1 GITHUB_ENV='' bash "$script" 2>&1) || status=$?
+  out=$(XCODE_APPS_DIR=$1 MIN_XCODE_MAJOR=${2:-27} SELECT_XCODE_DRY_RUN=1 GITHUB_ENV='' bash "$script" 2>&1) || status=$?
   printf '%s\nexit=%s\n' "$out" "$status"
 }
 
@@ -31,21 +31,28 @@ mk() { # mk <dir> <names...>
   for n in "$@"; do mkdir -p "$dir/$n/Contents/Developer"; done
 }
 
-# The newest release wins, and a version is compared as numbers (26.10 is newer than 26.6).
-mk "$work/a" Xcode_16.4.app Xcode_26.2.app Xcode_26.6.app Xcode_26.10.app Xcode_26.3_Release_Candidate.app Xcode_27_beta.app Xcode_99_beta.app
+# The newest release wins, and a version is compared as numbers (27.10 is newer than 27.6).
+mk "$work/a" Xcode_26.6.app Xcode_27.2.app Xcode_27.6.app Xcode_27.10.app Xcode_27.3_Release_Candidate.app Xcode_28_beta.app Xcode_99_beta.app
 out=$(run "$work/a")
-expect "newest release is chosen" "$out" "Using Xcode 26.10"
+expect "newest release is chosen" "$out" "Using Xcode 27.10"
 expect "newest release succeeds" "$out" "exit=0"
 
 # Betas and release candidates are never chosen, even when they are the newest.
-mk "$work/b" Xcode_26.2.app Xcode_27_beta.app Xcode_26.3_Release_Candidate.app
+mk "$work/b" Xcode_27.2.app Xcode_28_beta.app Xcode_27.3_Release_Candidate.app
 out=$(run "$work/b")
-expect "betas are skipped" "$out" "Using Xcode 26.2 "
+expect "betas are skipped" "$out" "Using Xcode 27.2 "
+
+# Nor through a link with the name of a release. (Skipped where links cannot be made, as in Git Bash on Windows.)
+ln -s "$work/b/Xcode_27.3_Release_Candidate.app" "$work/b/Xcode_27.3.app" 2> /dev/null || true
+if [ -L "$work/b/Xcode_27.3.app" ]; then
+  out=$(run "$work/b")
+  expect "a link to a release candidate is skipped" "$out" "Using Xcode 27.2 "
+fi
 
 # Too old.
 mk "$work/c" Xcode_16.4.app Xcode_15.4.app
 out=$(run "$work/c")
-expect "too old is refused" "$out" "Apple requires Xcode 26 or newer"
+expect "too old is refused" "$out" "Apple requires Xcode 27 or newer"
 expect "too old fails" "$out" "exit=1"
 
 # Nothing there.
@@ -62,7 +69,7 @@ expect "a lower limit accepts 16.4" "$out" "Using Xcode 16.4"
 envfile="$work/github_env"
 : > "$envfile"
 XCODE_APPS_DIR="$work/a" SELECT_XCODE_DRY_RUN=1 GITHUB_ENV="$envfile" bash "$script" > /dev/null 2>&1
-expect "DEVELOPER_DIR is exported to the job" "$(cat "$envfile")" "DEVELOPER_DIR=$work/a/Xcode_26.10.app/Contents/Developer"
+expect "DEVELOPER_DIR is exported to the job" "$(cat "$envfile")" "DEVELOPER_DIR=$work/a/Xcode_27.10.app/Contents/Developer"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures check(s) failed"

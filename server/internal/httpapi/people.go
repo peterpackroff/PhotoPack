@@ -60,6 +60,7 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/people/training/next", s.withPeople(s.trainingNext))
 	mux.HandleFunc("GET /api/v1/people/{id}", s.withPeople(s.personOne))
 	mux.HandleFunc("GET /api/v1/people/{id}/photos", s.withPeople(s.personPhotos))
+	mux.HandleFunc("GET /api/v1/people/{id}/filters", s.withPeople(s.personFilters))
 	mux.HandleFunc("GET /api/v1/people/{id}/faces", s.withPeople(s.personFaces))
 	mux.HandleFunc("POST /api/v1/people/{id}/name", s.withPeople(s.naming(s.personName)))
 	mux.HandleFunc("POST /api/v1/people/{id}/merge", s.withPeople(s.naming(s.personMerge)))

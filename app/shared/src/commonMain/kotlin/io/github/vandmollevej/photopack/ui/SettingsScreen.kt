@@ -1,5 +1,19 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.view_near_strip
+import io.github.vandmollevej.photopack.resources.view_near_below
+import io.github.vandmollevej.photopack.resources.view_near
+import io.github.vandmollevej.photopack.resources.view_map_houses
+import io.github.vandmollevej.photopack.resources.view_map_streets
+import io.github.vandmollevej.photopack.resources.view_map_simple
+import io.github.vandmollevej.photopack.resources.view_map
+import io.github.vandmollevej.photopack.resources.view_place_full
+import io.github.vandmollevej.photopack.resources.view_place_street
+import io.github.vandmollevej.photopack.resources.view_place_town
+import io.github.vandmollevej.photopack.resources.view_place
+import io.github.vandmollevej.photopack.sync.PlaceShown
+import io.github.vandmollevej.photopack.sync.MapStyle
+import io.github.vandmollevej.photopack.net.PlacePosition
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import io.github.vandmollevej.photopack.net.Storage
@@ -24,6 +38,15 @@ import io.github.vandmollevej.photopack.net.tags
 import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.tag_category_places
 import io.github.vandmollevej.photopack.resources.tag_category_holidays
+import io.github.vandmollevej.photopack.resources.tag_make
+import io.github.vandmollevej.photopack.resources.tag_make_place
+import io.github.vandmollevej.photopack.resources.tag_make_holiday
+import io.github.vandmollevej.photopack.resources.tag_make_event
+import io.github.vandmollevej.photopack.resources.tag_make_person
+import io.github.vandmollevej.photopack.resources.tag_new_holiday
+import io.github.vandmollevej.photopack.resources.tag_new_event
+import io.github.vandmollevej.photopack.resources.tag_new_person
+import io.github.vandmollevej.photopack.resources.tag_new
 import io.github.vandmollevej.photopack.resources.tag_category_events
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
@@ -45,11 +68,13 @@ import io.github.vandmollevej.photopack.resources.settings_converted_local
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.RecycleRules
 import io.github.vandmollevej.photopack.net.recycleRules
 import io.github.vandmollevej.photopack.net.saveRecycleRules
 import io.github.vandmollevej.photopack.resources.menu_recycle_bin
+import io.github.vandmollevej.photopack.resources.places_new
 import io.github.vandmollevej.photopack.resources.places_save
 import io.github.vandmollevej.photopack.resources.recycle_rules_note
 import io.github.vandmollevej.photopack.resources.recycle_rules_older
@@ -62,8 +87,10 @@ import io.github.vandmollevej.photopack.resources.recycle_rules_not_saved
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import io.github.vandmollevej.photopack.resources.face_heading
@@ -142,6 +169,7 @@ import io.github.vandmollevej.photopack.resources.tags_search
 import io.github.vandmollevej.photopack.net.minPhotos
 import io.github.vandmollevej.photopack.net.setMinPhotos
 import io.github.vandmollevej.photopack.resources.settings_min_photos
+import io.github.vandmollevej.photopack.resources.settings_not_read
 import io.github.vandmollevej.photopack.resources.settings_front_only
 import io.github.vandmollevej.photopack.resources.settings_section_language
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
@@ -184,6 +212,9 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
             ) {
                 ViewChoice(services, Res.string.view_intro_settings, renames = true)
                 StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
+                PlaceChoice(chosen.placeShown) { sync.choose(chosen.copy(placeShown = it)) }
+                MapChoice(services, chosen.mapStyle) { sync.choose(chosen.copy(mapStyle = it)) }
+                NearChoice(services, chosen.mapStrip) { sync.choose(chosen.copy(mapStrip = it)) }
             }
         }
         return
@@ -202,7 +233,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
                 syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
                 FolderChoice(library.folders, albums.albums, chosen, sync::choose)
-                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
+                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, chosen, sync::choose)
                 NetworkChoice(chosen, sync::choose)
             }
             // Only when the administrator has set a limit.
@@ -325,6 +356,121 @@ private fun StripSample(name: StringResource, chosen: Boolean, widths: List<Int>
     }
 }
 
+/** What stands above an opened photo about its place, each with an example. */
+@Composable
+private fun PlaceChoice(chosen: PlaceShown, choose: (PlaceShown) -> Unit) {
+    Column {
+        FieldLabel(Res.string.view_place)
+        listOf(
+            Triple(PlaceShown.Town, Res.string.view_place_town, "Gråsten"),
+            Triple(PlaceShown.Street, Res.string.view_place_street, "Torvet, Gråsten"),
+            Triple(PlaceShown.Full, Res.string.view_place_full, "Torvet 1, 6300 Gråsten, Denmark"),
+        ).forEach { (shown, name, example) ->
+            TickChoice(shown == chosen, { choose(shown) }) {
+                Column {
+                    Text(stringResource(name), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
+                    Text(example, color = PhotoPackColors.Brown)
+                }
+            }
+        }
+    }
+}
+
+/** The place that the samples of the map show. */
+private val SamplePlace = PlacePosition(54.9205, 9.5935)
+
+/** The three ways to draw the map, each as a small map: a tap chooses, and the chosen one has the brown ring. */
+@Composable
+private fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(Res.string.view_map)
+        listOf(
+            MapStyle.Simple to Res.string.view_map_simple,
+            MapStyle.Streets to Res.string.view_map_streets,
+            MapStyle.Houses to Res.string.view_map_houses,
+        ).forEach { (style, name) ->
+            Sample(name, style == chosen, { choose(style) }) {
+                SampleMap(services, Modifier.fillMaxWidth().height(120.dp).border(1.dp, PhotoPackColors.Edge), style, 16.0)
+            }
+        }
+    }
+}
+
+/** Where the photos near an opened one lie on its map: in squares below it, or in a strip at the bottom. */
+@Composable
+private fun NearChoice(services: AppServices, strip: Boolean, choose: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(Res.string.view_near)
+        Row {
+            Sample(Res.string.view_near_below, !strip, { choose(false) }) {
+                Column(Modifier.size(130.dp, 180.dp).border(1.dp, PhotoPackColors.Edge)) {
+                    SampleMap(services, Modifier.fillMaxWidth().height(90.dp), LocalMapStyle.current, 15.0)
+                    Column(Modifier.padding(4.dp).clipToBounds(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(2) { line ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                repeat(3) { at ->
+                                    val first = line == 0 && at == 2
+                                    Box(
+                                        Modifier.size(39.dp).background(PhotoPackColors.Edge)
+                                            .then(if (first) Modifier.border(2.dp, PhotoPackColors.RoyalBlue) else Modifier),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Sample(Res.string.view_near_strip, strip, { choose(true) }) {
+                Column(Modifier.size(130.dp, 180.dp).border(1.dp, PhotoPackColors.Edge)) {
+                    SampleMap(services, Modifier.fillMaxWidth().height(136.dp), LocalMapStyle.current, 15.0)
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        repeat(5) { at ->
+                            if (at == 2) {
+                                Box(Modifier.size(24.dp, 32.dp).background(PhotoPackColors.Edge).border(2.dp, PhotoPackColors.RoyalBlue))
+                            } else {
+                                Box(Modifier.size(20.dp, 26.dp).background(PhotoPackColors.Edge))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SampleMap(services: AppServices, modifier: Modifier, style: MapStyle, zoom: Double) = StreetMap(
+    loadTile = services.api::tile,
+    view = StreetView(SamplePlace, zoom),
+    onView = {},
+    modifier = modifier,
+    circle = false,
+    pin = if (zoom < 16) null else MapPin(SamplePlace, {}, {}, {}),
+    style = style,
+    still = true,
+)
+
+/** A sample with its name over it, in a brown ring when it is the chosen one. */
+@Composable
+private fun Sample(name: StringResource, chosen: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(TextInset)
+    Column(
+        Modifier.clip(shape)
+            .border(1.dp, if (chosen) PhotoPackColors.Brown else Color.Transparent, shape)
+            .semantics { selected = chosen }
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(name), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = 12.dp))
+        content()
+    }
+}
+
 private fun Modifier.fadedEnds() = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
     drawContent()
     val fade = (48.dp.toPx() / size.width).coerceAtMost(0.5f)
@@ -422,6 +568,15 @@ private fun PageRow(title: StringResource, open: () -> Unit) {
     }
 }
 
+/** What stands on the button that makes a tag of a category, and on its box. */
+private fun makeWords(category: String): Pair<StringResource, StringResource> = when (category) {
+    PlaceCategory -> Res.string.tag_make_place to Res.string.places_new
+    "beach_access" -> Res.string.tag_make_holiday to Res.string.tag_new_holiday
+    "celebration" -> Res.string.tag_make_event to Res.string.tag_new_event
+    "person" -> Res.string.tag_make_person to Res.string.tag_new_person
+    else -> Res.string.tag_make to Res.string.tag_new
+}
+
 private class TagQuestion(val text: String, val yes: () -> Unit)
 
 // The main categories of a tag, each by the name of its icon, as the server keeps them.
@@ -465,13 +620,13 @@ internal fun CategoryRow(chosen: String, choose: (String) -> Unit) {
 
 /** A pill with a name in it: blue when it is the chosen one. */
 @Composable
-private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, small: Boolean = false, onClick: () -> Unit) {
+private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, small: Boolean = false, onHold: (() -> Unit)? = null, onClick: () -> Unit) {
     Box(
         modifier.height(if (small) NameHeight else PillHeight).clip(CircleShape)
             .background(if (on) PhotoPackColors.RoyalBlue else PhotoPackColors.Cream)
             .border(1.dp, if (on) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
             .semantics { selected = on }
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onHold)
             .padding(horizontal = if (small) 12.dp else TextInset),
         contentAlignment = Alignment.Center,
     ) {
@@ -487,8 +642,9 @@ private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, s
 
 /**
  * Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
- * and filter the tags. A touch marks a tag; the blue button in the bottom bar renames the one marked or merges several.
- * With the log and undo.
+ * and filter the tags. A touch marks a tag; the blue button in the bottom bar renames the one marked or merges several. A
+ * place has a location of its own: a touch opens it, and holding it marks it. The light brown button makes a tag of the
+ * chosen category. The log with undo stands fast at the bottom, also when the keyboard is up.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -508,6 +664,9 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
     var version by remember { mutableStateOf(0) }
     var changing by remember { mutableStateOf(false) }
     var question by remember { mutableStateOf<TagQuestion?>(null) }
+    var making by remember { mutableStateOf(false) }
+    // The place that is open, or a new one that has no tag yet.
+    var placing by remember { mutableStateOf<PlaceTag?>(null) }
     fun run(act: suspend () -> String?) {
         changing = false
         question = null
@@ -540,8 +699,10 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
     val now = state
     val busy = now?.runs?.any { it.working } == true
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().veiled(changing || question != null)) {
-            ScreenFrame(Res.string.settings_section_tags, onBack) {
+        Box(Modifier.fillMaxSize().veiled(changing || making || placing != null || question != null)) {
+            ScreenFrame(Res.string.settings_section_tags, onBack, underKeyboard = true) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                val room = maxHeight
                 Column(Modifier.fillMaxSize()) {
                     // The search, the sorting and the categories stay while the tags scroll under them (the owner, 2026-12-30).
                     Row(
@@ -554,7 +715,10 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         Column(Modifier.fillMaxSize()) {
-                            Box(Modifier.padding(start = EdgePadding, end = EdgePadding, top = 12.dp)) { CategoryRow(filter) { filter = it } }
+                            Column(Modifier.padding(start = EdgePadding, end = EdgePadding, top = 12.dp)) {
+                                CategoryRow(filter) { filter = it }
+                                MakeButton(makeWords(filter).first) { if (filter == PlaceCategory) placing = PlaceTag(null) else making = true }
+                            }
                             Column(
                                 Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -575,11 +739,12 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
                                             now.tags.filter { (filter.isEmpty() || it.category == filter) && it.name.contains(wanted, ignoreCase = true) }
                                                 .map { it.copy(created = made[it.name.lowercase()] ?: 0) }.ordered(sort, ascending).forEach { tag ->
                                                 val on = tag.name in marked
-                                                NamePill(tag.name, on, small = true) { marked = if (on) marked - tag.name else marked + tag.name }
+                                                val mark = { marked = if (on) marked - tag.name else marked + tag.name }
+                                                val opens = tag.category == PlaceCategory && marked.isEmpty()
+                                                NamePill(tag.name, on, small = true, onHold = if (opens) mark else null) { if (opens) placing = PlaceTag(tag) else mark() }
                                             }
                                         }
                                     }
-                                    TagLog(services, now, !busy, ::confirm)
                                 }
                             }
                         }
@@ -602,12 +767,41 @@ private fun TagsPage(services: AppServices, onBack: () -> Unit) {
                             )
                         }
                     }
+                    if (now != null) TagLog(services, now, !busy, ::confirm, Modifier.heightIn(max = room * 0.55f))
+                }
                 }
             }
         }
         if (changing && now != null) {
             val tags = now.tags.filter { it.name in marked }.sortedBy { marked.indexOf(it.name) }
             ChangeTags(services, tags, onDismiss = { changing = false }, run = ::run, confirm = ::confirm)
+        }
+        placing?.let { open ->
+            PlaceTagBox(
+                services,
+                open,
+                onDone = {
+                    placing = null
+                    version++
+                },
+                onClose = { placing = null },
+            )
+        }
+        if (making) {
+            NewTagBox(
+                services,
+                filter,
+                title = makeWords(filter).second,
+                onPlace = { name ->
+                    making = false
+                    placing = PlaceTag(null, name)
+                },
+                onDone = {
+                    making = false
+                    version++
+                },
+                onClose = { making = false },
+            )
         }
         question?.let { asked ->
             BoxOverlay(
@@ -675,7 +869,7 @@ private fun ChangeTags(
                 modifier = Modifier.fillMaxWidth(),
             )
             // A name that no file has as a tag cannot be taken out of any file.
-            if (tags.any { it.count > 0 }) {
+            if (tags.any { it.count > 0 || it.made }) {
                 Text(
                     stringResource(Res.string.action_delete),
                     color = PhotoPackColors.Brown,
@@ -694,12 +888,17 @@ private fun ChangeTags(
 
 /** What has been done to the tags, newest first, each with Undo while it can be taken back. */
 @Composable
-private fun TagLog(services: AppServices, now: TagAdmin, idle: Boolean, confirm: (String, suspend () -> String?) -> Unit) {
+private fun TagLog(services: AppServices, now: TagAdmin, idle: Boolean, confirm: (String, suspend () -> String?) -> Unit, modifier: Modifier) {
     val may = now.writable && idle
     if (now.runs.isNotEmpty()) {
-        FoldRow(Res.string.tag_admin_log, filled = true) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                now.runs.forEach { run -> TagRunEntry(services, run, may, confirm) }
+        Column(modifier.fillMaxWidth()) {
+            HorizontalDivider(color = PhotoPackColors.Edge)
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
+                FoldRow(Res.string.tag_admin_log, filled = true) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        now.runs.forEach { run -> TagRunEntry(services, run, may, confirm) }
+                    }
+                }
             }
         }
     }
@@ -739,14 +938,17 @@ private fun TagRunEntry(services: AppServices, run: TagRun, may: Boolean, confir
 internal fun MinPhotos(services: AppServices) {
     val scope = rememberCoroutineScope()
     var chosen by remember { mutableStateOf<Int?>(null) }
+    var notRead by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<Problem?>(null) }
     LaunchedEffect(services.api) {
         when (val result = services.api.minPhotos()) {
             is PeopleResult.Ok -> chosen = result.value
-            is PeopleResult.Failed -> problem = result.problem
+            is PeopleResult.Failed -> notRead = true
             else -> Unit
         }
     }
+    // Said once for both choices about people: [FrontOnly] is read from the same answer.
+    if (notRead) Text(stringResource(Res.string.settings_not_read), color = PhotoPackColors.Brown, modifier = TextSides)
     chosen?.let { number ->
         Text(stringResource(Res.string.settings_min_photos, number), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
         Dropdown(number, MinPhotosChoices, { it.toString() }, { next ->
@@ -767,7 +969,7 @@ internal fun MinPhotos(services: AppServices) {
 
 private val MinPhotosChoices = listOf(1, 2, 3, 4, 5, 10, 20)
 
-/** Whether profiles are left out of the faces that are suggested. */
+/** Whether profiles are left out of the faces that are suggested. Stands under [MinPhotos], which says it when they cannot be read. */
 @Composable
 internal fun FrontOnly(services: AppServices) {
     val scope = rememberCoroutineScope()
@@ -776,7 +978,6 @@ internal fun FrontOnly(services: AppServices) {
     LaunchedEffect(services.api) {
         when (val result = services.api.frontOnly()) {
             is PeopleResult.Ok -> on = result.value
-            is PeopleResult.Failed -> problem = result.problem
             else -> Unit
         }
     }

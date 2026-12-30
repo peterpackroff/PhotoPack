@@ -1,12 +1,42 @@
 package io.github.vandmollevej.photopack.net
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
 /** A tag that photos have in their files, and how many of them. */
-data class TagCount(val name: String, val count: Int, val icon: String? = null, val category: String? = null, val created: Long = 0)
+data class TagCount(
+    val name: String,
+    val count: Int,
+    val icon: String? = null,
+    val category: String? = null,
+    val created: Long = 0,
+    /** Made on the page of all tags, before any photo had it. */
+    val made: Boolean = false,
+    /** Where it is, when it is a place that has been given a location. */
+    val place: TagPlace? = null,
+)
+
+/** The location of a tag that is a place: a circle on the earth, [radius] in metres, and the address that was searched for. */
+data class TagPlace(val position: PlacePosition, val radius: Double, val address: String)
+
+private fun parseTagPlace(e: JsonElement?): TagPlace? {
+    val o = e as? JsonObject ?: return null
+    return TagPlace(
+        PlacePosition(o["latitude"].asDouble() ?: return null, o["longitude"].asDouble() ?: return null),
+        o["radius"].asDouble() ?: return null,
+        o["address"].asText().orEmpty(),
+    )
+}
+
+private fun TagPlace.json() = buildJsonObject {
+    put("latitude", JsonPrimitive(position.latitude))
+    put("longitude", JsonPrimitive(position.longitude))
+    put("radius", JsonPrimitive(radius))
+    put("address", JsonPrimitive(address))
+}
 
 /** What giving tags did: [tagged] files got them, and [failed] did not, with the server's word for why. */
 data class TagChange(val tagged: Int, val failed: Int, val reason: String? = null)
@@ -77,7 +107,7 @@ suspend fun PhotoPackApi.tagAdmin(): ApiResult<TagAdmin> = getJson("/admin/tags"
     val o = element as? JsonObject ?: return@getJson null
     val tags = (o["tags"] as? JsonArray).orEmpty().mapNotNull { e ->
         val t = e as? JsonObject ?: return@mapNotNull null
-        TagCount(t["name"].asText() ?: return@mapNotNull null, t["count"].asInt() ?: 0, category = t["category"].asText())
+        TagCount(t["name"].asText() ?: return@mapNotNull null, t["count"].asInt() ?: 0, category = t["category"].asText(), made = t["made"].asBool() == true, place = parseTagPlace(t["place"]))
     }
     val runs = (o["runs"] as? JsonArray).orEmpty().mapNotNull { e ->
         val r = e as? JsonObject ?: return@mapNotNull null
@@ -98,14 +128,25 @@ suspend fun PhotoPackApi.tagAdmin(): ApiResult<TagAdmin> = getJson("/admin/tags"
 
 /**
  * Renames [from] to [to], merges several into [to], or deletes them when [to] is empty; [category] is the main category
- * [to] gets. The server's sentence when it could not.
+ * [to] gets, and [place] its location when it is a place. The server's sentence when it could not.
  */
-suspend fun PhotoPackApi.changeAllTags(from: List<String>, to: String, category: String = ""): String? = change(
+suspend fun PhotoPackApi.changeAllTags(from: List<String>, to: String, category: String = "", place: TagPlace? = null): String? = change(
     "/admin/tags/change",
     buildJsonObject {
         put("from", JsonArray(from.map { JsonPrimitive(it) }))
         put("to", JsonPrimitive(to))
         put("category", JsonPrimitive(category))
+        if (place != null) put("place", place.json())
+    },
+)
+
+/** Makes a tag that no photo has yet; one of the category Places can have a location. The server's sentence when it could not. */
+suspend fun PhotoPackApi.newTag(name: String, category: String, place: TagPlace? = null): String? = change(
+    "/admin/tags/new",
+    buildJsonObject {
+        put("name", JsonPrimitive(name))
+        put("category", JsonPrimitive(category))
+        if (place != null) put("place", place.json())
     },
 )
 
