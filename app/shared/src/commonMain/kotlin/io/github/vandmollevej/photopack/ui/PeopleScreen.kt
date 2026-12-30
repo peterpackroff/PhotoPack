@@ -99,15 +99,7 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
             title = Res.string.menu_people,
             onBack = onBack,
             // Always there (the owner, 2026-12-30). A button for the view would stand to the right of it.
-            action = {
-                CircleButton(
-                    Symbols.Person,
-                    stringResource(Res.string.menu_face_training),
-                    onClick = { training = true },
-                    mark = Symbols.FaceFinderMark,
-                    gap = Symbols.FaceFinderGap,
-                )
-            },
+            action = { FaceTrainingButton { training = true } },
         ) {
             PeopleContent(
                 state = state,

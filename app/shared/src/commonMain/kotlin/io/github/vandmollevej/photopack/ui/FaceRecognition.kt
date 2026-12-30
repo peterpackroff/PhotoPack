@@ -40,6 +40,18 @@ internal enum class FaceWay(val title: StringResource) {
         }
 }
 
+/** Face training from People and from the page of a person: at the top right, to the left of the button for the view. */
+@Composable
+internal fun FaceTrainingButton(onClick: () -> Unit) {
+    CircleButton(
+        Symbols.Person,
+        stringResource(Res.string.menu_face_training),
+        onClick = onClick,
+        mark = Symbols.FaceFinderMark,
+        gap = Symbols.FaceFinderGap,
+    )
+}
+
 /** At the top of each of the three pages: the icons of the two others (the owner, 2026-12-30). */
 @Composable
 internal fun OtherWays(now: FaceWay, onSwitch: (FaceWay) -> Unit) {
@@ -57,7 +69,7 @@ internal fun OtherWays(now: FaceWay, onSwitch: (FaceWay) -> Unit) {
 @Composable
 internal fun FaceRecognitionScreen(services: AppServices, start: FaceWay, opened: Person? = null, onBack: () -> Unit) {
     var way by remember { mutableStateOf(start) }
-    var chosen by remember { mutableStateOf(opened) }
+    var chosen by remember { mutableStateOf(opened?.takeIf { it.name != null }) }
     if (way == FaceWay.Training) {
         FaceTrainingScreen(services, onSwitch = { way = it }, onBack = onBack)
         return
@@ -80,7 +92,7 @@ internal fun FaceRecognitionScreen(services: AppServices, start: FaceWay, opened
     }
     val name = person.name ?: stringResource(Res.string.people_unnamed)
     // Back to where the person was chosen.
-    val back = { if (opened == null) chosen = null else onBack() }
+    val back = { if (person == opened) onBack() else chosen = null }
     if (way == FaceWay.Swipe) {
         SwipeCheck(source, faces, person, name, scope, onSwitch = { way = it }, onBack = back)
     } else {

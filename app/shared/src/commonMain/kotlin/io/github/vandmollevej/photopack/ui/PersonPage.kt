@@ -218,7 +218,7 @@ internal fun PersonPage(
                 buttons
             } else {
                 {
-                    if (selection.isSelecting) buttonsBelow?.plus?.invoke()
+                    if (selection.isSelecting) buttonsBelow?.plus?.invoke() else FaceTrainingButton { check = FaceWay.Training }
                     PersonFilterButton(filterOpen, view, chosen) { filterOpen = true }
                 }
             }

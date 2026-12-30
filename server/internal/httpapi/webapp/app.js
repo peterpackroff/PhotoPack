@@ -2419,9 +2419,10 @@ function streetMap(map, draft) {
 const squash = (s) => s.replace(/\s+/g, '').toLowerCase();
 const holdsTyped = (name, typed) => squash(name).includes(squash(typed));
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
+const trainingButton = (person, back) => h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(() => showTraining(person, back)) }, faceFinder());
 async function showPeople() {
   closeLayer();
-  const training = () => h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(() => showTraining()) }, faceFinder());
+  const training = () => trainingButton();
   // The button of Face training is always there, also while the people are being fetched (the owner, 2026-12-30).
   const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [training()], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500&filter=named'), peopleGroups()]));
   state.tab = 'people';
@@ -2562,7 +2563,7 @@ async function showPerson(who, editing) {
     // It opens as the gallery does, and has the filter of the gallery (the owner, 2026-12-30).
     data.items.look = { view: 'actual', sort: 'captured', oldestFirst: false, showScreenshots: true, filter: 'all', media: '', team: '', person: null, personIds: null,
       choices, chosen: Object.fromEntries(KINDS.map((k) => [k, new Set()])), unfolded: new Set() };
-    return showSet(title, data.items, person.back || showPeople, lead, ...tools);
+    return showSet(title, data.items, person.back || showPeople, lead, ...tools, trainingButton(person.name ? person : undefined, () => showPerson(person)));
   }
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
   state.tab = 'set'; redraw = () => {};
@@ -2665,10 +2666,10 @@ async function showTraining(person, back) {
   // Kept from one question to the next; opened by itself, the page knows nobody.
   const tools = () => otherWays('Face training', person, back);
   const again = () => showTraining(person, back);
-  const data = await fetching((main) => box(t('Face training'), leaveOver, tools(), main), 'faces', api('GET', 'people/training/next?limit=1'));
+  const data = await fetching((main) => box(t('Face training'), back || leaveOver, tools(), main), 'faces', api('GET', 'people/training/next?limit=1'));
   state.tab = 'training';
   const item = data.items[0];
-  const show = (content) => box(t('Face training'), leaveOver, tools(), content);
+  const show = (content) => box(t('Face training'), back || leaveOver, tools(), content);
   if (!item) { show(h('div.center', null, h('p', null, t('Nothing is left to ask about.')))); return; }
   const name = field(t('Name'));
   const save = async (value) => { if (!value) return; await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await again(); };
