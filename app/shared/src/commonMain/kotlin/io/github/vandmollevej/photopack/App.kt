@@ -3,6 +3,8 @@ package io.github.vandmollevej.photopack
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import io.github.vandmollevej.photopack.net.ApiResult
+import io.github.vandmollevej.photopack.ui.LocalReachable
 import io.github.vandmollevej.photopack.ui.OverlayTrigger
 import io.github.vandmollevej.photopack.ui.veiled
 import io.github.vandmollevej.photopack.ui.WindowVeil
@@ -171,7 +173,9 @@ fun App(secureStore: SecureStore) {
                             }
                         },
                     ) {
-                        AppShell(services = services, startRoute = reopen, onLogout = logOut)
+                        CompositionLocalProvider(LocalReachable provides { api.info() is ApiResult.Ok }) {
+                            AppShell(services = services, startRoute = reopen, onLogout = logOut)
+                        }
                     }
                 }
             }

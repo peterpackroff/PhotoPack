@@ -364,8 +364,10 @@ private fun PlacesList(
 ) {
     val summary = state.summary
     when {
-        summary == null && state.phase == GeotagsPhase.Failed ->
+        summary == null && state.phase == GeotagsPhase.Failed -> {
+            RetryWhenBack(state.problem, onRetry)
             Message((state.problem ?: Problem.Unexpected).sentence(), onRetry)
+        }
         summary == null -> SkeletonLines()
         summary.countries.isEmpty() && summary.noPlace == null && state.own?.places.isNullOrEmpty() -> Message(Res.string.geotags_nothing)
         else -> Column(Modifier.fillMaxSize()) {
@@ -535,6 +537,7 @@ private fun PlacesMap(
 ) {
     Column(Modifier.fillMaxSize()) {
         state.pointsProblem?.let {
+            RetryWhenBack(it, onRetry)
             Column(Modifier.padding(horizontal = EdgePadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
                 PillButton(Res.string.library_retry, onRetry, Modifier.widthIn(min = 192.dp))
@@ -711,8 +714,10 @@ private fun PlaceOfPhotos(
                     period = Zoom.Month,
                     ruledTitles = true,
                 )
-                state.photosPhase == GeotagsPhase.Failed ->
+                state.photosPhase == GeotagsPhase.Failed -> {
+                    RetryWhenBack(state.photosProblem, onRetry)
                     Message((state.photosProblem ?: Problem.Unexpected).sentence(), onRetry)
+                }
                 state.photosPhase == GeotagsPhase.Loading || !state.photosComplete -> SkeletonGrid(3)
                 else -> Message(Res.string.geotags_nothing)
             }

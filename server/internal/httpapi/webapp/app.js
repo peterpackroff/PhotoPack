@@ -706,7 +706,12 @@ async function loadPhotos() {
       if (first) { lib.photos = all.slice(); if (state.tab === 'photos') refresh(); first = false; }
     } while (cursor);
     lib.photos = all;
-  } catch (e) { if (!(e instanceof LoggedOut)) say(e.message); }
+  } catch (e) {
+    if (!(e instanceof LoggedOut)) say(e.message);
+    // The connection was lost: the library is read again as soon as the server answers.
+    const again = () => { if (run === lib.run) api('GET', 'me').then(() => openLibrary(), () => setTimeout(again, 3000)); };
+    if (e instanceof TypeError) setTimeout(again, 3000);
+  }
   if (run === lib.run) { lib.loading = false; if (state.tab === 'photos') refresh(); }
 }
 const byId = (ids) => lib.photos.filter((p) => ids.has(p.id));
@@ -3822,7 +3827,12 @@ function openViewer(list, at) {
 
 let resize = 0;
 addEventListener('resize', () => { clearTimeout(resize); resize = setTimeout(() => { if (me && state.tab === 'photos' && state.view === 'actual' && !layer.childElementCount) refresh(); }, 200); });
-showStart().catch((e) => say(e.message));
+// A server that cannot be reached is asked again every few seconds, and said only once.
+const startWeb = (quiet) => showStart().catch((e) => {
+  if (!quiet) say(e.message);
+  if (e instanceof TypeError) setTimeout(() => startWeb(true), 3000);
+});
+startWeb();
 })();
 
 // Every dropdown opens our own list: narrower than the field, its sides where the straight line of the field begins, and a

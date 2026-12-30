@@ -160,6 +160,7 @@ private fun PeopleContent(
         state.phase == PeoplePhase.Off -> Column(centred, Arrangement.Center, Alignment.CenterHorizontally) { Message(Res.string.people_off) }
         state.phase == PeoplePhase.Failed && state.people.isEmpty() ->
             Column(centred, Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                RetryWhenBack(state.problem, onRetry)
                 Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                 PillButton(Res.string.library_retry, onRetry, Modifier.widthIn(max = 420.dp).fillMaxWidth())
             }
@@ -196,6 +197,7 @@ private fun PeopleGrid(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state.phase == PeoplePhase.Failed) {
+                    RetryWhenBack(state.problem, onRetry)
                     Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
                     PillButton(Res.string.library_retry, onRetry, Modifier.fillMaxWidth())
                 }

@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.vandmollevej.photopack.domain.MediaKind
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
@@ -1500,6 +1502,7 @@ private fun LibraryMessage(state: LibraryState, onRetry: () -> Unit, modifier: M
             else -> Res.string.library_empty
         }
         if (state.phase == LibraryPhase.Failed) {
+            RetryWhenBack(state.problem, onRetry)
             text?.let { FailureMessage(it, onRetry) }
         } else {
             text?.let { Sentence(it) }
@@ -1513,6 +1516,28 @@ private fun Sentence(text: StringResource) {
     val lines = stringResource(text).split('\n')
     if (lines.size > 1) Text(lines.first(), color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
     Text(lines.last(), color = PhotoPackColors.Brown)
+}
+
+/** Whether the server answers again; null where nobody can ask it. */
+internal val LocalReachable = staticCompositionLocalOf<(suspend () -> Boolean)?> { null }
+
+private const val RETRY_MILLIS = 3_000L
+
+/**
+ * Stands beside a "Try again" button: after a failure of the connection the server is asked again on its own, and the
+ * button is pressed for the user as soon as it answers. The sentence stays where it is until then.
+ */
+@Composable
+internal fun RetryWhenBack(problem: Problem?, onRetry: () -> Unit) {
+    val reachable = LocalReachable.current ?: return
+    if (problem != Problem.HomeNetworkOnly && problem != Problem.Unreachable && problem != Problem.PhotoPackDown) return
+    val retry by rememberUpdatedState(onRetry)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(RETRY_MILLIS)
+            if (reachable()) retry()
+        }
+    }
 }
 
 /** What went wrong, and a button to try again. */
@@ -1531,6 +1556,7 @@ private fun NoAlbums(state: AlbumsState, onRetry: () -> Unit, modifier: Modifier
     if (state.loading) {
         SkeletonLines(modifier)
     } else if (problem != null) {
+        RetryWhenBack(problem, onRetry)
         FailureMessage(problem.sentence(), onRetry = onRetry, modifier = modifier)
     } else {
         Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown, modifier = modifier.padding(horizontal = TextInset))

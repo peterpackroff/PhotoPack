@@ -345,6 +345,7 @@ internal val RenameWidth = 96.dp
 @Composable
 private fun ColumnScope.PhotosView(services: AppServices, person: Person, state: PersonPhotosState, photos: PersonPhotosController, room: Dp) {
     if (state.problem != null) {
+        RetryWhenBack(state.problem, photos::retry)
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
             PillButton(Res.string.library_retry, photos::retry, Modifier.fillMaxWidth())
@@ -382,6 +383,7 @@ private fun ColumnScope.FacesView(
     last: @Composable () -> Unit,
 ) {
     if (state.problem != null) {
+        RetryWhenBack(state.problem, controller::retry)
         Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource((state.problem ?: Problem.Unexpected).sentence()), color = PhotoPackColors.Brown, modifier = TextSides)
             PillButton(Res.string.library_retry, controller::retry, Modifier.fillMaxWidth())

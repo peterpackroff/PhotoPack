@@ -120,6 +120,7 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
                     TrainingPhase.Preparing -> Text(stringResource(Res.string.people_none_yet), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.NotSetUp -> Text(stringResource(Res.string.people_not_set_up), color = PhotoPackColors.Brown, textAlign = TextAlign.Center)
                     TrainingPhase.Failed -> {
+                        RetryWhenBack(state.problem, controller::retry)
                         Text(
                             stringResource((state.problem ?: Problem.Unexpected).sentence()),
                             color = PhotoPackColors.Brown,
