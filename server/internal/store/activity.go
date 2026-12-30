@@ -88,5 +88,9 @@ func (s *Store) Activities(ctx context.Context, before int64, limit int) ([]Acti
 		}
 		out = append(out, a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, s.undoLeft(ctx, out)
 }

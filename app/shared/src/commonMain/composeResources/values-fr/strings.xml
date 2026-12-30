@@ -615,4 +615,24 @@
     <string name="storage_gigabytes">%1$s Go</string>
     <string name="storage_megabytes">%1$s Mo</string>
     <string name="problem_storage_full">Votre stockage est plein. Les nouvelles photos ne sont pas transférées tant qu’il n’y a pas de place.</string>
+    <string name="log_keep">Conserver un journal de mes modifications</string>
+    <string name="log_keep_help">Si vous désactivez cette option, le journal n’est plus affiché en bas et les nouvelles modifications ne peuvent pas être annulées.</string>
+    <string name="log_size">Taille du journal</string>
+    <string name="log_entries">%1$d entrées</string>
+    <string name="log_size_help">Au-delà, les plus anciennes sont supprimées. Elles ne peuvent plus être annulées.</string>
+    <string name="log_latest">Dernières modifications</string>
+    <string name="log_clear">Vider le journal</string>
+    <string name="log_clear_question">Tout votre journal est supprimé. Vos modifications restent, mais elles ne peuvent plus être annulées.</string>
+    <string name="log_and">%1$s » et « %2$s</string>
+    <string name="log_tag">Le tag « %1$s » a été renommé en « %2$s » dans %3$d photos</string>
+    <string name="log_tag_one">Le tag « %1$s » a été renommé en « %2$s » dans %3$d photo</string>
+    <string name="log_tags">Les tags « %1$s » ont été réunis en « %2$s » dans %3$d photos</string>
+    <string name="log_tags_one">Les tags « %1$s » ont été réunis en « %2$s » dans %3$d photo</string>
+    <string name="log_tag_deleted">Le tag « %1$s » a été supprimé de %2$d photos</string>
+    <string name="log_tag_deleted_one">Le tag « %1$s » a été supprimé de %2$d photo</string>
+    <string name="log_tags_deleted">Les tags « %1$s » ont été supprimés de %2$d photos</string>
+    <string name="log_tags_deleted_one">Les tags « %1$s » ont été supprimés de %2$d photo</string>
+    <string name="log_files">%1$d fichiers de « %2$s » ont été renommés</string>
+    <string name="log_files_one">%1$d fichier de « %2$s » a été renommé</string>
+    <string name="log_undo_names">Rendre aux fichiers leurs anciens noms ? Le renommage automatique des nouveaux fichiers de ce dossier sera aussi arrêté.</string>
 </resources>

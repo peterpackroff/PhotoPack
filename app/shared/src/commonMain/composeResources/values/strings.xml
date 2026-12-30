@@ -615,4 +615,24 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Your storage is full. New photos are not uploaded until there is room.</string>
+    <string name="log_keep">Keep a log of my changes</string>
+    <string name="log_keep_help">When this is off, Log is no longer shown at the bottom, and new changes cannot be undone.</string>
+    <string name="log_size">Log size</string>
+    <string name="log_entries">%1$d entries</string>
+    <string name="log_size_help">When there are more, the oldest are deleted. They can no longer be undone.</string>
+    <string name="log_latest">Latest changes</string>
+    <string name="log_clear">Clear log</string>
+    <string name="log_clear_question">Everything in your log is deleted. Your changes stay, but they can no longer be undone.</string>
+    <string name="log_and">%1$s” and “%2$s</string>
+    <string name="log_tag">The tag “%1$s” was renamed to “%2$s” in %3$d photos</string>
+    <string name="log_tag_one">The tag “%1$s” was renamed to “%2$s” in %3$d photo</string>
+    <string name="log_tags">The tags “%1$s” were merged into “%2$s” in %3$d photos</string>
+    <string name="log_tags_one">The tags “%1$s” were merged into “%2$s” in %3$d photo</string>
+    <string name="log_tag_deleted">The tag “%1$s” was deleted from %2$d photos</string>
+    <string name="log_tag_deleted_one">The tag “%1$s” was deleted from %2$d photo</string>
+    <string name="log_tags_deleted">The tags “%1$s” were deleted from %2$d photos</string>
+    <string name="log_tags_deleted_one">The tags “%1$s” were deleted from %2$d photo</string>
+    <string name="log_files">%1$d files in “%2$s” were renamed</string>
+    <string name="log_files_one">%1$d file in “%2$s” was renamed</string>
+    <string name="log_undo_names">Give the files their old names back? Automatic renaming of new files in this folder is stopped too.</string>
 </resources>

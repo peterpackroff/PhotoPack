@@ -615,4 +615,24 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Tu almacenamiento está lleno. Las fotos nuevas no se suben hasta que haya espacio.</string>
+    <string name="log_keep">Guardar un registro de mis cambios</string>
+    <string name="log_keep_help">Si lo desactivas, el registro ya no se muestra abajo y los cambios nuevos no se pueden deshacer.</string>
+    <string name="log_size">Tamaño del registro</string>
+    <string name="log_entries">%1$d entradas</string>
+    <string name="log_size_help">Cuando hay más, se eliminan las más antiguas. Ya no se pueden deshacer.</string>
+    <string name="log_latest">Últimos cambios</string>
+    <string name="log_clear">Vaciar registro</string>
+    <string name="log_clear_question">Se elimina todo tu registro. Tus cambios se conservan, pero ya no se pueden deshacer.</string>
+    <string name="log_and">%1$s» y «%2$s</string>
+    <string name="log_tag">La etiqueta «%1$s» pasó a llamarse «%2$s» en %3$d fotos</string>
+    <string name="log_tag_one">La etiqueta «%1$s» pasó a llamarse «%2$s» en %3$d foto</string>
+    <string name="log_tags">Las etiquetas «%1$s» se unieron en «%2$s» en %3$d fotos</string>
+    <string name="log_tags_one">Las etiquetas «%1$s» se unieron en «%2$s» en %3$d foto</string>
+    <string name="log_tag_deleted">La etiqueta «%1$s» se eliminó de %2$d fotos</string>
+    <string name="log_tag_deleted_one">La etiqueta «%1$s» se eliminó de %2$d foto</string>
+    <string name="log_tags_deleted">Las etiquetas «%1$s» se eliminaron de %2$d fotos</string>
+    <string name="log_tags_deleted_one">Las etiquetas «%1$s» se eliminaron de %2$d foto</string>
+    <string name="log_files">Se cambió el nombre de %1$d archivos en «%2$s»</string>
+    <string name="log_files_one">Se cambió el nombre de %1$d archivo en «%2$s»</string>
+    <string name="log_undo_names">¿Devolver a los archivos sus nombres anteriores? También se detendrá el cambio automático de nombre en esta carpeta.</string>
 </resources>

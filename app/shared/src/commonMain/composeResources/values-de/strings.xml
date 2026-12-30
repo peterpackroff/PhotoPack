@@ -615,4 +615,24 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Ihr Speicherplatz ist voll. Neue Fotos werden erst hochgeladen, wenn wieder Platz ist.</string>
+    <string name="log_keep">Protokoll meiner Änderungen führen</string>
+    <string name="log_keep_help">Wenn dies aus ist, wird das Protokoll nicht mehr unten angezeigt, und neue Änderungen können nicht rückgängig gemacht werden.</string>
+    <string name="log_size">Größe des Protokolls</string>
+    <string name="log_entries">%1$d Einträge</string>
+    <string name="log_size_help">Sind es mehr, werden die ältesten gelöscht. Sie können nicht mehr rückgängig gemacht werden.</string>
+    <string name="log_latest">Letzte Änderungen</string>
+    <string name="log_clear">Protokoll leeren</string>
+    <string name="log_clear_question">Dein ganzes Protokoll wird gelöscht. Deine Änderungen bleiben, können aber nicht mehr rückgängig gemacht werden.</string>
+    <string name="log_and">%1$s“ und „%2$s</string>
+    <string name="log_tag">Der Tag „%1$s“ wurde in %3$d Fotos in „%2$s“ umbenannt</string>
+    <string name="log_tag_one">Der Tag „%1$s“ wurde in %3$d Foto in „%2$s“ umbenannt</string>
+    <string name="log_tags">Die Tags „%1$s“ wurden in %3$d Fotos zu „%2$s“ zusammengeführt</string>
+    <string name="log_tags_one">Die Tags „%1$s“ wurden in %3$d Foto zu „%2$s“ zusammengeführt</string>
+    <string name="log_tag_deleted">Der Tag „%1$s“ wurde aus %2$d Fotos gelöscht</string>
+    <string name="log_tag_deleted_one">Der Tag „%1$s“ wurde aus %2$d Foto gelöscht</string>
+    <string name="log_tags_deleted">Die Tags „%1$s“ wurden aus %2$d Fotos gelöscht</string>
+    <string name="log_tags_deleted_one">Die Tags „%1$s“ wurden aus %2$d Foto gelöscht</string>
+    <string name="log_files">%1$d Dateien in „%2$s“ wurden umbenannt</string>
+    <string name="log_files_one">%1$d Datei in „%2$s“ wurde umbenannt</string>
+    <string name="log_undo_names">Den Dateien ihre alten Namen zurückgeben? Das automatische Umbenennen neuer Dateien in diesem Ordner wird ebenfalls beendet.</string>
 </resources>

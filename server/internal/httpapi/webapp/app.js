@@ -3503,7 +3503,62 @@ function showSettings() {
     foldRow(t('People'), () => peopleControls()),
     // Only for those the administrator has given "Manage tags" (and the administrators themselves).
     me.manage_tags ? pageRow(t('Tags'), showTags) : null,
+    pageRow(t('Log'), showLog),
     me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
+}
+// What a change of tags did, as a sentence.
+function tagChangeText(from, to, changed) {
+  const one = changed === 1;
+  if (from.length === 1) {
+    return to ? t(one ? 'The tag “{0}” was renamed to “{1}” in {2} photo' : 'The tag “{0}” was renamed to “{1}” in {2} photos', from[0], to, changed)
+      : t(one ? 'The tag “{0}” was deleted from {1} photo' : 'The tag “{0}” was deleted from {1} photos', from[0], changed);
+  }
+  const names = t('{0}” and “{1}', from.slice(0, -1).join(', '), from.at(-1));
+  return to ? t(one ? 'The tags “{0}” were merged into “{1}” in {2} photo' : 'The tags “{0}” were merged into “{1}” in {2} photos', names, to, changed)
+    : t(one ? 'The tags “{0}” were deleted from {1} photo' : 'The tags “{0}” were deleted from {1} photos', names, changed);
+}
+// Said only when there is something to say: that a change is going on, was stopped or taken back, or that files failed.
+const changeState = (state, failed) => [state === 'done' ? null : h('span', null, cap(t(state))), failed ? h('span', null, t('{0} failed', failed)) : null];
+// The page Log (LS-6 of the owner's drawings, 2026-12-30), as in the app: whether the user's own changes are kept, how many
+// of them, the latest ones with Undo, and Clear log. What is deleted from the log cannot be undone any more.
+function showLog() {
+  const main = h('main.logpage');
+  box(t('Log'), showSettings, [], main);
+  const back = overlay.lastChild.querySelector('.sub .c');
+  back.title = back.ariaLabel = t('Back');
+  back.replaceChildren(svg('arrow_back'));
+  const problem = h('span', { hidden: true });
+  const keep = check(t('Keep a log of my changes'), true);
+  const size = h('select.field.short', null, [100, 500, 1000, 0].map((n) => h('option', { value: n }, n ? t('{0} entries', n) : t('All'))));
+  const list = h('div.part');
+  let timer = 0;
+  const run = async (what) => {
+    closeLayer();
+    problem.hidden = true;
+    try { await what(); } catch (e) { problem.textContent = e.message; problem.hidden = false; }
+    await load();
+  };
+  const warn = () => dialog('', h('h2', null, t('Warning')), h('span', null, t('Everything in your log is deleted. Your changes stay, but they can no longer be undone.')),
+    atEnd(iconBtn('delete', t('Delete'), () => run(() => api('DELETE', 'log')))));
+  const entry = (c) => h('div.tagrun', null, h('span', null, day(c.at) + '  ' + c.user),
+    h('span', null, c.kind === 'names' ? t(c.changed === 1 ? '{0} file in “{1}” was renamed' : '{0} files in “{1}” were renamed', c.changed, c.folder || '') : tagChangeText(c.from, c.to || '', c.changed)),
+    changeState(c.state, c.failed),
+    c.undo ? btn(t('Undo'), () => dialog('', h('span', null, t(c.kind === 'names' ? 'Give the files their old names back? Automatic renaming of new files in this folder is stopped too.' : 'Give the photos the tags they had before?')),
+      atEnd(btn(t('Yes'), () => run(() => api('POST', c.undo, {}))))), true) : null);
+  const load = async () => {
+    clearTimeout(timer);
+    const now = await api('GET', 'log');
+    keep.box.checked = now.on;
+    size.value = now.size;
+    list.replaceChildren(...(now.items.length ? [h('span.cmd', null, t('Latest changes')), h('div.entries', null, now.items.map(entry)),
+      h('button.btn.clearlog', { onclick: act(warn) }, svg('delete'), h('span', null, t('Clear log')))] : []));
+    if (now.items.some((c) => c.state === 'running' || c.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
+  };
+  keep.box.onchange = act(() => run(() => api('PUT', 'log', { on: keep.box.checked })));
+  size.onchange = act(() => run(() => api('PUT', 'log', { size: Number(size.value) })));
+  main.append(problem, keep, h('span', null, t('When this is off, Log is no longer shown at the bottom, and new changes cannot be undone.')),
+    h('div.part', null, h('span.cmd', null, t('Log size')), size), h('span', null, t('When there are more, the oldest are deleted. They can no longer be undone.')), list);
+  act(load)();
 }
 // Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
 // and filter the tags. A tap marks a tag; the blue button in the bottom bar renames the one marked or merges several. With

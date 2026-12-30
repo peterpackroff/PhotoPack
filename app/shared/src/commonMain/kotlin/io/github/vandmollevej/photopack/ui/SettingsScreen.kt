@@ -175,6 +175,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     // The page of all tags, opened from its row.
     var tagsOpen by remember { mutableStateOf(false) }
     var viewOpen by remember { mutableStateOf(false) }
+    var logOpen by remember { mutableStateOf(false) }
     val faceLock = rememberFaceLock(onLeave = {})
     if (viewOpen) {
         ScreenFrame(Res.string.settings_section_view, { viewOpen = false }) {
@@ -190,6 +191,10 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
     }
     if (tagsOpen) {
         TagsPage(services) { tagsOpen = false }
+        return
+    }
+    if (logOpen) {
+        LogPage(services) { logOpen = false }
         return
     }
     ScreenFrame(Res.string.menu_settings, onBack) {
@@ -243,6 +248,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
             }
             // Only for those the administrator has given "Manage tags" (and the administrators themselves).
             if (library.me?.manageTags == true) PageRow(Res.string.settings_section_tags) { tagsOpen = true }
+            PageRow(Res.string.tag_admin_log) { logOpen = true }
             if (library.me?.isAdmin == true) FoldRow(Res.string.mail_server) { MailServerSettings(services) }
             // It does something at once, so it is no dropdown: last of all, under a line (the owner, 2026-12-30).
             HorizontalDivider(Modifier.padding(vertical = 12.dp), color = PhotoPackColors.Edge)

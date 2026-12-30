@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	s.peopleRoutes(mux)
 	s.renameRoutes(mux)
 	s.tagAdminRoutes(mux)
+	s.ownLogRoutes(mux)
 	s.ownPlaceRoutes(mux)
 	s.teamRoutes(mux)
 	s.webRoutes(mux)

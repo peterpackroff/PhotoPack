@@ -118,10 +118,15 @@ func (s *Store) SaveTagItem(ctx context.Context, runID string, it TagItem) error
 	return err
 }
 
-// SetTagRunState says how far a run has come.
+// SetTagRunState says how far a run has come. One that is over is kept only as the user has chosen for the log.
 func (s *Store) SetTagRunState(ctx context.Context, id, state string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE tag_runs SET state = ? WHERE id = ?`, state, id)
-	return err
+	if _, err := s.db.ExecContext(ctx, `UPDATE tag_runs SET state = ? WHERE id = ?`, state, id); err != nil {
+		return err
+	}
+	if state == TagRunRunning || state == TagRunUndoing {
+		return nil
+	}
+	return s.ChangeEnded(ctx, id, false)
 }
 
 const tagRunColumns = `SELECT r.id, r.user_name, r.created_at, r.tags_from, r.tag_to, r.state, COUNT(i.photo_id),

@@ -615,4 +615,24 @@
     <string name="storage_gigabytes">%1$s GB</string>
     <string name="storage_megabytes">%1$s MB</string>
     <string name="problem_storage_full">Din lagerplads er brugt op. Nye billeder overføres ikke, før der er plads.</string>
+    <string name="log_keep">Gem en log over mine ændringer</string>
+    <string name="log_keep_help">Slår du det fra, vises Log ikke længere i bunden, og nye ændringer kan ikke fortrydes.</string>
+    <string name="log_size">Log-størrelse</string>
+    <string name="log_entries">%1$d logninger</string>
+    <string name="log_size_help">Når der er flere, slettes de ældste. De kan ikke længere fortrydes.</string>
+    <string name="log_latest">Seneste ændringer</string>
+    <string name="log_clear">Ryd logs</string>
+    <string name="log_clear_question">Alt i din log slettes. Dine ændringer bliver, men de kan ikke længere fortrydes.</string>
+    <string name="log_and">%1$s» og «%2$s</string>
+    <string name="log_tag">Tagget «%1$s» blev omdøbt til «%2$s» på %3$d billeder</string>
+    <string name="log_tag_one">Tagget «%1$s» blev omdøbt til «%2$s» på %3$d billede</string>
+    <string name="log_tags">Tagsene «%1$s» blev samlet til «%2$s» på %3$d billeder</string>
+    <string name="log_tags_one">Tagsene «%1$s» blev samlet til «%2$s» på %3$d billede</string>
+    <string name="log_tag_deleted">Tagget «%1$s» blev slettet fra %2$d billeder</string>
+    <string name="log_tag_deleted_one">Tagget «%1$s» blev slettet fra %2$d billede</string>
+    <string name="log_tags_deleted">Tagsene «%1$s» blev slettet fra %2$d billeder</string>
+    <string name="log_tags_deleted_one">Tagsene «%1$s» blev slettet fra %2$d billede</string>
+    <string name="log_files">%1$d filer i «%2$s» blev omdøbt</string>
+    <string name="log_files_one">%1$d fil i «%2$s» blev omdøbt</string>
+    <string name="log_undo_names">Giv filerne deres gamle navne tilbage? Automatisk omdøbning af nye filer i mappen stoppes også.</string>
 </resources>
