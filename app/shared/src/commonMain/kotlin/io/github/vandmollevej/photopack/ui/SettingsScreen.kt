@@ -714,7 +714,7 @@ internal fun FrontOnly(services: AppServices) {
 @Composable
 internal fun SectionHeading(title: StringResource) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 12.dp).then(TextSides),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp).then(TextSides),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
