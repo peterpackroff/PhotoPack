@@ -41,10 +41,6 @@ data class NewShare(
     val group: String? = null,
 )
 
-data class FolderGrant(val folderId: String, val name: String, val users: List<String>, val groups: List<String>)
-
-data class SharingSettings(val publicUrl: String, val folders: List<FolderGrant>)
-
 /** The answer to a request of sharing. [message] is what the server said was wrong, when it said so. */
 sealed interface SharingResult<out T> {
     data class Ok<T>(val value: T) : SharingResult<T>
@@ -151,27 +147,3 @@ suspend fun PhotoPackApi.shareThumbnail(shareId: String, photoId: String, size: 
     return bytes.takeIf { status == 200 && it.isNotEmpty() }
 }
 
-suspend fun PhotoPackApi.sharingSettings(): SharingResult<SharingSettings> = call(HttpMethod.Get, "/admin/sharing") { e ->
-    val o = e as? JsonObject ?: return@call null
-    val folders = (o["folders"] as? JsonArray)?.mapNotNull { item ->
-        val f = item as? JsonObject ?: return@mapNotNull null
-        FolderGrant(
-            folderId = f["folder_id"].asText() ?: return@mapNotNull null,
-            name = f["folder_name"].asText().orEmpty(),
-            users = f["users"].asNames(),
-            groups = f["groups"].asNames(),
-        )
-    } ?: return@call null
-    SharingSettings(o["public_url"].asText().orEmpty(), folders)
-}
-
-suspend fun PhotoPackApi.setPublicUrl(url: String): SharingResult<Unit> =
-    call(HttpMethod.Put, "/admin/sharing", body = buildJsonObject { put("public_url", JsonPrimitive(url)) }) { }
-
-suspend fun PhotoPackApi.setFolderGrant(folderId: String, users: List<String>, groups: List<String>): SharingResult<Unit> {
-    val body = buildJsonObject {
-        put("users", names(users))
-        put("groups", names(groups))
-    }
-    return call(HttpMethod.Put, "/admin/sharing/folders/${folderId.encodeURLPathPart()}", body = body) { }
-}

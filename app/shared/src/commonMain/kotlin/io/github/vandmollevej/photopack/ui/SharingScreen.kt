@@ -48,14 +48,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.Selection
 import io.github.vandmollevej.photopack.domain.ViewMode
-import io.github.vandmollevej.photopack.net.FolderGrant
 import io.github.vandmollevej.photopack.net.NewShare
 import io.github.vandmollevej.photopack.net.Share
 import io.github.vandmollevej.photopack.net.SharingResult
 import io.github.vandmollevej.photopack.net.createShare
-import io.github.vandmollevej.photopack.net.setFolderGrant
-import io.github.vandmollevej.photopack.net.setPublicUrl
-import io.github.vandmollevej.photopack.net.sharingSettings
 import io.github.vandmollevej.photopack.net.splitNames
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
@@ -128,11 +124,11 @@ internal fun Scrolling(content: @Composable () -> Unit) {
     }
 }
 
-private enum class Page { Form, Pick, Who }
+private enum class Page { Form, Pick }
 
 /**
  * Sharing (requirement R64), opened from the burger menu: share a folder or selected photos as a link, with people or with
- * a group. An administrator also names here who may share, and the public address of links.
+ * a group.
  */
 @Composable
 fun SharingScreen(
@@ -208,7 +204,6 @@ fun SharingScreen(
             ) {
                 when {
                     !adding -> SharedItemsList(services, null, {}, chooser = false)
-                    page == Page.Who -> WhoMayShare(services)
                     page == Page.Pick -> Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f)) {
                             PhotoOverview(
@@ -396,10 +391,6 @@ fun SharingScreen(
                 failure?.let { Failure(it) }
                 if (left > 0) Line(stringResource(Res.string.share_fetching, left))
                 if (notSent) Line(stringResource(Res.string.share_not_sent))
-                if (library.me?.isAdmin == true) {
-                    BoxDivider()
-                    MenuRow(stringResource(Res.string.share_who), iconSlot = false) { page = Page.Who }
-                }
             }
         }
     }
@@ -415,62 +406,5 @@ private fun CheckLine(label: StringResource, checked: Boolean, onChange: (Boolea
     ) {
         TickBox(checked)
         Line(stringResource(label))
-    }
-}
-
-/** For administrators: who may share in each folder, and the address that new links begin with. */
-@Composable
-private fun WhoMayShare(services: AppServices) {
-    var folders by remember { mutableStateOf<List<FolderGrant>>(emptyList()) }
-    var address by remember { mutableStateOf("") }
-    var failure by remember { mutableStateOf<SharingResult.Failed?>(null) }
-    var saved by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(Unit) {
-        when (val result = services.api.sharingSettings()) {
-            is SharingResult.Ok -> {
-                folders = result.value.folders
-                address = result.value.publicUrl
-            }
-            is SharingResult.Failed -> failure = result
-        }
-    }
-    // Which of the Save buttons is waiting for the server: "address" or the id of the folder.
-    var saving by remember { mutableStateOf<Any?>(null) }
-    fun save(button: Any, request: suspend () -> SharingResult<Unit>) {
-        saved = false
-        failure = null
-        saving = button
-        scope.launch {
-            when (val result = request()) {
-                is SharingResult.Ok -> saved = true
-                is SharingResult.Failed -> failure = result
-            }
-            saving = null
-        }
-    }
-
-    Scrolling {
-        failure?.let { Failure(it) }
-        if (saved) Line(stringResource(Res.string.share_saved))
-        Line(stringResource(Res.string.share_address))
-        ShareField(address, { address = it }, Res.string.share_address)
-        PillButton(Res.string.share_save, { save("address") { services.api.setPublicUrl(address.trim()) } }, Modifier.fillMaxWidth(), saving = saving == "address", kind = "share-address")
-        Line(stringResource(Res.string.share_who_hint))
-        folders.forEach { folder ->
-            var users by remember(folder) { mutableStateOf(folder.users.joinToString(", ")) }
-            var groups by remember(folder) { mutableStateOf(folder.groups.joinToString(", ")) }
-            Line(folder.name)
-            ShareField(users, { users = it }, Res.string.share_users)
-            ShareField(groups, { groups = it }, Res.string.share_groups)
-            PillButton(
-                Res.string.share_save,
-                { save(folder.folderId) { services.api.setFolderGrant(folder.folderId, splitNames(users), splitNames(groups)) } },
-                Modifier.fillMaxWidth(),
-                saving = saving == folder.folderId,
-                kind = "share-folder",
-            )
-        }
     }
 }
