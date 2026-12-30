@@ -154,11 +154,17 @@ private val SampleOverlap = 70.dp
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Question(state: TrainingState, item: TrainingItem, services: AppServices, faces: FaceImageLoader<ImageBitmap>, controller: TrainingController, onFrame: (String, String?) -> Unit) {
-    var typed by remember(item.personId) { mutableStateOf("") }
+    // Empty at every question: the next faces may be of the same group, and must not be met by the name of the last ones.
+    var typed by remember(state.round) { mutableStateOf("") }
     val canAnswer = !state.busy
+    // The field is emptied as soon as the name is sent.
+    val save: (String) -> Unit = {
+        controller.name(it)
+        typed = ""
+    }
     // The names to choose from while typing.
     var known by remember { mutableStateOf(emptyList<Person>()) }
-    LaunchedEffect(item.personId) {
+    LaunchedEffect(state.round) {
         (services.api.peopleNames() as? PeopleResult.Ok)?.let { names -> known = names.value.filter { it.name != null } }
     }
     // The keyboard takes half the screen: the field and Save are scrolled up above it, the names over them.
@@ -174,7 +180,7 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // The face that is shown large: the one that was tapped among the small ones, else the leftmost.
-        var tapped by remember(item.personId) { mutableStateOf<String?>(null) }
+        var tapped by remember(state.round) { mutableStateOf<String?>(null) }
         val shown = tapped?.takeIf { it in item.faceIds } ?: item.faceIds.firstOrNull()
         val shownPhoto = item.photoIds.getOrNull(item.faceIds.indexOf(shown))?.ifEmpty { null }
             ?: item.photoId.takeIf { shown == item.faceIds.firstOrNull() }
@@ -216,7 +222,7 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
         Text(stringResource(Res.string.people_photos_count, item.photos), color = PhotoPackColors.Brown, modifier = TextSides)
 
         // The people that this group looks like: a tap on the name says yes, the cross says no.
-        if (typed.isBlank() && item.suggestions.isNotEmpty()) {
+        if (typed.isBlank() && !(state.busy && state.saving) && item.suggestions.isNotEmpty()) {
             FlowRow(
                 Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -229,7 +235,7 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
         }
 
         // While a name is typed, the known names that match it stand over the field instead.
-        if (typed.isNotBlank()) KnownNames(known.filter { it.name.orEmpty().holdsTyped(typed) }, faces, canAnswer, controller::name)
+        if (typed.isNotBlank()) KnownNames(known.filter { it.name.orEmpty().holdsTyped(typed) }, faces, canAnswer, save)
 
         // The field and Save, which are kept above the keyboard.
         Column(
@@ -242,12 +248,13 @@ private fun Question(state: TrainingState, item: TrainingItem, services: AppServ
                 onValueChange = { typed = it },
                 label = Res.string.training_name_hint,
                 enabled = canAnswer,
-                onDone = { controller.name(typed) },
+                onDone = { save(typed) },
                 modifier = Modifier.widthIn(max = 420.dp),
+                clearable = true,
             )
             PillButton(
                 Res.string.training_save,
-                onClick = { controller.name(typed) },
+                onClick = { save(typed) },
                 modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                 enabled = canAnswer && typed.isNotBlank(),
                 saving = state.busy && state.saving,

@@ -436,6 +436,7 @@ private fun PhotoCell(
     val picture by rememberThumbnail(
         photo.id, thumb.turn, thumb.fit, thumb.size, thumbnails,
         ready = { thumbnails?.ready(photo.id, thumb.size, thumb.fit, thumb.turn) },
+        none = { thumbnails?.hasNone(photo.id, thumb.size, thumb.fit, thumb.turn) ?: true },
     ) { thumbnails?.load(photo.id, thumb.size, thumb.fit, thumb.turn) }
     // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
     val tap by rememberUpdatedState(onTap)

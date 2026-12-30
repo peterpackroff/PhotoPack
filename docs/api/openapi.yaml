@@ -1303,8 +1303,9 @@ paths:
       tags: [people]
       summary: Groups of faces that nobody has named, to ask the user about (Face training)
       description: |
-        The biggest group first, so one answer names the most faces. Each item has up to five of its faces (their pictures
-        are at /faces/{faceId}/crop) and the named people that the group looks like. Only people that the user can see are
+        After the user has said who somebody is, the faces that look like that person come first, until there are none left.
+        Then the biggest group first, so one answer names the most faces. Each item has up to four of its faces that look
+        like one person (their pictures are at /faces/{faceId}/crop) and the named people that those faces look like. Only people that the user can see are
         suggested. A group that was skipped is left out for a day.
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
@@ -1385,7 +1386,7 @@ paths:
   /people/{personId}/reject:
     post:
       tags: [people]
-      summary: Say that a group of faces is not the given person (it is not suggested or joined with that person again)
+      summary: Say that the shown faces of a group are not the given person (they are not suggested or joined with that person again)
       parameters:
         - { name: personId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -1397,6 +1398,7 @@ paths:
               required: [person_id]
               properties:
                 person_id: { type: string }
+                faces: { type: array, items: { type: string }, description: The faces that the user was shown; without it the ones that the server showed last }
       responses:
         "200":
           description: Remembered

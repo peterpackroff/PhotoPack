@@ -316,6 +316,10 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request, u access.User) {
 	}
 	id := s.indexUpload(ctx, folder, root, final)
 	if id != "" && !existing {
+		select {
+		case s.warmNew <- id:
+		default: // many are waiting: the next round of the warmer finds it
+		}
 		if err := s.deps.Store.SetUploaded(ctx, id, u.ID); err != nil {
 			log.Printf("upload: could not note who uploaded a file: %v", err)
 		}

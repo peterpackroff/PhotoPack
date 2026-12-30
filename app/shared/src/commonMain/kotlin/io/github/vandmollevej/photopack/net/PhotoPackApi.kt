@@ -82,6 +82,9 @@ sealed interface ThumbnailResult {
     /** The server has no thumbnail for this file (a video, a format it cannot read) or cannot make one. Asking again does not help. */
     data object None : ThumbnailResult
 
+    /** The photo was not found just now. A photo that has just been uploaded can be on its way, so it is asked for again. */
+    data object NotFound : ThumbnailResult
+
     data class Failed(val problem: Problem) : ThumbnailResult
 }
 
@@ -300,8 +303,10 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         }
         return when (reply.status) {
             200 -> if (reply.body.isEmpty()) ThumbnailResult.None else ThumbnailResult.Bytes(reply.body)
-            // Not found (or not allowed: the server does not tell them apart), no thumbnail for this type, cannot be decoded.
-            404, 415, 422 -> ThumbnailResult.None
+            // Not found, or not allowed: the server does not tell them apart.
+            404 -> ThumbnailResult.NotFound
+            // No thumbnail for this type, cannot be decoded.
+            415, 422 -> ThumbnailResult.None
             else -> ThumbnailResult.Failed(problemOf(reply) ?: Problem.Unexpected)
         }
     }

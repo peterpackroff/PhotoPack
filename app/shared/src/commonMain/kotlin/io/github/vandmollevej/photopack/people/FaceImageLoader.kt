@@ -46,7 +46,7 @@ class FaceImageLoader<T : Any>(
                     keep(faceId, null)
                     null
                 }
-                is ThumbnailResult.Failed -> null
+                ThumbnailResult.NotFound, is ThumbnailResult.Failed -> null
             }
         }
     }

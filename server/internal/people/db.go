@@ -174,6 +174,22 @@ func Open(path string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("judge the faces again: %w", err)
 	}
+	// A "no" about some faces used to be noted on every face of their group, also those that were never shown, and the name
+	// was then never suggested for them. Those are taken back, once; a "no" about one face stays.
+	const seen = "group_rejections_1"
+	if done, err = d.Setting(context.Background(), seen); err == nil && done == "" {
+		if _, err = db.Exec(`
+DELETE FROM rejections WHERE (face_id, person_id) IN (
+  SELECT f.id, d.person_id FROM decisions d JOIN people p ON p.id = d.detail JOIN faces f ON f.person_id = p.id
+  WHERE d.kind = 'reject' AND p.name IS NULL)
+AND NOT EXISTS (SELECT 1 FROM decisions o WHERE o.kind IN ('no', 'unassign') AND o.face_id = rejections.face_id AND o.person_id = rejections.person_id)`); err == nil {
+			err = d.SetSetting(context.Background(), seen, "done")
+		}
+	}
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("take back the answers about faces that were not shown: %w", err)
+	}
 	return d, nil
 }
 
