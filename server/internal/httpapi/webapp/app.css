@@ -317,7 +317,7 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 /* The tag window: search and sorting on one line, the sorting list under its button. */
 .tagtools{display:flex;gap:12px;align-items:center;position:relative;flex:none}.tagtools>:first-child{flex:1;min-width:0}.tagsort{position:absolute;right:0;top:calc(100% + 8px);z-index:2;width:240px;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:12px}.tagsort[hidden]{display:none}.tagsort button{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 22px;border:1px solid transparent;border-radius:22px;background:none;color:#62200C;font:inherit;cursor:pointer}.tagsort button[aria-selected=true]{border-color:#0255C9}
 .dlg.full>.end{margin-top:6px}
-main.tagpage{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}main.tagpage>.tagcats{margin-bottom:12px}
+main.tagpage{display:flex;flex-direction:column;gap:12px;padding:0 16px 16px}.tagtop{display:flex;flex-direction:column;gap:12px;flex:none;padding:0 16px 16px}
 .tagchips{gap:12px;flex:none}.tagchips>.chip{font-size:12px;padding:0 12px;cursor:pointer}
 .box>.bar[hidden]{display:none}.box>.bar>.btn:only-child{flex:1;margin:0}
 .tagbox{position:fixed;z-index:20;left:16px;right:16px;top:50%;transform:translateY(-50%);max-width:480px;max-height:calc(100% - 32px);margin:0 auto;overflow:auto;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:12px}.tagbox>*{flex:none}.tagbox>.tagcats{padding-top:12px;padding-bottom:12px}
