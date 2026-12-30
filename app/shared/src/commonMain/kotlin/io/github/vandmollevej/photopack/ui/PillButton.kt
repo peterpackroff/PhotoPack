@@ -155,7 +155,7 @@ internal fun IconPill(icon: ImageVector, label: StringResource, onClick: () -> U
     }
 }
 
-/** A blue row across the page that does something at once: its icon at the left, then its words, where the words of a dropdown stand. */
+/** A brown row across the page that does something at once: its icon at the left, then its words, where the words of a dropdown stand. */
 @Composable
 internal fun IconRowButton(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
@@ -163,7 +163,7 @@ internal fun IconRowButton(icon: ImageVector, label: StringResource, onClick: ()
             .fillMaxWidth()
             .height(PillHeight)
             .clip(CircleShape)
-            .background(PhotoPackColors.RoyalBlue)
+            .background(PhotoPackColors.Brown)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = TextInset),
         verticalAlignment = Alignment.CenterVertically,

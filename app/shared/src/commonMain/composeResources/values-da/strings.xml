@@ -128,7 +128,7 @@
     <string name="setup_help_limit">Sæt flueben her for at beholde dine nyeste fotos og videoer på telefonen. Derefter kan du vælge, hvor gamle de må være, hvor mange billeder, hvor mange videoer, og hvor meget plads de må fylde tilsammen.\n\nNår en af grænserne overskrides, fjernes de ældste først. En grænse, der står til Ikke angivet, tæller ikke.</string>
     <string name="setup_help_cache_title">Maksimal cachestørrelse</string>
     <string name="setup_help_cache">PhotoPack gemmer små kopier af de billeder, du ser på, så de vises med det samme næste gang. Dette er den største plads, de må fylde på telefonen. Der fjernes intet fra serveren eller fra dine egne fotos. Du kan tømme cachen under Indstillinger.</string>
-    <string name="setup_help_clear_title">Ryd fotos uploadet fra telefonen</string>
+    <string name="setup_help_clear_title">Ryd uploadede fotos fra telefonen</string>
     <string name="setup_help_clear">Fjerner nu, én gang, de fotos på telefonen, der er bekræftet på serveren. De bliver liggende på serveren. Fotos, der ikke er uploadet endnu, røres ikke.</string>
     <string name="welcome_title">Velkommen til PhotoPack</string>
     <string name="welcome_what">PhotoPack er et galleri og en mediesamler, der hjælper dig med at frigøre plads på din enhed.</string>
