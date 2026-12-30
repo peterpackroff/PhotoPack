@@ -9,23 +9,29 @@ enum class Route {
     SharedItems,
     Geotags,
     People,
-    FaceTraining,
+    Tags,
     RecycleBin,
+    FaceTraining,
+    CheckFaces,
+    SwipeFaces,
     Settings,
 }
 
 /**
  * The items of the burger menu, in the order the menu shows them (requirement R65): sharing and the overview of what is
- * shared, geotags, people and face training, the recycle bin, Log out, and Settings with its gear at the bottom right. [route] is the
- * screen that an item opens; Log out opens none.
+ * shared, geotags, people, tags and the recycle bin; on a line of their own the three ways to recognise faces; and Log out
+ * and Settings at the bottom. [route] is the screen that an item opens; Log out opens none.
  */
 enum class MenuItem(val route: Route?) {
     Sharing(Route.Sharing),
     SharedItems(Route.SharedItems),
     Geotags(Route.Geotags),
     People(Route.People),
-    FaceTraining(Route.FaceTraining),
+    Tags(Route.Tags),
     RecycleBin(Route.RecycleBin),
+    FaceTraining(Route.FaceTraining),
+    CheckFaces(Route.CheckFaces),
+    SwipeFaces(Route.SwipeFaces),
     LogOut(null),
     Settings(Route.Settings),
 }

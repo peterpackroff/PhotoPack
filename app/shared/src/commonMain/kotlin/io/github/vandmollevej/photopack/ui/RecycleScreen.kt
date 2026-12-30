@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import io.github.vandmollevej.photopack.resources.sort
 import io.github.vandmollevej.photopack.resources.sort_name
 import io.github.vandmollevej.photopack.resources.sort_deleted
 import io.github.vandmollevej.photopack.resources.geotags_sort_date
@@ -62,7 +61,6 @@ import io.github.vandmollevej.photopack.net.recycledThumbnail
 import io.github.vandmollevej.photopack.net.restore
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.empty_screen
-import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.problem_unexpected
 import io.github.vandmollevej.photopack.resources.recycle_not_restored
@@ -71,6 +69,7 @@ import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -228,40 +227,75 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     }
     purging?.let { onlyMarked ->
         SystemBack { purging = null }
-        BoxOverlay(
-            { purging = null },
-            bar = {
-                IconPill(SearchSymbols.Delete, Res.string.action_delete, {
-                    val chosen = marked.toList()
-                    purging = null
-                    busy = true
-                    scope.launch {
-                        val failed = if (onlyMarked) services.api.purge(chosen) else services.api.emptyRecycleBin()
-                        notDeleted = if (failed == 0) null else failed ?: 0
-                        notRestored = null
-                        marked = emptySet()
-                        busy = false
-                        reading++
-                    }
-                })
-            },
-        ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    stringResource(Res.string.recycle_warning),
-                    color = PhotoPackColors.Brown,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = TextSides,
-                )
-                Text(
-                    stringResource(if (onlyMarked) Res.string.recycle_warning_selected else Res.string.recycle_warning_all),
-                    color = PhotoPackColors.Brown,
-                    modifier = TextSides,
-                )
+        PurgeBox(onlyMarked, onDismiss = { purging = null }) {
+            val chosen = marked.toList()
+            purging = null
+            busy = true
+            scope.launch {
+                val failed = if (onlyMarked) services.api.purge(chosen) else services.api.emptyRecycleBin()
+                notDeleted = if (failed == 0) null else failed ?: 0
+                notRestored = null
+                marked = emptySet()
+                busy = false
+                reading++
             }
         }
     }
+    }
+}
+
+/** Asked before anything in the recycle bin is deleted for good: the marked ones, or everything. */
+@Composable
+internal fun PurgeBox(onlyMarked: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit) =
+    ForeverBox(if (onlyMarked) Res.string.recycle_warning_selected else Res.string.recycle_warning_all, onDismiss, onDelete)
+
+/** The warning before photos are deleted for good; [text] says which. */
+@Composable
+internal fun ForeverBox(text: StringResource, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    BoxOverlay(onDismiss, bar = { IconPill(SearchSymbols.Delete, Res.string.action_delete, onDelete) }) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                stringResource(Res.string.recycle_warning),
+                color = PhotoPackColors.Brown,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = TextSides,
+            )
+            Text(
+                stringResource(text),
+                color = PhotoPackColors.Brown,
+                modifier = TextSides,
+            )
+        }
+    }
+}
+
+/** The user's own recycle bin as the last album: its name, and the four photos deleted last. [seen] changes when it may have changed. */
+@Composable
+internal fun RecycleTile(services: AppServices, seen: Any?, modifier: Modifier = Modifier) {
+    var newest by remember { mutableStateOf(emptyList<Recycled>()) }
+    LaunchedEffect(seen) {
+        (services.api.recycled() as? ApiResult.Ok)?.let { answer -> newest = answer.value.sortedByDescending { it.deletedAt }.take(4) }
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(Res.string.menu_recycle_bin), color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (row in 0..1) {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (column in 0..1) {
+                        val item = newest.getOrNull(row * 2 + column)
+                        Box(Modifier.weight(1f).aspectRatio(1f).background(PhotoPackColors.Edge)) {
+                            if (item != null) {
+                                val picture by rememberPicture(item) {
+                                    services.api.recycledThumbnail(item)?.let { withContext(Dispatchers.Default) { runCatching { decodeImage(it) }.getOrNull() } }
+                                }
+                                picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

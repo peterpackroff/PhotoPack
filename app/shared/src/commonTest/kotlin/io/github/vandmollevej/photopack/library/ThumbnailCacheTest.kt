@@ -56,6 +56,34 @@ class ThumbnailCacheTest {
     }
 
     @Test
+    fun theRoomIsToldInPhotos() = runTest {
+        val cache = ThumbnailCache(files, 1000)
+        assertEquals(0L, cache.perPhoto())
+        // Three pictures of two photos.
+        cache.put("p-1-medium-square", ByteArray(10))
+        cache.put("p-1-zoom-original-2", ByteArray(50))
+        cache.put("p-2-medium-square", ByteArray(20))
+        assertEquals(40L, cache.perPhoto())
+        assertEquals(listOf(0L, 7L, 99L, 120L, 84000L), listOf(0L, 7L, 99L, 123L, 84213L).map(::roughly))
+    }
+
+    @Test
+    fun whatIsUsedFollowsEveryChange() = runTest {
+        files.write("old-1", ByteArray(7))
+        val cache = ThumbnailCache(files, 100)
+        cache.open()
+        assertEquals(7L, cache.used.value)
+        cache.put("a", ByteArray(10))
+        cache.put("a", ByteArray(4)) // the same picture again
+        assertEquals(11L, cache.used.value)
+        cache.remove("old-")
+        assertEquals(4L, cache.used.value)
+        files.delete("a") // taken away by the phone
+        cache.get("a")
+        assertEquals(0L, cache.used.value)
+    }
+
+    @Test
     fun theChoicesAreRemembered() {
         val store = MemorySecureStore()
         assertEquals(CacheSettings(10240, 500), CacheSettings.load(store))

@@ -69,7 +69,7 @@ img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 5
 .scrub{position:fixed;right:16px;top:150px;bottom:120px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;font-size:13px;overflow:hidden}
 .scrub button{background:none;border:0;padding:0}
 .card2 span{position:absolute;left:12px;bottom:12px;background:#F9F2E6;border-radius:12px;padding:2px 10px}
-.drop,.dlg{position:fixed;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:6px;max-height:calc(100% - 150px);overflow:auto;z-index:20}
+.drop,.dlg{position:fixed;background:#F9F2E6;border:1px solid #E0D0C0;border-radius:28px;padding:16px;display:flex;flex-direction:column;max-height:calc(100% - 150px);overflow:auto;z-index:20}
 .drop{top:80px;right:24px;width:320px;max-height:calc(100% - 188px)}
 .dlg.tall .map{min-height:120px}
 .bar{height:96px;flex:none;background:#F9F2E6;border-top:1px solid #E0D0C0;display:flex;align-items:center;gap:12px;padding:0 24px;overflow-x:auto}
@@ -80,7 +80,7 @@ img.wait,.skel{background:linear-gradient(90deg,#E0D0C0 0%,#E0D0C0 38%,#F9F2E6 5
 .box .sub{padding:16px}.box>.bar{height:76px}
 .top{display:flex;align-items:center;gap:12px;flex:none}.top p{margin:0;font-weight:600}.box .sel{border-bottom:1px solid #E0D0C0}.box main{padding:0 24px 24px}
 /* Every box is as large as the Geotags box (.box); only a small one beside its button is not. */
-.dlg{inset:24px;margin:0 auto;max-width:1200px;max-height:none;gap:10px}@media (max-width:700px){.dlg{inset:8px}}
+.dlg{inset:24px;margin:0 auto;max-width:1200px;max-height:none}@media (max-width:700px){.dlg{inset:8px}}
 .dlg>p{margin:0;font-weight:600}
 .dlg .foot{margin-top:auto}
 .r{display:flex;align-items:center;gap:12px;min-height:36px;background:none;border:0;text-align:left;width:100%;padding:0;flex:none}
@@ -289,7 +289,6 @@ select.field.short{width:50%}
 /* The arrow of every dropdown: thin, down when closed and up when open. */
 select.field{-webkit-appearance:none;appearance:none;padding-right:50px;background:#F9F2E6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.5 -.5 15 9' fill='none' stroke='%2362200C' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M0 0l7 8 7-8'/%3E%3C/svg%3E") no-repeat right 22px center/15px 9px}
 select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-.5 -.5 15 9' fill='none' stroke='%2362200C' stroke-width='1' stroke-linecap='round'%3E%3Cpath d='M0 8 7 0l7 8'/%3E%3C/svg%3E")}
-.stack .field{width:100%;flex:none}
 /* Text beside fields starts where their straight line begins. */
 .card:has(.field,.sfield,.btn)>:is(h3,span,label,p,small,.textlink),.dlg:has(.field)>:is(h3,span,label,p,b,strong,small),.cmd{padding-left:22px;padding-right:22px}
 /* "Ignore person forever" never rides up with the keyboard of a phone, where it would be hit instead of Save. */
@@ -307,10 +306,7 @@ select.field.open{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://
 .folds{display:flex;flex-direction:column;gap:12px}.fold-group{display:flex;flex-direction:column;gap:12px}.fold-group[hidden]{display:none}.btn.foldrow{width:100%;justify-content:space-between;padding:0 22px}.btn.foldrow[aria-expanded=true]{background:#E0D0C0;border-color:#62200C}.card.foldbody{border:0;border-radius:0;padding:0;width:auto;max-width:none;aspect-ratio:auto;touch-action:auto;cursor:auto}.card.foldbody[hidden]{display:none}
 /* An open group of Settings: two brown boxes, 12 between them, and 24 down to the next group (the owner, 2026-12-30). */
 .fold-group>.card.foldbody{border:1px solid #62200C;border-radius:22px;padding:12px}.fold-group:has(>.foldbody:not([hidden])):not(:last-child){margin-bottom:12px}
-.fold-group>.foldbody label:has(>input[type=checkbox]):not(.namegroup label){padding-left:10px;padding-right:22px}.fold-group>.foldbody .namegroup:not(.on)>label{padding-left:10px}
-.storage>span{padding:0 10px}.storage>.namein{padding:0 0 0 19px}.storage .namein .field.short{width:50%}
-.namegroup{display:flex;flex-direction:column}.namegroup.on{border:1px solid #62200C;border-radius:22px;padding:0 0 12px}.namegroup>label{padding:0 22px;min-height:44px}.namein{padding:0 12px 0 31px}.namein .choice>span{padding:0 22px}.namein .field{width:100%;flex:none}.namegroup:not(.on)>label{padding-left:0}
-.picks span{padding:0 22px}
+.fold-group>.foldbody label:has(>input[type=checkbox]){padding-left:10px;padding-right:22px}
 /* The page of all tags: the categories on top, the tags as chips, the button for the marked ones in the bar. */
 .tagcats{display:flex;justify-content:space-between;flex:none;padding:0 22px}.tagcats .cat{display:flex;flex-direction:column;align-items:center;gap:4px}.tagcats .c{background:#E0D0C0;border-color:#E0D0C0}.tagcats .c.on{background:#62200C;border-color:#62200C;color:#F9F2E6}
 /* The tag window: search and sorting on one line, the sorting list under its button. */
@@ -337,25 +333,26 @@ h1,h2,h3,h4,b,strong,th{font-weight:600}
 :is(.dlg,.drop)>.top+:is(.r,label,.under){margin-top:12px}
 :is(.dlg,.drop)>.top+hr,:is(.dlg,.drop)>hr:first-child{display:none}
 :is(.dlg,.drop)>:is(small,h4){display:block;min-height:0;margin-bottom:0;font-weight:600;font-size:inherit}
-/* The same rooms in Settings and in the setup, with three fixed classes: .parts is the column, .choice is words with their
-   field, .cmd is the words. 8 from the words to their own field, 12 between parts, 24 over and under a .choice and a
-   heading. Lines of a list (44 high) and what holds only such lines (.rowlist) have 12 in themselves. No other class sets
-   a room between parts. */
+/* The rooms of Settings and the setup, with fixed classes: .choice is words with their field, .cmd is the words, and .parts,
+   and on a page (.setpage) .part and .group, are the columns. 8 from the words to their own field, 12 between parts, 24 over
+   and under a .choice and a heading. On a page 28 over and 16 under the title of a part, and 16 between everything else (the
+   owner, 2026-12-30). What holds only the lines of a list (.rowlist) has room in itself, which is taken off. No other class
+   sets a room between parts. */
 :root{--label:8px;--part:12px;--section:24px}
+.setpage{--part:16px;--titleover:28px;--rowair:8px}
 .parts{display:flex;flex-direction:column;gap:0}.parts[hidden]{display:none}.parts>*{flex-shrink:0}
 .parts>:where(p){margin:0}
 .parts>:where(*)+:where(*){margin-top:var(--part)}
-.parts>:where(.r,.rowlist,.textlink,.namegroup:not(.on),label:has(>input[type=checkbox]))+:where(*),.parts>:where(*)+:where(.r,.rowlist,.textlink,.namegroup:not(.on),label:has(>input[type=checkbox])){margin-top:0}
+.parts>:where(.r,.rowlist,.textlink,label:has(>input[type=checkbox]))+:where(*),.parts>:where(*)+:where(.r,.rowlist,.textlink,label:has(>input[type=checkbox])){margin-top:0}
 .parts>:where(*)+:where(.choice,.title,h3),.parts>:where(.choice,.title,h3)+:where(*){margin-top:var(--section)}
-.parts>:where(.r,.rowlist,.textlink,.viewchoice,.namegroup:not(.on),label:has(>input[type=checkbox]))+:where(.choice,.title,h3),.parts>:where(.choice,.title,h3)+:where(.r,.rowlist,.textlink,.namegroup:not(.on),label:has(>input[type=checkbox])){margin-top:var(--part)}
+.parts>:where(.r,.rowlist,.textlink,label:has(>input[type=checkbox]))+:where(.choice,.title,h3),.parts>:where(.choice,.title,h3)+:where(.r,.rowlist,.textlink,label:has(>input[type=checkbox])){margin-top:var(--part)}
 .choice>:where(*)+:where(*){margin-top:var(--part)}
 .choice>:where(.cmd)+:where(*){margin-top:var(--label)}
 .choice>:where(.cmd)+:where(.rowlist){margin-top:0}
-.namegroup>.namein{margin-top:var(--part)}
 .parts>.tagrun+.tagrun{margin-top:var(--section)}
 .foldbody label{min-height:44px}
-/* The view: the text breaks where the sentences do. A check box stands at the first line of its text. */
-.viewchoice>span{white-space:pre-line}.viewchoice .r{min-height:44px;padding:0 22px}.viewchoice label{padding-left:22px}.viewrow{display:flex;align-items:center;gap:12px;padding-right:12px}.viewrow+.viewrow{margin-top:12px}.viewrow .r{flex:1;min-width:0}.dlg>.inset{padding:0 22px;font-weight:400}.btn.foldrow.page>svg{transform:rotate(-90deg)}
+/* A check box stands at the first line of its text. */
+.dlg>.inset{padding:0 22px;font-weight:400}.btn.foldrow.page>svg{transform:rotate(-90deg)}
 /* The log of the tags, in the edge colour also when it is closed; 24 between what was done. Clear cache stands at the left. */
 .btn.foldrow.filled{background:#E0D0C0}.tagrun{display:flex;flex-direction:column;gap:8px}.tagrun>span{padding:0 10px}.foldbody>.textlink{align-self:flex-start;padding:12px 10px}
 label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding-top:10px;padding-bottom:10px}label>input[type=checkbox]{margin-top:3px}
@@ -376,3 +373,27 @@ label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding
 .map.sample{flex:none;width:320px;max-width:100%;height:120px;min-height:0;border:1px solid #E0D0C0;pointer-events:none}
 .mini{display:block;width:240px;max-width:100%;height:150px;border:1px solid #E0D0C0;overflow:hidden}.mini .map.sample{width:100%;height:76px;border:0}.mini.low .map.sample{height:106px}
 .minigrid{display:flex;flex-wrap:wrap;gap:2px;padding:4px}.minigrid i{width:calc((100% - 10px) / 6);height:33px;background:#E0D0C0}.ministrip{display:flex;gap:2px;align-items:center;justify-content:center;height:42px}.ministrip i{width:20px;height:26px;background:#E0D0C0}.ministrip i.cur{width:24px;height:32px}.mini i.cur{border:2px solid #0255C9}
+/* The pages of Settings, all of one shape: 28 over and 16 under the title of a part, 16 between what is in it, and a question
+   8 above its field (the owner, 2026-12-30). */
+.setpage,.setpage .sections{display:flex;flex-direction:column;gap:var(--titleover)}.setpage{line-height:24px}.setpage .part,.setpage .group{display:flex;flex-direction:column;gap:var(--part);flex:none}.setpage .part[hidden],.setpage .group[hidden]{display:none}
+.setpage .head{padding:0 22px}.setpage .words{padding:0 22px}.setpage .words[hidden]{display:none}.setpage .words b{font-weight:600}.setpage .words a{color:inherit}
+:is(.part,.group)>.rowlist{margin:calc(-1*var(--rowair)) 0}.setpage .choice:has(>.rowlist:last-child){margin-bottom:calc(-1*var(--rowair))}.setpage .field{width:100%}.setpage .field.short{width:50%}
+.setpage label:has(>input[type=checkbox]){gap:12px;min-height:24px;padding:0 22px}.setpage .r{min-height:44px;padding:0 22px}
+.setpage .ticks{display:flex;flex-direction:column;gap:var(--part)}.setpage .below{padding:0 0 0 30px}
+.setpage .device{display:flex;align-items:flex-start;gap:12px;padding:0 22px}.setpage .device>span{flex:1;min-width:0}.setpage .device>label:has(>input[type=checkbox]){padding:0;flex:none}
+.setpage .viewcats{width:100%;max-width:420px;padding:0 6px}.viewcats small{font-size:12px;line-height:16px}
+.rowsample{display:grid;gap:2px;margin:0 22px;max-width:300px}.rowsample i{aspect-ratio:1;background:#E0D0C0}
+.cacheroom{display:flex;align-items:center;gap:8px}.cacheroom>*{flex:1;min-width:0}.btn.wordbtn{align-self:flex-start;padding:0 22px;white-space:nowrap}
+.folds .dd{align-items:stretch}.folds .dd>.btn{justify-content:flex-start;padding:0 22px}.folds .dd>.btn>svg:last-child{margin-left:auto}
+.box>div.setpage{flex:none;padding:0 24px 24px}main>.setpage{margin-top:var(--titleover)}
+/* The days of a place: the line in its filter, and the date picker, as in the app. */
+.r.dates button{height:44px;background:none;border:0;padding:0;display:flex;align-items:center;cursor:pointer;text-align:left}.r.dates button:first-child{flex:1}.r.dates button:last-child{min-width:44px;justify-content:flex-end}
+.cal{flex:1 1 auto;min-height:0;width:100%;max-width:358px;display:flex;flex-direction:column}.cal .says{display:flex;align-items:center;height:44px;font-size:22px;white-space:nowrap;border-bottom:1px solid #E0D0C0;flex:none}.cal .says span{flex:1}.cal .says button{width:44px;height:44px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.cal .says button[hidden]{display:none}
+.cal .week{display:grid;grid-template-columns:repeat(7,1fr);flex:none}.cal>.week span{height:44px;display:flex;align-items:center;justify-content:center}.cal .months{flex:1;min-height:0;overflow:auto;position:relative}.cal strong{display:block;padding:16px 12px 8px;font-weight:700}
+.cal .months section{content-visibility:auto;contain-intrinsic-size:auto 280px}.cal .months button{height:44px;background:none;border:0;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer}.cal .months button span{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.cal .end span{background:#0255C9;color:#F9F2E6}.cal .months .in{background:#E0D0C0}.cal .months .from{background:linear-gradient(90deg,transparent 50%,#E0D0C0 50%)}.cal .months .to{background:linear-gradient(270deg,transparent 50%,#E0D0C0 50%)}
+.cal .pair{padding-top:16px;flex:none}
+/* The burger menu: three in a row, and the ways to recognise faces under a heading between two lines. */
+.faces.three{display:grid;grid-template-columns:repeat(3,1fr);padding-top:0}.head.lined{padding:0 22px;font-weight:600}
+.dlg>.head.lined,.dlg>.head.lined+*{margin-top:24px}
+.drop>.r.strong{font-weight:600}

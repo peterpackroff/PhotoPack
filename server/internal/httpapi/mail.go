@@ -2,10 +2,8 @@ package httpapi
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"log"
+	"maps"
 	"net/http"
 	"net/mail"
 	"slices"
@@ -36,49 +34,6 @@ func (s *Server) accountEmail(ctx context.Context, u access.User) string {
 	return s.deps.Mailbox.Email(ctx, u)
 }
 
-const deviceCookie = "ppdev"
-
-// noteDevice mails the owner of the account when a login comes from a device that has not been seen before. An app
-// names its phone in a header; a browser gets a cookie. A login is looked at once, whatever it asks for afterwards.
-func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u access.User) {
-	if s.deps.Store == nil || u.Session.SID == "" {
-		return
-	}
-	if _, seen := s.logins.LoadOrStore(u.ID+"\x00"+u.Session.SID, true); seen {
-		return
-	}
-	s.note(r.Context(), u.Name, store.Activity{Event: "Logged in"})
-	device, kind := r.Header.Get("X-PhotoPack-Device"), "the PhotoPack app"
-	switch {
-	case device != "":
-	case r.Header.Get("Sec-Fetch-Site") != "":
-		kind = "a web browser: " + clip(r.UserAgent())
-		if c, err := r.Cookie(deviceCookie); err == nil && c.Value != "" {
-			device = c.Value
-			break
-		}
-		device = rand.Text()
-		http.SetCookie(w, &http.Cookie{Name: deviceCookie, Value: device, Path: "/", MaxAge: 400 * 24 * 60 * 60,
-			HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: scheme(r) == "https"})
-	default:
-		kind = "another program: " + clip(r.UserAgent())
-		device = kind
-	}
-	sum := sha256.Sum256([]byte(device))
-	key := "device:" + u.ID + ":" + hex.EncodeToString(sum[:16])
-	if known, err := s.deps.Store.Meta(r.Context(), key); err != nil || known != "" {
-		return
-	}
-	when := s.now()
-	if err := s.deps.Store.SetMeta(r.Context(), key, when.UTC().Format(time.RFC3339)); err != nil {
-		return
-	}
-	s.mailOwner(r, u, "PhotoPack: login from a new device",
-		"Your account "+u.Name+" was used to log in to PhotoPack from a new device.\n\n"+
-			"Time: "+when.Format("2 January 2006 15:04 MST")+"\nDevice: "+kind+"\n\n"+
-			"If it was not you, change your password.")
-}
-
 // mailOwner mails the owner of the account about the account, when a mail server is set up.
 func (s *Server) mailOwner(r *http.Request, u access.User, subject, body string) {
 	setup, err := s.deps.Store.MailSetupOf(r.Context())
@@ -88,7 +43,13 @@ func (s *Server) mailOwner(r *http.Request, u access.User, subject, body string)
 	// The mail must not hold the login up, and goes on when the request is over.
 	ctx := context.WithoutCancel(r.Context())
 	go func() {
-		to := s.accountEmail(ctx, u)
+		to := ""
+		if n, err := s.deps.Store.NotifySettingsOf(ctx, u.ID); err == nil {
+			to = n.Address
+		}
+		if to == "" {
+			to = s.accountEmail(ctx, u)
+		}
 		if !validAddress(to) {
 			return
 		}
@@ -122,6 +83,9 @@ func (s *Server) putNotificationSettings(w http.ResponseWriter, r *http.Request,
 		EmailOn      *bool   `json:"email_on"`
 		Email        *string `json:"email"`
 		Lang         string  `json:"lang"`
+
+		Push   map[string]bool `json:"push"`
+		MailOn map[string]bool `json:"mail_on"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -130,6 +94,19 @@ func (s *Server) putNotificationSettings(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not read the notifications")
 		return
+	}
+	chosen, err := s.deps.Store.NotifyChoicesOf(r.Context(), n)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the notifications")
+		return
+	}
+	for given, known := range map[*map[string]bool]map[string]bool{&req.Push: chosen.Push, &req.MailOn: chosen.Mail} {
+		for kind := range *given {
+			if _, ok := known[kind]; !ok {
+				writeError(w, http.StatusBadRequest, "not one of the choices")
+				return
+			}
+		}
 	}
 	now := time.Now().Unix()
 	if req.FolderDays != nil {
@@ -155,13 +132,33 @@ func (s *Server) putNotificationSettings(w http.ResponseWriter, r *http.Request,
 		}
 		n.UnsharedOver = *req.UnsharedOver
 	}
+	changes := store.NotifyChoices{Push: map[string]bool{}, Mail: map[string]bool{}}
+	// The two choices of the apps of before.
 	if req.Unshared != nil {
-		// The count starts when the message is switched on.
-		if *req.Unshared && !n.Unshared {
-			n.UnsharedSince = now
-		}
-		n.Unshared = *req.Unshared
+		changes.Push[store.NotifyUnshared] = *req.Unshared
 	}
+	if req.EmailOn != nil {
+		on, asked := changes.Push[store.NotifyUnshared]
+		if !asked {
+			on = chosen.Push[store.NotifyUnshared]
+		}
+		changes.Mail[store.NotifyShared], changes.Mail[store.NotifyFolders] = *req.EmailOn, *req.EmailOn
+		changes.Mail[store.NotifyUnshared] = *req.EmailOn && on
+	}
+	maps.Copy(changes.Push, req.Push)
+	maps.Copy(changes.Mail, req.MailOn)
+	maps.Copy(chosen.Push, changes.Push)
+	maps.Copy(chosen.Mail, changes.Mail)
+	// The count starts when the message is switched on.
+	unshared := chosen.Push[store.NotifyUnshared] || chosen.Mail[store.NotifyUnshared]
+	if unshared && !n.Unshared {
+		n.UnsharedSince = now
+	}
+	if unshared != n.Unshared {
+		// What has not been chosen follows this setting, so both are kept as they are now.
+		changes.Push[store.NotifyUnshared], changes.Mail[store.NotifyUnshared] = chosen.Push[store.NotifyUnshared], chosen.Mail[store.NotifyUnshared]
+	}
+	n.Unshared = unshared
 	if req.Email != nil {
 		address := strings.TrimSpace(*req.Email)
 		if address != "" && !validAddress(address) {
@@ -170,16 +167,20 @@ func (s *Server) putNotificationSettings(w http.ResponseWriter, r *http.Request,
 		}
 		n.Address = address
 	}
-	if req.EmailOn != nil {
-		n.Email = *req.EmailOn
-		if n.Email && n.Address == "" {
+	for kind, on := range changes.Mail {
+		if on && kind != store.NotifyLogin && n.Address == "" {
 			n.Address = s.accountEmail(r.Context(), u)
+			break
 		}
 	}
 	if req.Lang != "" && len(req.Lang) <= 10 {
 		n.Lang = req.Lang
 	}
-	if err := s.deps.Store.SaveNotifySettings(r.Context(), n); err != nil {
+	err = s.deps.Store.SaveNotifyChoices(r.Context(), u.ID, changes)
+	if err == nil {
+		err = s.deps.Store.SaveNotifySettings(r.Context(), n)
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save the notifications")
 		return
 	}

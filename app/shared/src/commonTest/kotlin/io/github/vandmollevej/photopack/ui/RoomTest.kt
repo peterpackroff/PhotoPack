@@ -25,4 +25,15 @@ class RoomTest {
         assertEquals(0.dp, roomBetween(Kind.Row, Kind.Row))
         assertEquals(0.dp, roomBetween(Kind.Label, Kind.Row))
     }
+
+    @Test
+    fun aPageOfSettingsHasEvenRoom() {
+        assertEquals(28.dp, roomBetween(Kind.Box, Kind.Title, even = true))
+        assertEquals(16.dp, roomBetween(Kind.Title, Kind.Group, even = true))
+        assertEquals(16.dp, roomBetween(Kind.Group, Kind.Group, even = true))
+        assertEquals(16.dp, roomBetween(Kind.Block, Kind.Box, even = true))
+        assertEquals(8.dp, roomBetween(Kind.Label, Kind.Box, even = true))
+        assertEquals(0.dp, roomBetween(Kind.Row, Kind.Row, even = true))
+        assertEquals(8.dp, roomBetween(Kind.Row, Kind.Group, even = true))
+    }
 }

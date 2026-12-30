@@ -1,7 +1,7 @@
 package httpapi
 
-// What a user has deleted through PhotoPack and that still lies in the recycle bin of its shared folder (DSM's
-// "#recycle"). Each user sees, and can put back, only what that user deleted. It also takes the right to delete in the
+// What a user has deleted through PhotoPack and that still lies in a recycle bin: the user's own, in the
+// user's folder, or for other shared folders the one of DSM. Both are called "#recycle". Each user sees, and can put back, only what that user deleted. It also takes the right to delete in the
 // folder and to read the folder that a file came from; putting back takes the right to upload too.
 //
 // A user may turn on rules that empty the recycle bin of what that user deleted. Nothing is removed for a user who has not
@@ -24,6 +24,7 @@ import (
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/albums"
+	"github.com/Vandmollevej/PhotoPack/server/internal/dsm"
 	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 	"github.com/Vandmollevej/PhotoPack/server/internal/thumb"
@@ -145,6 +146,7 @@ func (s *Server) EmptyRecycleBins(ctx context.Context) {
 		if err := s.emptyByRules(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("recycle bin: could not be emptied: %v", err)
 		}
+		s.tellAllRooms(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -239,12 +241,12 @@ func (s *Server) binnedOf(ctx context.Context, userID string) ([]binned, map[str
 			}
 			folders[r.FolderID] = f
 		}
-		if !inBin(f, r) {
+		if !s.inBin(f, r) {
 			continue
 		}
 		b := binned{item: r, bytes: r.Size}
 		if r.VideoPath != "" && fs.ValidPath(r.VideoPath) {
-			if info, err := os.Lstat(filepath.Join(recycleRoot(f.RootPath), filepath.FromSlash(r.VideoPath))); err == nil && info.Mode().IsRegular() {
+			if info, err := os.Lstat(filepath.Join(recycleRoot(s.deps.OwnShare, f.RootPath), filepath.FromSlash(r.VideoPath))); err == nil && info.Mode().IsRegular() {
 				b.bytes += info.Size()
 			}
 		}
@@ -253,9 +255,13 @@ func (s *Server) binnedOf(ctx context.Context, userID string) ([]binned, map[str
 	return files, folders, nil
 }
 
-// recycleRoot is where the deleted files of an attached folder lie: the recycle bin is at the root of the shared
-// folder, and keeps the folders below it.
-func recycleRoot(root string) string {
+// recycleRoot is where the deleted files of an attached folder lie. For a user's own folder in PhotoPack's own share that
+// is the recycle bin in the folder of the user; elsewhere it is the one of DSM at the root of the shared folder. Both keep
+// the folders below them.
+func recycleRoot(share, root string) string {
+	if own := dsm.OwnBin(share, root); own != "" {
+		return filepath.FromSlash(own)
+	}
 	m := shareRootPattern.FindStringSubmatch(filepath.ToSlash(root))
 	if m == nil {
 		return filepath.Join(root, "#recycle")
@@ -284,14 +290,16 @@ func (s *Server) rememberDeleted(ctx context.Context, r *store.Recycled) {
 	if err := s.deps.Store.SaveRecycled(ctx, *r); err != nil {
 		log.Printf("recycle bin: could not remember a deletion: %v", err)
 	}
+	s.binSizes.Clear()
+	s.tellRoom(ctx, r.UserID)
 }
 
 // inBin says whether the file that was deleted still lies in the recycle bin.
-func inBin(f store.Folder, r store.Recycled) bool {
+func (s *Server) inBin(f store.Folder, r store.Recycled) bool {
 	if !fs.ValidPath(r.RelPath) {
 		return false
 	}
-	root, err := pathsafe.OpenRoot(recycleRoot(f.RootPath))
+	root, err := pathsafe.OpenRoot(recycleRoot(s.deps.OwnShare, f.RootPath))
 	if err != nil {
 		return false
 	}
@@ -323,7 +331,7 @@ func (s *Server) ownDeleted(ctx context.Context, u access.User, limit int) ([]st
 			}
 			folders[f.ID], rights[f.ID] = f, got
 		}
-		if !rights[f.ID].Read || !rights[f.ID].Delete || !inBin(f, r) {
+		if !rights[f.ID].Read || !rights[f.ID].Delete || !s.inBin(f, r) {
 			continue
 		}
 		if dir := path.Dir(r.RelPath); dir != "." {
@@ -455,7 +463,7 @@ func (s *Server) recyclePurge(w http.ResponseWriter, r *http.Request, u access.U
 
 // purgeOne removes one file, and the video of its Live Photo, from the recycle bin and tells why it could not, or "".
 func (s *Server) purgeOne(ctx context.Context, f store.Folder, item store.Recycled) string {
-	root, err := pathsafe.OpenRoot(recycleRoot(f.RootPath))
+	root, err := pathsafe.OpenRoot(recycleRoot(s.deps.OwnShare, f.RootPath))
 	if err != nil {
 		return "could not delete"
 	}
@@ -476,6 +484,7 @@ func (s *Server) purgeOne(ctx context.Context, f store.Folder, item store.Recycl
 	if err := s.deps.Store.ForgetRecycled(ctx, f.ID, item.RelPath); err != nil {
 		log.Printf("recycle bin: could not forget a deletion: %v", err)
 	}
+	s.binSizes.Clear()
 	return ""
 }
 
@@ -499,7 +508,7 @@ func (s *Server) restoreOne(ctx context.Context, f store.Folder, item store.Recy
 			}
 		}
 	}
-	bin := recycleRoot(f.RootPath)
+	bin := recycleRoot(s.deps.OwnShare, f.RootPath)
 	video := item.VideoPath
 	if video != "" {
 		if _, err := os.Lstat(filepath.Join(bin, filepath.FromSlash(video))); err != nil {
@@ -519,6 +528,7 @@ func (s *Server) restoreOne(ctx context.Context, f store.Folder, item store.Recy
 	if err := s.deps.Store.ForgetRecycled(ctx, f.ID, item.RelPath); err != nil {
 		log.Printf("recycle bin: could not forget a deletion: %v", err)
 	}
+	s.binSizes.Clear()
 	s.indexUpload(ctx, f, root, moved.File)
 	return ""
 }
@@ -531,7 +541,7 @@ func (s *Server) recycleThumbnail(w http.ResponseWriter, r *http.Request, u acce
 		return
 	}
 	f := folders[folderID]
-	file, err := pathsafe.Open(recycleRoot(f.RootPath), rel)
+	file, err := pathsafe.Open(recycleRoot(s.deps.OwnShare, f.RootPath), rel)
 	if err != nil {
 		fileError(w, err)
 		return

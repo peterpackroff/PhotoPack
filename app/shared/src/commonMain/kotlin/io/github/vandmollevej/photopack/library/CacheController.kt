@@ -20,4 +20,14 @@ class CacheController(private val store: SecureStore, files: FileStore) {
     }
 
     suspend fun clear() = cache.clear()
+
+    /** About how many photos the chosen room holds, by what those kept now take; null while nothing is kept. */
+    suspend fun photosIn(maxBytes: Long): Long? = cache.perPhoto().takeIf { it > 0 }?.let { roughly(maxBytes / it) }
+}
+
+/** Two figures are as much as a guess can say: 84213 is about 84000. */
+internal fun roughly(count: Long): Long {
+    var unit = 1L
+    while (count / unit >= 100) unit *= 10
+    return (count + unit / 2) / unit * unit
 }

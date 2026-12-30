@@ -47,6 +47,8 @@ import io.github.vandmollevej.photopack.sync.rfc3339
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import io.github.vandmollevej.photopack.resources.conflict_keep_best
+import io.github.vandmollevej.photopack.resources.conflict_overwrite
 
 // UNSPECIFIED: no look has been given for these questions. Each is a full screen made of what the app has.
 
@@ -109,6 +111,8 @@ private fun ConflictScreen(services: AppServices, conflict: Conflict) {
         CheckRow(Res.string.conflict_for_all, forAll) { forAll = it }
         PillButton(Res.string.conflict_keep_both, { answer(ConflictChoice.KeepBoth) }, Modifier.fillMaxWidth())
         QuietPill(Res.string.conflict_keep_newest, { answer(ConflictChoice.KeepNewest) }, Modifier.fillMaxWidth())
+        QuietPill(Res.string.conflict_keep_best, { answer(ConflictChoice.KeepBest) }, Modifier.fillMaxWidth())
+        QuietPill(Res.string.conflict_overwrite, { answer(ConflictChoice.Overwrite) }, Modifier.fillMaxWidth())
         QuietPill(Res.string.conflict_ignore, { answer(ConflictChoice.Ignore) }, Modifier.fillMaxWidth())
     }
 }

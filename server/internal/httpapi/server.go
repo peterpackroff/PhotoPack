@@ -17,6 +17,7 @@ import (
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/config"
+	"github.com/Vandmollevej/PhotoPack/server/internal/ipplace"
 	"github.com/Vandmollevej/PhotoPack/server/internal/people"
 	"github.com/Vandmollevej/PhotoPack/server/internal/ratelimit"
 	"github.com/Vandmollevej/PhotoPack/server/internal/rename"
@@ -55,7 +56,9 @@ type Deps struct {
 	Notifications *Notifications   // may be nil: nobody is then told of new photos
 	Mailbox       Mailbox          // may be nil: the mail address of a user is then not filled in
 	Accounts      Accounts         // may be nil: the windows then list only those who have used PhotoPack
+	OwnShare      string           // PhotoPack's own shared folder, "" when there is none
 	Quotas        Quotas           // may be nil: nobody then has a limit
+	Places        *ipplace.Places  // may be nil: a log-in is then shown without its place
 }
 
 // Server holds the dependencies of the HTTP handlers.
@@ -84,6 +87,8 @@ type Server struct {
 	passMu     sync.Mutex
 	passKey    []byte               // signs the cookie of the second step of a browser
 	challenges map[string]challenge // the passkey challenges that wait for an answer, by user
+	binSizes   sync.Map             // how much lies in the recycle bin of each user, see binUsed
+	telling    sync.Map             // the users whose room is being looked at now, see tellRoom
 	logins     sync.Map             // the logins whose device has been noted since the start, see noteDevice
 	quotaMu    sync.Mutex
 	quotaAsked map[string]time.Time // when DSM was last asked for a limit, see storageLimit
@@ -163,6 +168,7 @@ func (s *Server) Handler() http.Handler {
 	s.ownPlaceRoutes(mux)
 	s.teamRoutes(mux)
 	s.webRoutes(mux)
+	s.securityRoutes(mux)
 	return secureHeaders(mux)
 }
 
@@ -206,7 +212,19 @@ func (s *Server) withUser(h userHandler) http.HandlerFunc {
 			writeError(w, http.StatusForbidden, "you may not use PhotoPack")
 			return
 		}
-		s.noteDevice(w, r, u)
+		device := s.noteDevice(w, r, u)
+		if only, err := s.deps.Store.TrustedOnly(r.Context(), u.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not check the device")
+			return
+		} else if only && !openToAll(r) {
+			if trusted, err := s.deps.Store.Trusted(r.Context(), u.ID, device); err != nil {
+				writeError(w, http.StatusInternalServerError, "could not check the device")
+				return
+			} else if !trusted {
+				writeError(w, http.StatusForbidden, notTrusted)
+				return
+			}
+		}
 		s.logged(h)(w, r, u)
 	}
 }
@@ -635,7 +653,7 @@ func (s *Server) getView(w http.ResponseWriter, r *http.Request, u access.User) 
 func (s *Server) putView(w http.ResponseWriter, r *http.Request, u access.User) {
 	var req struct {
 		Hidden []string `json:"hidden"`
-		Notify bool     `json:"notify"`
+		Notify *bool    `json:"notify"` // left out by those that have it under the messages
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -646,13 +664,9 @@ func (s *Server) putView(w http.ResponseWriter, r *http.Request, u access.User) 
 			return
 		}
 	}
-	notify := "0"
-	if req.Notify {
-		notify = "1"
-	}
 	err := s.deps.Store.SetMeta(r.Context(), viewHiddenKey(u), strings.Join(req.Hidden, ","))
-	if err == nil {
-		err = s.deps.Store.SetMeta(r.Context(), viewNotifyKey(u.ID), notify)
+	if err == nil && req.Notify != nil {
+		err = s.deps.Store.SaveNotifyChoices(r.Context(), u.ID, store.NotifyChoices{Push: map[string]bool{store.NotifyShared: *req.Notify}})
 	}
 	if err == nil {
 		err = s.deps.Store.SetMeta(r.Context(), userNameKey(u.ID), u.Name)

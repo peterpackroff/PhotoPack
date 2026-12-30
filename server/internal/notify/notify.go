@@ -103,7 +103,7 @@ func (n *Notifier) Shared(userID, from, title string) {
 		log.Printf("notify: the settings could not be read: %v", err)
 		return
 	}
-	n.deliver(settings, func(string) Message { return Message{Title: from, Body: title} })
+	n.deliver(settings, store.NotifyShared, func(string) Message { return Message{Title: from, Body: title} })
 }
 
 // inside says whether the folder dir is the chosen one or lies below it.
@@ -173,7 +173,7 @@ func (n *Notifier) folderMessage(settings store.NotifySettings, t target, count 
 			title = names[t.folder]
 		}
 	}
-	n.deliver(settings, func(lang string) Message {
+	n.deliver(settings, store.NotifyFolders, func(lang string) Message {
 		name := title
 		if name == "" {
 			name = folderTitle(lang, t.path)
@@ -212,11 +212,18 @@ func folderTitle(lang, p string) string {
 	return names[month-1]
 }
 
-// deliver sends a message to the devices of a user, and by mail to a user who has asked for that.
-func (n *Notifier) deliver(settings store.NotifySettings, message func(lang string) Message) {
-	devices, err := n.store.NotifyDevices(n.ctx, settings.UserID)
+// deliver sends a message to the devices of a user and by mail, as the user has chosen for that kind of message.
+func (n *Notifier) deliver(settings store.NotifySettings, kind string, message func(lang string) Message) {
+	choices, err := n.store.NotifyChoicesOf(n.ctx, settings)
 	if err != nil {
-		log.Printf("notify: the devices could not be read: %v", err)
+		log.Printf("notify: the choices could not be read: %v", err)
+		return
+	}
+	var devices []store.NotifyDevice
+	if choices.Push[kind] {
+		if devices, err = n.store.NotifyDevices(n.ctx, settings.UserID); err != nil {
+			log.Printf("notify: the devices could not be read: %v", err)
+		}
 	}
 	for _, d := range devices {
 		sender := n.senders[d.Kind]
@@ -233,7 +240,7 @@ func (n *Notifier) deliver(settings store.NotifySettings, message func(lang stri
 			log.Printf("notify: a message to a device of kind %s could not be sent: %v", d.Kind, err)
 		}
 	}
-	if !settings.Email || settings.Address == "" {
+	if !choices.Mail[kind] || settings.Address == "" {
 		return
 	}
 	setup, err := n.store.MailSetupOf(n.ctx)
@@ -334,10 +341,63 @@ func (n *Notifier) sendUnshared(user string, now int64) error {
 	if err := n.store.SaveNotifySettings(n.ctx, settings); err != nil {
 		return err
 	}
-	n.deliver(settings, func(lang string) Message {
+	n.deliver(settings, store.NotifyUnshared, func(lang string) Message {
 		return Message{Title: "PhotoPack", Body: unsharedBody(lang, count)}
 	})
 	return nil
+}
+
+// Room is what a user is told about storage.
+type Room string
+
+const (
+	StorageAlmostFull Room = "storage"
+	StorageFull       Room = "full"
+	BinAlmostFull     Room = "bin"
+)
+
+var roomTexts = map[Room]map[string]string{
+	StorageAlmostFull: {
+		"da": "Din lagerplads er næsten brugt op",
+		"en": "Your storage is almost full",
+		"de": "Dein Speicherplatz ist fast voll",
+		"es": "Tu almacenamiento está casi lleno",
+		"fr": "Votre stockage est presque plein",
+	},
+	StorageFull: {
+		"da": "Din lagerplads er brugt op",
+		"en": "Your storage is full",
+		"de": "Dein Speicherplatz ist voll",
+		"es": "Tu almacenamiento está lleno",
+		"fr": "Votre stockage est plein",
+	},
+	BinAlmostFull: {
+		"da": "Papirkurven er næsten fuld",
+		"en": "The recycle bin is almost full",
+		"de": "Der Papierkorb ist fast voll",
+		"es": "La papelera está casi llena",
+		"fr": "La corbeille est presque pleine",
+	},
+}
+
+// Room tells a user that there is little room left.
+func (n *Notifier) Room(userID string, room Room) {
+	settings, err := n.store.NotifySettingsOf(n.ctx, userID)
+	if err != nil {
+		log.Printf("notify: the settings could not be read: %v", err)
+		return
+	}
+	kind := store.NotifyStorage
+	if room == BinAlmostFull {
+		kind = store.NotifyBin
+	}
+	n.deliver(settings, kind, func(lang string) Message {
+		text, ok := roomTexts[room][lang]
+		if !ok {
+			text = roomTexts[room]["en"]
+		}
+		return Message{Title: "PhotoPack", Body: text}
+	})
 }
 
 var unsharedTexts = map[string]string{

@@ -1,5 +1,13 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.problem_unexpected
+import io.github.vandmollevej.photopack.resources.recycle_not_deleted
+import io.github.vandmollevej.photopack.resources.recycle_empty
+import io.github.vandmollevej.photopack.net.emptyRecycleBin
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import io.github.vandmollevej.photopack.resources.view_near_strip
 import io.github.vandmollevej.photopack.resources.view_near_below
 import io.github.vandmollevej.photopack.resources.view_near
@@ -19,7 +27,6 @@ import androidx.compose.runtime.compositionLocalOf
 import io.github.vandmollevej.photopack.net.Storage
 import io.github.vandmollevej.photopack.net.storage
 import io.github.vandmollevej.photopack.resources.storage_title
-import io.github.vandmollevej.photopack.resources.view_intro_settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -61,10 +68,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import io.github.vandmollevej.photopack.resources.settings_section_view
-import io.github.vandmollevej.photopack.resources.settings_photo_strip
 import io.github.vandmollevej.photopack.resources.strip_original
 import io.github.vandmollevej.photopack.resources.strip_cropped
-import io.github.vandmollevej.photopack.resources.settings_converted_local
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
@@ -72,10 +77,11 @@ import androidx.compose.foundation.combinedClickable
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.RecycleRules
 import io.github.vandmollevej.photopack.net.recycleRules
+import io.github.vandmollevej.photopack.net.recycleUsed
+import io.github.vandmollevej.photopack.net.rulesDeleteNow
 import io.github.vandmollevej.photopack.net.saveRecycleRules
 import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.places_new
-import io.github.vandmollevej.photopack.resources.places_save
 import io.github.vandmollevej.photopack.resources.recycle_rules_note
 import io.github.vandmollevej.photopack.resources.recycle_rules_older
 import io.github.vandmollevej.photopack.resources.recycle_rules_size
@@ -93,7 +99,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import io.github.vandmollevej.photopack.resources.face_heading
 import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.delay
 import io.github.vandmollevej.photopack.net.TagAdmin
@@ -139,145 +144,183 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.net.frontOnly
 import io.github.vandmollevej.photopack.net.setFrontOnly
-import io.github.vandmollevej.photopack.resources.people_cancel
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.menu_people
-import io.github.vandmollevej.photopack.resources.mail_server
 import io.github.vandmollevej.photopack.resources.menu_sharing
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.settings_clear
 import io.github.vandmollevej.photopack.resources.settings_gigabytes
-import io.github.vandmollevej.photopack.resources.settings_megabytes
 import io.github.vandmollevej.photopack.resources.settings_off
 import io.github.vandmollevej.photopack.resources.settings_section_cache
-import io.github.vandmollevej.photopack.resources.settings_section_files
-import io.github.vandmollevej.photopack.resources.settings_section_notifications
 import io.github.vandmollevej.photopack.resources.settings_section_remove
-import io.github.vandmollevej.photopack.resources.settings_section_screenshots
+import io.github.vandmollevej.photopack.resources.settings_section_storage
 import io.github.vandmollevej.photopack.resources.settings_section_upload
 import io.github.vandmollevej.photopack.resources.settings_used
-import io.github.vandmollevej.photopack.resources.sync_status
 import io.github.vandmollevej.photopack.resources.tags_search
 import io.github.vandmollevej.photopack.net.minPhotos
 import io.github.vandmollevej.photopack.net.setMinPhotos
 import io.github.vandmollevej.photopack.resources.settings_min_photos
 import io.github.vandmollevej.photopack.resources.settings_not_read
 import io.github.vandmollevej.photopack.resources.settings_front_only
-import io.github.vandmollevej.photopack.resources.settings_section_language
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import io.github.vandmollevej.photopack.sync.nowMillis
+import io.github.vandmollevej.photopack.resources.recycle_rules_full
+import io.github.vandmollevej.photopack.resources.settings_section_messages
+import io.github.vandmollevej.photopack.resources.settings_section_security
+import io.github.vandmollevej.photopack.resources.storage_allowed
+import io.github.vandmollevej.photopack.resources.storage_unlimited
 
-// The layout is the owner's: each group is a framed dropdown that unfolds its choices under it on the same page; several
-// can be open, and an open one is filled with the edge colour (see docs/DESIGN.md).
+// The layout is the owner's: each group is a page of its own, and all the pages have the same shape (see docs/DESIGN.md).
 
-/** Settings: the upload from the phone, how much room the pictures kept on the phone may take, and how many of the newest photos are kept ready. */
+private enum class SettingsPart { Sharing, Upload, View, Storage, Messages, Security }
+
+/** Settings: the language, a row for each page, and last the button that clears the phone (the owner, 2026-12-30). */
 @Composable
 internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
+    val sync = services.sync
+    val albums by services.albums.state.collectAsState()
+    LaunchedEffect(services.albums) { services.albums.refresh() }
+    DisposableEffect(sync) {
+        sync.editing = true
+        onDispose { sync.editing = false }
+    }
+    var page by remember { mutableStateOf<SettingsPart?>(null) }
+    val overview = { page = null }
+    when (page) {
+        SettingsPart.Sharing -> SettingsPage(Res.string.menu_sharing, overview) { TeamAutoChoice(services) }
+        SettingsPart.Upload -> UploadPage(services, overview)
+        SettingsPart.View -> ViewPage(services, overview)
+        SettingsPart.Storage -> StoragePage(services, overview)
+        SettingsPart.Messages -> SettingsPage(Res.string.settings_section_messages, overview) { MessageParts(services, reminders = true) }
+        SettingsPart.Security -> SecurityPage(services, overview)
+        null -> ScreenFrame(Res.string.menu_settings, onBack) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LanguagePicker()
+                // Only for who has a shared album to put photos in.
+                if (albums.team.albums.any { it.canUpload }) PageRow(Res.string.menu_sharing) { page = SettingsPart.Sharing }
+                PageRow(Res.string.settings_section_upload) { page = SettingsPart.Upload }
+                PageRow(Res.string.settings_section_view) { page = SettingsPart.View }
+                PageRow(Res.string.settings_section_storage) { page = SettingsPart.Storage }
+                PageRow(Res.string.settings_section_messages) { page = SettingsPart.Messages }
+                PageRow(Res.string.settings_section_security) { page = SettingsPart.Security }
+                // It does something at once, so it is no page: last of all, under a line.
+                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = PhotoPackColors.Edge)
+                ClearUploaded(sync)
+            }
+        }
+    }
+}
+
+/** A page of Settings, all of one shape: nothing to unfold, each part under its [PageTitleLine] (the owner, 2026-12-30). */
+@Composable
+internal fun SettingsPage(title: StringResource, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) = ScreenFrame(title, onBack) {
+    // Squares stand where the words do, as there is no frame round them.
+    CompositionLocalProvider(LocalTickInset provides TextInset, LocalEvenRoom provides true) {
+        Stack(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding), content = content)
+    }
+}
+
+/** "Used now: 45 GB", with the size in bold. */
+@Composable
+internal fun UsedNow(bytes: Long) {
+    val size = roomSize(bytes)
+    val text = stringResource(Res.string.settings_used, size)
+    Text(
+        buildAnnotatedString {
+            append(text)
+            val at = text.indexOf(size).coerceAtLeast(0)
+            addStyle(SpanStyle(fontWeight = FontWeight.Bold), at, (at + size.length).coerceAtMost(text.length))
+        },
+        color = PhotoPackColors.Brown,
+        modifier = TextSides,
+    )
+}
+
+/** The page of everything that takes up room. */
+@Composable
+private fun StoragePage(services: AppServices, onBack: () -> Unit) {
     val cache = services.cache
     val used by cache.cache.used.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(cache) { cache.cache.open() }
     val sync = services.sync
     val chosen by sync.settings.collectAsState()
-    val syncState by sync.engine.state.collectAsState()
-    val library by services.library.state.collectAsState()
-    val photos = rememberPhotoAccess(sync.library)
-    val albums by services.albums.state.collectAsState()
-    LaunchedEffect(services.albums) { services.albums.refresh() }
     var storage by remember { mutableStateOf<Storage?>(null) }
-    LaunchedEffect(services) { storage = services.api.storage() }
-    DisposableEffect(sync) {
-        sync.editing = true
-        onDispose { sync.editing = false }
+    var binned by remember { mutableStateOf<Long?>(null) }
+    suspend fun measure() {
+        storage = services.api.storage()
+        binned = services.api.recycleUsed()
     }
-    // The page of all tags, opened from its row.
-    var tagsOpen by remember { mutableStateOf(false) }
-    var viewOpen by remember { mutableStateOf(false) }
-    val faceLock = rememberFaceLock(onLeave = {})
-    if (viewOpen) {
-        ScreenFrame(Res.string.settings_section_view, { viewOpen = false }) {
-            Stack(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
-                ViewChoice(services, Res.string.view_intro_settings, renames = true)
-                StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) }
-                PlaceChoice(chosen.placeShown) { sync.choose(chosen.copy(placeShown = it)) }
-                MapChoice(services, chosen.mapStyle) { sync.choose(chosen.copy(mapStyle = it)) }
-                NearChoice(services, chosen.mapStrip) { sync.choose(chosen.copy(mapStrip = it)) }
-            }
+    LaunchedEffect(services) { measure() }
+    var emptying by remember { mutableStateOf(false) }
+    // How many of the deleted photos could not be deleted for good; zero or less: the server could not be asked.
+    var notDeleted by remember { mutableStateOf<Int?>(null) }
+    SettingsPage(Res.string.settings_section_storage, onBack) {
+        storage?.let { room ->
+            PageTitleLine(Res.string.storage_title)
+            Text(
+                if (room.limit > 0) stringResource(Res.string.storage_allowed, roomSize(room.limit)) else stringResource(Res.string.storage_unlimited),
+                color = PhotoPackColors.Brown,
+                modifier = TextSides,
+            )
+            room.used?.let { UsedNow(it) }
         }
-        return
+        PageTitleLine(Res.string.settings_section_remove)
+        RemoveLimits(sync.library, chosen, sync::choose)
+        ClearUploaded(sync, pill = true)
+        PageTitleLine(Res.string.settings_section_cache)
+        CacheChoice(cache)
+        UsedNow(used)
+        IconWordPill(SearchSymbols.Delete, Res.string.settings_clear, {
+            scope.launch {
+                cache.clear()
+                services.thumbnails.forget()
+            }
+        })
+        PageTitleLine(Res.string.menu_recycle_bin)
+        RecycleRulesChoice(services, binned) { measure() }
+        notDeleted?.let {
+            Text(
+                if (it > 0) stringResource(Res.string.recycle_not_deleted, it) else stringResource(Res.string.problem_unexpected),
+                color = PhotoPackColors.Brown,
+                modifier = TextSides,
+            )
+        }
+        IconWordPill(SearchSymbols.Delete, Res.string.recycle_empty, { emptying = true }, Modifier.headingPart())
     }
-    if (tagsOpen) {
-        TagsPage(services) { tagsOpen = false }
-        return
-    }
-    ScreenFrame(Res.string.menu_settings, onBack) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (albums.team.albums.isNotEmpty()) FoldRow(Res.string.menu_sharing) { TeamAutoChoice(services) }
-            FoldRow(Res.string.settings_section_upload) {
-                Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
-                syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-                FolderChoice(library.folders, albums.albums, chosen, sync::choose)
-                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, sync.library::openSettings, chosen, sync::choose)
-                NetworkChoice(chosen, sync::choose)
+    if (emptying) {
+        Popup(onDismissRequest = { emptying = false }, properties = PopupProperties(focusable = true)) {
+            WindowVeil.Register()
+            PurgeBox(onlyMarked = false, onDismiss = { emptying = false }) {
+                emptying = false
+                scope.launch {
+                    val failed = services.api.emptyRecycleBin()
+                    notDeleted = if (failed == 0) null else failed ?: 0
+                    measure()
+                }
             }
-            // Only when the administrator has set a limit.
-            storage?.takeIf { it.limit > 0 }?.let { room -> FoldRow(Res.string.storage_title) { StorageChoice(services, room) { storage = it } } }
-            FoldRow(Res.string.settings_section_screenshots) { ScreenshotChoice(chosen, sync::choose) }
-            FoldRow(Res.string.settings_section_files) {
-                if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
-                VideoChoice(chosen, sync::choose)
-                NameChoice(chosen, sync::choose)
-                ConflictRows(chosen, sync::choose)
-            }
-            PageRow(Res.string.settings_section_view) { viewOpen = true }
-            FoldRow(Res.string.settings_section_remove) { RemoveChoice(sync.library, chosen, sync::choose) }
-            FoldRow(Res.string.menu_recycle_bin) { RecycleRulesChoice(services) }
-            FoldRow(Res.string.settings_section_notifications) { PushChoice(services) }
-            FoldRow(Res.string.settings_section_cache) {
-                if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = FrameTickInset))
-                CacheSizeChoice(cache)
-                CacheNewestChoice(cache)
-                Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = FrameTickInset))
-                Text(
-                    stringResource(Res.string.settings_clear),
-                    color = PhotoPackColors.Brown,
-                    textDecoration = TextDecoration.Underline,
-                    modifier = Modifier.rowPart().padding(horizontal = FrameTickInset).clickable(role = Role.Button) {
-                        scope.launch {
-                            cache.clear()
-                            services.thumbnails.forget()
-                        }
-                    }.padding(vertical = 12.dp),
-                )
-            }
-            if (faceLock.available) FoldRow(Res.string.face_heading) { FaceChoice(chosen, sync::choose) }
-            FoldRow(Res.string.settings_section_language) { LanguagePicker() }
-            FoldRow(Res.string.menu_people) {
-                MinPhotos(services)
-                FrontOnly(services)
-            }
-            // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-            if (library.me?.manageTags == true) PageRow(Res.string.settings_section_tags) { tagsOpen = true }
-            if (library.me?.isAdmin == true) FoldRow(Res.string.mail_server) { MailServerSettings(services) }
-            // It does something at once, so it is no dropdown: last of all, under a line (the owner, 2026-12-30).
-            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = PhotoPackColors.Edge)
-            ClearUploaded(sync)
         }
     }
 }
+
+/** The heading of a part of a page. Its room is given by the [Stack] it stands in. */
+@Composable
+internal fun PageTitleLine(title: StringResource) = SectionHeading(title, Modifier.titlePart(), 0.dp)
 
 /** The room between the frame of an open group and the fields in it. */
 private val FramePadding = 12.dp
@@ -319,7 +362,7 @@ private fun FoldRow(title: StringResource, filled: Boolean = false, content: @Co
 
 /** The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring. */
 @Composable
-private fun StripChoice(cropped: Boolean, choose: (Boolean) -> Unit) = FieldGroup(Res.string.settings_photo_strip) {
+internal fun StripChoice(cropped: Boolean, choose: (Boolean) -> Unit) {
     StripSample(Res.string.strip_original, !cropped, listOf(85, 48, 85, 99, 48, 85, 64)) { choose(false) }
     StripSample(Res.string.strip_cropped, cropped, listOf(48, 48, 48, 54, 48, 48, 48)) { choose(true) }
 }
@@ -354,7 +397,7 @@ private fun StripSample(name: StringResource, chosen: Boolean, widths: List<Int>
 
 /** What stands above an opened photo about its place, each with an example. */
 @Composable
-private fun PlaceChoice(chosen: PlaceShown, choose: (PlaceShown) -> Unit) {
+internal fun PlaceChoice(chosen: PlaceShown, choose: (PlaceShown) -> Unit) {
     FieldGroup(Res.string.view_place) {
         Column(Modifier.rowPart()) {
             listOf(
@@ -378,7 +421,7 @@ private val SamplePlace = PlacePosition(54.9205, 9.5935)
 
 /** The three ways to draw the map, each as a small map: a tap chooses, and the chosen one has the brown ring. */
 @Composable
-private fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle) -> Unit) {
+internal fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle) -> Unit) {
     FieldGroup(Res.string.view_map) {
         listOf(
             MapStyle.Simple to Res.string.view_map_simple,
@@ -394,7 +437,7 @@ private fun MapChoice(services: AppServices, chosen: MapStyle, choose: (MapStyle
 
 /** Where the photos near an opened one lie on its map: in squares below it, or in a strip at the bottom. */
 @Composable
-private fun NearChoice(services: AppServices, strip: Boolean, choose: (Boolean) -> Unit) {
+internal fun NearChoice(services: AppServices, strip: Boolean, choose: (Boolean) -> Unit) {
     FieldGroup(Res.string.view_near) {
         Row {
             Sample(Res.string.view_near_below, !strip, { choose(false) }) {
@@ -482,24 +525,31 @@ private val RULE_PHOTOS = listOf(0, 100, 500, 1000, 5000)
 
 /**
  * The rules that empty the recycle bin, also in the setup at the first login. Every one is off until the user chooses it,
- * and nothing is sent before Save, because what a rule removes is gone for good.
+ * and is kept at once; one that would delete photos for good right away asks first. [used] is what lies in the bin now.
  */
 @Composable
-internal fun RecycleRulesChoice(services: AppServices) {
+internal fun RecycleRulesChoice(services: AppServices, used: Long?, onChanged: suspend () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var saved by remember { mutableStateOf<RecycleRules?>(null) }
-    var chosen by remember { mutableStateOf(RecycleRules()) }
+    // A choice that waits for a yes in the warning; until then the field shows what counts.
+    var asking by remember { mutableStateOf<RecycleRules?>(null) }
     var problem by remember { mutableStateOf<Problem?>(null) }
     var failed by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
     LaunchedEffect(services.api) {
         when (val result = services.api.recycleRules()) {
-            is ApiResult.Ok -> {
-                saved = result.value
-                chosen = result.value
-            }
+            is ApiResult.Ok -> saved = result.value
             is ApiResult.Failed -> problem = result.problem
         }
+    }
+    suspend fun save(next: RecycleRules) {
+        failed = !services.api.saveRecycleRules(next)
+        if (failed) return
+        saved = next
+        onChanged()
+    }
+    fun choose(next: RecycleRules) {
+        val before = saved ?: return
+        scope.launch { if (services.api.rulesDeleteNow(before, next, nowMillis())) asking = next else save(next) }
     }
     Stack {
         Text(stringResource(Res.string.recycle_rules_note), color = PhotoPackColors.Brown, modifier = TextSides)
@@ -509,40 +559,20 @@ internal fun RecycleRulesChoice(services: AppServices) {
         val days = RULE_DAYS.associateWith { if (it == 0) off else stringResource(Res.string.recycle_rules_days, it) }
         val sizes = RULE_GIGABYTES.associateWith { if (it == 0) off else stringResource(Res.string.settings_gigabytes, it) }
         val numbers = RULE_PHOTOS.associateWith { if (it == 0) off else stringResource(Res.string.recycle_rules_photos, it) }
-        LimitChoice(Res.string.recycle_rules_older, RULE_DAYS, chosen.days, { days[it] ?: it.toString() }) { chosen = chosen.copy(days = it) }
-        LimitChoice(Res.string.recycle_rules_size, RULE_GIGABYTES, chosen.gigabytes, { sizes[it] ?: it.toString() }) {
-            chosen = chosen.copy(gigabytes = it)
-        }
-        LimitChoice(Res.string.recycle_rules_count, RULE_PHOTOS, chosen.photos, { numbers[it] ?: it.toString() }) {
-            chosen = chosen.copy(photos = it)
-        }
+        LimitChoice(Res.string.recycle_rules_size, RULE_GIGABYTES, kept.gigabytes, { sizes[it] ?: it.toString() }) { choose(kept.copy(gigabytes = it)) }
+        used?.let { UsedNow(it) }
+        Text(stringResource(Res.string.recycle_rules_full), color = PhotoPackColors.Brown, modifier = TextSides)
+        LimitChoice(Res.string.recycle_rules_older, RULE_DAYS, kept.days, { days[it] ?: it.toString() }) { choose(kept.copy(days = it)) }
+        LimitChoice(Res.string.recycle_rules_count, RULE_PHOTOS, kept.photos, { numbers[it] ?: it.toString() }) { choose(kept.copy(photos = it)) }
         if (failed) Text(stringResource(Res.string.recycle_rules_not_saved), color = PhotoPackColors.Brown, modifier = TextSides)
-        if (chosen == kept) return@Stack
-        if (chosen.on) Text(stringResource(Res.string.recycle_rules_warning), color = PhotoPackColors.Brown, modifier = TextSides)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuietPill(
-                Res.string.people_cancel,
-                {
-                    chosen = kept
-                    failed = false
-                },
-                Modifier.weight(1f),
-            )
-            PillButton(
-                Res.string.places_save,
-                {
-                    val wanted = chosen
-                    saving = true
-                    scope.launch {
-                        failed = !services.api.saveRecycleRules(wanted)
-                        if (!failed) saved = wanted
-                        saving = false
-                    }
-                },
-                Modifier.weight(1f),
-                saving = saving,
-                kind = "recycle-rules",
-            )
+    }
+    asking?.let { next ->
+        Popup(onDismissRequest = { asking = null }, properties = PopupProperties(focusable = true)) {
+            WindowVeil.Register()
+            ForeverBox(Res.string.recycle_rules_warning, onDismiss = { asking = null }) {
+                asking = null
+                scope.launch { save(next) }
+            }
         }
     }
 }
@@ -643,7 +673,7 @@ private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, s
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsPage(services: AppServices, onBack: () -> Unit) {
+internal fun TagsPage(services: AppServices, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<TagAdmin?>(null) }
     var marked by remember { mutableStateOf(emptyList<String>()) }
@@ -996,9 +1026,9 @@ internal fun FrontOnly(services: AppServices) {
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */
 @Composable
-internal fun SectionHeading(title: StringResource) {
+internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier, air: Dp = 12.dp) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp).then(TextSides),
+        modifier.fillMaxWidth().padding(vertical = air).then(TextSides),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

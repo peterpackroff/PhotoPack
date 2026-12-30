@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -14,12 +16,17 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import io.github.vandmollevej.photopack.domain.dragScrollShare
 import io.github.vandmollevej.photopack.domain.markedByDrag
+import io.github.vandmollevej.photopack.domain.pinchedColumns
+import io.github.vandmollevej.photopack.domain.StandardColumns
 import kotlin.math.abs
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.kind_live
@@ -78,6 +85,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,7 +132,8 @@ fun PhotoOverview(
     bottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
     period: Zoom? = null,
-    columns: Int? = null,
+    /** Which page this is, such as an album. Another page, view or period begins with the pictures in the standard size again. */
+    page: Any? = null,
     /** A year or a month ("2026" or "2026-12") to stand at when the sections are ready; [onJumped] is then called. */
     jumpTo: String? = null,
     onJumped: () -> Unit = {},
@@ -142,22 +153,27 @@ fun PhotoOverview(
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
     // The order goes with the sections, so that the list moves to the top when the newly ordered ones are there.
     val asked = order to oldestFirst
-    val grouped by produceState(asked to emptyList<Section>(), photos, mode.byDay, period, oldestFirst, order, groups) {
-        value = asked to withContext(Dispatchers.Default) {
-            when {
+    val grouped by produceState(Grouped(asked, emptyList()), photos, mode.byDay, period, oldestFirst, order, groups) {
+        value = withContext(Dispatchers.Default) {
+            val made = when {
                 photos.isEmpty() -> emptyList()
                 groups != null -> groups.mapIndexed { index, (name, list) -> Section("$GroupKey$index$GroupKey$name", list.byTime(oldestFirst)) }
                 period != null -> groupTimeline(photos, period, oldestFirst = oldestFirst)
                 mode.byDay -> groupTimeline(photos, Zoom.Day, oldestFirst = oldestFirst)
                 else -> listOf(Section(OneRun, photos.byTime(oldestFirst)))
             }
+            Grouped(asked, made)
         }
     }
-    val (shownOrder, sections) = grouped
-    val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
+    val shownOrder = grouped.order
+    val sections = grouped.sections
+    // Two fingers change the size of the pictures (the owner, 2026-12-30). It is not kept: every view begins with what is chosen under Settings.
+    val standard = LocalStandardColumns.current
+    var columns by remember(mode, period, page, standard) { mutableIntStateOf(standard) }
+    val across = if (mode == ViewMode.Detail) 1 else columns
     val padding = PaddingValues(start = 8.dp, top = topPadding, end = 8.dp, bottom = bottomPadding)
     val drag = remember { DragMarking<String>() }
-    val ordered = remember(sections) { sections.flatMap { section -> section.photos.map { it.id } } }
+    val ordered = grouped.ids
     val cell: @Composable (Photo) -> Unit = { photo ->
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             PhotoCell(
@@ -187,6 +203,35 @@ fun PhotoOverview(
             }
         }
     }
+    // The pictures just above and below the screen are read into memory, so that they are there when they scroll into view.
+    if (thumbnails != null) {
+        LaunchedEffect(thumbnails, grouped, mode, across, top.size, gridState, staggeredState) {
+            val line = grouped.line
+            coroutineScope {
+                val coming = HashMap<String, Job>()
+                snapshotFlow {
+                    val first = if (mode == ViewMode.ActualSize) staggeredState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
+                    (first - top.size).coerceAtLeast(0) / across
+                }.collect { row ->
+                    val from = (row * across - minOf(RowsBehind * across, MostAhead / 2)).coerceIn(0, line.size)
+                    val to = (row * across + minOf(RowsAhead * across, MostAhead)).coerceIn(from, line.size)
+                    val near = line.subList(from, to).filterNotNull()
+                    val ids = near.mapTo(HashSet()) { it.id }
+                    val gone = coming.filter { (id, job) -> id !in ids || job.isCompleted }
+                    gone.forEach { (id, job) ->
+                        job.cancel()
+                        coming.remove(id)
+                    }
+                    for (photo in near) {
+                        if (photo.id in coming) continue
+                        val thumb = thumbOf(photo, mode)
+                        if (thumbnails.ready(photo.id, thumb.size, thumb.fit, thumb.turn) != null) continue
+                        coming[photo.id] = launch { thumbnails.load(photo.id, thumb.size, thumb.fit, thumb.turn) }
+                    }
+                }
+            }
+        }
+    }
     LaunchedEffect(jumpTo, sections) {
         val wanted = jumpTo ?: return@LaunchedEffect
         val index = indexOf(sections, wanted, period) ?: return@LaunchedEffect
@@ -204,7 +249,8 @@ fun PhotoOverview(
         bottomCovered = homeArea,
         onMarked = { onSelectionChange(Selection(it)) },
     )
-    Box(modifier.fillMaxSize()) {
+    val sizing = if (mode == ViewMode.Detail) Modifier else Modifier.pinchColumns(columns, busy = { drag.active }) { columns = it }
+    Box(modifier.fillMaxSize().then(sizing)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
             if (mode == ViewMode.ActualSize) {
@@ -278,6 +324,32 @@ private fun indexOf(sections: List<Section>, wanted: String, period: Zoom?): Int
     }
     return null
 }
+
+/** The sections in the [order] they were asked for, with what is made of them away from the main thread. */
+private class Grouped(val order: Any?, val sections: List<Section>) {
+    val ids: List<String> = sections.flatMap { section -> section.photos.map { it.id } }
+
+    /** What stands at each place of the list after the lines at its top; null is a title. */
+    val line: List<Photo?> = sections.flatMap { if (it.key == OneRun) it.photos else listOf<Photo?>(null) + it.photos }
+}
+
+/** How many rows of pictures are kept ready above the first row on the screen, and from it on downwards. */
+private const val RowsBehind = 6
+private const val RowsAhead = 16
+
+/** With many columns fewer rows: more would push the pictures on the screen out of memory. */
+private const val MostAhead = 120
+
+/** Which thumbnail of a photo a view shows. */
+private class ThumbOf(val size: ThumbSize, val fit: ThumbFit, val turn: Int)
+
+private fun thumbOf(photo: Photo, mode: ViewMode) = ThumbOf(
+    size = ThumbSize.Medium,
+    // Squares are cut square by the server; the other views keep the shape.
+    fit = if (mode.square || mode == ViewMode.Detail) ThumbFit.Square else ThumbFit.Original,
+    // In the all portrait view a landscape photo is turned a quarter, so that it stands upright (requirement R40).
+    turn = if (mode == ViewMode.Adapted && photo.aspect() > 1f) (photo.turn + 90) % 360 else photo.turn,
+)
 
 /** The shape of every photo of the all portrait view, and the side of the pictures of the detail list. */
 private const val PortraitAspect = 3f / 4f
@@ -358,14 +430,13 @@ private fun PhotoCell(
         ViewMode.ActualSize -> photo.aspect()
         ViewMode.Adapted -> PortraitAspect
     }
-    // Squares are cut square by the server; the other views keep the shape. One column is wide, so it gets the large size.
-    val fit = if (mode.square || mode == ViewMode.Detail) ThumbFit.Square else ThumbFit.Original
-    val size = ThumbSize.Medium
-    // In the all portrait view a landscape photo is turned a quarter, so that it stands upright (requirement R40).
-    val turn = if (mode == ViewMode.Adapted && photo.aspect() > 1f) (photo.turn + 90) % 360 else photo.turn
+    val thumb = thumbOf(photo, mode)
     // The request starts when the cell comes on the screen and is cancelled when it leaves, so scrolling fast does not queue
     // up pictures that nobody sees.
-    val picture by rememberThumbnail(photo.id, turn, fit, size, thumbnails) { thumbnails?.load(photo.id, size, fit, turn) }
+    val picture by rememberThumbnail(
+        photo.id, thumb.turn, thumb.fit, thumb.size, thumbnails,
+        ready = { thumbnails?.ready(photo.id, thumb.size, thumb.fit, thumb.turn) },
+    ) { thumbnails?.load(photo.id, thumb.size, thumb.fit, thumb.turn) }
     // The gesture block below lives as long as the photo does, so it must read the latest handlers, not the first ones.
     val tap by rememberUpdatedState(onTap)
     val frame = (if (mode == ViewMode.Detail) Modifier.size(DetailPictureSize) else Modifier.fillMaxWidth().aspectRatio(ratio))
@@ -458,27 +529,77 @@ private const val DragFrameSeconds = 1f / 30
 /** How much more up or down than sideways a finger may start and still be marking, not scrolling: about 60 degrees. */
 private const val DragSteepness = 1.7f
 
+/** How many pictures stand side by side to begin with, as chosen under Settings. */
+internal val LocalStandardColumns = staticCompositionLocalOf { StandardColumns }
+
+/**
+ * Two fingers change how many pictures stand side by side: apart gives larger pictures, together smaller ones. One finger
+ * is left alone, so scrolling, tapping and marking are as without it, and nothing happens while [busy] with another drag.
+ */
+internal fun Modifier.pinchColumns(columns: Int, busy: () -> Boolean = { false }, onColumns: (Int) -> Unit): Modifier = composed {
+    val now by rememberUpdatedState(columns)
+    val report by rememberUpdatedState(onColumns)
+    val taken by rememberUpdatedState(busy)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var from = 0
+            var apart = 0f
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val fingers = event.changes.filter { it.pressed }
+                if (fingers.isEmpty()) {
+                    // The lifting of the last finger is not a tap on a picture.
+                    if (from > 0) event.changes.forEach { it.consume() }
+                    break
+                }
+                if (fingers.size >= 2 && !taken()) {
+                    val distance = (fingers[0].position - fingers[1].position).getDistance()
+                    if (apart == 0f) {
+                        from = now
+                        apart = distance
+                    } else {
+                        val wanted = pinchedColumns(from, distance / apart)
+                        if (wanted != now) report(wanted)
+                    }
+                } else {
+                    // A finger that is put down again begins from the size that is there now.
+                    apart = 0f
+                }
+                if (from > 0) event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
 /** Where the pictures of one list are on the screen, so that a dragged finger can be told which one it is on. */
 internal class DragMarking<T : Any> {
-    val cells = HashMap<T, Rect>()
+    /** Where they lie is asked for only when a finger marks, not for every picture in every frame of a scroll. */
+    val cells = HashMap<T, LayoutCoordinates>()
     var origin = Offset.Zero
 
+    /** While a finger is marking. */
+    var active = false
+
     /** The picture right under [at], a point of the list. */
-    fun under(at: Offset): T? = cells.entries.firstOrNull { it.value.contains(at + origin) }?.key
+    fun under(at: Offset): T? = places().firstOrNull { it.second.contains(at + origin) }?.first
+
+    private fun places(): List<Pair<T, Rect>> =
+        cells.entries.filter { it.value.isAttached }.map { it.key to it.value.boundsInWindow() }
 
     /** The picture of the row at [at] that is nearest sideways, so that a finger beside the last row still counts. */
     fun inRow(at: Offset): T? {
         val point = at + origin
-        return cells.entries
-            .filter { !it.value.isEmpty && point.y >= it.value.top && point.y < it.value.bottom }
-            .minByOrNull { abs(it.value.center.x - point.x) }?.key
+        return places()
+            .filter { (_, place) -> !place.isEmpty && point.y >= place.top && point.y < place.bottom }
+            .minByOrNull { (_, place) -> abs(place.center.x - point.x) }?.first
     }
 }
 
 /** A picture that [dragMarking] can find. */
 internal fun <T : Any> Modifier.dragMarkingCell(drag: DragMarking<T>, key: T): Modifier = composed {
     DisposableEffect(drag, key) { onDispose { drag.cells.remove(key) } }
-    onGloballyPositioned { drag.cells[key] = it.boundsInWindow() }
+    onPlaced { drag.cells[key] = it }
 }
 
 /** One drag of a finger: where it began, what was marked then, and whether it marks or unmarks. */
@@ -570,6 +691,7 @@ internal fun <T : Any> Modifier.dragMarking(
             if (from < 0) return@awaitEachGesture
             val one = Stroke(from, now, start !in now, start)
             stroke = one
+            drag.active = true
             report(markedByDrag(one.before, items, from, from, one.add))
             try {
                 while (true) {
@@ -584,6 +706,7 @@ internal fun <T : Any> Modifier.dragMarking(
             } finally {
                 finger = null
                 stroke = null
+                drag.active = false
             }
         }
     }

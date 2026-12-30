@@ -105,6 +105,7 @@ internal fun SharedAlbumPage(
             mode = mode,
             oldestFirst = oldestFirst,
             order = order,
+            page = album.group to sub,
             selection = selection,
             onSelectionChange = onSelectionChange,
             thumbnails = services.thumbnails,
@@ -255,11 +256,11 @@ internal fun TeamInviteBox(services: AppServices, album: TeamAlbum, onDismiss: (
             } else if (list != null) {
                 MenuHeading(stringResource(Res.string.team_only_view))
                 list.forEach { name ->
-                    MenuRow(name, chosen = name in chosen, iconSlot = false) { chosen = if (name in chosen) chosen - name else chosen + name }
+                    CheckRow(name, name in chosen) { on -> chosen = if (on) chosen + name else chosen - name }
                 }
                 BoxDivider()
                 MenuHeading(stringResource(Res.string.share_expires_after))
-                Lifetimes.forEach { (h, label) -> MenuRow(stringResource(label), chosen = hours == h, iconSlot = false) { hours = h } }
+                Lifetimes.forEach { (h, label) -> CheckRow(label, hours == h) { hours = h } }
             }
             problem?.let { Line(failure ?: stringResource(it.sentence())) }
         }
@@ -369,7 +370,7 @@ internal fun TeamAutoChoice(services: AppServices) {
         CheckRow(Res.string.team_auto, team.auto.enabled) { save(TeamAuto(it, chosen)) }
         if (team.auto.enabled) {
             albums.forEach { album ->
-                FieldGroup(album.name) {
+                FieldGroup(stringResource(Res.string.team_where, album.name)) {
                     Dropdown(
                         chosen[album.group].orEmpty(),
                         listOf("", ".") + album.folders.map { it.path },

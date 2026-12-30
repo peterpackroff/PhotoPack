@@ -94,7 +94,6 @@ import io.github.vandmollevej.photopack.resources.viewer_delete
 import io.github.vandmollevej.photopack.resources.viewer_favorite
 import io.github.vandmollevej.photopack.resources.viewer_live
 import io.github.vandmollevej.photopack.resources.viewer_months
-import io.github.vandmollevej.photopack.resources.plus
 import io.github.vandmollevej.photopack.resources.viewer_pause
 import io.github.vandmollevej.photopack.resources.viewer_play
 import io.github.vandmollevej.photopack.resources.viewer_share
@@ -110,6 +109,7 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
+import io.github.vandmollevej.photopack.net.deviceHeaders
 
 /** What the buttons of the viewer do; the screen that opens the viewer decides. */
 data class ViewerActions(
@@ -395,7 +395,7 @@ private fun thumbWidth(shape: Float?, selected: Boolean): Dp {
 
 @Composable
 internal fun StripThumb(photo: Photo, selected: Boolean, cropped: Boolean, services: AppServices, onClick: () -> Unit) {
-    val picture by rememberThumbnail(photo.id, photo.turn) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }
+    val picture by rememberThumbnail(photo.id, photo.turn, ready = { services.thumbnails.ready(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }) { services.thumbnails.load(photo.id, ThumbSize.Medium, ThumbFit.Original, photo.turn) }
     Box(
         Modifier
             .padding(horizontal = if (selected) CurrentThumbGap else ThumbGap / 2)
@@ -686,6 +686,7 @@ private suspend fun mediaSource(services: AppServices, photo: Photo, cache: Stri
     val sid = services.store.read(LoginKeys.SessionId)
     if (baseUrl != null && sid != null) {
         val headers = mutableMapOf("Cookie" to "id=$sid")
+        headers += deviceHeaders(services.store)
         services.store.read(LoginKeys.SynoToken)?.let { headers["X-SYNO-TOKEN"] = it }
         return MediaSource(baseUrl.trimEnd('/') + "/photopack/api/v1" + path, headers)
     }

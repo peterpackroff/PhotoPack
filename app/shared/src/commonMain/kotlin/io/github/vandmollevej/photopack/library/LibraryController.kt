@@ -59,6 +59,9 @@ class LibraryController(
     private val mutableState = MutableStateFlow(LibraryState())
     private var job: Job? = null
 
+    // Photos that have been changed since the list on the screen was read.
+    private var changed: Set<String> = emptySet()
+
     val state: StateFlow<LibraryState> = mutableState.asStateFlow()
 
     /** Reads the library from the server. Does nothing while a read is already running. */
@@ -70,9 +73,13 @@ class LibraryController(
     /** Reads it all again, after a failure. */
     fun retry() = start()
 
-    /** Reads it all again after photos have been changed, also when a read is running: that one may hold the old ids. */
-    fun reload() {
+    /**
+     * Reads it all again after photos have been changed, also when a read is running: that one may hold the old ids. The
+     * list stays on the screen meanwhile, without the [photoIds] that were changed: those come back as they are now.
+     */
+    fun reload(photoIds: Collection<String> = emptyList()) {
         stop()
+        changed = changed + photoIds
         start()
     }
 
@@ -102,29 +109,46 @@ class LibraryController(
         }
         mutableState.update { it.copy(me = me, folders = folders) }
 
+        // What is on the screen from an earlier read stays below the pages that have come, so that the list does not shrink
+        // to one page and grow again under the finger every time some photos have been uploaded.
+        val old = mutableState.value.photos.filter { it.id !in changed }
+        // A photo that the server has dated again between two pages comes twice, and the same id twice in the grid ends the
+        // app when it is scrolled into view.
+        val read = LinkedHashMap<String, Photo>()
+        var shown = 0
+        fun show() {
+            if (read.size == shown) return
+            shown = read.size
+            val photos = read.values.toList()
+            val end = photos.last().takenAtEpochMillis
+            val rest = old.filter { it.takenAtEpochMillis < end && it.id !in read }
+            mutableState.update { it.copy(phase = LibraryPhase.Ready, photos = photos + rest) }
+        }
+
         var cursor: String? = null
-        var first = true
         var pages = 0
         do {
             val page = when (val result = api.photos(cursor)) {
-                is ApiResult.Failed -> return fail(result.problem)
+                is ApiResult.Failed -> {
+                    show()
+                    return fail(result.problem)
+                }
                 is ApiResult.Ok -> result.value
             }
-            // The first page replaces what an earlier read left on the screen; the next ones are added below it.
-            mutableState.update {
-                it.copy(
-                    phase = LibraryPhase.Ready,
-                    // A photo that the server has dated again between two pages comes twice, and the same id twice
-                    // in the grid ends the app when it is scrolled into view.
-                    photos = if (first) page.photos else (it.photos + page.photos).distinctBy { photo -> photo.id },
-                )
-            }
-            first = false
+            page.photos.forEach { if (it.id !in read) read[it.id] = it }
+            // Every new list is sorted and laid out again, which takes a moment of a big library. So the first page is shown
+            // at once, and after that the list only when it has doubled, not a hundred times.
+            if (read.size >= shown * 2) show()
             val next = page.nextCursor
             // A server that keeps handing out the same cursor must not keep the app asking for ever.
-            if (next != null && (next == cursor || ++pages >= MAX_PAGES)) return fail(Problem.ServerFailed)
+            if (next != null && (next == cursor || ++pages >= MAX_PAGES)) {
+                show()
+                return fail(Problem.ServerFailed)
+            }
             cursor = next
         } while (cursor != null)
+        changed = emptySet()
+        mutableState.update { it.copy(photos = read.values.toList()) }
 
         // A folder that PhotoPack is still reading for the first time lists its photos as they are found, so what has come
         // is not the whole library, and with nothing yet it is not "no photos". The photos that have come stay.
@@ -136,7 +160,10 @@ class LibraryController(
     private fun fail(problem: Problem) {
         // A login that DSM has ended is not said: the app logs in again by itself, and until then it is still loading.
         val phase = if (problem == Problem.SessionEnded) LibraryPhase.Loading else LibraryPhase.Failed
-        mutableState.update { it.copy(phase = phase, problem = problem) }
+        mutableState.update {
+            // What came while the phone was trusted is not kept.
+            if (problem == Problem.DeviceNotTrusted) LibraryState(phase = phase, problem = problem) else it.copy(phase = phase, problem = problem)
+        }
         if (problem == Problem.SessionEnded) onSessionEnded()
     }
 
