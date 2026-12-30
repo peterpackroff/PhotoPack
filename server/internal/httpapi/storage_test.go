@@ -86,6 +86,11 @@ func TestStorage(t *testing.T) {
 	if w := do(http.MethodPost, "photos/delete", `{"photo_ids":["`+second+`"]}`); w.Code != http.StatusOK {
 		t.Fatalf("delete: %d", w.Code)
 	}
+	// What lies in the recycle bin takes room until it is gone for good.
+	expect("in the recycle bin", 85, "")
+	if w := do(http.MethodPost, "recycle/purge", `{"all":true}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"purged":1`) {
+		t.Fatalf("purge: %d %s", w.Code, w.Body)
+	}
 	expect("room again", 70, "")
 	if w := do(http.MethodPut, "storage", `{"warn_at":70}`); !strings.Contains(w.Body.String(), `"notice":"warning"`) {
 		t.Fatalf("warned at 70: %s", w.Body)

@@ -49,4 +49,4 @@ const val MostColumns = 6
 
 /** How many pictures stand side by side when two fingers that began at [from] of them are [spread] times as far apart. */
 fun pinchedColumns(from: Int, spread: Float): Int =
-    if (spread > 0f) (from / spread).roundToInt().coerceIn(1, MostColumns) else from
+    if (spread > 0f) (from / spread).roundToInt().coerceIn(1, maxOf(from, MostColumns)) else from

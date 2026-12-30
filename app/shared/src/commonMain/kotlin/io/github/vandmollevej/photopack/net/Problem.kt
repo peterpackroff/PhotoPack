@@ -50,6 +50,9 @@ enum class Problem {
      */
     HomeNetworkOnly,
 
+    /** The user lets only trusted devices show the photos, and this phone is not one of them. */
+    DeviceNotTrusted,
+
     /** PhotoPack could not ask DSM whether the login is good. */
     LoginCheckFailed,
 

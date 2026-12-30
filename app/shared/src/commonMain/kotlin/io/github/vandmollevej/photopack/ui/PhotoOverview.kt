@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -165,8 +167,9 @@ fun PhotoOverview(
     }
     val shownOrder = grouped.order
     val sections = grouped.sections
-    // Two fingers change the size of the pictures (the owner, 2026-12-30). It is not kept: every view begins with the standard.
-    var columns by remember(mode, period, page) { mutableStateOf(StandardColumns) }
+    // Two fingers change the size of the pictures (the owner, 2026-12-30). It is not kept: every view begins with what is chosen under Settings.
+    val standard = LocalStandardColumns.current
+    var columns by remember(mode, period, page, standard) { mutableIntStateOf(standard) }
     val across = if (mode == ViewMode.Detail) 1 else columns
     val padding = PaddingValues(start = 8.dp, top = topPadding, end = 8.dp, bottom = bottomPadding)
     val drag = remember { DragMarking<String>() }
@@ -526,6 +529,9 @@ private const val DragFrameSeconds = 1f / 30
 
 /** How much more up or down than sideways a finger may start and still be marking, not scrolling: about 60 degrees. */
 private const val DragSteepness = 1.7f
+
+/** How many pictures stand side by side to begin with, as chosen under Settings. */
+internal val LocalStandardColumns = staticCompositionLocalOf { StandardColumns }
 
 /**
  * Two fingers change how many pictures stand side by side: apart gives larger pictures, together smaller ones. One finger

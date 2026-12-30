@@ -34,7 +34,8 @@ const (
 
 type storageJSON struct {
 	Limit int64 `json:"limit"` // bytes; 0 when the administrator has set none
-	Used  int64 `json:"used"`
+	Used  int64 `json:"used"`  // with what lies in the recycle bin
+	Bin   int64 `json:"bin"`
 	Warn  bool  `json:"warn"`
 	// WarnAt is in percent, and is kept while Warn is off.
 	WarnAt int `json:"warn_at"`
@@ -104,15 +105,56 @@ func (s *Server) readQuotas(ctx context.Context, admin access.User) {
 	}
 }
 
-// storageUsed is how many bytes of the user's uploads lie in the folders that the limit counts for.
-func (s *Server) storageUsed(ctx context.Context, u access.User) (int64, error) {
-	folders, err := s.deps.Store.UploadedBytes(ctx, u.ID)
+// limited says whether what lies in the folder counts for the user: everything does when there are no limits.
+func (s *Server) limited(root string) bool {
+	return s.deps.Quotas == nil || s.deps.Quotas.Limited(root)
+}
+
+// binLifetime is how long the size of a recycle bin is trusted: DSM may have emptied it. A change made here is seen at once.
+const binLifetime = time.Minute
+
+type binSize struct {
+	at    time.Time
+	bytes int64
+}
+
+// binUsed is how many bytes of what the user has deleted lie in the recycle bins of the folders that the limit counts for.
+func (s *Server) binUsed(ctx context.Context, userID string) (int64, error) {
+	if v, ok := s.binSizes.Load(userID); ok {
+		if b := v.(binSize); s.now().Sub(b.at) < binLifetime {
+			return b.bytes, nil
+		}
+	}
+	files, folders, err := s.binnedOf(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	for _, b := range files {
+		if s.limited(folders[b.item.FolderID].RootPath) {
+			total += b.bytes
+		}
+	}
+	s.binSizes.Store(userID, binSize{s.now(), total})
+	return total, nil
+}
+
+// storageUsed is how many bytes of the user's uploads lie in the folders that the limit counts for, and in the recycle bin.
+func (s *Server) storageUsed(ctx context.Context, userID string) (used, bin int64, err error) {
+	if used, err = s.uploadsUsed(ctx, userID); err == nil {
+		bin, err = s.binUsed(ctx, userID)
+	}
+	return used + bin, bin, err
+}
+
+func (s *Server) uploadsUsed(ctx context.Context, userID string) (int64, error) {
+	folders, err := s.deps.Store.UploadedBytes(ctx, userID)
 	if err != nil {
 		return 0, err
 	}
 	var used int64
 	for _, f := range folders {
-		if !s.deps.Quotas.Limited(f.Root) {
+		if !s.limited(f.Root) {
 			continue
 		}
 		used += f.Bytes
@@ -136,7 +178,7 @@ func (s *Server) roomFor(w http.ResponseWriter, r *http.Request, u access.User, 
 	}
 	var used int64
 	if err == nil {
-		used, err = s.storageUsed(r.Context(), u)
+		used, _, err = s.storageUsed(r.Context(), u.ID)
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not check the storage")
@@ -164,10 +206,10 @@ func (s *Server) storage(ctx context.Context, u access.User) (out storageJSON, e
 		return out, err
 	}
 	out = storageJSON{Warn: off == 0, WarnAt: int(at)}
-	if out.Limit, err = s.storageLimit(ctx, u); err != nil || out.Limit == 0 {
+	if out.Limit, err = s.storageLimit(ctx, u); err != nil {
 		return out, err
 	}
-	if out.Used, err = s.storageUsed(ctx, u); err != nil {
+	if out.Used, out.Bin, err = s.storageUsed(ctx, u.ID); err != nil || out.Limit == 0 {
 		return out, err
 	}
 	refused, err := s.metaNumber(ctx, "storage_refused:"+u.ID, 0)

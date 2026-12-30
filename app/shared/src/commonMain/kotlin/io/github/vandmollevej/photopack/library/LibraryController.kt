@@ -160,7 +160,10 @@ class LibraryController(
     private fun fail(problem: Problem) {
         // A login that DSM has ended is not said: the app logs in again by itself, and until then it is still loading.
         val phase = if (problem == Problem.SessionEnded) LibraryPhase.Loading else LibraryPhase.Failed
-        mutableState.update { it.copy(phase = phase, problem = problem) }
+        mutableState.update {
+            // What came while the phone was trusted is not kept.
+            if (problem == Problem.DeviceNotTrusted) LibraryState(phase = phase, problem = problem) else it.copy(phase = phase, problem = problem)
+        }
         if (problem == Problem.SessionEnded) onSessionEnded()
     }
 

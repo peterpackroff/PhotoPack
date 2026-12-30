@@ -371,7 +371,7 @@ internal fun TeamAutoChoice(services: AppServices) {
         if (team.auto.enabled) {
             albums.forEach { album ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(album.name, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
+                    Text(stringResource(Res.string.team_where, album.name), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
                     Dropdown(
                         chosen[album.group].orEmpty(),
                         listOf("", ".") + album.folders.map { it.path },

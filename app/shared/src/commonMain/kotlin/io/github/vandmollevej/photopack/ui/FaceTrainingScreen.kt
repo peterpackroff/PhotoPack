@@ -88,7 +88,7 @@ import org.jetbrains.compose.resources.stringResource
  * them, so it asks less and less. [services] holds the server, the library and the thumbnails.
  */
 @Composable
-fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
+internal fun FaceTrainingScreen(services: AppServices, onSwitch: (FaceWay) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val source = remember(services.api) { ApiPeopleSource(services.api) }
     val faces = remember(source) { FaceImageLoader<ImageBitmap>(source, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes) }
@@ -102,7 +102,7 @@ fun FaceTrainingScreen(services: AppServices, onBack: () -> Unit) {
     // The photo of the face that is shown large, and that face, while the user points at the right face on the photo.
     var framing by remember { mutableStateOf<Pair<String, String?>?>(null) }
 
-    ScreenFrame(title = Res.string.menu_face_training, onBack = onBack) {
+    ScreenFrame(title = Res.string.menu_face_training, onBack = onBack, action = { OtherWays(FaceWay.Training, onSwitch) }) {
         val item = state.item
         when {
             state.phase == TrainingPhase.Asking && item != null -> Question(state, item, services, faces, controller, onFrame = { photoId, face -> framing = photoId to face })

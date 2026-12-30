@@ -214,6 +214,7 @@ async function request(method, path, body, raw) {
   if (answer.status === 401) { showStart(); throw new LoggedOut(t('Please log in again.')); }
   if (!answer.ok) {
     const data = await answer.json().catch(() => ({}));
+    if (answer.status === 403 && data.error === 'this device is not trusted') { showUntrusted(); throw new LoggedOut(''); }
     throw Object.assign(new Error(tError(data.error)), { status: answer.status });
   }
   return answer;
@@ -227,7 +228,7 @@ const pictures = new Map();
 function picture(path) {
   let p = pictures.get(path);
   if (p) { pictures.delete(path); pictures.set(path, p); return p; }
-  p = request('GET', path).then((a) => a.blob()).then((b) => URL.createObjectURL(b));
+  p = request('GET', path).then((a) => a.blob()).then((b) => { p.bytes = b.size; return URL.createObjectURL(b); });
   p.catch(() => pictures.delete(path));
   pictures.set(path, p);
   while (pictures.size > store.get('cache', 600)) {
@@ -606,6 +607,18 @@ function showLogin() {
   page.replaceChildren(form, h('div.bar'));
 }
 
+// Only trusted devices may show the photos, and this one is not: that is all it is told, until another device trusts it.
+function showUntrusted() {
+  if (page.querySelector('.untrusted')) return;
+  lib.run++; lib.loading = false; lib.photos = [];
+  sessionStorage.removeItem('pp.settings');
+  closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
+  page.replaceChildren(h('div.sub', null, h('div.tools', null, heading('PhotoPack'))),
+    h('main.setpage.untrusted', null, h('div.part', null,
+      words(t('This device is not trusted, so your photos are not shown here.')),
+      words(t('Open PhotoPack on a trusted device, and choose Settings and Security. Tick "Trusted" next to this device.')))),
+    h('div.bar', null, btn(t('Log out'), logOut, true), btn(t('Try again'), async () => { page.replaceChildren(); await showStart(); })));
+}
 let starting = false;
 async function showStart() {
   if (starting) return;
@@ -669,7 +682,7 @@ async function logOut() {
 
 // ---- the library ----
 const VIEWS = ['filled', 'adapted', 'actual', 'squares', 'detail'];
-const VIEW_NAMES = { filled: 'Filled', squares: 'Squares', actual: 'Actual size', adapted: 'Adapted', detail: 'Detail' };
+const VIEW_NAMES = { filled: 'Squares', adapted: 'Portrait', actual: 'Original', squares: 'Dates', detail: 'Details' };
 // The owner's own icons of the views, as in the app (ui/ViewSymbols.kt).
 const VIEW_ICONS = {
   filled: 'M0 0h8v8h-8zM10 0h8v8h-8zM20 0h8v8h-8zM0 10h8v8h-8zM10 10h8v8h-8zM20 10h8v8h-8zM0 20h8v8h-8zM10 20h8v8h-8zM20 20h8v8h-8z',
@@ -684,10 +697,20 @@ const viewIcon = (view) => {
   s.firstChild.setAttribute('d', VIEW_ICONS[view]);
   return s;
 };
+// How many photos stand on a row until the user zooms: the choice under Settings, or what fits the width.
+const PER_ROW = [1, 3, 5, 7, 9, 11, 13, 15];
+const galleryWidth = () => Math.max(320, page.clientWidth - 96);
+const perRow = () => {
+  const fits = galleryWidth() / store.get('cell', 170);
+  return store.get('perRow', PER_ROW.reduce((best, n) => (Math.abs(n - fits) < Math.abs(best - fits) ? n : best)));
+};
+const cellSize = () => state.cell || Math.floor(galleryWidth() / perRow());
+const cellWidth = () => (state.cell ? state.cell + 'px' : 'calc((100% - ' + (perRow() - 1) * 4 + 'px) / ' + perRow() + ' - 0.5px)');
 const lib = { photos: [], folders: [], loading: false, run: 0 };
 const state = {
   tab: 'photos', period: 'All', sort: 'captured', oldestFirst: false, filter: 'all', media: '', view: store.get('view', 'actual'),
-  cell: 170, showScreenshots: true, person: null, personIds: null, marked: new Set(), last: null,
+  // The size of a photo after a zoom, in pixels; 0 is as chosen under Settings.
+  cell: 0, showScreenshots: true, person: null, personIds: null, marked: new Set(), last: null,
 };
 
 async function openLibrary() {
@@ -698,7 +721,7 @@ async function openLibrary() {
   render();
   loadPhotos();
   if (sessionStorage.getItem('pp.settings')) { sessionStorage.removeItem('pp.settings'); showSettings(); }
-  tellThisBrowser(false).catch(() => {});
+  tellThisBrowser().catch(() => {});
   tellStorage();
   openNotified().catch((e) => say(e.message));
 }
@@ -886,7 +909,7 @@ function periods(main, list) {
     sections[sections.length - 1].items.push(p);
   }
   main.classList.add('periods');
-  main.resized = () => main.style.setProperty('--n', Math.max(state.cell > CELL ? 1 : 3, Math.floor((page.clientWidth - 96) / state.cell)));
+  main.resized = () => main.style.setProperty('--n', Math.max(state.cell ? 1 : 3, Math.floor(galleryWidth() / cellSize())));
   main.resized();
   if (state.marked.size) main.classList.add('marking');
   // As on the iPhone: a year opens its months, and a month all photos at that place.
@@ -1017,11 +1040,11 @@ function datesBox(first, from, to, show) {
 }
 
 // Two fingers, on a screen or a trackpad, change the size of the photos, as in the app. It is not kept: every page and view
-// begins with the standard size. A list that can change has a resized(), which lays out what is drawn after state.cell.
-const CELL = 170, SMALLEST = 90, LARGEST = 400;
+// begins with the size chosen under Settings. A list that can change has a resized(), which lays out what is drawn after state.cell.
+const SMALLEST = 90, LARGEST = 400;
 let cellOf = '';
 function sizedFor(where) {
-  if (cellOf !== where) { cellOf = where; state.cell = CELL; }
+  if (cellOf !== where) { cellOf = where; state.cell = 0; }
 }
 let pinch = null;
 function pinchStart(target, x, y) {
@@ -1030,12 +1053,12 @@ function pinchStart(target, x, y) {
   if (!list || drag?.on) return false;
   dragEnd();
   const over = document.elementFromPoint(x, y)?.closest('.ph');
-  pinch = { list, y, scroll: list.closest('main'), from: state.cell, photo: over && list.contains(over) ? over : null };
+  pinch = { list, y, scroll: list.closest('main'), from: cellSize(), photo: over && list.contains(over) ? over : null };
   return true;
 }
 // The photo under the fingers stays there while everything round it changes.
 function pinchTo(share) {
-  const cell = Math.min(LARGEST, Math.max(SMALLEST, pinch.from * share));
+  const cell = Math.min(Math.max(LARGEST, pinch.from), Math.max(Math.min(SMALLEST, pinch.from), pinch.from * share));
   if (cell === state.cell) return;
   const at = () => { const r = pinch.photo.getBoundingClientRect(); return r.top + r.height * pinch.part; };
   if (pinch.photo && pinch.part === undefined) { const r = pinch.photo.getBoundingClientRect(); pinch.part = (pinch.y - r.top) / r.height; }
@@ -1091,7 +1114,7 @@ function grid(main, list, view) {
   }
   const boxes = [];
   main.resized = view === 'detail' ? null : () => {
-    main.style.setProperty('--cell', state.cell + 'px');
+    main.style.setProperty('--cell', cellWidth());
     for (const b of boxes) b.lines.replaceChildren(...linesOf(b.items, b.cells));
   };
   main.resized?.();
@@ -1149,19 +1172,19 @@ function cell(p, list, main) {
 // The lines of the view that keeps the shape of every photo, all as wide as the page.
 function linesOf(items, cells) {
   const out = [];
-  const width = Math.max(320, page.clientWidth - 96);
+  const width = galleryWidth(), size = cellSize();
   let line = [];
   let sum = 0;
   const ratio = (p) => { const r = p.width && p.height ? p.width / p.height : 1; return p.turn === 90 || p.turn === 270 ? 1 / r : r; };
   const flush = (full) => {
     if (!line.length) return;
-    const height = full ? (width - 4 * (line.length - 1)) / sum : state.cell;
+    const height = full ? (width - 4 * (line.length - 1)) / sum : size;
     const r = h('div.row');
     r.style.height = height + 'px';
     for (const i of line) { const c = cells[i]; c.style.flex = full ? ratio(items[i]) + ' 1 0' : ''; c.style.width = full ? '' : height * ratio(items[i]) + 'px'; r.append(c); }
     out.push(r); line = []; sum = 0;
   };
-  items.forEach((p, i) => { line.push(i); sum += ratio(p); if (sum * state.cell >= width) flush(true); });
+  items.forEach((p, i) => { line.push(i); sum += ratio(p); if (sum * size >= width) flush(true); });
   flush(false);
   return out;
 }
@@ -1421,7 +1444,6 @@ function filterBox(part) {
   // The views side by side as icons.
   const views = h('div.views', null, VIEWS.map((v) => h('button' + (look.view === v ? '.on' : ''), { title: t(VIEW_NAMES[v]), ariaLabel: t(VIEW_NAMES[v]), ariaPressed: String(look.view === v), onclick: () => {
     look.view = v;
-    if (!inAlbum) store.set('view', v);
     closeLayer(); narrowed();
   } }, viewIcon(v))));
   const filter = (icon, label, value) => filterRow(icon, label, () => { look.filter = value; look.media = ''; closeLayer(); narrowed(); }, look.filter === value && !look.media);
@@ -1476,14 +1498,19 @@ function mediaBox() {
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
-  const box = dialog('', h('div.faces', null,
+  dialog('', h('div.faces.three', null,
     item('share', t('Sharing'), () => { if (state.marked.size) shareBox([...state.marked]); else { closeLayer(); say(t('Select photos to share first.')); } }),
     item('folder_shared', t('Shared items'), () => showShares('mine')), item('location_on', t('Geotags'), showPlaces),
-    item('person', t('People'), showPeople), item('face', t('Face training'), showTraining)));
+    item('person', t('People'), showPeople),
+    // Only for those who may change tags, as in Settings.
+    me.manage_tags ? item('sell', t('Tags'), () => showTags('', leaveOver)) : null),
+  h('div.head.lined', null, h('hr'), h('span', null, t('Face recognition')), h('hr')),
+  h('div.faces.three', null, FACE_WAYS.map(([icon, label, open]) => item(icon, t(label), () => open()))));
 }
 function accountMenu() {
   drop(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
     row('settings', t('Settings'), showSettings), row('delete', t('Recycle bin'), showRecycle), h('hr'), row('logout', t('Log out'), logOut));
+  layer.lastChild.lastChild.classList.add('strong');
 }
 
 // ---- search ----
@@ -2549,10 +2576,11 @@ function streetMap(map, draft) {
 const squash = (s) => s.replace(/\s+/g, '').toLowerCase();
 const holdsTyped = (name, typed) => squash(name).includes(squash(typed));
 const facePic = (id) => (id ? lazy('faces/' + encodeURIComponent(id) + '/crop') : svg('person', 64));
+const trainingButton = (person, back) => h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(() => showTraining(person, back)) }, faceFinder());
 async function showPeople() {
   closeLayer();
-  const training = () => h('button.c', { title: t('Face training'), ariaLabel: t('Face training'), onclick: act(showTraining) }, faceFinder());
-  // The button of Face training is there at once, while the people are still being fetched.
+  const training = () => trainingButton();
+  // The button of Face training is always there, also while the people are being fetched (the owner, 2026-12-30).
   const [status, people, groups] = await fetching((main) => box(t('People'), leaveOver, [training()], main), 'faces', Promise.all([api('GET', 'people/status'), api('GET', 'people?limit=500&filter=named'), peopleGroups()]));
   state.tab = 'people';
   const name = nameField(t('Group name'), '', async (value) => { const r = await api('POST', 'people-groups', { name: value }); await showGroup(r.id); });
@@ -2561,8 +2589,14 @@ async function showPeople() {
   const text = !status.enabled ? t('An administrator has switched face recognition off.') : status.state === 'working' ? t('{0} of {1} photos read', status.photos_done, status.photos_total) : '';
   // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
   const none = status.enabled && !people.items.length;
-  box(t('People'), leaveOver, status.faces > 0 ? [training()] : [], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), showTraining))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
+  box(t('People'), leaveOver, [training()], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), () => showTraining()))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
     h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
+  // What is suggested, last on the page.
+  if (status.enabled) {
+    const choices = h('div.setpage', null, h('div.part', null, sectionHead(t('Suggestions')), peopleControls()));
+    const list = overlay.lastChild.querySelector('main');
+    if (list) list.append(choices); else overlay.lastChild.querySelector(':scope > .bar').before(choices);
+  }
 }
 // Groups of people: every change is saved at once. A server without them has none.
 const peopleGroups = async () => (await api('GET', 'people-groups').catch(() => ({}))).items || [];
@@ -2692,7 +2726,7 @@ async function showPerson(who, editing) {
     // It opens as the gallery does, and has the filter of the gallery (the owner, 2026-12-30).
     data.items.look = { view: 'actual', sort: 'captured', oldestFirst: false, showScreenshots: true, filter: 'all', media: '', team: '', person: null, personIds: null,
       choices, chosen: Object.fromEntries(KINDS.map((k) => [k, new Set()])), unfolded: new Set() };
-    return showSet(title, data.items, person.back || showPeople, lead, ...tools);
+    return showSet(title, data.items, person.back || showPeople, lead, ...tools, trainingButton(person.name ? person : undefined, () => showPerson(person)));
   }
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
   state.tab = 'set'; redraw = () => {};
@@ -2701,13 +2735,31 @@ async function showPerson(who, editing) {
   currentMain = main; currentList = data.items;
   box(title, person.back || showPeople, tools, main);
 }
+// The three pages that recognise faces. Two of them ask about one person: the one given, or else the one chosen first.
+// Each has the icons of the two others at the top (the owner, 2026-12-30).
+const FACE_WAYS = [['face', 'Face training', (person, back) => showTraining(person, back)],
+  ['group', 'Check faces', (person, back) => (person ? showCheckGrid(person, back) : chooseFaces('Check faces'))],
+  ['swap_horiz', 'Swipe faces', (person, back) => (person ? showSwipe(person, back) : chooseFaces('Swipe faces'))]];
+const otherWays = (now, person, back, before = async () => {}) => FACE_WAYS.filter(([, label]) => label !== now)
+  .map(([icon, label, open]) => round(icon, t(label), async () => { await before(); await open(person, back); }));
+async function chooseFaces(label) {
+  closeLayer();
+  const tools = () => otherWays(label);
+  const people = await fetching((main) => box(t(label), leaveOver, tools(), main), 'faces', api('GET', 'people?limit=500&filter=named'));
+  state.tab = 'people';
+  const open = FACE_WAYS.find((way) => way[1] === label)[2];
+  box(t(label), leaveOver, tools(), people.items.length
+    ? h('main', null, h('div.faces', null, people.items.map((p) => faceButton(p, () => open(p, () => chooseFaces(label))))))
+    : h('div.center', null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), () => showTraining()))));
+}
 // The picture that the person is known by, and the question.
 const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));
 const checkFaces = async (person) => (await api('GET', 'people/' + person.id + '/check?limit=30')).face_ids;
 const answerFace = (person, id, yes) => api('POST', 'faces/' + id + '/answer', { person_id: person.id, yes });
 // One face at a time: swipe right for yes, left for no. Every swipe is sent at once.
-async function showSwipe(person) {
-  let queue = await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', checkFaces(person));
+async function showSwipe(person, back = () => showPerson(person)) {
+  const tools = () => otherWays('Swipe faces', person, back);
+  let queue = await fetching((main) => box(t('Swipe faces'), back, tools(), main), 'faces', checkFaces(person));
   const answered = new Set();
   let order = Promise.resolve();
   const stage = h('div.stage');
@@ -2741,13 +2793,13 @@ async function showSwipe(person) {
     if (!queue.length) order = order.then(async () => { queue = (await checkFaces(person)).filter((x) => !answered.has(x)); draw(); }).catch((e) => say(e.message));
     draw();
   };
-  box(t('People'), () => showPerson(person), [], h('main.check', null, checkHead(person), stage,
+  box(t('Swipe faces'), back, tools(), h('main.check', null, checkHead(person), stage,
     h('div.pools', null, pools.no, h('div'), pools.yes)));
   draw();
 }
 // Many faces at once: the cross marks a face that is not the person. Reload sends the marked ones as "no" and the others
 // that have been on the screen as "yes"; leaving sends only the "no".
-async function showCheckGrid(person) {
+async function showCheckGrid(person, back = () => showPerson(person)) {
   const marked = new Set();
   const grid = h('div.faces');
   const onScreen = new Set();
@@ -2767,23 +2819,27 @@ async function showCheckGrid(person) {
       return cell;
     }) : [h('p', null, t('Nothing is left to ask about.'))]));
   };
-  await fetching((main) => box(t('People'), () => showPerson(person), [], main), 'faces', load());
-  box(t('People'), async () => { await send(); await showPerson(person); }, [round('refresh', t('Reload'), async () => { await confirm(); await send(); await load(); })],
+  const tools = () => otherWays('Check faces', person, back, send);
+  await fetching((main) => box(t('Check faces'), back, tools(), main), 'faces', load());
+  box(t('Check faces'), async () => { await send(); await back(); }, [...tools(), round('refresh', t('Reload'), async () => { await confirm(); await send(); await load(); })],
     h('main', null, checkHead(person), grid));
 }
-async function showTraining() {
+async function showTraining(person, back) {
   closeLayer();
-  const data = await fetching((main) => box(t('Face training'), leaveOver, [], main), 'faces', api('GET', 'people/training/next?limit=1'));
+  // Kept from one question to the next; opened by itself, the page knows nobody.
+  const tools = () => otherWays('Face training', person, back);
+  const again = () => showTraining(person, back);
+  const data = await fetching((main) => box(t('Face training'), back || leaveOver, tools(), main), 'faces', api('GET', 'people/training/next?limit=1'));
   state.tab = 'training';
   const item = data.items[0];
-  const show = (content) => box(t('Face training'), leaveOver, [], content);
+  const show = (content) => box(t('Face training'), back || leaveOver, tools(), content);
   if (!item) { show(h('div.center', null, h('p', null, t('Nothing is left to ask about.')))); return; }
   const { el: nameField, input: name } = nameSearch(t('Name'));
   // The field is emptied as soon as the name is sent.
   const save = async (value) => {
     if (!value) return;
     name.value = ''; name.dispatchEvent(new Event('input'));
-    await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await showTraining();
+    await api('POST', 'people/' + item.person_id + '/name', { name: value, faces: item.face_ids }); await again();
   };
   // While a name is typed, the known names that match it stand over the field instead of the suggestions.
   const known = h('div.people-list');
@@ -2808,7 +2864,7 @@ async function showTraining() {
     const chosen = shown;
     sample.replaceChildren(
       // A tap on the large face opens the whole photo, to point at or draw around the right face.
-      h('button.big', photo ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: photo, name: '' }, async (tag) => { if (tag.face_id !== chosen) await api('POST', 'faces/' + chosen + '/unassign'); await showTraining(); })) } : {}, h('span.ph', null, facePic(chosen))),
+      h('button.big', photo ? { title: t('Add person'), onclick: act(() => peopleOnPhoto({ id: photo, name: '' }, async (tag) => { if (tag.face_id !== chosen) await api('POST', 'faces/' + chosen + '/unassign'); await again(); })) } : {}, h('span.ph', null, facePic(chosen))),
       item.face_ids.length > 1 ? h('div.small', null, item.face_ids.map((id) => h('div.one' + (id === shown ? '.on' : ''), null,
         h('button.face', { onclick: () => { shown = id; drawSample(); } }, h('span.ph', null, facePic(id))),
         h('button.x', { title: t('Not the same person: take this face out'), ariaLabel: t('Not the same person: take this face out'), onclick: act(() => takeOut(id)) }, svg('close', 16))))) : '');
@@ -2819,7 +2875,7 @@ async function showTraining() {
     const at = item.face_ids.indexOf(id);
     item.face_ids.splice(at, 1);
     photos.splice(at, 1);
-    if (!item.face_ids.length) { await showTraining(); return; }
+    if (!item.face_ids.length) { await again(); return; }
     if (at === 0) item.photo_id = photos[0] || '';
     if (id === shown) shown = item.face_ids[0];
     drawSample();
@@ -2829,13 +2885,13 @@ async function showTraining() {
     sample,
     item.suggestions.length ? h('div.sugs', null, item.suggestions.map((s) => h('div.sug', null,
       h('button.who', { title: s.name, onclick: act(() => save(s.name)) }, h('span.ph', null, s.cover_face_id ? facePic(s.cover_face_id) : null), s.name.trim().split(' ')[0]),
-      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id, faces: item.face_ids }); await showTraining(); }) }, h('span', null, svg('close')))))) : null,
+      h('button.no', { title: t('Not {0}', s.name), ariaLabel: t('Not {0}', s.name), onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/reject', { person_id: s.person_id, faces: item.face_ids }); await again(); }) }, h('span', null, svg('close')))))) : null,
     known,
     nameField,
-    h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await showTraining(); }, true),
-      btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await showTraining(); }, true)),
+    h('div.tools', null, saveBtn('face-name', () => save(name.value.trim())), btn(t('Skip'), async () => { await api('POST', 'people/' + item.person_id + '/skip'); await again(); }, true),
+      btn(t('Not a person'), async () => { await api('POST', 'people/' + item.person_id + '/not-a-person'); await again(); }, true)),
     // Alone at the bottom, away from Skip: an underlined text, and a tap does it at once.
-    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await showTraining(); }) }, t('Ignore person forever')))));
+    h('div.end', null, h('button.ignore', { onclick: act(async () => { await api('POST', 'people/' + item.person_id + '/ignore'); await again(); }) }, t('Ignore person forever')))));
   people = (await api('GET', 'people?filter=names')).items;
   match();
 }
@@ -2997,11 +3053,19 @@ async function droppedFiles(data) {
   return found;
 }
 const SHOT_PREFIX = 'Screenshot - ';
+// What can stand in the name of a file; it does not begin with a space or a dot.
+const cleanPrefix = (text) => text.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, '').replace(/^[\s.]+/, '').slice(0, 64);
+// The text that goes before the names of screenshots: the user's own, and none when the field is empty.
+const shotPrefix = (settings) => cleanPrefix(settings.screenshotText ?? SHOT_PREFIX);
 // Gives the screenshots that are on the server already the prefix; the server keeps the ending of the file.
 async function renameScreenshots() {
+  const prefix = shotPrefix(store.get('upload', {}));
+  if (!prefix) return;
   await loadPhotos();
-  const items = lib.photos.filter((p) => p.screenshot && !p.name.startsWith(SHOT_PREFIX))
-    .map((p) => ({ photo_id: p.id, name: SHOT_PREFIX + p.name.replace(/\.[^.]*$/, '') }));
+  // A text that was used before is taken away, so that there are never two.
+  const used = [SHOT_PREFIX, ...(store.get('upload', {}).usedTexts || [])].sort((a, b) => b.length - a.length);
+  const items = lib.photos.filter((p) => p.screenshot && !p.name.startsWith(prefix))
+    .map((p) => ({ photo_id: p.id, name: prefix + p.name.replace(/\.[^.]*$/, '').slice(used.find((x) => p.name.startsWith(x))?.length || 0) }));
   let renamed = 0;
   for (let i = 0; i < items.length; i += 100) renamed += (await api('POST', 'photos/rename', { items: items.slice(i, i + 100) })).renamed || 0;
   say(t('Screenshots renamed: {0}', renamed));
@@ -3026,6 +3090,7 @@ async function upload(files, album) {
   const settings = store.get('upload', {});
   const folders = lib.folders.filter((f) => f.rights.upload);
   const folder = album ? album.folder_id : uploadFolder(settings, folders);
+  const prefix = settings.screenshotPrefix ? shotPrefix(settings) : '';
   if (!folder) throw new Error(t('You may not upload to any folder yet.'));
   let ok = 0, failed = 0;
   for (const [i, one] of files.entries()) {
@@ -3038,7 +3103,7 @@ async function upload(files, album) {
     const base = album ? album.path : settings.screenshots && shot && !one.into ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
     const into = [base, one.into].filter(Boolean).join('/');
     let name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
-    if (shot && settings.screenshotPrefix && !name.startsWith(SHOT_PREFIX)) name = SHOT_PREFIX + name;
+    if (shot && prefix && !name.startsWith(prefix)) name = prefix + name;
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
     if (into) query.set('album', into);
     try { await request('PUT', 'folders/' + folder + '/files?' + query, file, true); ok++; } catch (e) { if (e instanceof LoggedOut) return; failed++; }
@@ -3174,31 +3239,25 @@ function teamFilterBox() {
   underFilter();
 }
 // New photos are shared by themselves: one folder for each group, off to begin with.
-function sharingCard(bare) {
-  const card = h(bare ? 'div.card.foldbody.teamauto' : 'div.card.teamauto', null, bare ? null : h('h3', null, t('Sharing')));
-  loadTeam().then(() => {
+function sharingControls() {
+  const group = h('div.group');
+  act(async () => {
+    await loadTeam();
     const albums = team.albums.filter((a) => a.can_upload !== false);
-    if (!albums.length) { card.hidden = true; return; }
     const on = check(t('Share new photos to shared albums automatically'), team.auto.enabled);
-    const picks = albums.map((a) => {
-      const chosen = team.auto.destinations[a.group];
-      const select = h('select.field', null, [['', t('Off')], ['.', a.name], ...a.folders.map((f) => [f.path, folderTitlePath(f.path)])]
-        .map(([value, label]) => h('option', { value, selected: value === (chosen || '') }, label)));
-      return { group: a.group, select, el: h('label', null, h('span', null, a.name), select) };
-    });
-    const list = h('div.picks', null, picks.map((p) => p.el), h('span', null, t('You can always take a shared photo back.')));
+    const picks = albums.map((a) => ({ group: a.group, select: choices([['', t('Off')], ['.', a.name], ...a.folders.map((f) => [f.path, folderTitlePath(f.path)])], team.auto.destinations[a.group] || ''), name: a.name }));
+    const list = h('div.group', { hidden: !team.auto.enabled }, picks.map((p) => titled(t('Where in "{0}" should the photos go?', p.name), p.select)));
     const save = act(async () => {
       list.hidden = !on.box.checked;
       const destinations = {};
       for (const p of picks) if (p.select.value) destinations[p.group] = p.select.value;
       team.auto = await api('PUT', 'team/auto', { enabled: on.box.checked, destinations });
     });
-    list.hidden = !team.auto.enabled;
     on.box.onchange = save;
     picks.forEach((p) => { p.select.onchange = save; });
-    card.append(on, list);
-  });
-  return card;
+    group.append(on, list, words(t('You can always take a shared photo back.')));
+  })();
+  return group;
 }
 
 // ---- sharing ----
@@ -3320,12 +3379,11 @@ const pushSubscription = async () => {
 };
 // Gives the server the address of this browser, when the user has chosen folders. Asking for the permission is only
 // possible while the user clicks.
-async function tellThisBrowser(ask) {
+async function tellThisBrowser() {
   if (!canPush()) return;
-  if (ask && Notification.permission === 'default') await Notification.requestPermission();
   if (Notification.permission !== 'granted') return;
   const info = await api('GET', 'notifications');
-  if (!info.web_key || !(info.folders.length || info.unshared || store.get('viewpush', false))) return;
+  if (!info.web_key || !Object.values(info.push || {}).some(Boolean)) return;
   const worker = await navigator.serviceWorker.register(base + 'web/sw.js');
   // The page lies outside the scope of the worker, so it waits for the worker itself and not for "ready".
   const starting = worker.installing || worker.waiting;
@@ -3339,10 +3397,8 @@ async function forgetBrowser() {
   if (sub) await api('DELETE', 'notifications/device', { token: sub.endpoint });
 }
 // The folders to be told about: any number, and a ticked folder takes what is below it with it.
-function notifyTree(changed) {
+function notifyTree() {
   const rows = h('div');
-  const note = h('span');
-  note.hidden = true;
   const open = new Set(), chosen = new Set();
   let albums = [];
   const key = (id, path) => id + '/' + path;
@@ -3352,19 +3408,9 @@ function notifyTree(changed) {
   };
   const inside = (id, path) => albums.filter((a) => a.folder_id === id && a.path.split('/').slice(0, -1).join('/') === path)
     .sort((a, b) => a.name.localeCompare(b.name));
-  const explain = () => {
-    let text = '';
-    if (chosen.size && !canPush()) text = t('Add PhotoPack to the home screen to get notifications.');
-    else if (chosen.size && Notification.permission === 'denied') text = t('Allow notifications for PhotoPack in your browser.');
-    note.textContent = text; note.hidden = !text;
-  };
   const save = async () => {
     const folders = [...chosen].map((k) => ({ folder_id: k.slice(0, k.indexOf('/')), path: k.slice(k.indexOf('/') + 1) }));
-    if (chosen.size && canPush() && Notification.permission === 'default') await Notification.requestPermission();
     await api('PUT', 'notifications', { folders });
-    await tellThisBrowser(false);
-    explain();
-    if (changed) changed(folders.length);
   };
   const line = (id, path, name, depth) => {
     const k = key(id, path), under = inside(id, path), isOpen = open.has(k), above = covered(id, path);
@@ -3390,96 +3436,70 @@ function notifyTree(changed) {
       const parts = f.path ? f.path.split('/') : [];
       parts.forEach((_, i) => open.add(key(f.folder_id, parts.slice(0, i).join('/'))));
     }
-    draw(); explain();
-  }).catch((e) => say(e.message));
-  return h('div', null, rows, note);
-}
-
-// The messages that the user wants, as in the app, under Settings and in the setup. Every change is kept at once.
-const NOTIFY_DAYS = [0, 1, 2, 3, 5, 7, 14, 30];
-const often = (days) => (days === 0 ? t('At once') : days === 1 ? t('Every day') : days === 30 ? t('Every month') : t('Every {0} days', days));
-function pushControls() {
-  const rows = h('div.stack');
-  const set = async (change) => { await api('PUT', 'notifications/settings', { ...change, lang: LANG }); };
-  const choice = (values, value, say, key) => {
-    const select = h('select.field', null, values.map((v) => h('option', { value: v, selected: v === value }, say(v))));
-    select.onchange = act(() => set({ [key]: Number(select.value) }));
-    return select;
-  };
-  const allow = async () => {
-    if (canPush() && Notification.permission === 'default') await Notification.requestPermission();
-    await tellThisBrowser(false);
-  };
-  api('GET', 'notifications').then((info) => {
-    const shared = check(t('New photos in a shared album'), info.folders.length > 0 || store.get('pushShared', false));
-    const below = h('div.stack', { hidden: !shared.box.checked }, choice(NOTIFY_DAYS, info.folder_days, often, 'folder_days'), notifyTree());
-    shared.box.onchange = act(async () => {
-      store.set('pushShared', shared.box.checked);
-      below.hidden = !shared.box.checked;
-      if (!shared.box.checked) {
-        await api('PUT', 'notifications', { folders: [] });
-        below.replaceChild(notifyTree(), below.lastChild);
-      }
-    });
-    const unshared = check(t('New photos that are not shared'), info.unshared);
-    const limits = h('div.stack', { hidden: !info.unshared },
-      choice([10, 25, 50, 75, 100, 500], info.unshared_over, (n) => t('More than {0} photos', n), 'unshared_over'),
-      choice(NOTIFY_DAYS, info.unshared_days, often, 'unshared_days'));
-    unshared.box.onchange = act(async () => {
-      limits.hidden = !unshared.box.checked;
-      await set({ unshared: unshared.box.checked });
-      if (unshared.box.checked) await allow();
-    });
-    const parts = [shared, below, unshared, limits];
-    // Only when the administrator has set up a mail server that works.
-    if (info.mail) {
-      const byMail = check(t('Also send by e-mail'), info.email_on);
-      const address = field(t('E-mail'), info.email, 'email');
-      address.hidden = !info.email_on;
-      address.onchange = act(() => set({ email: address.value }));
-      byMail.box.onchange = act(async () => {
-        address.hidden = !byMail.box.checked;
-        await set({ email_on: byMail.box.checked, email: address.value });
-      });
-      parts.push(byMail, address);
-    }
-    rows.replaceChildren(...parts);
+    draw();
   }).catch((e) => say(e.message));
   return rows;
 }
-// The mail server, for the administrator. The password is sent to the server and never comes back; an empty field keeps it.
-function mailSettings() {
-  const main = h('div.stack');
+
+// The messages that the user wants, as push and as e-mail, each with its own ticks. Every change is kept at once.
+const NOTIFY_DAYS = [0, 1, 2, 3, 5, 7, 14, 30];
+const often = (days) => (days === 0 ? t('At once') : days === 1 ? t('Every day') : days === 30 ? t('Every month') : t('Every {0} days', days));
+const MESSAGES = [['shared', 'New content is shared with me'], ['folders', 'New photos in a shared album'], ['unshared', 'New photos that are not shared'],
+  ['storage', 'My storage is almost full'], ['bin', 'The recycle bin is almost full']];
+function messageControls() {
+  const parts = h('div.parts');
   act(async () => {
-  const kept = await api('GET', 'admin/mail');
-  const problem = h('span');
-  const text = (label, value, type) => field(label, value, type);
-  const inputs = {
-    host: text(t('Server'), kept.host),
-    port: text(t('Port'), kept.port, 'number'),
-    security: h('select.field', null, [['starttls', 'STARTTLS'], ['tls', 'SSL/TLS'], ['none', t('None')]].map(([v, label]) => h('option', { value: v, selected: v === kept.security }, label))),
-    user: text(t('User name'), kept.user),
-    password: text(kept.has_password ? '••••••••' : t('Password'), '', 'password'),
-    sender: text(t('Sender'), kept.sender, 'email'),
-  };
-  inputs.password.autocomplete = 'new-password';
-  let saving = Promise.resolve();
-  for (const [key, input] of Object.entries(inputs)) {
-    input.onchange = act(async () => {
-      const value = key === 'port' ? Number(input.value) : input.value;
-      saving = saving.catch(() => {}).then(() => api('PUT', 'admin/mail', { [key]: value }));
-      await saving;
-    });
-  }
-  const test = btn(t('Send test mail'), async () => {
-    await saving;
-    problem.textContent = '';
-    const answer = await api('POST', 'admin/mail/test', {});
-    problem.textContent = answer.ok ? t('Test mail sent to {0}', answer.to) : t('The test mail could not be sent: {0}', answer.error);
-  });
-  main.replaceChildren(...Object.values(inputs), test, problem);
+    const info = await api('GET', 'notifications');
+    const set = (change) => api('PUT', 'notifications/settings', { ...change, lang: LANG });
+    const number = (key, values, label) => {
+      const select = choices(values.map((v) => [v, label(v)]), info[key]);
+      select.onchange = act(() => set({ [key]: Number(select.value) }));
+      return select;
+    };
+    // Which folders and how often is the same for both ways: it stands once, under the push row, or under the mail row
+    // when only that is on.
+    const below = {
+      folders: h('div.group.below', null, number('folder_days', NOTIFY_DAYS, often), notifyTree()),
+      unshared: h('div.group.below', null, number('unshared_over', [10, 25, 50, 75, 100, 500], (n) => t('More than {0} photos', n)), number('unshared_days', NOTIFY_DAYS, often)),
+    };
+    const note = words('');
+    const explain = () => {
+      const wanted = Object.values(info.push).some(Boolean);
+      note.textContent = !wanted ? '' : !canPush() ? t('Add PhotoPack to the home screen to get notifications.') : Notification.permission === 'denied' ? t('Allow notifications for PhotoPack in your browser.') : '';
+      note.hidden = !note.textContent;
+    };
+    const ticks = { push: {}, mail_on: {} };
+    const place = () => {
+      for (const [key, el] of Object.entries(below)) {
+        const row = info.push[key] ? ticks.push[key] : info.mail_on[key] ? ticks.mail_on[key] : null;
+        el.hidden = !row;
+        if (row) row.after(el);
+      }
+    };
+    const list = (way, kinds) => h('div.ticks', null, kinds.map(([key, label]) => {
+      const line = ticks[way][key] = check(t(label), info[way][key]);
+      line.box.onchange = act(async () => {
+        info[way][key] = line.box.checked;
+        place();
+        // The browser asks for the permission only while the user clicks.
+        if (way === 'push' && line.box.checked && canPush() && Notification.permission === 'default') await Notification.requestPermission();
+        explain();
+        await set({ [way]: { [key]: line.box.checked } });
+        if (way === 'push' && line.box.checked) await tellThisBrowser();
+      });
+      return line;
+    }));
+    parts.append(part('Push messages', list('push', MESSAGES), note));
+    // Only when the administrator has set up a mail server that works.
+    if (info.mail) {
+      const address = field(t('E-mail'), info.email, 'email');
+      address.onchange = act(() => set({ email: address.value.trim() }));
+      parts.append(part('E-mail', h('div.choice.first', null, h('span.cmd', null, t('E-mail')), address), list('mail_on', [...MESSAGES, ['login', 'New log-in to my account']])));
+    }
+    place();
+    explain();
   })();
-  return main;
+  return parts;
 }
 
 // ---- settings and recycle bin ----
@@ -3539,58 +3559,58 @@ function folderTree(saved, changed) {
 }
 // Keeps some of the choices of the upload, and leaves the others as they are: they stand in two places in Settings.
 const keepUpload = (some) => store.set('upload', { ...store.get('upload', {}), ...some });
-const sampleName = (label, name) => h('div', null, h('b', null, t(label)), h('br'), name);
-const showNames = (group, body, on) => { group.classList.toggle('on', !!on); body.hidden = !on; };
-// What a choice about names does stands with it in one brown frame.
+// How a name is before and after the change.
+const beforeAfter = (after) => words(t('Before:') + ' IMG_0042.jpg', h('br'), t('After:') + ' ', after);
 function dateNameControls() {
   const saved = store.get('upload', {});
   const dated = check(t('Rewrite your images...'), saved.dateInName);
   const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg');
-  const form = h('select.field', null, NAME_FORMATS.map((f) => h('option', { value: f, selected: f === (saved.nameFormat || 'DateFirst') }, example(f))));
-  const after = h('span', null, example(saved.nameFormat || 'DateFirst'));
-  const names = h('div.namein', null, form, sampleName('Before:', h('span', null, 'IMG_0042.jpg')), sampleName('After:', after));
-  const group = h('div.namegroup', null, dated, names);
-  showNames(group, names, saved.dateInName);
-  dated.box.onchange = form.onchange = () => { keepUpload({ dateInName: dated.box.checked, nameFormat: form.value }); showNames(group, names, dated.box.checked); after.textContent = example(form.value); };
-  return group;
+  const form = choices(NAME_FORMATS.map((f) => [f, example(f)]), saved.nameFormat || 'DateFirst');
+  const after = h('span', null, example(form.value));
+  const names = h('div.group', { hidden: !saved.dateInName }, form, beforeAfter(after));
+  dated.box.onchange = form.onchange = () => { keepUpload({ dateInName: dated.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
+  return [dated, names];
 }
 function screenshotNameControls() {
   const saved = store.get('upload', {});
-  const prefixed = check(t('Put "Screenshot - " first in the name of screenshots'), saved.screenshotPrefix);
+  const prefixed = check(t('Put a text before the name of screenshots'), saved.screenshotPrefix);
   const renamed = check(t('Rename screenshots already uploaded'), saved.renameScreenshots);
-  const names = h('div.namein', null, sampleName('Before:', h('span', null, 'IMG_0042.jpg')), sampleName('After:', h('span', null, SHOT_PREFIX + 'IMG_0042.jpg')), renamed);
-  const group = h('div.namegroup', null, prefixed, names);
-  showNames(group, names, saved.screenshotPrefix);
-  prefixed.box.onchange = () => { showNames(group, names, prefixed.box.checked); keepUpload({ screenshotPrefix: prefixed.box.checked }); };
+  const text = field(t('Text before the name'), shotPrefix(saved));
+  text.maxLength = 64;
+  const after = h('span', null, text.value + 'IMG_0042.jpg');
+  const names = h('div.group', { hidden: !saved.screenshotPrefix }, titled(t('Text before the name'), text), beforeAfter(after), renamed);
+  prefixed.box.onchange = () => { names.hidden = !prefixed.box.checked; keepUpload({ screenshotPrefix: prefixed.box.checked }); };
+  text.oninput = () => { after.textContent = cleanPrefix(text.value) + 'IMG_0042.jpg'; };
+  text.onchange = act(async () => {
+    text.value = cleanPrefix(text.value);
+    const before = store.get('upload', {}), old = shotPrefix(before);
+    if (old === text.value) return;
+    keepUpload({ screenshotText: text.value, usedTexts: [...new Set([...(before.usedTexts || []), old])].filter(Boolean).slice(-20) });
+    if (renamed.box.checked) await renameScreenshots();
+  });
   renamed.box.onchange = act(async () => { keepUpload({ renameScreenshots: renamed.box.checked }); if (renamed.box.checked) await renameScreenshots(); });
-  return group;
+  return [prefixed, names];
 }
-function screenshotFolderControls() {
+function screenshotControls() {
   const saved = store.get('upload', {});
   const shots = check(t('Place screenshots in their own folder'), saved.screenshots);
   const name = field(t('Name of the folder'), saved.screenshotFolder || 'Screenshots');
-  shots.box.onchange = name.onchange = () => keepUpload({ screenshots: shots.box.checked, screenshotFolder: name.value.trim() });
-  return [shots, name];
-}
-// Everything about screenshots, on the page Storage.
-function screenshotControls() {
-  const [shots, name] = screenshotFolderControls();
-  const moved = check(t('Move screenshots already uploaded to this folder'), store.get('upload', {}).moveScreenshots);
-  const below = h('div.stack', { hidden: !shots.box.checked }, h('span.cmd', null, t('Name of the folder')), name, moved);
-  shots.box.addEventListener('change', () => { below.hidden = !shots.box.checked; });
+  const moved = check(t('Move screenshots already uploaded to this folder'), saved.moveScreenshots);
+  const folder = h('div.group', { hidden: !saved.screenshots }, titled(t('Name of the folder'), name), moved);
+  shots.box.onchange = name.onchange = () => { folder.hidden = !shots.box.checked; keepUpload({ screenshots: shots.box.checked, screenshotFolder: name.value.trim() }); };
   moved.box.onchange = act(async () => { keepUpload({ moveScreenshots: moved.box.checked }); if (moved.box.checked) await moveScreenshots(); });
-  return [shots, below, screenshotNameControls()];
+  return [shots, folder, screenshotNameControls()];
 }
-// The questions of the upload: in the guide of the first login those about screenshots stand among them.
-function uploadControls(guide) {
+// The page Upload, the same under Settings and in the setup.
+function uploadParts() {
   const saved = store.get('upload', {});
-  const tree = folderTree(saved, () => keepUpload({ folder: saved.folder, path: saved.path }));
-  return [h('span.cmd', null, t('Where to store your photos')), tree, guide ? screenshotFolderControls() : null, guide ? dateNameControls() : null, guide ? screenshotNameControls() : null].flat().filter(Boolean);
+  return [part('', titled(t('Where to store your photos'), folderTree(saved, () => keepUpload({ folder: saved.folder, path: saved.path })))),
+    part('Screenshots', screenshotControls()), part('File names', dateNameControls())];
 }
 // Two figures are as much as a guess can say.
 const roughly = (n) => { const unit = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(n, 1))) - 1); return Math.round(n / unit) * unit; };
 function cacheControls() {
-  const room = h('select.field.short', null, [250, 500, 1024, 2048, 5120, 10240, 20480, 51200].map((n) => h('option', { value: n, selected: n === store.get('jpgroom', 10240) }, n < 1024 ? n + ' MB' : n / 1024 + ' GB')));
+  const room = choices([250, 500, 1024, 2048, 5120, 10240, 20480, 51200].map((n) => [n, n < 1024 ? n + ' MB' : n / 1024 + ' GB']), store.get('jpgroom', 10240), true);
   // How many photos that is, by the size of those kept now. Nothing is said while there are none.
   const about = h('span');
   const guess = async () => {
@@ -3600,9 +3620,14 @@ function cacheControls() {
   };
   room.onchange = () => { store.set('jpgroom', Number(room.value)); guess(); };
   if (convertsHeic) guess();
-  const cache = h('select.field.short', null, [200, 600, 2000].map((n) => h('option', { value: n, selected: n === store.get('cache', 600) }, t('{0} photos', n))));
+  const cache = choices([200, 600, 2000].map((n) => [n, t('{0} photos', n)]), store.get('cache', 600), true);
   cache.onchange = () => store.set('cache', Number(cache.value));
-  return [convertsHeic ? h('span', null, t('Convert to jpg: the picture is stored only on your computer.')) : null, convertsHeic ? h('div.cacheroom', null, room, about) : null, cache];
+  return [convertsHeic ? titled(t('Maximum size'), h('div.cacheroom', null, room, about)) : null, titled(t('Photos kept ready'), cache)];
+}
+// What the cache takes up now: the photos made into jpg, and the pictures kept ready.
+async function cacheUsed() {
+  const kept = await jpgDo('readonly', (s) => s.getAll()).catch(() => []);
+  return kept.reduce((sum, x) => sum + x.blob.size, 0) + [...pictures.values()].reduce((sum, p) => sum + (p.bytes || 0), 0);
 }
 function peopleControls() {
   const least = dropdown([1, 2, 3, 4, 5, 10, 20].map((n) => ({ value: n, make: () => [h('span', null, String(n))] })), '', (n) => api('PUT', 'people/preferences', { min_photos: n }).then((p) => identify(p.min_photos)));
@@ -3611,7 +3636,7 @@ function peopleControls() {
   const front = check(t('Only suggest faces seen from the front'), false);
   front.box.onchange = act(async () => { await api('PUT', 'people/preferences', { front_only: front.box.checked }); });
   api('GET', 'people/preferences').then((p) => { least.set(p.min_photos); identify(p.min_photos); front.box.checked = p.front_only; }).catch(() => {});
-  return [leastText, least, front];
+  return [titled(leastText, least), front];
 }
 function languageControl() {
   // The page is loaded anew in the chosen language, and comes back here.
@@ -3642,37 +3667,53 @@ function foldRow(title, content, { filled, open, toggled } = {}) {
   if (open) button.onclick();
   return h('div.fold-group', null, button, body);
 }
+// ---- the pages of Settings, all of one shape ----
+// A page has parts, each under its title between two lines. A choice has its question right above its field.
+const words = (...kids) => h('span.words', null, kids);
+const titled = (question, ...fields) => h('div.choice', null, h('span.cmd', null, question), fields);
+const part = (title, ...content) => h('div.part', null, title ? sectionHead(t(title)) : null, content.flat(Infinity));
+const choices = (list, value, short) => h('select.field' + (short ? '.short' : ''), null, list.map(([v, label]) => h('option', { value: v, selected: v === value }, label)));
+const usedNow = (amount) => h('span', null, t('Used now:') + ' ', amount);
+const settingsPage = (title, ...parts) => { closeLayer(); box(t(title), showSettings, [], h('main.setpage', null, parts.flat())); };
 // A row of Settings that opens a page of its own: the arrow of the dropdowns, turned to the right.
 const pageRow = (title, open) => h('button.btn.o.foldrow.page', { onclick: act(open) }, h('span', null, title), foldArrow(false, 1));
-// What is shown: a tick for every folder the user may read, and whether to be told of new shared things. The same under
-// Settings and in the setup, under the words of each. Every tick is kept at once.
-function viewChoice(intro, renames) {
-  const rows = h('div.viewrows'), tell = h('div');
+// What is shown: a tick for every folder the user may read. The same under Settings and in the setup, under the words of
+// each. Every tick is kept at once.
+function viewChoice(intro) {
+  const rows = h('div');
   let view = null;
-  const keep = async (reload) => {
-    await api('PUT', 'view', { hidden: view.folders.filter((f) => !f.shown).map((f) => f.id), notify: view.notify });
-    if (reload) loadPhotos();
+  const draw = () => rows.replaceChildren(...view.folders.map((f) => row('folder', f.name, async () => {
+    f.shown = !f.shown; draw();
+    await api('PUT', 'view', { hidden: view.folders.filter((x) => !x.shown).map((x) => x.id) });
+    loadPhotos();
+  }, f.shown)));
+  act(async () => { view = await api('GET', 'view'); draw(); })();
+  return [words(intro), rows];
+}
+// How the gallery opens: its view, and how many photos stand on a row, with a sample of it. A zoom in the gallery does not
+// change this.
+function galleryControls() {
+  const views = h('div.tagcats.viewcats'), sample = h('div.rowsample');
+  const number = choices(PER_ROW.map((n) => [n, String(n)]), perRow(), true);
+  const drawViews = () => views.replaceChildren(...VIEWS.map((v) => {
+    const on = store.get('view', 'actual') === v, name = t(VIEW_NAMES[v]);
+    return h('div.cat', null, h('button.c' + (on ? '.on' : ''), { title: name, ariaLabel: name, ariaPressed: String(on), onclick: () => { store.set('view', v); state.view = v; drawViews(); } }, viewIcon(v)), h('small', null, name));
+  }));
+  const drawSample = () => {
+    const n = Number(number.value);
+    sample.style.gridTemplateColumns = 'repeat(' + n + ',1fr)';
+    sample.replaceChildren(...Array.from({ length: 2 * n }, () => h('i')));
   };
-  const draw = () => {
-    rows.replaceChildren(...view.folders.map((f) => {
-      const line = row('folder', f.name, async () => { f.shown = !f.shown; draw(); await keep(true); }, f.shown);
-      return renames ? h('div.viewrow', null, line, btn(t('Rename'), () => renameFolder(f, load), true)) : line;
-    }));
-    const box = check(t('Tell me when new content is shared with me'), view.notify);
-    box.box.onchange = act(async () => {
-      view.notify = box.box.checked;
-      await keep(false);
-      if (view.notify) { store.set('viewpush', true); await tellThisBrowser(true); }
-    });
-    tell.replaceChildren(box);
-  };
-  const load = async () => { view = await api('GET', 'view'); draw(); };
-  act(load)();
-  return h('div.stack.viewchoice', null, h('span', null, intro), rows, tell);
+  number.onchange = () => { store.set('perRow', Number(number.value)); state.cell = 0; drawSample(); };
+  drawViews(); drawSample();
+  return [h('span.cmd', null, t('Default view')), views, titled(t('Photos per row'), number), sample];
 }
 function showView() {
-  closeLayer();
-  box(t('View'), showSettings, [], h('main', null, viewChoice(t('Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.')), stripChoice(), placeChoice()));
+  settingsPage('View',
+    part('Folders', viewChoice(t('Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.'))),
+    part('Gallery', galleryControls()),
+    part('Photo strip', stripChoice()),
+    placeChoice());
   drawSamples();
 }
 // What stands above an opened photo about its place, the three ways to draw the map, and where the photos near an opened one
@@ -3703,7 +3744,7 @@ function placeChoice() {
   // A map is drawn when it is on the page and has its size.
   drawSamples = () => { for (const map of [...styles.map((s) => s[2]), ...near]) if (map.isConnected) map.draw(); };
   draw();
-  return [h('span.cmd', null, t('Place above the photo')), ticks, h('span.cmd', null, t('Map')), maps, h('span.cmd', null, t('Photos by the map')), nears];
+  return [part('Place above the photo', ticks), part('Map', maps), part('Photos by the map', nears)];
 }
 // The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring.
 function stripChoice() {
@@ -3721,22 +3762,13 @@ function stripChoice() {
     s.ariaPressed = String(on);
   });
   draw();
-  return [h('span.cmd', null, t('Photo strip')), samples];
+  return samples;
 }
 // ---- the room that the administrator has given the user ----
 const roomSize = (bytes) => {
   const gb = bytes / 2 ** 30;
   return gb >= 1 || !bytes ? (Math.round(gb * 10) / 10).toLocaleString(LOCALE) + ' GB' : Math.max(1, Math.round(bytes / 2 ** 20)) + ' MB';
 };
-function storageControls(room) {
-  const text = h('span', null, t('Your admin has allowed {0} of which {1} is used', roomSize(room.limit), roomSize(room.used)));
-  const warn = check(t('Warn me when my storage is almost full'), room.warn);
-  const at = h('select.field.short', null, [50, 70, 80, 90, 95].map((n) => h('option', { value: n, selected: n === room.warn_at }, n + ' %')));
-  const below = h('div.namein', { hidden: !room.warn }, h('span.cmd', null, t('Warn me at')), at);
-  warn.box.onchange = act(async () => { below.hidden = !warn.box.checked; Object.assign(room, await api('PUT', 'storage', { warn: warn.box.checked })); });
-  at.onchange = act(async () => { Object.assign(room, await api('PUT', 'storage', { warn_at: Number(at.value) })); });
-  return h('div.storage', null, text, warn, below);
-}
 // Told once when the chosen part is used, and once when a photo has no room.
 async function tellStorage() {
   const room = await api('GET', 'storage').catch(() => null);
@@ -3745,43 +3777,82 @@ async function tellStorage() {
   dialog('', h('h2', null, t('Warning')), h('span', null, t(sentence, roomSize(room.used), roomSize(room.limit))));
   await api('PUT', 'storage', { told: room.notice }).catch(() => {});
 }
-// A blue button with its icon before its words, half as wide as where it stands.
-const iconWordBtn = (icon, label, run) => h('button.btn.half', { onclick: act(run) }, svg(icon), h('span', null, label));
-// The page of everything that takes up room, opened from its row: nothing to unfold, each part under its heading between
-// two lines (the owner, 2026-12-30).
+// A blue button with its icon before its words.
+const iconWordBtn = (icon, label, run) => h('button.btn.wordbtn', { onclick: act(run) }, svg(icon), h('span', null, label));
+// Everything that takes up room.
 function showStorage() {
-  closeLayer();
-  // Only when the administrator has set a limit.
-  const room = h('div.part', { hidden: true });
-  api('GET', 'storage').then((now) => { if (now.limit) { room.append(sectionHead(t('Storage limit')), storageControls(now)); room.hidden = false; } }).catch(() => {});
-  const part = (title, ...content) => h('div.part', null, sectionHead(t(title)), content.flat(Infinity));
-  box(t('Storage'), showSettings, [], h('main.storagepage', null,
-    room,
-    part('Upload', uploadControls()),
-    part('Screenshots', screenshotControls()),
-    part('Cache', cacheControls(), iconWordBtn('delete', t('Clear cache'), async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); })),
-    part('Recycle bin', recycleRulesCard(true), iconWordBtn('delete', t('Empty recycle bin'), () => askPurge(null, () => closeLayer())))));
+  const room = words(), cached = h('b'), binned = h('b');
+  const readRoom = async () => {
+    const now = await api('GET', 'storage');
+    room.replaceChildren(now.limit ? t('You have {0} of storage.', roomSize(now.limit)) : t('You have unlimited storage.'), h('br'), usedNow(h('b', null, roomSize(now.used))));
+  };
+  const readCache = async () => { cached.textContent = roomSize(await cacheUsed()); };
+  const readBin = async () => { binned.textContent = roomSize((await api('GET', 'recycle/size')).bytes); };
+  const readAgain = () => Promise.all([readRoom(), readBin()]);
+  settingsPage('Storage',
+    part('Storage limit', room),
+    part('Cache', cacheControls(), words(usedNow(cached)), iconWordBtn('delete', t('Clear cache'), async () => {
+      pictures.clear();
+      await jpgDo('readwrite', (s) => s.clear()).catch(() => {});
+      await readCache();
+    })),
+    part('Recycle bin', recycleControls(words(usedNow(binned)), readAgain),
+      iconWordBtn('delete', t('Empty recycle bin'), () => askPurge(null, async () => { closeLayer(); await readAgain(); }))));
+  act(readAgain)(); act(readCache)();
+}
+// When something happened, by the clock of this computer.
+function atTime(iso) {
+  const at = new Date(iso), clock = at.toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' });
+  const ago = (days) => { const d = new Date(); d.setDate(d.getDate() - days); return d.toDateString() === at.toDateString(); };
+  if (ago(0)) return t('Today at {0}', clock);
+  if (ago(1)) return t('Yesterday at {0}', clock);
+  const year = at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
+  return t('{0} at {1}', at.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...year }), clock);
+}
+const placeOf = (x) => (x.home ? t('home network') : x.place);
+// Face ID, the devices that may show the photos, and the latest log-ins.
+function showSecurity() {
+  const devices = part('Devices'), logins = part('Latest log-ins');
+  devices.hidden = logins.hidden = true;
+  const change = (path, body) => act(async () => {
+    try { draw(await api('PUT', 'security' + path, body)); } catch (e) {
+      // Nothing was changed: the ticks go back to what the server has.
+      draw(await api('GET', 'security'));
+      throw e.status === 409 ? new Error(t('At least one device must be trusted.')) : e;
+    }
+  })();
+  const draw = (now) => {
+    const only = check(t('Only show photos on trusted devices'), now.trusted_only);
+    only.box.onchange = () => change('', { trusted_only: only.box.checked });
+    devices.replaceChildren(devices.firstChild, only, words(t('Other devices show no photos until you have approved them here.')), ...now.devices.map((d) => {
+      const trusted = check(t('Trusted'), d.trusted);
+      trusted.box.onchange = () => change('/devices/' + encodeURIComponent(d.id), { trusted: trusted.box.checked });
+      return h('div.device', null, h('span', null, d.current ? t('{0}, this device', d.name) : d.name, h('br'), [atTime(d.at), placeOf(d)].filter(Boolean).join(', ')), trusted);
+    }));
+    logins.replaceChildren(logins.firstChild, ...now.logins.map((l) => words(atTime(l.at), h('br'), [l.device, placeOf(l)].filter(Boolean).join(', '))));
+    // The list of places is free when it is named where it is used.
+    if ([...now.devices, ...now.logins].some((x) => x.place)) logins.append(h('small.words', null, h('a', { href: 'https://db-ip.com', target: '_blank', rel: 'noopener' }, 'IP Geolocation by DB-IP')));
+    devices.hidden = false;
+    logins.hidden = !now.logins.length;
+  };
+  settingsPage('Security', part('Face ID', faceChoice()), devices, logins);
+  act(async () => draw(await api('GET', 'security')))();
 }
 function showSettings() {
   closeLayer();
   state.tab = 'settings';
-  const sharing = foldRow(t('Sharing'), () => sharingCard(true));
-  sharing.hidden = true;
+  // Only for someone who has a shared album.
+  const sharing = pageRow(t('Sharing'), () => settingsPage('Sharing', part('', sharingControls())));
+  sharing.hidden = !team.albums.length;
   loadTeam().then(() => { sharing.hidden = !team.albums.length; });
   box(t('Settings'), leaveOver, [], h('main', null, h('div.folds', null,
+    languageControl(),
     sharing,
+    pageRow(t('Upload'), () => settingsPage('Upload', uploadParts())),
     pageRow(t('View'), showView),
     pageRow(t('Storage'), showStorage),
-    foldRow(t('Files'), () => dateNameControls()),
-    foldRow(t('Push messages'), () => pushControls()),
-    foldRow('Face ID', () => [faceChoice(),
-      btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
-      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)]),
-    foldRow(t('Language'), () => languageControl()),
-    foldRow(t('People'), () => peopleControls()),
-    // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-    me.manage_tags ? pageRow(t('Tags'), showTags) : null,
-    me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
+    pageRow(t('Messages'), () => settingsPage('Messages', messageControls())),
+    pageRow(t('Security'), showSecurity))));
 }
 // Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
 // and filter the tags. A tap marks a tag; the blue button in the bottom bar renames the one marked or merges several. A place
@@ -3831,9 +3902,12 @@ async function placeTag(tag, typed) {
   ready();
   start();
 }
-function showTags(startFilter = '') {
+// Back goes to where the page was opened from: Settings or the menu.
+let leaveTags = showSettings;
+function showTags(startFilter = '', leave = leaveTags) {
+  leaveTags = leave;
   const main = h('main.tagpage');
-  box(t('Tags'), showSettings, [], main);
+  box(t('Tags'), leave, [], main);
   // The search, the sorting and the categories stay while the tags scroll under them (the owner, 2026-12-30).
   const { el: searchBar, input: search } = searchField(t('Search tags'));
   const { tools, sorted } = tagTools(searchBar, () => draw());
@@ -3951,31 +4025,42 @@ function showTags(startFilter = '') {
   bar.hidden = true;
   act(load)();
 }
-// The rules that empty the recycle bin, as in the app: every one is off until chosen, and nothing is sent before Save.
-function recycleRulesCard(bare) {
-  const choices = [
+// The rules that empty the recycle bin, as in the app: every one is off until chosen, and kept at once. One that would
+// delete photos right away asks first.
+function recycleControls(used, changed) {
+  const rules = [
+    ['max_gigabytes', t('Size of the recycle bin'), [0, 1, 5, 10, 50], (n) => n + ' GB'],
     ['older_than_days', t('Delete when older than'), [0, 30, 90, 180, 365], (n) => t('{0} days', n)],
-    ['max_gigabytes', t('Delete the oldest when they take up more than'), [0, 1, 5, 10, 50], (n) => n + ' GB'],
     ['max_photos', t('Delete the oldest when there are more than'), [0, 100, 500, 1000, 5000], (n) => t('{0} photos', n)],
   ];
   let saved = null;
-  const selects = choices.map(([, , values, say]) => h('select.field.short', { disabled: true }, values.map((n) => h('option', { value: n }, n ? say(n) : t('Off')))));
-  const chosen = () => Object.fromEntries(choices.map(([key], i) => [key, Number(selects[i].value)]));
-  const warning = h('span', null, t('Photos that match these rules will be deleted permanently. This cannot be undone.'));
-  const show = (rules) => choices.forEach(([key], i) => { selects[i].value = rules[key]; selects[i].disabled = false; });
-  const changed = () => {
-    const now = chosen();
-    buttons.hidden = choices.every(([key]) => now[key] === saved[key]);
-    warning.hidden = buttons.hidden || Object.values(now).every((n) => !n);
+  // Whether something in the recycle bin breaks a rule already.
+  const deletesNow = async (key, n) => {
+    if (!n) return false;
+    if (key === 'max_gigabytes') return (await api('GET', 'recycle/size')).bytes > n * 2 ** 30;
+    const { items } = await api('GET', 'recycle');
+    return key === 'max_photos' ? items.length > n : items.some((x) => Date.now() - new Date(x.deleted_at) > n * 86400000);
   };
-  const buttons = h('div.pair', null,
-    btn(t('Cancel'), () => { show(saved); changed(); }, true),
-    saveBtn('recycle-rules', async () => { saved = await api('PUT', 'recycle/rules', chosen()); changed(); say(t('Saved')); }));
-  buttons.hidden = warning.hidden = true;
-  selects.forEach((s) => { s.onchange = changed; });
-  api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
-  return h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to your own recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
-    choices.map(([, label], i) => h('div.choice', null, h('span.cmd', null, label), selects[i])), warning, buttons);
+  const fields = rules.map(([key, label, values, say]) => {
+    const select = choices(values.map((n) => [n, n ? say(n) : t('Off')]), 0, true);
+    select.disabled = true;
+    select.onchange = act(async () => {
+      const n = Number(select.value), before = saved[key];
+      const save = async () => {
+        try { saved = await api('PUT', 'recycle/rules', { ...saved, [key]: n }); } finally { select.value = saved[key]; }
+        if (changed) await changed();
+      };
+      // Until it is confirmed the field shows what counts.
+      select.value = before;
+      if (!(await deletesNow(key, n))) { await save(); return; }
+      dialog('', h('h2', null, t('Warning')), h('span', null, t('Photos that match these rules will be deleted permanently. This cannot be undone.')),
+        atEnd(iconBtn('delete', t('Delete'), async () => { closeLayer(); await save(); })));
+    });
+    return { key, select, el: titled(label, select) };
+  });
+  api('GET', 'recycle/rules').then((now) => { saved = now; for (const f of fields) { f.select.value = now[f.key]; f.select.disabled = false; } }).catch(() => {});
+  return [words(t('Photos you delete in PhotoPack go to your own recycle bin. The recycle bin takes room from your total storage.')),
+    fields[0].el, used || null, words(t('When the recycle bin is full, the oldest photos are deleted permanently.')), fields[1].el, fields[2].el];
 }
 
 // ---- the setup of the first login, as in the app ----
@@ -4026,23 +4111,23 @@ async function chooseFolder(next) {
 }
 function showGuide(at) {
   const pages = [
-    ['Set up PhotoPack', () => uploadControls(true)],
-    ['View', () => viewChoice(t('Choose which photos you want to see in the app. You can change the choice later under "Settings".'))],
-    ['Cache and people', () => [...cacheControls(), h('h3', null, t('People')), ...peopleControls(), h('h3', null, t('Push messages')), pushControls()]],
-    ['Recycle bin', () => recycleRulesCard()],
+    ['Set up PhotoPack', () => uploadParts()],
+    ['View', () => part('', viewChoice(t('Choose which photos you want to see in the app. You can change the choice later under "Settings".')))],
+    ['Cache and people', () => [part('', cacheControls()), part('People', peopleControls()), messageControls()]],
+    ['Recycle bin', () => part('', recycleControls())],
     // Only for someone who has a shared album.
-    ...(team.albums.length ? [['Sharing', () => sharingCard()]] : []),
+    ...(team.albums.length ? [['Sharing', () => part('', sharingControls())]] : []),
     // Nothing to choose: what can be done later, under Settings.
-    ['Good to know', () => [
-      me.manage_tags ? h('span', null, t(me.is_admin ? 'As an administrator you can rename, merge and delete tags. You find this under Settings, at the bottom under Tags.' : 'You have permission to rename, merge and delete tags. You find this under Settings, at the bottom under Tags.')) : null,
-      h('span', null, t('Everything you have chosen here can be changed later under Settings.')),
-      h('span', null, t('Under Settings you can also add or remove a Face ID device and clear the cache.'))]],
+    ['Good to know', () => part('',
+      me.manage_tags ? words(t(me.is_admin ? 'As an administrator you can rename, merge and delete tags. You find this in the menu under Tags.' : 'You have permission to rename, merge and delete tags. You find this in the menu under Tags.')) : null,
+      words(t('Everything you have chosen here can be changed later under Settings.')),
+      words(t('Under Settings you can also clear the cache.')))],
   ];
   const [title, make] = pages[at], last = at === pages.length - 1;
   const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };
   closeOver(); closeLayer();
   page.replaceChildren(
-    h('main.guide', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), make()),
+    h('main.guide', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), h('div.setpage', null, make())),
     h('div.bar.guidebar', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1)))));
 }
 

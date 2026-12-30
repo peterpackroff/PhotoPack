@@ -23,7 +23,35 @@ import kotlinx.io.files.SystemFileSystem
 /** A photo of the phone whose name is taken on the server by another file. The user chooses what to do. */
 data class Conflict(val asset: LocalAsset, val name: String, val server: ExistingFile)
 
-enum class ConflictChoice { KeepBoth, KeepNewest, Ignore }
+enum class ConflictChoice { KeepBoth, KeepNewest, KeepBest, Overwrite, Ignore }
+
+/** What is done with a photo of the phone whose name is taken: both stay, it replaces the one on the server, or it is left out. */
+internal enum class Outcome { Both, Replace, Skip }
+
+/**
+ * What [choice] means for these two. [size] is that of the file of the phone, and [there] is what the server has. What cannot
+ * be told (no date on the server) or is as good on both sides keeps both, so that nothing is replaced on a guess.
+ */
+internal fun outcome(choice: ConflictChoice, asset: LocalAsset, size: Long, there: ExistingFile): Outcome {
+    val photo = there.photo
+    return when (choice) {
+        ConflictChoice.KeepBoth -> Outcome.Both
+        ConflictChoice.Overwrite -> Outcome.Replace
+        ConflictChoice.Ignore -> Outcome.Skip
+        ConflictChoice.KeepNewest -> when {
+            photo == null -> Outcome.Both
+            asset.takenAtEpochMillis > photo.takenAtEpochMillis -> Outcome.Replace
+            else -> Outcome.Skip
+        }
+        ConflictChoice.KeepBest -> {
+            // The most pixels, and with as many (or when one of them is not known) the most bytes.
+            val here = asset.width.toLong() * asset.height
+            val pixels = if (photo == null) 0L else photo.width.toLong() * photo.height
+            val better = if (here > 0 && pixels > 0 && here != pixels) here.compareTo(pixels) else size.compareTo(there.size)
+            if (better > 0) Outcome.Replace else if (better < 0) Outcome.Skip else Outcome.Both
+        }
+    }
+}
 
 data class SyncState(
     val running: Boolean = false,
@@ -42,8 +70,27 @@ private const val GIGABYTE = 1024L * 1024 * 1024
 private const val CHECK_AT_A_TIME = 100
 private const val MOVE_AT_A_TIME = 500
 
-/** Ends the form of a name that has the prefix of screenshots. */
+/** Ends the form of a name that has a text before it, as screenshots can have; after it stands ":" and the text, unless it is the first one there was. */
 private const val SHOT = "+shot"
+
+internal fun formOf(date: String, text: String): String = when (text) {
+    "" -> date
+    SyncSettings.SCREENSHOT_PREFIX -> date + SHOT
+    else -> "$date$SHOT:$text"
+}
+
+/** [name] without the text that stands first in it, when it is one of [used] or the one there was from the start: the longest that fits. */
+internal fun withoutText(name: String, used: List<String>): String =
+    (used + SyncSettings.SCREENSHOT_PREFIX).filter { it.isNotEmpty() }.sortedByDescending { it.length }
+        .firstOrNull { name.startsWith(it) && name.length > it.length && name[it.length] != '.' }
+        ?.let { name.drop(it.length) } ?: name
+
+/** The date and the text of a form, as [formOf] made it. */
+internal fun partsOf(form: String): Pair<String, String> {
+    val at = form.indexOf(SHOT)
+    if (at < 0) return form to ""
+    return form.take(at) to form.drop(at + SHOT.length).removePrefix(":").ifEmpty { SyncSettings.SCREENSHOT_PREFIX }
+}
 private const val DELETE_AT_A_TIME = 500
 
 /** One round at a time, in the app and in the background. */
@@ -81,7 +128,7 @@ class SyncEngine(
         // What the own camera has taken goes also when the upload of the phone's photos is off.
         sendCamera(chosen)
         // Nothing moves before the setup is done with: its answers decide how.
-        if (!chosen.setupSeen || !chosen.enabled || chosen.folderId.isEmpty()) return@withLock
+        if (!chosen.setupSeen || !chosen.uploads || chosen.folderId.isEmpty()) return@withLock
         val access = library.access()
         if (access == PhotoAccess.None) return@withLock
         mutableState.update { it.copy(running = true, problem = null, message = null) }
@@ -89,12 +136,13 @@ class SyncEngine(
             val assets = library.assets()
             if (ledger.old == null) ledger.old = assets.mapTo(HashSet()) { it.id }
             findDeleted(assets, access, chosen)
-            if (!chosen.mobileData && !library.onWifi()) return@withLock
-            val held = holdScreenshots && chosen.screenshotsApart
+            val wifi = library.onWifi()
+            if (!chosen.maySend(video = false, wifi) && !chosen.maySend(video = true, wifi)) return@withLock
+            val held = holdScreenshots && (chosen.screenshotsApart || chosen.screenshotPrefix)
             if (!held) moveScreenshots(assets, chosen)
-            renameUploaded(assets, chosen)
+            renameUploaded(assets, chosen, held)
             send(if (held) assets.filterNot { it.isScreenshot } else assets, chosen)
-            if (mayRemove && chosen.remove) removeFromPhone(assets, chosen)
+            if (mayRemove && (chosen.remove || (chosen.useLimits && chosen.hasLimit))) removeFromPhone(assets, chosen)
         } finally {
             ledger.save()
             mutableState.update { it.copy(running = false, uploaded = ledger.uploaded) }
@@ -103,24 +151,24 @@ class SyncEngine(
 
     /**
      * Sends what PhotoPack's own camera has taken to the folder that the phone uploads to. A file is removed from the app only
-     * when the NAS has it byte for byte; until then it is tried again at every round.
+     * when the NAS has it byte for byte; until then it is tried again at every round. It goes on Wi-Fi whatever is chosen, as it
+     * lies nowhere else, and over mobile data when its kind may.
      */
     private suspend fun sendCamera(chosen: SyncSettings) {
         if (!chosen.setupSeen || chosen.folderId.isEmpty()) return
         val folder = library.cameraFolder() ?: return
-        if (!chosen.mobileData && !library.onWifi()) return
         val shots = runCatching { SystemFileSystem.list(Path(folder)) }.getOrNull().orEmpty()
             .filter { it.name.startsWith("photo-") || it.name.startsWith("video-") }
         var sent = false
         for (shot in shots) {
-            if (shot.name.startsWith("video-") && chosen.videosOnlyWifi && !library.onWifi()) continue
+            if (!library.onWifi() && !chosen.maySend(shot.name.startsWith("video-"), onWifi = false)) continue
             val millis = shot.name.substringAfter('-').substringBeforeLast('.').toLongOrNull() ?: continue
             val path = shot.toString()
             val size = SystemFileSystem.metadataOrNull(shot)?.size ?: continue
             if (size <= 0) continue
             val hash = hashOf(path) ?: continue
             val asset = LocalAsset(shot.name, shot.name, millis, size, library.stampOf(millis))
-            val name = nameWith(asset, shot.name, chosen.nameFormat.takeIf { chosen.dateInName }, shot = false)
+            val name = nameWith(asset, shot.name, chosen.nameFormat.takeIf { chosen.dateInName }, text = "", chosen.usedTexts)
             val there = api.checkUploads(chosen.folderId, listOf(NameQuery(name, null, null, chosen.folderPath)))
                 ?.get(chosen.folderPath to name)
             if (there?.sha256 != hash) {
@@ -189,24 +237,27 @@ class SyncEngine(
         }
     }
 
-    /** Gives the photos that are on the server already the name that the user has chosen, when that is wanted. */
-    private suspend fun renameUploaded(assets: List<LocalAsset>, chosen: SyncSettings) {
+    /**
+     * Gives the photos that are on the server already the name that the user has chosen, when that is wanted. With [held] the
+     * text before the names of screenshots may be half typed, and waits.
+     */
+    private suspend fun renameUploaded(assets: List<LocalAsset>, chosen: SyncSettings, held: Boolean) {
         val dates = chosen.dateInName && chosen.renameUploaded
-        val shots = chosen.screenshotPrefix && chosen.renameScreenshots
+        val start = chosen.screenshotStart
+        val shots = start.isNotEmpty() && chosen.renameScreenshots && !held
         if (!dates && !shots) return
         val waiting = assets.mapNotNull { a ->
             val e = ledger[a.id]?.takeIf { it.photoId.isNotEmpty() } ?: return@mapNotNull null
             // What a name has already is never taken away again.
-            val date = if (dates) chosen.nameFormat.name else e.named.removeSuffix(SHOT)
-            val shot = e.named.endsWith(SHOT) || (shots && a.isScreenshot)
-            val form = if (shot) date + SHOT else date
+            val (dated, text) = partsOf(e.named)
+            val form = formOf(if (dates) chosen.nameFormat.name else dated, if (shots && a.isScreenshot) start else text)
             if (form == e.named) null else Triple(a, e, form)
         }
         for (group in waiting.chunked(MOVE_AT_A_TIME)) {
             // The name without its ending: the server keeps the ending that the file has.
             val names = group.map { (a, e, form) ->
-                val date = NameFormat.entries.firstOrNull { it.name == form.removeSuffix(SHOT) }
-                e.photoId to nameWith(a, a.name, date, form.endsWith(SHOT)).substringBeforeLast('.')
+                val (dated, text) = partsOf(form)
+                e.photoId to nameWith(a, a.name, NameFormat.entries.firstOrNull { it.name == dated }, text, chosen.usedTexts).substringBeforeLast('.')
             }
             val result = api.renamePhotos(names) ?: return fail(Problem.Unreachable, null)
             // What could not be written now is tried again at the next round.
@@ -220,18 +271,20 @@ class SyncEngine(
         val conflicting = state.value.conflicts.mapTo(HashSet()) { it.asset.id }
         val todo = assets
             .filter { ledger[it.id] == null && it.id !in conflicting && (!chosen.onlyNew || it.id !in ledger.old.orEmpty()) }
-            .filter { !it.isVideo || (chosen.videos && (!chosen.videosOnlyWifi || library.onWifi())) }
+            .filter { chosen.maySend(it.isVideo, library.onWifi()) }
             .sortedByDescending { it.takenAtEpochMillis }
         mutableState.update { it.copy(waiting = todo.size + conflicting.size) }
         var sent = 0
         val before = ledger.uploaded
         try {
             for (group in todo.chunked(CHECK_AT_A_TIME)) {
-                if (!chosen.mobileData && !library.onWifi()) return
+                if (!chosen.maySend(video = false, library.onWifi()) && !chosen.maySend(video = true, library.onWifi())) return
                 val names = group.associateWith { nameFor(it, it.name, chosen) }
                 val existing = api.checkUploads(chosen.folderId, group.map { NameQuery(names.getValue(it), library.location(it.id)?.first, library.location(it.id)?.second, albumOf(it, chosen)) })
                     ?: return fail(Problem.Unreachable, null)
                 for (asset in group) {
+                    // The phone may have left the Wi-Fi since the round began: what waits for it goes at a later round.
+                    if (!chosen.maySend(asset.isVideo, library.onWifi())) continue
                     val name = names.getValue(asset)
                     val there = existing[albumOf(asset, chosen) to name]
                     val ok = sendOne(asset, name, there, chosen)
@@ -260,8 +313,10 @@ class SyncEngine(
             if (there != null) {
                 val choice = forAll ?: when (chosen.onConflict) {
                     ConflictPolicy.Ask -> null
-                    ConflictPolicy.KeepBoth -> ConflictChoice.KeepBoth
+                    ConflictPolicy.Auto, ConflictPolicy.KeepBoth -> ConflictChoice.KeepBoth
                     ConflictPolicy.KeepNewest -> ConflictChoice.KeepNewest
+                    ConflictPolicy.KeepBest -> ConflictChoice.KeepBest
+                    ConflictPolicy.Overwrite -> ConflictChoice.Overwrite
                     ConflictPolicy.Ignore -> ConflictChoice.Ignore
                 }
                 if (choice == null) {
@@ -297,6 +352,10 @@ class SyncEngine(
             // The name was taken since the check: the user is asked at the next round.
             UploadResult.Conflict -> Unit
             is UploadResult.Failed -> {
+                // Who may not delete in the folder may not replace either: both are kept, and the round goes on.
+                if (onConflict == OnConflict.Replace && result.message.orEmpty().startsWith("you may not delete")) {
+                    return put(asset, name, file, hash, OnConflict.KeepBoth, chosen)
+                }
                 fail(result.problem, result.message)
                 return false
             }
@@ -327,23 +386,26 @@ class SyncEngine(
         ledger[asset.id] = LedgerEntry(photoId, apart = isApart(asset, chosen), named = formOf(asset, chosen))
     }
 
-    private fun formOf(asset: LocalAsset, chosen: SyncSettings): String {
-        val date = if (chosen.dateInName) chosen.nameFormat.name else ""
-        return if (asset.isScreenshot && chosen.screenshotPrefix) date + SHOT else date
+    private fun formOf(asset: LocalAsset, chosen: SyncSettings): String =
+        formOf(if (chosen.dateInName) chosen.nameFormat.name else "", if (asset.isScreenshot) chosen.screenshotStart else "")
+
+    /** Whether the file on the server is another photo of this phone: two of the same name are not two versions of one. */
+    private fun isOwnOther(asset: LocalAsset, server: ExistingFile): Boolean {
+        val id = server.photo?.id ?: return false
+        return ledger.all().any { (other, e) -> other != asset.id && e.photoId == id }
     }
 
     private suspend fun resolve(asset: LocalAsset, name: String, server: ExistingFile, choice: ConflictChoice, chosen: SyncSettings): Boolean {
-        // The newest of the two stays. Without the date of the one on the server nothing is replaced: both are kept.
-        val there = server.photo
-        val older = choice == ConflictChoice.KeepNewest && there != null && asset.takenAtEpochMillis <= there.takenAtEpochMillis
-        if (choice == ConflictChoice.Ignore || older) {
-            ledger[asset.id] = LedgerEntry("", skipped = true)
-            return true
-        }
         val file = library.export(asset.id) ?: return true
         try {
+            val found = outcome(choice, asset, file.size, server)
+            if (found == Outcome.Skip) {
+                ledger[asset.id] = LedgerEntry("", skipped = true)
+                return true
+            }
             val hash = hashOf(file.path) ?: return true
-            val mode = if (choice == ConflictChoice.KeepNewest && there != null) OnConflict.Replace else OnConflict.KeepBoth
+            // The server puts what is replaced in the recycle bin.
+            val mode = if (found == Outcome.Replace && !isOwnOther(asset, server)) OnConflict.Replace else OnConflict.KeepBoth
             return put(asset, name, file, hash, mode, chosen)
         } finally {
             library.release(file)
@@ -413,20 +475,19 @@ class SyncEngine(
     }
 
     private fun nameFor(asset: LocalAsset, name: String, chosen: SyncSettings): String =
-        nameWith(asset, name, chosen.nameFormat.takeIf { chosen.dateInName }, asset.isScreenshot && chosen.screenshotPrefix)
+        nameWith(asset, name, chosen.nameFormat.takeIf { chosen.dateInName }, if (asset.isScreenshot) chosen.screenshotStart else "", chosen.usedTexts)
 
-    private fun nameWith(asset: LocalAsset, name: String, date: NameFormat?, shot: Boolean): String {
-        val clean = name.map { if (it in "/\\:*?\"<>|" || it.code < 32) '_' else it }.joinToString("").trimStart('.', '@', '#').trim()
+    private fun nameWith(asset: LocalAsset, name: String, date: NameFormat?, text: String, used: List<String>): String {
+        val clean = SyncSettings.safe(name).trim().let { if (text.isEmpty()) it else withoutText(it, used + text) }
         val dated = date?.apply(asset.stamp, clean) ?: clean
-        val prefix = SyncSettings.SCREENSHOT_PREFIX
-        return if (shot && !dated.startsWith(prefix)) prefix + dated else dated
+        return if (dated.startsWith(text)) dated else text + dated
     }
 }
 
 /**
  * The photos to remove from the phone: confirmed on the server, in the scope the user chose, and past a limit. A photo
  * goes when one limit is passed: it is older than the days, or it is not among the newest ones, counted in number or in
- * room. With no limit, every confirmed photo goes.
+ * room. With [SyncSettings.remove] every confirmed photo goes, whatever the limits say.
  */
 fun removable(
     assets: List<LocalAsset>,
@@ -443,10 +504,11 @@ fun removable(
         // Pictures and videos are counted each by themselves.
         val index = if (asset.isVideo) videos++ else pictures++
         val most = if (asset.isVideo) chosen.maxVideos else chosen.maxCount
-        val past = !(chosen.useLimits && chosen.hasLimit) ||
+        val past = chosen.remove || chosen.useLimits && (
             (chosen.maxDays > 0 && asset.takenAtEpochMillis < now - chosen.maxDays * DAY) ||
-            (most > 0 && index >= most) ||
-            (chosen.maxGigabytes > 0 && room > chosen.maxGigabytes * GIGABYTE)
+                (most > 0 && index >= most) ||
+                (chosen.maxGigabytes > 0 && room > chosen.maxGigabytes * GIGABYTE)
+            )
         val inScope = !chosen.removeOnlyNew || isNew(asset.id)
         asset.id.takeIf { past && inScope && confirmed(asset.id) }
     }

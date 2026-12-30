@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -78,7 +79,7 @@ import androidx.compose.ui.unit.dp
 import io.github.vandmollevej.photopack.domain.MenuItem
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.menu_close
-import io.github.vandmollevej.photopack.resources.menu_face_training
+import io.github.vandmollevej.photopack.resources.menu_face_recognition
 import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
@@ -86,6 +87,7 @@ import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.menu_shared_items
 import io.github.vandmollevej.photopack.resources.menu_sharing
+import io.github.vandmollevej.photopack.resources.settings_section_tags
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -134,36 +136,54 @@ internal object WindowVeil {
 
 /**
  * The burger menu (requirement R65): a wide box in its full height over the whole screen, the left column included, with
- * the items as icons without circles, three in a row, each with its name below, and Settings and Log out as words in the
- * bottom corners.
+ * the items as icons without circles, three in a row, each with its name below; the three ways to recognise faces on a line
+ * of their own under a heading; and Settings and Log out as words at the very bottom. [tags] is false for a user who may not
+ * change tags: the page of all tags is not for them.
  */
 @Composable
-internal fun MenuOverlay(onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
-    BoxOverlay(onDismiss) {
-        MenuItem.entries.filter { it != MenuItem.Settings && it != MenuItem.LogOut }.chunked(ButtonsPerRow).forEach { row ->
-            Row(Modifier.fillMaxWidth()) {
-                row.forEach { item ->
-                    MenuCell(item, Modifier.weight(1f), onClick = { onChoose(item) })
-                }
-                if (row.size < ButtonsPerRow) Spacer(Modifier.weight((ButtonsPerRow - row.size).toFloat()))
-            }
-        }
-        // At the bottom of the box, words alone: Settings to the left and Log out to the right (the owner, 2026-12-27).
-        Row(Modifier.fillMaxWidth().padding(top = LineSpace), horizontalArrangement = Arrangement.SpaceBetween) {
+internal fun MenuOverlay(tags: Boolean, onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
+    BoxOverlay(
+        onDismiss,
+        // Words at the very bottom: Settings to the left and Log out, heavier and with its symbol, to the right (the owner, 2026-12-30).
+        bar = {
             MenuWord(MenuItem.Settings, onClick = { onChoose(MenuItem.Settings) })
-            MenuWord(MenuItem.LogOut, onClick = { onChoose(MenuItem.LogOut) })
+            Spacer(Modifier.weight(1f))
+            MenuWord(MenuItem.LogOut, strong = true, onClick = { onChoose(MenuItem.LogOut) })
+        },
+    ) {
+        val below = setOf(MenuItem.Settings, MenuItem.LogOut)
+        MenuRows(MenuItem.entries.filter { it !in FaceItems && it !in below && (tags || it != MenuItem.Tags) }, onChoose)
+        SectionHeading(Res.string.menu_face_recognition, Modifier.headingPart(), air = 0.dp)
+        MenuRows(FaceItems, onChoose)
+    }
+}
+
+/** The three ways to recognise faces, on a line of their own (the owner, 2026-12-30). */
+private val FaceItems = listOf(MenuItem.FaceTraining, MenuItem.CheckFaces, MenuItem.SwipeFaces)
+
+@Composable
+private fun MenuRows(items: List<MenuItem>, onChoose: (MenuItem) -> Unit) {
+    items.chunked(ButtonsPerRow).forEach { row ->
+        Row(Modifier.fillMaxWidth()) {
+            row.forEach { item ->
+                MenuCell(item, Modifier.weight(1f), onClick = { onChoose(item) })
+            }
+            if (row.size < ButtonsPerRow) Spacer(Modifier.weight((ButtonsPerRow - row.size).toFloat()))
         }
     }
 }
 
-/** An item of the burger menu that is only its name, in brown text. */
+/** An item of the burger menu that is its name in brown text; a [strong] one is heavier and has its symbol in front. */
 @Composable
-private fun MenuWord(item: MenuItem, onClick: () -> Unit) {
-    Text(
-        stringResource(item.title()),
-        color = PhotoPackColors.Brown,
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp),
-    )
+private fun MenuWord(item: MenuItem, strong: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (strong) Icon(item.icon(), contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(24.dp))
+        Text(stringResource(item.title()), color = PhotoPackColors.Brown, fontWeight = if (strong) FontWeight.SemiBold else null)
+    }
 }
 
 /** An item of the burger menu: its symbol alone, with its name in small brown text below. */
@@ -493,7 +513,10 @@ private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.SharedItems -> Symbols.FolderShared
     MenuItem.Geotags -> Symbols.LocationOn
     MenuItem.People -> Symbols.Person
-    MenuItem.FaceTraining -> Symbols.Face
+    MenuItem.Tags -> SearchSymbols.Tag
+    MenuItem.FaceTraining -> FaceWay.Training.icon
+    MenuItem.CheckFaces -> FaceWay.Check.icon
+    MenuItem.SwipeFaces -> FaceWay.Swipe.icon
     MenuItem.RecycleBin -> SearchSymbols.Delete
     MenuItem.LogOut -> Symbols.Logout
     MenuItem.Settings -> Symbols.Settings
@@ -505,7 +528,10 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.SharedItems -> Res.string.menu_shared_items
     MenuItem.Geotags -> Res.string.menu_geotags
     MenuItem.People -> Res.string.menu_people
-    MenuItem.FaceTraining -> Res.string.menu_face_training
+    MenuItem.Tags -> Res.string.settings_section_tags
+    MenuItem.FaceTraining -> FaceWay.Training.title
+    MenuItem.CheckFaces -> FaceWay.Check.title
+    MenuItem.SwipeFaces -> FaceWay.Swipe.title
     MenuItem.RecycleBin -> Res.string.menu_recycle_bin
     MenuItem.LogOut -> Res.string.menu_log_out
     MenuItem.Settings -> Res.string.menu_settings
