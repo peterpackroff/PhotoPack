@@ -3853,7 +3853,84 @@ function showSettings() {
     pageRow(t('View'), showView),
     pageRow(t('Storage'), showStorage),
     pageRow(t('Messages'), () => settingsPage('Messages', messageControls())),
+    pageRow(t('Log'), showLog),
     pageRow(t('Security'), showSecurity))));
+}
+// What a change of tags did, as a sentence.
+function tagChangeText(from, to, changed) {
+  const one = changed === 1;
+  if (from.length === 1) {
+    return to ? t(one ? 'The tag “{0}” was renamed to “{1}” in {2} photo' : 'The tag “{0}” was renamed to “{1}” in {2} photos', from[0], to, changed)
+      : t(one ? 'The tag “{0}” was deleted from {1} photo' : 'The tag “{0}” was deleted from {1} photos', from[0], changed);
+  }
+  const names = t('{0}” and “{1}', from.slice(0, -1).join(', '), from.at(-1));
+  return to ? t(one ? 'The tags “{0}” were merged into “{1}” in {2} photo' : 'The tags “{0}” were merged into “{1}” in {2} photos', names, to, changed)
+    : t(one ? 'The tags “{0}” were deleted from {1} photo' : 'The tags “{0}” were deleted from {1} photos', names, changed);
+}
+// What each kind of change in the log did, as a sentence, and what is asked before it is taken back.
+const changeText = {
+  tags: (c) => tagChangeText(c.from, c.to || '', c.changed),
+  names: (c) => t(c.changed === 1 ? '{0} file in “{1}” was renamed' : '{0} files in “{1}” were renamed', c.changed, c.folder || ''),
+  places: (c) => {
+    const one = c.changed === 1;
+    if (c.action === 'set') return t(one ? 'The location was changed to “{0}” in {1} photo' : 'The location was changed to “{0}” in {1} photos', c.to || countryName(c.country, c.country_name), c.changed);
+    if (c.action === 'clear') return t(one ? 'The location was removed from {0} photo' : 'The location was removed from {0} photos', c.changed);
+    return t(one ? '{0} photo got the location of the file back' : '{0} photos got the location of the file back', c.changed);
+  },
+  deleted: (c) => t(c.changed === 1 ? '{0} photo was moved to the recycle bin' : '{0} photos were moved to the recycle bin', c.changed),
+};
+const changeUndo = {
+  tags: 'Give the photos the tags they had before?',
+  names: 'Give the files their old names back? Automatic renaming of new files in this folder is stopped too.',
+  places: 'Give the photos the location they had before?',
+  deleted: 'Take the photos back from the recycle bin?',
+};
+// Said only when there is something to say: that a change is going on, was stopped or taken back, or that files failed.
+const changeState = (state, failed) => [state === 'done' ? null : h('span', null, cap(t(state))), failed ? h('span', null, t('{0} failed', failed)) : null];
+// The page Log (LS-6 of the owner's drawings, 2026-12-30), as in the app: whether the user's own changes are kept, how many
+// of them, the latest ones with Undo, and Clear log. What is deleted from the log cannot be undone any more.
+function showLog() {
+  const main = h('main.setpage');
+  box(t('Log'), showSettings, [], main);
+  const back = overlay.lastChild.querySelector('.sub .c');
+  back.title = back.ariaLabel = t('Back');
+  back.replaceChildren(svg('arrow_back'));
+  const problem = words();
+  problem.hidden = true;
+  const keep = check(t('Keep a log of my changes'), true);
+  const size = h('select.field.short', null, [100, 500, 1000, 0].map((n) => h('option', { value: n }, n ? t('{0} entries', n) : t('All'))));
+  const list = h('div.group', { hidden: true });
+  // The headings and the button of this page have as much over them as the title of a part.
+  const over = (el) => { el.classList.add('over'); return el; };
+  let timer = 0;
+  const run = async (what) => {
+    closeLayer();
+    problem.hidden = true;
+    try { await what(); } catch (e) { problem.textContent = e.message; problem.hidden = false; }
+    await load();
+  };
+  const warn = () => dialog('', h('h2', null, t('Warning')), h('span', null, t('Everything in your log is deleted. Your changes stay, but they can no longer be undone.')),
+    atEnd(iconBtn('delete', t('Delete'), () => run(() => api('DELETE', 'log')))));
+  const entry = (c) => h('div.tagrun', null, h('span', null, day(c.at) + '  ' + c.user),
+    h('span', null, changeText[c.kind](c)),
+    changeState(c.state, c.failed),
+    c.undo ? btn(t('Undo'), () => dialog('', h('span', null, t(changeUndo[c.kind])),
+      atEnd(btn(t('Yes'), () => run(() => api('POST', c.undo, {}))))), true) : null);
+  const load = async () => {
+    clearTimeout(timer);
+    const now = await api('GET', 'log');
+    keep.box.checked = now.on;
+    size.value = now.size;
+    list.replaceChildren(...(now.items.length ? [titled(t('Latest changes'), h('div.entries', null, now.items.map(entry))),
+      over(iconWordBtn('delete', t('Clear log'), warn))] : []));
+    list.hidden = !now.items.length;
+    if (now.items.some((c) => c.state === 'running' || c.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
+  };
+  keep.box.onchange = act(() => run(() => api('PUT', 'log', { on: keep.box.checked })));
+  size.onchange = act(() => run(() => api('PUT', 'log', { size: Number(size.value) })));
+  main.append(part('', problem, keep, words(t('When this is off, Log is no longer shown at the bottom, and new changes cannot be undone.')),
+    over(titled(t('Log size'), size)), words(t('When there are more, the oldest are deleted. They can no longer be undone.')), over(list)));
+  act(load)();
 }
 // Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
 // and filter the tags. A tap marks a tag; the blue button in the bottom bar renames the one marked or merges several. A place
@@ -3996,17 +4073,19 @@ function showTags(startFilter = '', leave = leaveTags) {
     });
     const lines = () => data.runs.map((r) => h('div.tagrun', null,
       h('span', null, day(r.created_at) + '  ' + r.user),
-      h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
-      h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
+      h('span', null, tagChangeText(r.from, r.to || '', r.changed)),
+      changeState(r.state, r.failed),
       may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
     cats.replaceChildren(categoryRow(filter, (c) => { filter = c; draw(); }), h('button.btn.o.make', { onclick: act(newBox) }, t(TAG_NEW[filter][0])));
     main.replaceChildren(
       problem,
       data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
       data.tags.length ? h('div.chips.tagchips', null, chips) : h('p', null, t('No photo has a tag yet.')));
-    log.hidden = !data.runs.length;
+    // Who has switched the log off under Settings, Log does not have the bar either.
+    const logged = data.log !== false && data.runs.length > 0;
+    log.hidden = !logged;
     const seen = log.scrollTop;
-    if (data.runs.length) log.replaceChildren(foldRow(t('Log'), lines, { filled: true, open: logOpen, toggled: (on) => { logOpen = on; } }));
+    if (logged) log.replaceChildren(foldRow(t('Log'), lines, { filled: true, open: logOpen, toggled: (on) => { logOpen = on; } }));
     log.scrollTop = seen;
     // The bar is there only while something is marked.
     bar.hidden = !marked.size;

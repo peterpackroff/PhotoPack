@@ -135,6 +135,8 @@ var events = map[string]func(*change) store.Activity{
 	"PUT /api/v1/security":               said("Changed the trusted devices"),
 	"PUT /api/v1/security/devices/{id}":  said("Changed the trusted devices"),
 	"PUT /api/v1/storage":                said("Changed the warning about storage"),
+	"PUT /api/v1/log":                    said("Changed what is kept in the own log"),
+	"DELETE /api/v1/log":                 said("Cleared the own log"),
 	"POST /api/v1/web/passkey/register":  said("Added a passkey"),
 	"DELETE /api/v1/web/passkey":         said("Removed the passkey"),
 
@@ -264,6 +266,8 @@ var events = map[string]func(*change) store.Activity{
 	},
 	"POST /api/v1/folders":           named("Added the folder {0}", "name"),
 	"POST /api/v1/folders/{id}/scan": inFolder("Read the folder {0} again"),
+
+	"POST /api/v1/log/deletions/{id}/undo": counted("Restored a photo from the recycle bin|Restored {n} photos from the recycle bin", "restored"),
 }
 
 // undone notes that what the request names has been undone.

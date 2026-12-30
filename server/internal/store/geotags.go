@@ -23,6 +23,8 @@ var ErrAlreadyUndone = errors.New("already undone")
 // PlaceEdit is a change of the place of photos, as one batch.
 type PlaceEdit struct {
 	UserID  string
+	User    string // the name of the user, whose log it is in
+	Quiet   bool   // it is a part of something else, and not in the log
 	Action  string // PlaceSet, PlaceClear or PlaceReset
 	Country string // for PlaceSet: ISO 3166-1 alpha-2, in upper case
 	Place   string // for PlaceSet: the name of a place in the country, or ""
@@ -53,6 +55,17 @@ func (s *Store) EditPlaces(ctx context.Context, e PlaceEdit) (string, error) {
 	if (e.Latitude == nil) != (e.Longitude == nil) || (e.Latitude != nil && e.Action != PlaceSet) {
 		return "", errors.New("a position is for a place that is given, and needs a latitude and a longitude")
 	}
+	set, err := s.LogSettings(ctx, e.User)
+	if err != nil {
+		return "", err
+	}
+	var logOf any // not known
+	if e.User != "" {
+		logOf = ""
+		if set.On && !e.Quiet {
+			logOf = e.User
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
@@ -60,8 +73,8 @@ func (s *Store) EditPlaces(ctx context.Context, e PlaceEdit) (string, error) {
 	defer tx.Rollback()
 
 	batch := NewID()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO geotag_batch(id, user_id, at, action, country, place) VALUES(?, ?, ?, ?, ?, ?)`,
-		batch, e.UserID, time.Now().Unix(), e.Action, nullable(e.Country), nullable(e.Place)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO geotag_batch(id, user_id, at, action, country, place, user_name) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+		batch, e.UserID, time.Now().Unix(), e.Action, nullable(e.Country), nullable(e.Place), logOf); err != nil {
 		return "", err
 	}
 	note, err := tx.PrepareContext(ctx, `
@@ -101,7 +114,14 @@ UNION ALL SELECT ?, ?, NULL, NULL, NULL, NULL, NULL, NULL WHERE NOT EXISTS (SELE
 			return "", err
 		}
 	}
-	return batch, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	// The change is made; a log that is too long is made shorter the next time if it cannot be now.
+	if e.User != "" && logOf == e.User {
+		_ = s.trimLog(ctx, e.User, set.Size)
+	}
+	return batch, nil
 }
 
 // UndoPlaces takes back a change of places: every photo that still has the place that the change gave it gets back what it

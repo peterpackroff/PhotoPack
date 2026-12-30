@@ -510,8 +510,9 @@ func (s *Server) deletePhotos(w http.ResponseWriter, r *http.Request, u access.U
 	defer s.moveMu.Unlock()
 	ctx := context.WithoutCancel(r.Context())
 	result := deleteResultJSON{Failed: []failedJSON{}}
+	run := store.NewID()
 	for _, id := range req.PhotoIDs {
-		why := s.deleteOne(ctx, u, id)
+		why := s.deleteOne(ctx, u, run, id)
 		if why != "" {
 			result.Failed = append(result.Failed, failedJSON{PhotoID: id, Error: why})
 			continue
@@ -519,11 +520,14 @@ func (s *Server) deletePhotos(w http.ResponseWriter, r *http.Request, u access.U
 		result.Deleted++
 		result.Changed++
 	}
+	if err := s.deps.Store.AddDeletion(ctx, run, u.Name, s.now()); err != nil {
+		log.Printf("log: %v", err)
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 
-// deleteOne deletes one photo and tells why it could not, or "". A photo that is not there is deleted already.
-func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string {
+// deleteOne deletes one photo, as part of the deletion run, and tells why it could not, or "". A photo that is not there is deleted already.
+func (s *Server) deleteOne(ctx context.Context, u access.User, run, id string) string {
 	p, err := s.deps.Store.PhotoByID(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return ""
@@ -564,6 +568,9 @@ func (s *Server) deleteOne(ctx context.Context, u access.User, id string) string
 		paths = append(paths, path.Join(f.RootPath, p.VideoPath))
 	}
 	deleted := deletionOf(u, f, p.RelPath, p.VideoPath, p.TakenAt)
+	if deleted != nil {
+		deleted.Run = run
+	}
 	switch err := s.deps.Trash.Trash(ctx, u, paths); {
 	case errors.Is(err, access.ErrNoRecycleBin):
 		return "no recycle bin"

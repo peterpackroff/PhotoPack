@@ -221,6 +221,10 @@ func (s *Service) finish(runID, state, note string) {
 	if _, err := s.db.Exec(`UPDATE rename_runs SET state = ?, note = ? WHERE id = ?`, state, note, runID); err != nil {
 		log.Printf("rename: the log could not be written: %v", err)
 	}
+	// The user decides how much of the log is kept.
+	if err := s.store.ChangeEnded(context.Background(), runID, true); err != nil {
+		log.Printf("rename: the log could not be trimmed: %v", err)
+	}
 }
 
 // Start renames the files of a folder in the background and returns the id of the run.

@@ -527,6 +527,7 @@ func (s *Server) resolveDuplicates(w http.ResponseWriter, r *http.Request, u acc
 	defer s.moveMu.Unlock()
 	ctx := context.WithoutCancel(r.Context())
 	result := deleteResultJSON{Failed: []failedJSON{}}
+	run := store.NewID()
 	fail := func(id, why string) { result.Failed = append(result.Failed, failedJSON{PhotoID: id, Error: why}) }
 	// All that is kept, so that no file of it can go under another name (a folder that is attached twice, a hard link).
 	var keepFiles []os.FileInfo
@@ -567,13 +568,16 @@ func (s *Server) resolveDuplicates(w http.ResponseWriter, r *http.Request, u acc
 					log.Printf("duplicates: could not move a favorite: %v", err)
 				}
 			}
-			if why := s.deleteOne(ctx, u, id); why != "" {
+			if why := s.deleteOne(ctx, u, run, id); why != "" {
 				fail(id, why)
 				continue
 			}
 			result.Deleted++
 			result.Changed++
 		}
+	}
+	if err := s.deps.Store.AddDeletion(ctx, run, u.Name, s.now()); err != nil {
+		log.Printf("log: %v", err)
 	}
 	writeJSON(w, http.StatusOK, result)
 }

@@ -134,10 +134,11 @@ private fun FieldLabel(text: String) = Text(text, color = PhotoPackColors.Brown,
 
 /**
  * Words with the field or the choices under them, as one: the only way to set words over a field. The words stand close to
- * their own field, and there is clearly more room to what is before and after (see [Room]).
+ * their own field, and there is clearly more room to what is before and after (see [Room]). A mark in [modifier] counts
+ * instead of that of a group.
  */
 @Composable
-internal fun FieldGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Stack(Modifier.groupPart().then(modifier)) {
+internal fun FieldGroup(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Stack(modifier.groupPart()) {
     FieldLabel(title)
     content()
 }

@@ -205,7 +205,7 @@ func (s *Server) writeTags(w http.ResponseWriter, r *http.Request, u access.User
 	}
 	// Only adding gives a location, and only to who may change that of shared photos.
 	if locate && allowed.EditShared {
-		s.locateTagged(ctx, u.ID, tagged, tags)
+		s.locateTagged(ctx, u, tagged, tags, false)
 	}
 	if result.Tagged > 0 {
 		for _, t := range made {

@@ -114,14 +114,6 @@ import io.github.vandmollevej.photopack.resources.tag_admin_merge
 import io.github.vandmollevej.photopack.resources.people_rename
 import io.github.vandmollevej.photopack.resources.action_delete
 import io.github.vandmollevej.photopack.resources.tag_admin_log
-import io.github.vandmollevej.photopack.resources.tag_admin_deleted
-import io.github.vandmollevej.photopack.resources.tag_admin_running
-import io.github.vandmollevej.photopack.resources.tag_admin_undoing
-import io.github.vandmollevej.photopack.resources.tag_admin_undone
-import io.github.vandmollevej.photopack.resources.tag_admin_stopped
-import io.github.vandmollevej.photopack.resources.tag_admin_done
-import io.github.vandmollevej.photopack.resources.tag_admin_changed
-import io.github.vandmollevej.photopack.resources.tag_admin_failed
 import io.github.vandmollevej.photopack.resources.tag_admin_undo_question
 import io.github.vandmollevej.photopack.resources.geotags_undo
 import io.github.vandmollevej.photopack.resources.tag_admin_yes
@@ -184,7 +176,7 @@ import io.github.vandmollevej.photopack.resources.storage_unlimited
 
 // The layout is the owner's: each group is a page of its own, and all the pages have the same shape (see docs/DESIGN.md).
 
-private enum class SettingsPart { Sharing, Upload, View, Storage, Messages, Security }
+private enum class SettingsPart { Sharing, Upload, View, Storage, Messages, Log, Security }
 
 /** Settings: the language, a row for each page, and last the button that clears the phone (the owner, 2026-12-30). */
 @Composable
@@ -204,6 +196,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
         SettingsPart.View -> ViewPage(services, overview)
         SettingsPart.Storage -> StoragePage(services, overview)
         SettingsPart.Messages -> SettingsPage(Res.string.settings_section_messages, overview) { MessageParts(services, reminders = true) }
+        SettingsPart.Log -> LogPage(services, overview)
         SettingsPart.Security -> SecurityPage(services, overview)
         null -> ScreenFrame(Res.string.menu_settings, onBack) {
             Column(
@@ -217,6 +210,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 PageRow(Res.string.settings_section_view) { page = SettingsPart.View }
                 PageRow(Res.string.settings_section_storage) { page = SettingsPart.Storage }
                 PageRow(Res.string.settings_section_messages) { page = SettingsPart.Messages }
+                PageRow(Res.string.tag_admin_log) { page = SettingsPart.Log }
                 PageRow(Res.string.settings_section_security) { page = SettingsPart.Security }
                 // It does something at once, so it is no page: last of all, under a line.
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = PhotoPackColors.Edge)
@@ -911,11 +905,11 @@ private fun ChangeTags(
     }
 }
 
-/** What has been done to the tags, newest first, each with Undo while it can be taken back. */
+/** What has been done to the tags, newest first, each with Undo while it can be taken back; not there when the user has the log off. */
 @Composable
 private fun TagLog(services: AppServices, now: TagAdmin, idle: Boolean, confirm: (String, suspend () -> String?) -> Unit, modifier: Modifier) {
     val may = now.writable && idle
-    if (now.runs.isNotEmpty()) {
+    if (now.log && now.runs.isNotEmpty()) {
         Column(modifier.fillMaxWidth()) {
             HorizontalDivider(color = PhotoPackColors.Edge)
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding)) {
@@ -932,25 +926,10 @@ private fun TagLog(services: AppServices, now: TagAdmin, idle: Boolean, confirm:
 @Composable
 private fun TagRunEntry(services: AppServices, run: TagRun, may: Boolean, confirm: (String, suspend () -> String?) -> Unit) {
     val words = Modifier.padding(horizontal = FrameTickInset)
-    val what = if (run.to.isEmpty()) {
-        stringResource(Res.string.tag_admin_deleted, run.from.joinToString())
-    } else {
-        run.from.joinToString() + " → " + run.to
-    }
-    val word = stringResource(
-        when (run.state) {
-            "running" -> Res.string.tag_admin_running
-            "undoing" -> Res.string.tag_admin_undoing
-            "undone" -> Res.string.tag_admin_undone
-            "stopped" -> Res.string.tag_admin_stopped
-            else -> Res.string.tag_admin_done
-        },
-    )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(run.date + "  " + run.user, color = PhotoPackColors.Brown, modifier = words)
-        Text(what, color = PhotoPackColors.Brown, modifier = words)
-        Text(stringResource(Res.string.tag_admin_changed, word, run.changed, run.total), color = PhotoPackColors.Brown, modifier = words)
-        if (run.failed > 0) Text(stringResource(Res.string.tag_admin_failed, run.failed), color = PhotoPackColors.Brown, modifier = words)
+        Text(tagChangeText(run.from, run.to, run.changed), color = PhotoPackColors.Brown, modifier = words)
+        ChangeState(run.state, run.failed, words)
         if (run.canUndo && may) {
             val undo = stringResource(Res.string.tag_admin_undo_question)
             QuietPill(Res.string.geotags_undo, onClick = { confirm(undo) { services.api.undoTagRun(run.id) } }, modifier = Modifier.fillMaxWidth())

@@ -114,7 +114,12 @@ func (s *Server) tagState(w http.ResponseWriter, r *http.Request, u access.User)
 	}
 	// The log names files; who is not an administrator sees only their own changes.
 	runs = slices.DeleteFunc(runs, func(run store.TagRun) bool { return !ownRun(u, run) })
-	writeJSON(w, http.StatusOK, map[string]any{"tags": out, "runs": runs, "write_files": s.cfg.WriteFiles})
+	set, err := s.deps.Store.LogSettings(r.Context(), u.Name)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the log")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tags": out, "runs": runs, "log": set.On, "write_files": s.cfg.WriteFiles})
 }
 
 // The main categories a tag can have, each by the name of its icon.
@@ -379,7 +384,7 @@ func (s *Server) changeTags(w http.ResponseWriter, r *http.Request, u access.Use
 		})
 		// Tags that are merged into a place give their photos its tag, and so its location.
 		if it.State == store.TagItemDone && len(run.From) > 1 && run.To != "" && !hadTag(it.Before, run.To) {
-			s.locateTagged(ctx, u.ID, []string{it.PhotoID}, []string{run.To})
+			s.locateTagged(ctx, u, []string{it.PhotoID}, []string{run.To}, true)
 		}
 		return it
 	})

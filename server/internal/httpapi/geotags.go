@@ -251,7 +251,7 @@ func (s *Server) editGeotags(w http.ResponseWriter, r *http.Request, u access.Us
 	}
 	if len(allowed) > 0 {
 		batch, err := s.deps.Store.EditPlaces(r.Context(), store.PlaceEdit{
-			UserID: u.ID, Action: action, Country: country, Place: req.Place,
+			UserID: u.ID, User: u.Name, Action: action, Country: country, Place: req.Place,
 			Latitude: req.Latitude, Longitude: req.Longitude, PhotoID: allowed,
 		})
 		if err != nil {

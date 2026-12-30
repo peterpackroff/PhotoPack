@@ -759,6 +759,42 @@ paths:
                 told: { type: string, enum: [warning, full] }
       responses:
         "200": { description: "as GET" }
+  /log:
+    get:
+      tags: [photos]
+      summary: The caller's own changes that can be undone (tags, names of files, places and photos put in the recycle bin), newest first, and what is kept of them
+      responses:
+        "200": { description: "on, size (0 is all) and items [{id, kind (tags, names, places or deleted), at, user, state, from, to, folder, action (set, clear or reset, for places), country, country_name, changed, failed, undo}]; undo is the address below /api/v1/ to post to, left out when it cannot be undone" }
+    put:
+      tags: [photos]
+      summary: Choose whether the caller's own changes are kept, and how many
+      description: The oldest are deleted when there are more, and cannot be undone after that. Switched off, new changes are not kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                on: { type: boolean }
+                size: { type: integer, enum: [100, 500, 1000, 0] }
+      responses:
+        "200": { description: "on and size" }
+    delete:
+      tags: [photos]
+      summary: Delete everything in the caller's own log, but a change that is going on. It cannot be undone after that
+      responses:
+        "204": { description: "deleted" }
+  /log/deletions/{id}/undo:
+    post:
+      tags: [photos]
+      summary: Take back the photos of one of the caller's deletions, those that still lie in the recycle bin
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "restored and failed, as for /recycle/restore" }
+        "404": { description: none of them lies in the recycle bin any more }
+        "409": { description: none of them could be restored }
   /photos/delete:
     post:
       tags: [photos]

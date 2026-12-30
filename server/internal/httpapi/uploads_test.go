@@ -163,6 +163,31 @@ func TestUploadAndDelete(t *testing.T) {
 	if out := restore("parent"); out.Restored != 1 {
 		t.Fatalf("restore: %+v", out)
 	}
+
+	// The log of the user says so too, and takes the last deletion back; the one before was restored in the recycle bin.
+	del("parent")
+	lines := readOwnLog(t, f.handler, "parent").Items
+	if len(lines) != 2 || lines[0].Kind != "deleted" || lines[0].Changed != 1 || lines[0].Undo == "" || lines[1].Undo != "" {
+		t.Fatalf("the log: %+v", lines)
+	}
+	if rec := post(f.handler, "/api/v1/"+lines[0].Undo, "guest", "{}"); rec.Code != http.StatusNotFound {
+		t.Fatalf("undid the deletion of another user: %d", rec.Code)
+	}
+	if rec := post(f.handler, "/api/v1/"+lines[0].Undo, "parent", "{}"); rec.Code != http.StatusOK {
+		t.Fatalf("undo: %d %s", rec.Code, rec.Body)
+	}
+	if lines = readOwnLog(t, f.handler, "parent").Items; lines[0].State != store.TagRunUndone || lines[0].Undo != "" || len(binned("parent")) != 0 {
+		t.Fatalf("after undo: %+v", lines)
+	}
+	// Clearing the log leaves what is in the recycle bin there.
+	del("parent")
+	sendAs(f.handler, "DELETE", "/api/v1/log", "parent", "")
+	if left := readOwnLog(t, f.handler, "parent").Items; len(left) != 0 || len(binned("parent")) != 1 {
+		t.Fatalf("after clearing: %+v", left)
+	}
+	if out := restore("parent"); out.Restored != 1 {
+		t.Fatalf("restore after clearing: %+v", out)
+	}
 	if data, err := os.ReadFile(filepath.Join(f.root, "photo", "n.jpg")); err != nil || string(data) != "three" {
 		t.Fatalf("not back: %q %v", data, err)
 	}

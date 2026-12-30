@@ -47,8 +47,8 @@ data class TagRun(val id: String, val user: String, val date: String, val from: 
     val canUndo: Boolean get() = !working && state != "undone" && (changed > 0 || state == "stopped")
 }
 
-/** What those who may manage tags see: the tags, the log, and whether the server may write into the files. */
-data class TagAdmin(val tags: List<TagCount>, val runs: List<TagRun>, val writable: Boolean)
+/** What those who may manage tags see: the tags, the log, whether the server may write into the files, and whether the user has the log on. */
+data class TagAdmin(val tags: List<TagCount>, val runs: List<TagRun>, val writable: Boolean, val log: Boolean = true)
 
 /** The most photos the server tags in one request. */
 private const val TAG_CHUNK = 500
@@ -123,7 +123,7 @@ suspend fun PhotoPackApi.tagAdmin(): ApiResult<TagAdmin> = getJson("/admin/tags"
             failed = r["failed"].asInt() ?: 0,
         )
     }
-    TagAdmin(tags, runs, o["write_files"].asBool() == true)
+    TagAdmin(tags, runs, o["write_files"].asBool() == true, o["log"].asBool() != false)
 }
 
 /**
