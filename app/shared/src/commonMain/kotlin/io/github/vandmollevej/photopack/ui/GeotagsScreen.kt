@@ -30,12 +30,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DateRangePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -77,7 +81,6 @@ import io.github.vandmollevej.photopack.net.PlacePosition
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.geotags_all_places
-import io.github.vandmollevej.photopack.resources.geotags_all_time
 import io.github.vandmollevej.photopack.resources.geotags_cancel
 import io.github.vandmollevej.photopack.resources.geotags_changed_many
 import io.github.vandmollevej.photopack.resources.geotags_changed_one
@@ -115,7 +118,9 @@ import io.github.vandmollevej.photopack.resources.places_new
 import io.github.vandmollevej.photopack.resources.places_unfold
 import io.github.vandmollevej.photopack.resources.search_filter
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -145,6 +150,9 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
     var selection by remember { mutableStateOf(Selection()) }
     var picking by remember { mutableStateOf(false) }
     var pickingPeriod by remember { mutableStateOf(false) }
+    var filtering by remember { mutableStateOf(false) }
+    // What the filter of a place leaves; the next place begins with everything.
+    var look by remember(state.open == null) { mutableStateOf(PlaceLook) }
     var onMap by remember { mutableStateOf(false) }
     var making by remember { mutableStateOf(false) }
     var choosingIcon by remember { mutableStateOf(false) }
@@ -192,7 +200,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             else -> state.photos.mapNotNull { it.place }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         }
     }
-    Box(Modifier.fillMaxSize().veiled(sortOpen)) {
+    Box(Modifier.fillMaxSize().veiled(sortOpen || filtering)) {
         BigBox(
             title = placeName ?: stringResource(Res.string.menu_geotags),
             // One step back at a time (the list of places last), as the cross and the arrow of the phone do.
@@ -214,15 +222,10 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                     )
                 }
             } else if (shown != null) {
-                // The period of the photos of a place is chosen with the filter at the top.
+                // What is shown of a place, its days too, is chosen with the filter at the top.
                 {
                     if (state.photos.isNotEmpty()) Text(shownYears(state.photos), color = PhotoPackColors.Brown)
-                    CircleButton(
-                        SearchSymbols.FilterList,
-                        stringResource(Res.string.search_filter),
-                        onClick = { pickingPeriod = true },
-                        selected = state.period != null,
-                    )
+                    PlaceFilterButton(filtering, look, state.period) { filtering = true }
                 }
             } else {
                 null
@@ -285,6 +288,7 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
                 )
                 else -> PlaceOfPhotos(
                     state = state,
+                    look = look,
                     services = services,
                     selection = selection,
                     onSelectionChange = { selection = it },
@@ -307,6 +311,28 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             }
         }
     }
+    if (filtering) {
+        PlaceFilter(
+            services = services,
+            scope = scope,
+            look = look,
+            onLook = {
+                look = it
+                selection = Selection() // as with the period: only what is shown can be marked
+            },
+            period = state.period,
+            onDates = {
+                filtering = false
+                pickingPeriod = true
+            },
+            onClearDates = {
+                filtering = false
+                controller.choosePeriod(null)
+                selection = Selection()
+            },
+            onDismiss = { filtering = false },
+        )
+    }
     if (sortOpen) {
         SystemBack { sortOpen = false }
         ArrowSortBox(
@@ -324,6 +350,97 @@ fun GeotagsScreen(services: AppServices, onBack: () -> Unit) {
             onDismiss = { sortOpen = false },
         )
     }
+}
+
+/** A place opens with its photos under their months, the newest first, and nothing left out. */
+private val PlaceLook = LibraryView(mode = ViewMode.Squares)
+
+/** The filter button of a place, blue while its box is open or something is left out. */
+@Composable
+private fun PlaceFilterButton(open: Boolean, look: LibraryView, period: Period?, onClick: () -> Unit) {
+    CircleButton(
+        SearchSymbols.FilterList,
+        stringResource(Res.string.search_filter),
+        onClick,
+        selected = open || period != null || look.filter != ItemFilter.All || look.person != null,
+    )
+}
+
+/** The filter of a place: the box of an open album, with the days in it (the owner, 2026-12-30). */
+@Composable
+private fun PlaceFilter(
+    services: AppServices,
+    scope: CoroutineScope,
+    look: LibraryView,
+    onLook: (LibraryView) -> Unit,
+    period: Period?,
+    onDates: () -> Unit,
+    onClearDates: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    SystemBack(onDismiss)
+    val albums by services.albums.state.collectAsState()
+    SortMenu(
+        view = look,
+        onView = onLook,
+        onDismiss = onDismiss,
+        teamAlbums = albums.team.albums,
+        persons = {
+            PersonChoices(services, look.person) { person ->
+                onDismiss()
+                if (person == null) {
+                    onLook(look.copy(person = null, personPhotos = emptySet()))
+                } else {
+                    scope.launch { onLook(look.copy(person = person.id, personPhotos = photosOf(services, person).map { it.id }.toSet())) }
+                }
+            }
+        },
+        // The button stands where the one that opened the box stands: inside the large box, so twice the edge in.
+        header = {
+            Row(
+                Modifier.fillMaxWidth().padding(start = EdgePadding * 2, end = EdgePadding * 2, top = EdgePadding * 2, bottom = 8.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                PlaceFilterButton(true, look, period, onDismiss)
+            }
+        },
+        views = { ViewIcons(look.mode) { onLook(look.copy(mode = it)) } },
+        dates = { DatesRow(period?.text, onClearDates, onDates) },
+    )
+}
+
+/** The photos of a place as its filter leaves them: under their months, or in the view that was chosen. */
+@Composable
+private fun PlacePhotos(
+    photos: List<Photo>,
+    look: LibraryView,
+    services: AppServices,
+    selection: Selection,
+    onSelectionChange: (Selection) -> Unit,
+    /** More may come from the server. */
+    loading: Boolean,
+    onOpen: ((Photo) -> Unit)? = null,
+) {
+    val shown = remember(photos, look) { look.apply(photos) }
+    if (shown.isEmpty()) {
+        if (loading) SkeletonGrid(3) else Message(Res.string.geotags_nothing)
+        return
+    }
+    PhotoOverview(
+        photos = shown,
+        mode = look.mode,
+        columns = look.columns,
+        oldestFirst = look.oldestFirst,
+        order = listOf(look.byAdded, look.filter, look.team, look.person, look.screenshots),
+        selection = selection,
+        onSelectionChange = onSelectionChange,
+        thumbnails = services.thumbnails,
+        modifier = Modifier.fillMaxSize(),
+        // By date added the list has other times than the photos: the photo itself is opened.
+        onOpen = onOpen?.let { open -> { tapped -> open(photos.firstOrNull { it.id == tapped.id } ?: tapped) } },
+        period = Zoom.Month.takeIf { look.mode.byDay },
+        ruledTitles = look.mode.byDay,
+    )
 }
 
 /** A plain line or two in the middle, with a way to try again when something went wrong. */
@@ -596,6 +713,9 @@ private fun shownYears(photos: List<Photo>): String {
 internal fun NamedPlaceBox(services: AppServices, name: String, onOpen: (Photo) -> Unit, onClose: () -> Unit) {
     var period by remember(name) { mutableStateOf<Period?>(null) }
     var picking by remember(name) { mutableStateOf(false) }
+    var filtering by remember(name) { mutableStateOf(false) }
+    var look by remember(name) { mutableStateOf(PlaceLook) }
+    val scope = rememberCoroutineScope()
     var photos by remember(name, period) { mutableStateOf(emptyList<Photo>()) }
     var loading by remember(name, period) { mutableStateOf(true) }
     var problem by remember(name, period) { mutableStateOf<Problem?>(null) }
@@ -629,55 +749,73 @@ internal fun NamedPlaceBox(services: AppServices, name: String, onOpen: (Photo) 
         }
         loading = false
     }
-    BigBox(
-        title = name,
-        onClose = { if (picking) picking = false else onClose() },
-        header = if (picking) {
-            null
-        } else {
-            {
-                if (photos.isNotEmpty()) Text(shownYears(photos), color = PhotoPackColors.Brown)
-                CircleButton(
-                    SearchSymbols.FilterList,
-                    stringResource(Res.string.search_filter),
-                    onClick = { picking = true },
-                    selected = period != null,
+    Box(Modifier.fillMaxSize().veiled(filtering)) {
+        BigBox(
+            title = name,
+            onClose = { if (picking) picking = false else onClose() },
+            header = if (picking) {
+                null
+            } else {
+                {
+                    if (photos.isNotEmpty()) Text(shownYears(photos), color = PhotoPackColors.Brown)
+                    PlaceFilterButton(filtering, look, period) { filtering = true }
+                }
+            },
+        ) {
+            when {
+                picking -> PeriodPicker(
+                    current = period,
+                    startAt = photos.lastOrNull()?.takenAtEpochMillis,
+                    onDone = {
+                        period = it
+                        selection = Selection()
+                        picking = false
+                    },
+                    onCancel = { picking = false },
                 )
+                photos.isNotEmpty() -> PlacePhotos(
+                    photos = photos,
+                    look = look,
+                    services = services,
+                    selection = selection,
+                    onSelectionChange = { selection = it },
+                    loading = loading,
+                    onOpen = onOpen,
+                )
+                loading -> SkeletonGrid(3)
+                problem != null -> Message(problem!!.sentence()) { attempt++ }
+                else -> Message(Res.string.geotags_nothing)
             }
-        },
-    ) {
-        when {
-            picking -> PeriodPicker(
-                current = period,
-                startAt = photos.lastOrNull()?.takenAtEpochMillis,
-                onDone = {
-                    period = it
-                    selection = Selection()
-                    picking = false
-                },
-                onCancel = { picking = false },
-            )
-            photos.isNotEmpty() -> PhotoOverview(
-                photos = photos,
-                mode = ViewMode.Squares,
-                selection = selection,
-                onSelectionChange = { selection = it },
-                thumbnails = services.thumbnails,
-                modifier = Modifier.fillMaxSize(),
-                onOpen = onOpen,
-                period = Zoom.Month,
-                ruledTitles = true,
-            )
-            loading -> SkeletonGrid(3)
-            problem != null -> Message(problem!!.sentence()) { attempt++ }
-            else -> Message(Res.string.geotags_nothing)
         }
+    }
+    if (filtering) {
+        PlaceFilter(
+            services = services,
+            scope = scope,
+            look = look,
+            onLook = {
+                look = it
+                selection = Selection()
+            },
+            period = period,
+            onDates = {
+                filtering = false
+                picking = true
+            },
+            onClearDates = {
+                filtering = false
+                period = null
+                selection = Selection()
+            },
+            onDismiss = { filtering = false },
+        )
     }
 }
 
 @Composable
 private fun PlaceOfPhotos(
     state: GeotagsState,
+    look: LibraryView,
     services: AppServices,
     selection: Selection,
     onSelectionChange: (Selection) -> Unit,
@@ -704,15 +842,13 @@ private fun PlaceOfPhotos(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                state.photos.isNotEmpty() -> PhotoOverview(
+                state.photos.isNotEmpty() -> PlacePhotos(
                     photos = state.photos,
-                    mode = ViewMode.Squares,
+                    look = look,
+                    services = services,
                     selection = selection,
                     onSelectionChange = onSelectionChange,
-                    thumbnails = services.thumbnails,
-                    modifier = Modifier.fillMaxSize(),
-                    period = Zoom.Month,
-                    ruledTitles = true,
+                    loading = !state.photosComplete && state.photosPhase != GeotagsPhase.Failed,
                 )
                 state.photosPhase == GeotagsPhase.Failed -> {
                     RetryWhenBack(state.photosProblem, onRetry)
@@ -777,8 +913,8 @@ private fun PlaceOfPhotos(
 }
 
 /**
- * The platform's date range picker, in the four colours: the person taps the first and the last day. "All time" takes the period
- * away, and "OK" takes the days that are chosen (one tap is one day).
+ * The platform's date range picker, in the four colours: the person taps the first and the last day. The cross at the days takes
+ * them away and shows every day (null), and "OK" takes the days that are chosen (one tap is one day).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -789,38 +925,60 @@ private fun PeriodPicker(current: Period?, startAt: Long?, onDone: (Period?) -> 
         initialDisplayedMonthMillis = startAt,
     )
     val brown = PhotoPackColors.Brown
+    val formatter = remember { DatePickerDefaults.dateFormatter() }
+    val type = MaterialTheme.typography
     Column(Modifier.fillMaxSize()) {
-        DateRangePicker(
-            state = picker,
-            modifier = Modifier.weight(1f),
-            showModeToggle = false,
-            colors = DatePickerDefaults.colors(
-                containerColor = PhotoPackColors.Cream,
-                titleContentColor = brown,
-                headlineContentColor = brown,
-                weekdayContentColor = brown,
-                subheadContentColor = brown,
-                navigationContentColor = brown,
-                yearContentColor = brown,
-                currentYearContentColor = PhotoPackColors.RoyalBlue,
-                selectedYearContentColor = PhotoPackColors.Cream,
-                selectedYearContainerColor = PhotoPackColors.RoyalBlue,
-                dayContentColor = brown,
-                selectedDayContentColor = PhotoPackColors.Cream,
-                selectedDayContainerColor = PhotoPackColors.RoyalBlue,
-                todayContentColor = PhotoPackColors.RoyalBlue,
-                todayDateBorderColor = PhotoPackColors.RoyalBlue,
-                dayInSelectionRangeContentColor = brown,
-                dayInSelectionRangeContainerColor = PhotoPackColors.Edge,
-                dividerColor = PhotoPackColors.Edge,
-            ),
-        )
+        // The picker writes the names of the months in the small title style: bold here, and only here (the owner, 2026-12-30).
+        MaterialTheme(typography = type.copy(titleSmall = type.titleSmall.copy(fontWeight = FontWeight.Bold))) {
+            DateRangePicker(
+                state = picker,
+                modifier = Modifier.weight(1f),
+                showModeToggle = false,
+                dateFormatter = formatter,
+                title = {
+                    CompositionLocalProvider(LocalTextStyle provides type.titleSmall) {
+                        DateRangePickerDefaults.DateRangePickerTitle(picker.displayMode, Modifier.padding(horizontal = TextInset))
+                    }
+                },
+                headline = {
+                    Row(Modifier.fillMaxWidth().height(PillHeight).padding(start = TextInset, end = EdgePadding), verticalAlignment = Alignment.CenterVertically) {
+                        DateRangePickerDefaults.DateRangePickerHeadline(
+                            picker.selectedStartDateMillis,
+                            picker.selectedEndDateMillis,
+                            picker.displayMode,
+                            formatter,
+                            Modifier.weight(1f),
+                        )
+                        if (picker.selectedStartDateMillis != null) ClearDates { onDone(null) }
+                    }
+                },
+                colors = DatePickerDefaults.colors(
+                    containerColor = PhotoPackColors.Cream,
+                    titleContentColor = brown,
+                    headlineContentColor = brown,
+                    weekdayContentColor = brown,
+                    subheadContentColor = brown,
+                    navigationContentColor = brown,
+                    yearContentColor = brown,
+                    currentYearContentColor = PhotoPackColors.RoyalBlue,
+                    selectedYearContentColor = PhotoPackColors.Cream,
+                    selectedYearContainerColor = PhotoPackColors.RoyalBlue,
+                    dayContentColor = brown,
+                    selectedDayContentColor = PhotoPackColors.Cream,
+                    selectedDayContainerColor = PhotoPackColors.RoyalBlue,
+                    todayContentColor = PhotoPackColors.RoyalBlue,
+                    todayDateBorderColor = PhotoPackColors.RoyalBlue,
+                    dayInSelectionRangeContentColor = brown,
+                    dayInSelectionRangeContainerColor = PhotoPackColors.Edge,
+                    dividerColor = PhotoPackColors.Edge,
+                ),
+            )
+        }
         Row(
             Modifier.fillMaxWidth().padding(EdgePadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PillButton(Res.string.geotags_cancel, onCancel, Modifier.weight(1f))
-            PillButton(Res.string.geotags_all_time, { onDone(null) }, Modifier.weight(1f))
             PillButton(
                 Res.string.geotags_ok,
                 {
