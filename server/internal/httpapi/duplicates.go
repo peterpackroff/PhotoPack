@@ -415,11 +415,16 @@ func (s *Server) duplicateGroup(ctx context.Context, u access.User, found *found
 	if err != nil {
 		return nil, err
 	}
+	named, err := s.folderNamer(ctx, u)
+	if err != nil {
+		return nil, err
+	}
 	g := &duplicateGroupJSON{Ignored: len(found.ignored) > 0}
 	best, bestAdded := 0, ""
 	for i, p := range photos {
 		folder := found.folders[p.FolderID]
-		where := locationJSON{FolderName: folder.Name, FolderKind: folderKind(folder.RootPath), Path: sharePath(folder, p.RelPath)}
+		name, _ := named(folder)
+		where := locationJSON{FolderName: name, FolderKind: folderKind(folder.RootPath), Path: sharePath(folder, p.RelPath)}
 		if dir := path.Dir(p.RelPath); dir != "." {
 			where.Album = dir
 		}

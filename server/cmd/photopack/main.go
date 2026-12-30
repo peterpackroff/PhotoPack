@@ -94,6 +94,7 @@ func main() {
 	if _, err := os.Stat(cfg.AuthCGI); err == nil {
 		deps.Auth = dsm.NewAuthenticator(dsm.CGIRunner{Path: cfg.AuthCGI}, dsm.OSGroups, dsm.Options{AdminGroup: cfg.AdminGroup})
 		station := dsm.NewFileStation(cfg.DSMURL, st, dsm.FileStationOptions{OwnShare: "/var/packages/PhotoPack/shares/PhotoPack"})
+		station.FollowOwn(ctx, st)
 		deps.Access = shares.WithShareRight(station, share)
 		deps.Trash = station
 		deps.Private = station

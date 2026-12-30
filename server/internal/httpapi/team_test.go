@@ -83,12 +83,12 @@ func TestSharedAlbum(t *testing.T) {
 		}
 	}
 
-	// Another member may not delete it, and nobody without the right renames the album.
+	// Another member may not delete it, and any member may call the album something else, for themselves.
 	rec := ok(send("POST", "/api/v1/photos/delete", "guest", `{"photo_ids":["`+copies[0].ID+`"]}`), http.StatusOK)
 	if !strings.Contains(rec.Body.String(), "not allowed") {
 		t.Fatalf("%s", rec.Body)
 	}
-	ok(send("PUT", "/api/v1/team/name", "guest", `{"group":"family","name":"Ours"}`), http.StatusForbidden)
+	ok(send("PUT", "/api/v1/team/name", "guest", `{"group":"family","name":"Ours"}`), http.StatusOK)
 
 	// A file renamed outside PhotoPack is found again, and can still be taken back.
 	if err := os.Rename(filepath.Join(shared, "Trip", "b.jpg"), filepath.Join(shared, "Trip", "beach.jpg")); err != nil {

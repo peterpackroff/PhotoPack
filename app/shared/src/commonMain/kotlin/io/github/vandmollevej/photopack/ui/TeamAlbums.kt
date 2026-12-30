@@ -45,12 +45,13 @@ import io.github.vandmollevej.photopack.net.TeamAuto
 import io.github.vandmollevej.photopack.net.TeamSource
 import io.github.vandmollevej.photopack.net.createShare
 import io.github.vandmollevej.photopack.net.createTeamFolder
-import io.github.vandmollevej.photopack.net.renameTeamAlbum
+import io.github.vandmollevej.photopack.net.renameFolder
 import io.github.vandmollevej.photopack.net.shareToTeam
 import io.github.vandmollevej.photopack.net.teamInvitable
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 // Shared albums (requirements R74 and R75), made of what the app already has: the overview, the boxes, pills and fields.
@@ -122,7 +123,7 @@ internal fun SharedAlbumPage(
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = onBack)
             PageTitle(if (sub.isEmpty()) album.name else folderTitle(sub), Modifier.weight(1f))
             if (album.canMkdir || (album.canInvite && sub.isEmpty())) CircleButton(Symbols.Add, stringResource(Res.string.plus), onClick = { onBox(TeamBox.Plus) })
-            if (album.canEdit && sub.isEmpty()) QuietPill(Res.string.people_rename, { onBox(TeamBox.Rename) }, Modifier.widthIn(min = RenameWidth))
+            if (sub.isEmpty()) QuietPill(Res.string.people_rename, { onBox(TeamBox.Rename) }, Modifier.widthIn(min = RenameWidth))
             modeButton()
         }
         if (photos.isEmpty() && folders.isEmpty()) {
@@ -135,10 +136,44 @@ internal fun SharedAlbumPage(
     }
 }
 
-/** The name of a new folder, or the new name of the album. It stays open, with what went wrong, when it could not be done. */
+/** The name of a new folder in the shared album, or what the user calls the album. */
 @Composable
 internal fun TeamNameBox(services: AppServices, box: TeamBox, album: TeamAlbum, sub: String, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf(if (box == TeamBox.Rename) album.name else "") }
+    if (box == TeamBox.Rename) {
+        RenameFolderBox(services, album.folderId, album.name, own = false, onDismiss)
+        return
+    }
+    NameBox(Res.string.album_new, Res.string.album_name, "", null, onDismiss) { typed ->
+        val result = services.api.createTeamFolder(album.group, if (sub.isEmpty()) typed else "$sub/$typed")
+        if (result is AlbumResult.Ok) services.albums.loadTeam()
+        result
+    }
+}
+
+/** What the user calls a folder. Only the user's [own] folder gets the name itself, so the others say who sees it. */
+@Composable
+internal fun RenameFolderBox(services: AppServices, id: String, name: String, own: Boolean, onDismiss: () -> Unit) {
+    NameBox(Res.string.people_rename, Res.string.album_name, name, if (own) null else Res.string.folder_name_own, onDismiss) { typed ->
+        val result = services.api.renameFolder(id, typed)
+        if (result is AlbumResult.Ok) {
+            services.albums.loadTeam()
+            services.library.reload()
+        }
+        result
+    }
+}
+
+/** Asks for a name. It stays open, with what went wrong, when it could not be saved. */
+@Composable
+private fun NameBox(
+    title: StringResource,
+    hint: StringResource,
+    start: String,
+    note: StringResource?,
+    onDismiss: () -> Unit,
+    onSave: suspend (String) -> AlbumResult<Unit>,
+) {
+    var name by remember { mutableStateOf(start) }
     var failure by remember { mutableStateOf<AlbumResult.Failed?>(null) }
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -147,24 +182,16 @@ internal fun TeamNameBox(services: AppServices, box: TeamBox, album: TeamAlbum, 
         if (typed.isEmpty() || saving) return
         saving = true
         scope.launch {
-            val result = if (box == TeamBox.Rename) {
-                services.api.renameTeamAlbum(album.group, typed)
-            } else {
-                services.api.createTeamFolder(album.group, if (sub.isEmpty()) typed else "$sub/$typed")
-            }
+            val result = onSave(typed)
             saving = false
-            if (result is AlbumResult.Failed) {
-                failure = result
-            } else {
-                services.albums.loadTeam()
-                onDismiss()
-            }
+            if (result is AlbumResult.Failed) failure = result else onDismiss()
         }
     }
     BoxOverlay(onDismiss, bar = { PillButton(Res.string.tag_save, { save() }, saving = saving, kind = "team-folder") }) {
-        Text(stringResource(if (box == TeamBox.Rename) Res.string.people_rename else Res.string.album_new), color = PhotoPackColors.Brown)
-        ShareField(name, { name = it }, Res.string.album_name)
-        failure?.let { Text(it.said(), color = PhotoPackColors.Brown) }
+        Text(stringResource(title), color = PhotoPackColors.Brown, modifier = TextSides)
+        ShareField(name, { name = it }, hint)
+        note?.let { Text(stringResource(it), color = PhotoPackColors.Brown, modifier = TextSides) }
+        failure?.let { Text(it.said(), color = PhotoPackColors.Brown, modifier = TextSides) }
     }
 }
 

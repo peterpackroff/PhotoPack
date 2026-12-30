@@ -32,7 +32,7 @@ func TestOwnShare(t *testing.T) {
 	share := filepath.ToSlash(t.TempDir())
 	p := &FileStation{opt: FileStationOptions{OwnShare: share}}
 	dir, err := p.ownFolder(access.User{Name: "anna"})
-	if err != nil || dir != share+"/anna" {
+	if err != nil || dir != share+"/anna/"+PersonalName {
 		t.Fatalf("ownFolder: %q %v", dir, err)
 	}
 	if owner, own := p.ownerOf(dir + "/a.jpg"); !own || !sameUser(owner, "Anna") || sameUser(owner, "bo") {
@@ -53,7 +53,7 @@ func TestOwnShare(t *testing.T) {
 	if err := p.Trash(context.Background(), access.User{Name: "anna"}, []string{dir + "/a.jpg"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(share + "/#recycle/anna/a.jpg"); err != nil {
+	if _, err := os.Stat(share + "/#recycle/anna/" + PersonalName + "/a.jpg"); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -78,7 +78,7 @@ suspend fun PhotoPackApi.notifications(): NotifyChoices? {
 }
 
 /** A folder that the user may read, and whether its photos, places and people are shown. */
-data class ViewFolder(val id: String, val name: String, val kind: String, val shown: Boolean)
+data class ViewFolder(val id: String, val name: String, val kind: String, val shown: Boolean, val own: Boolean = false)
 
 /** What the user has chosen to see, and whether to be told of new things that are shared with them. */
 data class ViewChoices(val folders: List<ViewFolder>, val notify: Boolean)
@@ -86,7 +86,7 @@ data class ViewChoices(val folders: List<ViewFolder>, val notify: Boolean)
 private fun readView(o: JsonObject) = ViewChoices(
     (o["folders"] as? JsonArray)?.mapNotNull { e ->
         val f = e as? JsonObject ?: return@mapNotNull null
-        ViewFolder(f.text("id") ?: return@mapNotNull null, f.text("name").orEmpty(), f.text("kind").orEmpty(), f.text("shown") == "true")
+        ViewFolder(f.text("id") ?: return@mapNotNull null, f.text("name").orEmpty(), f.text("kind").orEmpty(), f.text("shown") == "true", f.text("own") == "true")
     }.orEmpty(),
     o.text("notify") == "true",
 )

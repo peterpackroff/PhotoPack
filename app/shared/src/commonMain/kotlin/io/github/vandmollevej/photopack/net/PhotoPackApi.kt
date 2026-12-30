@@ -56,7 +56,7 @@ internal fun fileName(header: String?): String? {
     return name?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotBlank() && it != "." && it != ".." }
 }
 
-data class LibraryFolder(val id: String, val name: String, val kind: String, val rights: FolderRights, val reading: Boolean = false)
+data class LibraryFolder(val id: String, val name: String, val kind: String, val rights: FolderRights, val reading: Boolean = false, val own: Boolean = false)
 
 /** One page of the photo list, newest first. [nextCursor] is null on the last page. */
 data class PhotoPage(val photos: List<Photo>, val nextCursor: String?)
@@ -527,6 +527,7 @@ private fun parseFolder(e: JsonElement): LibraryFolder? {
         ),
         // The server leaves it out when it is false.
         reading = o["reading"].asBool() == true,
+        own = o["own"].asBool() == true,
     )
 }
 

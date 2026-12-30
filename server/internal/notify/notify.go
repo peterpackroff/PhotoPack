@@ -169,6 +169,9 @@ func (n *Notifier) folderMessage(settings store.NotifySettings, t target, count 
 			return
 		}
 		title = f.Name
+		if names, err := n.store.FolderNames(n.ctx, t.user); err == nil && names[t.folder] != "" {
+			title = names[t.folder]
+		}
 	}
 	n.deliver(settings, func(lang string) Message {
 		name := title
