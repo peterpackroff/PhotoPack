@@ -1,13 +1,16 @@
-// Command geogen makes the data file of package geo (internal/geo/world.bin.gz) from two public data sets:
+// Command geogen makes the data file of package geo (internal/geo/world.bin) from two public data sets:
 //
 //   - Natural Earth, "Admin 0 - Countries", scale 1:10m, as GeoJSON (naturalearthdata.com, public domain)
-//   - GeoNames, the cities with 5000 or more inhabitants, cities5000.txt (geonames.org, Creative Commons Attribution 4.0)
+//   - GeoNames, the towns with 1000 or more inhabitants, cities1000.txt, and every village of some countries, for example
+//     DK.txt (geonames.org, Creative Commons Attribution 4.0)
 //
 // It simplifies the borders to about 500 metres, so that the file stays small, and checks the result. It is run by hand
 // when the data changes, and never when the server is built: the file it makes is part of the repository, and the
 // two data sets are not.
 //
-//	go run ./cmd/geogen -countries ne_10m_admin_0_countries.geojson -cities cities5000.txt -out internal/geo/world.bin.gz
+//	go run ./cmd/geogen -countries ne_10m_admin_0_countries.geojson -cities cities1000.txt,DK.txt -out internal/geo/world.bin
+//
+// Without -countries the borders that are in the -out file already are kept, and only the cities are made again.
 package main
 
 import (
@@ -25,7 +28,7 @@ import (
 )
 
 const source = "Country borders: Natural Earth (naturalearthdata.com, public domain), simplified. " +
-	"Cities: GeoNames (geonames.org), cities with 5000 or more inhabitants, licensed under Creative Commons Attribution 4.0."
+	"Cities: GeoNames (geonames.org), towns with 1000 or more inhabitants and every village of Denmark, licensed under Creative Commons Attribution 4.0."
 
 // noCode are the areas that Natural Earth gives no ISO code, with the code of the country they are put in.
 var noCode = map[string]string{
@@ -34,12 +37,12 @@ var noCode = map[string]string{
 }
 
 func main() {
-	countriesPath := flag.String("countries", "", "Natural Earth ne_10m_admin_0_countries.geojson")
-	citiesPath := flag.String("cities", "", "GeoNames cities5000.txt")
+	countriesPath := flag.String("countries", "", "Natural Earth ne_10m_admin_0_countries.geojson; empty keeps the borders of the -out file")
+	citiesPath := flag.String("cities", "", "GeoNames files, separated by commas: cities1000.txt,DK.txt")
 	outPath := flag.String("out", "", "the data file to write")
 	tolerance := flag.Float64("tolerance", 0.005, "how far, in degrees, a simplified border may be from the real one")
 	flag.Parse()
-	if *countriesPath == "" || *citiesPath == "" || *outPath == "" {
+	if *citiesPath == "" || *outPath == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -50,15 +53,21 @@ func main() {
 }
 
 func run(countriesPath, citiesPath, outPath string, tolerance float64) error {
-	countries, err := readCountries(countriesPath, tolerance)
+	var countries []geo.Country
+	var err error
+	if countriesPath == "" {
+		countries, err = keptCountries(outPath)
+	} else {
+		countries, err = readCountries(countriesPath, tolerance)
+	}
 	if err != nil {
 		return err
 	}
-	cities, err := readCities(citiesPath)
+	cities, err := readCities(strings.Split(citiesPath, ","))
 	if err != nil {
 		return err
 	}
-	if len(countries) < 200 || len(cities) < 50000 {
+	if len(countries) < 200 || len(cities) < 120000 {
 		return fmt.Errorf("that is too little: %d countries and %d cities", len(countries), len(cities))
 	}
 	file, err := geo.Encode(geo.Data{Source: source, Countries: countries, Cities: cities})
@@ -75,6 +84,16 @@ func run(countriesPath, citiesPath, outPath string, tolerance float64) error {
 	}
 	fmt.Fprintf(os.Stderr, "wrote %s: %d bytes, %d countries, %d cities\n", outPath, len(file), len(countries), len(cities))
 	return nil
+}
+
+// keptCountries reads the borders out of a data file that was made before.
+func keptCountries(path string) ([]geo.Country, error) {
+	file, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	d, err := geo.Decode(file)
+	return d.Countries, err
 }
 
 type collection struct {
@@ -266,7 +285,55 @@ func distance(p, a, b pt) float64 {
 	return math.Hypot(p.x-(a.x+t*dx), p.y-(a.y+t*dy))
 }
 
-func readCities(path string) ([]geo.City, error) {
+// towns are the kinds of populated places of GeoNames that a photo can be from. Parts of a city, farms, and places that are
+// gone are left out.
+var towns = map[string]bool{
+	"PPL": true, "PPLA": true, "PPLA2": true, "PPLA3": true, "PPLA4": true, "PPLA5": true, "PPLC": true, "PPLG": true,
+	"PPLF": true, "PPLS": true, "STLMT": true,
+}
+
+// readCities reads the towns of one or more files of GeoNames. A town that is in several of them is taken once.
+func readCities(paths []string) ([]geo.City, error) {
+	var out []geo.City
+	seen := map[string]bool{}
+	for _, path := range paths {
+		found, err := readTowns(path, seen)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, found...)
+	}
+	// Towns that lie near each other come after each other, in bands of a fifth of a degree, so that the file is small.
+	band := func(c geo.City) int32 { return (c.Lat + 90*geo.Unit) / (geo.Unit / 5) }
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Country != b.Country {
+			return a.Country < b.Country
+		}
+		if band(a) != band(b) {
+			return band(a) < band(b)
+		}
+		if a.Lon != b.Lon {
+			return a.Lon < b.Lon
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.Lat < b.Lat
+	})
+	return out, nil
+}
+
+// roughly is a population to two digits, which is enough to tell a town from a city and takes less room.
+func roughly(n uint32) uint32 {
+	step := uint32(1)
+	for n/step >= 100 {
+		step *= 10
+	}
+	return (n + step/2) / step * step
+}
+
+func readTowns(path string, seen map[string]bool) ([]geo.City, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -280,6 +347,9 @@ func readCities(path string) ([]geo.City, error) {
 		if len(fields) < 15 { // the columns of GeoNames: the name is the second, the position the fifth and sixth, the country the ninth, the population the fifteenth
 			continue
 		}
+		if fields[6] != "P" || !towns[fields[7]] || seen[fields[0]] {
+			continue
+		}
 		lat, errLat := strconv.ParseFloat(fields[4], 64)
 		lon, errLon := strconv.ParseFloat(fields[5], 64)
 		pop, errPop := strconv.ParseUint(fields[14], 10, 32)
@@ -287,26 +357,11 @@ func readCities(path string) ([]geo.City, error) {
 		if errLat != nil || errLon != nil || errPop != nil || name == "" || len(code) != 2 || math.Abs(lat) > 90 || math.Abs(lon) > 180 {
 			continue
 		}
+		seen[fields[0]] = true
 		out = append(out, geo.City{
 			Country: code, Name: name,
-			Lon: int32(math.Round(lon * geo.Unit)), Lat: int32(math.Round(lat * geo.Unit)), Population: uint32(pop),
+			Lon: int32(math.Round(lon * geo.Unit)), Lat: int32(math.Round(lat * geo.Unit)), Population: roughly(uint32(pop)),
 		})
 	}
-	if err := sc.Err(); err != nil {
-		return nil, err
-	}
-	sort.Slice(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if a.Country != b.Country {
-			return a.Country < b.Country
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		if a.Lat != b.Lat {
-			return a.Lat < b.Lat
-		}
-		return a.Lon < b.Lon
-	})
-	return out, nil
+	return out, sc.Err()
 }

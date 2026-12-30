@@ -2,31 +2,38 @@ package geo
 
 import (
 	"bytes"
-	"compress/gzip"
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
+	"math"
 )
 
 // The data file holds the borders of the countries and the cities that the lookup is made from. It is made by
 // cmd/geogen from public data sets and is read here. Angles are whole numbers in units of 0.00001 degrees (about a
-// metre), so they are stored exactly.
+// metre). The file is not compressed: the package it ends up in is, and that makes it smaller than a compressed file in it.
+// For the same reason everything of one kind about the cities lies together.
 //
-// The file is gzip-compressed. Inside it:
-//
-//	"PPGEO1"
+//	"PPGEO2"
 //	text    where the data comes from
 //	number  how many countries
 //	  per country: two letters (ISO 3166-1 alpha-2), text (the name), number (how many rings),
 //	               per ring: number (how many points), then per point the change in longitude and in latitude
 //	               from the point before (the first point from 0, 0)
 //	number  how many cities
-//	  per city: two letters (the country), text (the name), longitude, latitude, number (the population)
+//	  per city: two letters (the country)
+//	  per city: text (the name)
+//	  per city: the change in longitude from the city before, in thousandths of a degree (about a hundred metres)
+//	  per city: the change in latitude, in the same way
+//	  per city: number (the population)
 //
 // A number is a variable-length unsigned integer, an angle (and a change in an angle) is a zigzag-coded signed one, and
 // a text is its length as a number and then its bytes.
-const magic = "PPGEO1"
+const magic = "PPGEO2"
+
+// cityUnit is how many of the units of an angle the position of a city is rounded to.
+const cityUnit = Unit / 1000
+
+func roundCity(v int32) int64 { return int64(math.Round(float64(v) / cityUnit)) }
 
 // Unit is how many whole numbers an angle of one degree is stored as.
 const Unit = 100000
@@ -103,23 +110,26 @@ func Encode(d Data) ([]byte, error) {
 			return nil, fmt.Errorf("city %q has no two-letter country", c.Name)
 		}
 		w.WriteString(c.Country)
+	}
+	for _, c := range d.Cities {
 		w.text(c.Name)
-		w.angle(int64(c.Lon))
-		w.angle(int64(c.Lat))
+	}
+	var last int64
+	for _, c := range d.Cities {
+		v := roundCity(c.Lon)
+		w.angle(v - last)
+		last = v
+	}
+	last = 0
+	for _, c := range d.Cities {
+		v := roundCity(c.Lat)
+		w.angle(v - last)
+		last = v
+	}
+	for _, c := range d.Cities {
 		w.number(uint64(c.Population))
 	}
-	var out bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&out, gzip.BestCompression)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := zw.Write(w.Bytes()); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return w.Bytes(), nil
 }
 
 var errDamaged = errors.New("the geography data is damaged")
@@ -193,18 +203,10 @@ func (r *reader) coordinate(last int32) int32 {
 
 // Decode reads the data file.
 func Decode(file []byte) (Data, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(file))
-	if err != nil {
-		return Data{}, fmt.Errorf("%w: %v", errDamaged, err)
-	}
-	raw, err := io.ReadAll(io.LimitReader(zr, 64<<20))
-	if err != nil {
-		return Data{}, fmt.Errorf("%w: %v", errDamaged, err)
-	}
-	if !bytes.HasPrefix(raw, []byte(magic)) {
+	if !bytes.HasPrefix(file, []byte(magic)) {
 		return Data{}, fmt.Errorf("%w: it is not a data file of this program", errDamaged)
 	}
-	r := &reader{b: raw, p: len(magic)}
+	r := &reader{b: file, p: len(magic)}
 	var d Data
 	d.Source = r.text()
 	for i, n := 0, r.count(); i < n && !r.bad; i++ {
@@ -222,13 +224,39 @@ func Decode(file []byte) (Data, error) {
 		}
 		d.Countries = append(d.Countries, c)
 	}
-	for i, n := 0, r.count(); i < n && !r.bad; i++ {
-		c := City{Country: string(r.bytes(2)), Name: r.text()}
-		c.Lon = int32(r.angle())
-		c.Lat = int32(r.angle())
-		c.Population = uint32(r.number())
-		d.Cities = append(d.Cities, c)
+	cities := make([]City, r.count())
+	countries := string(r.bytes(uint64(2 * len(cities))))
+	if r.bad {
+		return Data{}, errDamaged
 	}
+	for i := range cities {
+		cities[i].Country = countries[2*i : 2*i+2]
+	}
+	for i := range cities {
+		cities[i].Name = r.text()
+	}
+	last := int32(0)
+	for i := range cities {
+		last = r.coordinate(last)
+		if last < -180*1000 || last > 180*1000 {
+			r.fail()
+			break
+		}
+		cities[i].Lon = last * cityUnit
+	}
+	last = 0
+	for i := range cities {
+		last = r.coordinate(last)
+		if last < -90*1000 || last > 90*1000 {
+			r.fail()
+			break
+		}
+		cities[i].Lat = last * cityUnit
+	}
+	for i := range cities {
+		cities[i].Population = uint32(r.number())
+	}
+	d.Cities = cities
 	if r.bad {
 		return Data{}, errDamaged
 	}
