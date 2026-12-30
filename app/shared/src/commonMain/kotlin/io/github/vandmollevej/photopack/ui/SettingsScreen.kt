@@ -489,7 +489,7 @@ private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, s
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagsPage(services: AppServices, onBack: () -> Unit) {
+internal fun TagsPage(services: AppServices, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<TagAdmin?>(null) }
     var marked by remember { mutableStateOf(emptyList<String>()) }
@@ -758,9 +758,9 @@ internal fun FrontOnly(services: AppServices) {
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */
 @Composable
-internal fun SectionHeading(title: StringResource) {
+internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier.padding(vertical = 12.dp)) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 12.dp).then(TextSides),
+        modifier.fillMaxWidth().then(TextSides),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

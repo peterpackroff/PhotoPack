@@ -57,6 +57,7 @@
     <string name="geotags_not_written">%1$s fotofiler kunne ikke skrives. PhotoPack har måske ikke lov til at skrive i mappen, eller de er ikke JPEG-filer.</string>
     <string name="menu_people">Personer</string>
     <string name="menu_face_training">Ansigtstræning</string>
+    <string name="menu_face_recognition">Ansigtsgenkendelse</string>
     <string name="people_loading">Leder efter personer…</string>
     <string name="people_off">En administrator har slået ansigtsgenkendelse fra.</string>
     <string name="people_not_set_up">Ansigtsgenkendelse kunne ikke startes.</string>

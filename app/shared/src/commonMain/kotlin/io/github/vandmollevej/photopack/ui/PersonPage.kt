@@ -158,23 +158,22 @@ internal fun PersonPage(
     }
 
     // The two ways to check who is in the person: face by face with a swipe, or many at once.
-    var check by remember(person.id) { mutableStateOf<Check?>(null) }
+    var check by remember(person.id) { mutableStateOf<FaceWay?>(null) }
     val leaveCheck = {
         check = null
         photos.retry()
         faceList.retry()
     }
-    when (check) {
-        Check.Swipe -> return SwipeCheck(source, faces, person, name, scope, leaveCheck)
-        Check.Grid -> return GridCheck(source, faces, person, name, scope, leaveCheck)
-        null -> Unit
+    check?.let { way ->
+        FaceRecognitionScreen(services, way, person, leaveCheck)
+        return
     }
 
     val buttons: (@Composable () -> Unit)? = if (!editing || person.name == null) null else {
         {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircleButton(Symbols.Group, stringResource(Res.string.check_faces), { check = Check.Grid })
-                CircleButton(PeopleSymbols.Swipe, stringResource(Res.string.check_swipe), { check = Check.Swipe })
+                CircleButton(Symbols.Group, stringResource(Res.string.check_faces), { check = FaceWay.Check })
+                CircleButton(PeopleSymbols.Swipe, stringResource(Res.string.check_swipe), { check = FaceWay.Swipe })
             }
         }
     }
@@ -438,8 +437,6 @@ private fun ColumnScope.FacesView(
     }
 }
 
-private enum class Check { Swipe, Grid }
-
 /** How many answered faces each side keeps at the bottom, so a wrong swipe can be done again. */
 private const val Kept = 6
 
@@ -464,12 +461,13 @@ private val PersonFaceSize = 128.dp
 
 /** "Is this [name]?" one face at a time: swipe right for yes, left for no. Every swipe goes to the server at once. */
 @Composable
-private fun SwipeCheck(
+internal fun SwipeCheck(
     source: PeopleSource,
     faces: FaceImageLoader<ImageBitmap>,
     person: Person,
     name: String,
     scope: CoroutineScope,
+    onSwitch: (FaceWay) -> Unit,
     onBack: () -> Unit,
 ) {
     var queue by remember { mutableStateOf(emptyList<String>()) }
@@ -510,7 +508,7 @@ private fun SwipeCheck(
         queue = listOf(id) + (queue - id)
     }
 
-    ScreenFrame(title = Res.string.menu_people, onBack = onBack) {
+    ScreenFrame(title = FaceWay.Swipe.title, onBack = onBack, action = { OtherWays(FaceWay.Swipe, onSwitch) }) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CheckHeader(faces, person, name)
             problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
@@ -584,12 +582,13 @@ private fun Pool(
  * as "no" and the others that have been on the screen as "yes", and fetches again. Leaving the screen sends only the "no".
  */
 @Composable
-private fun GridCheck(
+internal fun GridCheck(
     source: PeopleSource,
     faces: FaceImageLoader<ImageBitmap>,
     person: Person,
     name: String,
     scope: CoroutineScope,
+    onSwitch: (FaceWay) -> Unit,
     onBack: () -> Unit,
 ) {
     var shown by remember { mutableStateOf(emptyList<String>()) }
@@ -625,14 +624,14 @@ private fun GridCheck(
         seen = emptySet()
     }
     // What is marked is sent when the screen is left, too.
-    val leave: () -> Unit = {
+    fun leave(then: () -> Unit) {
         scope.launch {
             send()
-            onBack()
+            then()
         }
     }
 
-    ScreenFrame(title = Res.string.menu_people, onBack = leave) {
+    ScreenFrame(title = FaceWay.Check.title, onBack = { leave(onBack) }, action = { OtherWays(FaceWay.Check) { way -> leave { onSwitch(way) } } }) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CheckHeader(faces, person, name)
             problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }

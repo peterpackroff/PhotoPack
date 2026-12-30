@@ -57,6 +57,7 @@
     <string name="geotags_not_written">%1$s photo files could not be written. PhotoPack may not be allowed to write in the folder, or they are not JPEG files.</string>
     <string name="menu_people">People</string>
     <string name="menu_face_training">Face training</string>
+    <string name="menu_face_recognition">Face recognition</string>
     <string name="people_loading">Looking for people…</string>
     <string name="people_off">An administrator has switched face recognition off.</string>
     <string name="people_not_set_up">Face recognition could not be started.</string>

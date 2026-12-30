@@ -286,6 +286,7 @@ const TEXTS = {
   'Shared items': ['Delte emner', 'Éléments partagés', 'Elementos compartidos', 'Geteilte Objekte'],
   'Geotags': ['Geotags', 'Géotags', 'Geoetiquetas', 'Geotags'],
   'People': ['Personer', 'Personnes', 'Personas', 'Personen'],
+  'Face recognition': ['Ansigtsgenkendelse', 'Reconnaissance faciale', 'Reconocimiento facial', 'Gesichtserkennung'],
   'Face training': ['Ansigtstræning', 'Entraînement des visages', 'Entrenamiento de caras', 'Gesichtstraining'],
   'Settings': ['Indstillinger', 'Réglages', 'Ajustes', 'Einstellungen'],
   'Empty recycle bin': ['Tøm papirkurv', 'Vider la corbeille', 'Vaciar la papelera', 'Papierkorb leeren'],

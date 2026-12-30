@@ -345,3 +345,7 @@ h1,h2,h3,h4,b,strong,th{font-weight:600}
 /* The view: the text breaks where the sentences do. A check box stands at the first line of its text. */
 .viewchoice>span{white-space:pre-line}.viewchoice .r{min-height:44px;padding:0 22px}.viewchoice label{padding-left:22px}.viewrow{display:flex;align-items:center;gap:12px;padding-right:12px}.viewrow+.viewrow{margin-top:12px}.viewrow .r{flex:1;min-width:0}.dlg>.inset{padding:0 22px;font-weight:400}.btn.foldrow.strong{font-weight:600}
 label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding-top:10px;padding-bottom:10px}label>input[type=checkbox]{margin-top:3px}
+/* The burger menu: three in a row, and the ways to recognise faces under a heading between two lines. */
+.faces.three{display:grid;grid-template-columns:repeat(3,1fr);padding-top:0}.head.lined{padding:0 22px;font-weight:600}
+.dlg>.head.lined,.dlg>.head.lined+*{margin-top:24px}
+.drop>.r.strong{font-weight:600}

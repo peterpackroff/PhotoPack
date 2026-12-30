@@ -57,6 +57,7 @@
     <string name="geotags_not_written">%1$s Fotodateien konnten nicht geschrieben werden. Vielleicht darf PhotoPack nicht in den Ordner schreiben, oder es sind keine JPEG-Dateien.</string>
     <string name="menu_people">Personen</string>
     <string name="menu_face_training">Gesichtstraining</string>
+    <string name="menu_face_recognition">Gesichtserkennung</string>
     <string name="people_loading">Personen werden gesucht…</string>
     <string name="people_off">Ein Administrator hat die Gesichtserkennung ausgeschaltet.</string>
     <string name="people_not_set_up">Die Gesichtserkennung konnte nicht gestartet werden.</string>

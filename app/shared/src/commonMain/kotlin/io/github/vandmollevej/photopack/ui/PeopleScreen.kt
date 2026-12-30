@@ -84,7 +84,7 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
 
     val person = open
     when {
-        training -> FaceTrainingScreen(services, onBack = {
+        training -> FaceRecognitionScreen(services, FaceWay.Training, onBack = {
             training = false
             controller.retry() // what was answered has changed the people
             groups.load()
@@ -98,19 +98,15 @@ fun PeopleScreen(services: AppServices, onBack: () -> Unit) {
         else -> ScreenFrame(
             title = Res.string.menu_people,
             onBack = onBack,
-            // There at once: until the server has answered it is taken that there are faces to ask about.
-            action = if (state.status?.let { it.faces > 0 } ?: (state.phase == PeoplePhase.Loading)) {
-                {
-                    CircleButton(
-                        Symbols.Person,
-                        stringResource(Res.string.menu_face_training),
-                        onClick = { training = true },
-                        mark = Symbols.FaceFinderMark,
-                        gap = Symbols.FaceFinderGap,
-                    )
-                }
-            } else {
-                null
+            // Always there (the owner, 2026-12-30). A button for the view would stand to the right of it.
+            action = {
+                CircleButton(
+                    Symbols.Person,
+                    stringResource(Res.string.menu_face_training),
+                    onClick = { training = true },
+                    mark = Symbols.FaceFinderMark,
+                    gap = Symbols.FaceFinderGap,
+                )
             },
         ) {
             PeopleContent(
@@ -144,13 +140,13 @@ private fun Message(text: StringResource, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PeopleContent(
+internal fun PeopleContent(
     state: PeopleState,
     faces: FaceImageLoader<ImageBitmap>,
     onOpen: (Person) -> Unit,
     onRetry: () -> Unit,
     onTrain: () -> Unit,
-    groupsHeader: @Composable () -> Unit,
+    groupsHeader: @Composable () -> Unit = {},
 ) {
     val centred = Modifier.fillMaxSize().padding(EdgePadding)
     when {
@@ -184,7 +180,7 @@ private fun PeopleGrid(
     faces: FaceImageLoader<ImageBitmap>,
     onOpen: (Person) -> Unit,
     onRetry: () -> Unit,
-    groupsHeader: @Composable () -> Unit,
+    groupsHeader: @Composable () -> Unit = {},
 ) {
     val status = state.status
     LazyVerticalGrid(
