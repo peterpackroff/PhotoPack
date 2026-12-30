@@ -8,17 +8,22 @@
 			"port": "5001",
 			"url": "/photopack/api/v1/info",
 			"urlTarget": "_syno_photopack"
-		},
-		"SYNO.SDS.PhotoPack.Permissions": {
-			"type": "legacy",
-			"allowMultiple": false,
+		}
+	},
+	"PhotoPack.js": {
+		"SYNO.SDS.PhotoPack.Permissions.Instance": {
+			"type": "app",
 			"title": "PhotoPack Permissions",
 			"icon": "PACKAGE_ICON_256.PNG",
-			"protocol": "https",
-			"port": "5001",
-			"url": "/photopack/permissions",
-			"urlTarget": "_syno_photopack_permissions",
-			"allUsers": false
+			"appWindow": "SYNO.SDS.PhotoPack.Permissions.Window",
+			"allUsers": false,
+			"allowMultiInstance": false,
+			"depend": ["SYNO.SDS.PhotoPack.Permissions.Window"]
+		},
+		"SYNO.SDS.PhotoPack.Permissions.Window": {
+			"type": "lib",
+			"title": "PhotoPack Permissions",
+			"icon": "PACKAGE_ICON_256.PNG"
 		}
 	}
 }
