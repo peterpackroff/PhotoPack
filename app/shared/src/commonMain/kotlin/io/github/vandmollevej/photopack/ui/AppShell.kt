@@ -1,5 +1,8 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.vandmollevej.photopack.domain.MediaKind
@@ -200,7 +203,9 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var sharingAlbum by remember { mutableStateOf<Album?>(null) }
     var openShared by remember { mutableStateOf<SharedPlace?>(null) }
     var teamBox by remember { mutableStateOf<TeamBox?>(null) }
-    var mode by remember { mutableStateOf(ViewMode.Filled) }
+    // What the filter box of an open album shows of it, and how.
+    var albumView by remember { mutableStateOf(LibraryView()) }
+    var albumViewOpen by remember { mutableStateOf(false) }
     var albumSort by remember { mutableStateOf(AlbumOrder.of(services.store.read(AlbumSortKey))) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
@@ -336,6 +341,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         uploadOpen = false
         albums.close()
         selection = Selection()
+        albumViewOpen = false
+    }
+    // Another album starts with everything shown; the view and the order stay.
+    fun showAll() {
+        albumViewOpen = false
+        albumView = albumView.copy(filter = ItemFilter.All, team = "", person = null, personPhotos = emptySet())
     }
     fun openPinned(album: FooterItem.Pinned) {
         tab = FooterTool.Albums
@@ -343,6 +354,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         openShared = null
         uploadOpen = false
         selection = Selection()
+        showAll()
         albums.open(album.folderId, album.path)
     }
     fun openSharedAlbum(album: TeamAlbum, sub: String) {
@@ -351,6 +363,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         openShared = SharedPlace(album.group, sub)
         uploadOpen = false
         selection = Selection()
+        showAll()
         albums.open(album.folderId, sub)
     }
     // Back goes one folder up, and from the top of a shared album to the list of albums.
@@ -407,7 +420,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     }
     val albumBoxOpen = albumSearchOpen || albumFilterOpen || albumSortOpen
     // Geotags, the search and the recycle bin are boxes over the app, so what is behind them is blurred as behind the other boxes.
-    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice || tappedPlace != null
+    val boxOpen = menuState.isOpen || plusBox != null || sortOpen || searchOpen || albumBoxOpen || albumViewOpen || teamBox != null || route == Route.Geotags || route == Route.RecycleBin || cameraChoice || tappedPlace != null
     val sharedAlbum = openShared?.let { place -> albumsState.team.albums.firstOrNull { it.group == place.group } }
     // The photos that the screen shows now: those of the open album, or all of them.
     val shown = if (openAlbum != null || openShared != null) albumsState.photos else state.photos
@@ -559,8 +572,10 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     // An album with folders in it shows those, and after the last of them the photos that lie in the album
                     // itself, in one list that scrolls as a whole.
                     PhotoOverview(
-                        photos = albumsState.photos,
-                        mode = mode,
+                        photos = remember(albumsState.photos, albumView) { albumView.apply(albumsState.photos) },
+                        oldestFirst = albumView.oldestFirst,
+                        mode = albumView.mode,
+                        columns = albumView.columns,
                         selection = selection,
                         onSelectionChange = { selection = it },
                         thumbnails = thumbnails,
@@ -568,7 +583,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         bottomPadding = footerHeight,
                         modifier = Modifier.hazeSource(topGlass),
                         topPadding = barHeight,
-                        order = albumSort,
+                        order = listOf(albumSort, albumView.byAdded, albumView.filter, albumView.team, albumView.person, albumView.screenshots),
                         top = albumRows(inside, thumbnails) { openPinned(FooterItem.Pinned(it.folderId, it.path, it.title, it.covers.firstOrNull())) },
                     )
                     TopFade(topGlass, statusTop)
@@ -586,7 +601,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                 albumSortOpen = true
                             }
                         }
-                        ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier)
+                        AlbumViewButton(albumViewOpen, albumView) { albumViewOpen = true }
                     }
                     if (albumsState.photosLoading && albumsState.photos.isEmpty()) {
                         if (inside.isEmpty()) SkeletonGrid(3, padding = PaddingValues(top = barHeight))
@@ -602,9 +617,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         services = services,
                         album = sharedAlbum,
                         sub = place.sub,
-                        photos = albumsState.photos,
+                        photos = remember(albumsState.photos, albumView) { albumView.apply(albumsState.photos) },
                         loading = albumsState.photosLoading,
-                        mode = mode,
+                        mode = albumView.mode,
+                        oldestFirst = albumView.oldestFirst,
+                        order = listOf(albumView.byAdded, albumView.filter, albumView.team, albumView.person, albumView.screenshots),
                         selection = selection,
                         onSelectionChange = { selection = it },
                         onOpen = { viewing = it },
@@ -615,7 +632,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         statusTop = statusTop,
                         barHeight = barHeight,
                         bottomPadding = footerHeight,
-                        modeButton = { ViewModeButton(mode, onClick = { mode = mode.next() }, modifier = Modifier) },
+                        modeButton = { AlbumViewButton(albumViewOpen, albumView) { albumViewOpen = true } },
                     )
                 } else if (tab == FooterTool.Albums) {
                     // The filter and the search stand at the top, as over the photos, and what went wrong right under them.
@@ -959,7 +976,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     }
                     BoxDivider()
                     ItemFilter.entries.forEach {
-                        MenuRow(stringResource(it.title), filter = view.filter == it) {
+                        val all = it == ItemFilter.All
+                        MenuRow(stringResource(it.title), filter = view.filter == it, iconSlot = !all, weight = FontWeight.SemiBold.takeIf { all }) {
                             view = view.copy(filter = it)
                             selection = Selection()
                             close()
@@ -1006,6 +1024,42 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             }
         }
 
+        if (albumViewOpen && (openAlbum != null || openShared != null)) {
+            SortMenu(
+                view = albumView,
+                onView = {
+                    albumView = it
+                    selection = Selection()
+                },
+                onDismiss = { albumViewOpen = false },
+                teamAlbums = albumsState.team.albums,
+                persons = {
+                    PersonChoices(services, albumView.person) { person ->
+                        albumViewOpen = false
+                        selection = Selection()
+                        if (person == null) {
+                            albumView = albumView.copy(person = null, personPhotos = emptySet())
+                        } else {
+                            scope.launch {
+                                val ids = photosOf(services, person).map { it.id }.toSet()
+                                albumView = albumView.copy(person = person.id, personPhotos = ids)
+                            }
+                        }
+                    }
+                },
+                // The button stands where the one that opened the box stands, so that the box hangs right under it.
+                header = {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        AlbumViewButton(true, albumView) { albumViewOpen = false }
+                    }
+                },
+                views = { ViewIcons(albumView.mode) { albumView = albumView.copy(mode = it) } },
+            )
+        }
+
         if (sortOpen) {
             SortMenu(
                 view = view,
@@ -1025,6 +1079,11 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                 },
                 part = sortPart,
                 teamAlbums = albumsState.team.albums,
+                views = if (tab == FooterTool.Photos && !searchOpen) {
+                    { ViewIcons(view.mode) { view = view.copy(mode = it) } }
+                } else {
+                    null
+                },
                 persons = {
                     PersonChoices(services, view.person) { person ->
                         sortOpen = false
@@ -1189,12 +1248,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         viewing?.let { start ->
             // Kept between redraws: made again at every one of them it freezes the screen while the library comes.
-            val shown = remember(start.id, tab, openAlbum, openShared, view, state.photos, sharedPhotos, albumsState.photos) {
+            val shown = remember(start.id, tab, openAlbum, openShared, view, albumView, state.photos, sharedPhotos, albumsState.photos) {
                 val list = if (tab == FooterTool.Shared && sharedPhotos.any { it.id == start.id }) sharedPhotos
-                else if ((openAlbum != null || openShared != null) && tab == FooterTool.Albums) albumsState.photos
+                else if ((openAlbum != null || openShared != null) && tab == FooterTool.Albums) albumView.copy(byAdded = false).apply(albumsState.photos)
                 // Only the filter of the view: the order is by the time taken, and these are the photos themselves.
                 else view.copy(byAdded = false).apply(state.photos)
-                list.byTime(oldestFirst = view.oldestFirst && tab == FooterTool.Photos)
+                list.byTime(oldestFirst = if (tab == FooterTool.Photos) view.oldestFirst else tab == FooterTool.Albums && albumView.oldestFirst)
             }
             val countries = searchable.places?.countries.orEmpty()
             fun open(photo: Photo, box: PlusBox) {
@@ -1563,17 +1622,42 @@ private fun NoAlbums(state: AlbumsState, onRetry: () -> Unit, modifier: Modifier
     }
 }
 
-/** The icon that steps through the views (requirement R71). */
+/** The filter button of an open album, blue while its box is open or something is left out. */
 @Composable
-private fun ViewModeButton(mode: ViewMode, onClick: () -> Unit, modifier: Modifier) {
-    val icon = when (mode) {
-        ViewMode.Filled -> ViewSymbols.Matrix
-        ViewMode.Adapted -> ViewSymbols.Portrait
-        ViewMode.ActualSize -> ViewSymbols.Mosaic
-        ViewMode.Squares -> ViewSymbols.Date
-        ViewMode.Detail -> ViewSymbols.Detail
+private fun AlbumViewButton(open: Boolean, view: LibraryView, onClick: () -> Unit) {
+    CircleButton(
+        SearchSymbols.FilterList,
+        stringResource(Res.string.search_filter),
+        onClick,
+        selected = open || view.filter != ItemFilter.All || view.person != null,
+    )
+}
+
+/** The views as icons side by side, the chosen one with a brown ring (requirement R71; the owner, 2026-12-30). */
+@Composable
+private fun ViewIcons(mode: ViewMode, onChoose: (ViewMode) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        ViewMode.entries.forEach { each ->
+            val icon = when (each) {
+                ViewMode.Filled -> ViewSymbols.Matrix
+                ViewMode.Adapted -> ViewSymbols.Portrait
+                ViewMode.ActualSize -> ViewSymbols.Mosaic
+                ViewMode.Squares -> ViewSymbols.Date
+                ViewMode.Detail -> ViewSymbols.Detail
+            }
+            val on = each == mode
+            Box(
+                Modifier.size(PillHeight)
+                    .clip(CircleShape)
+                    .border(1.dp, if (on) PhotoPackColors.Brown else Color.Transparent, CircleShape)
+                    .semantics { selected = on }
+                    .clickable(role = Role.Tab) { onChoose(each) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = stringResource(viewLabel(each)), tint = PhotoPackColors.Brown, modifier = Modifier.size(24.dp))
+            }
+        }
     }
-    CircleButton(icon, stringResource(viewLabel(mode)), onClick, modifier)
 }
 
 /** The big plus in the middle of the Shared tab, with "Del" under it: a new share. As big as the camera button. */

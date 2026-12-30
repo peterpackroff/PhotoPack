@@ -715,26 +715,32 @@ async function loadPhotos() {
   if (run === lib.run) { lib.loading = false; if (state.tab === 'photos') refresh(); }
 }
 const byId = (ids) => lib.photos.filter((p) => ids.has(p.id));
-function shown() {
-  const list = lib.photos.filter((p) => {
-    if (state.person && !state.personIds.has(p.id)) return false;
-    if (!state.showScreenshots && p.screenshot && state.media !== 'screenshot') return false;
-    if (state.media === 'screenshot' && !p.screenshot) return false;
-    if (state.media && state.media !== 'screenshot' && p.media !== state.media) return false;
-    switch (state.filter) {
+// What the filter box is working on: the library, or the album that is open.
+let narrowing = state, narrowed = () => render();
+// Every album starts with everything shown; the view and the order stay.
+const albumLook = { view: 'squares', sort: 'captured', oldestFirst: false, showScreenshots: true };
+const freshLook = () => Object.assign(albumLook, { filter: 'all', media: '', team: '', person: null, personIds: null });
+const lookFiltered = () => albumLook.filter !== 'all' || !!albumLook.media || !!albumLook.person;
+function shown(all = lib.photos, s = state) {
+  const list = all.filter((p) => {
+    if (s.person && !s.personIds.has(p.id)) return false;
+    if (!s.showScreenshots && p.screenshot && s.media !== 'screenshot') return false;
+    if (s.media === 'screenshot' && !p.screenshot) return false;
+    if (s.media && s.media !== 'screenshot' && p.media !== s.media) return false;
+    switch (s.filter) {
       case 'favourites': return p.favorite;
       case 'edited': return p.edited;
       case 'shared': return p.shared_with_me;
       case 'byme': return p.shared_by_me;
-      case 'team': return (p.shared_in || []).some((where) => !state.team || inFolder(where, state.team));
+      case 'team': return (p.shared_in || []).some((where) => !s.team || inFolder(where, s.team));
       case 'mine': return p.mine;
       case 'unfiled': return !p.in_album;
       default: return true;
     }
   });
-  const key = state.sort === 'added' ? 'added_at' : 'taken_at';
+  const key = s.sort === 'added' ? 'added_at' : 'taken_at';
   const newest = list.sort((a, b) => (a[key] < b[key] ? 1 : a[key] > b[key] ? -1 : 0));
-  return state.oldestFirst ? newest.reverse() : newest;
+  return s.oldestFirst ? newest.reverse() : newest;
 }
 
 const initials = () => {
@@ -804,15 +810,7 @@ const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, roun
 
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
-  const view = round('', t(VIEW_NAMES[state.view]), () => {
-    state.view = VIEWS[(VIEWS.indexOf(state.view) + 1) % VIEWS.length];
-    store.set('view', state.view);
-    view.title = view.ariaLabel = t(VIEW_NAMES[state.view]);
-    view.replaceChildren(viewIcon(state.view));
-    refresh();
-  });
-  view.replaceChildren(viewIcon(state.view));
-  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), view, round('menu', t('Menu'), menuBox), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
+  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), round('menu', t('Menu'), menuBox), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
 }
 let currentList = [];
 let currentMain = null;
@@ -922,7 +920,7 @@ function grid(main, list, view) {
   const sections = [];
   if (dated) {
     for (const p of list) {
-      const taken = state.sort === 'added' ? p.added_at : p.taken_at;
+      const taken = (list.order || state.sort) === 'added' ? p.added_at : p.taken_at;
       const key = list.byMonth ? monthAndYear(taken.slice(0, 7)) : day(taken);
       if (!sections.length || sections[sections.length - 1].title !== key) sections.push({ title: key, month: p.taken_at.slice(0, 7), items: [] });
       sections[sections.length - 1].items.push(p);
@@ -1205,32 +1203,42 @@ async function photosOf(person) {
   return all;
 }
 // Narrows the library to one person, or back to all.
-async function choosePerson(person) {
-  state.personIds = person ? new Set((await photosOf(person)).map((p) => p.id)) : null;
-  state.person = person ? person.id : null;
-  closeLayer(); render();
+async function choosePerson(person, look = state, after = render) {
+  look.personIds = person ? new Set((await photosOf(person)).map((p) => p.id)) : null;
+  look.person = person ? person.id : null;
+  closeLayer(); after();
 }
 // The whole box, or only its order or only its filter, as the two buttons of the search have it.
 function filterBox(part) {
+  const inAlbum = part === 'album', look = inAlbum ? albumLook : state;
+  narrowing = look;
+  narrowed = inAlbum ? () => redraw() : () => render();
   const seg = h('div.seg', null, ['Years', 'Months', 'All'].map((p) => h('button' + (state.period === p ? '.on' : ''), { onclick: () => { state.period = p; closeLayer(); render(); } }, t(p))));
-  const filter = (icon, label, value) => filterRow(icon, label, () => { state.filter = value; state.media = ''; closeLayer(); render(); }, state.filter === value && !state.media);
-  // A tap on the chosen order turns it round; the other one starts with the newest first.
-  const by = (label, value) => arrowRow(label, state.sort === value ? state.oldestFirst : undefined, () => {
-    state.oldestFirst = state.sort === value && !state.oldestFirst;
-    state.sort = value; closeLayer(); render();
-  });
-  const order = [by(t('Added'), 'added'), by(t('Captured'), 'captured')];
-  const filters = [h('small', null, t('Filter:')),
+  // The views side by side as icons.
+  const views = h('div.views', null, VIEWS.map((v) => h('button' + (look.view === v ? '.on' : ''), { title: t(VIEW_NAMES[v]), ariaLabel: t(VIEW_NAMES[v]), ariaPressed: String(look.view === v), onclick: () => {
+    look.view = v;
+    if (!inAlbum) store.set('view', v);
+    closeLayer(); narrowed();
+  } }, viewIcon(v))));
+  const filter = (icon, label, value) => filterRow(icon, label, () => { look.filter = value; look.media = ''; closeLayer(); narrowed(); }, look.filter === value && !look.media);
+  // Added and Captured on one line: a tap on the chosen one turns it round; the other one starts with the newest first.
+  const by = (label, value) => h('button' + (look.sort === value ? '.on' : ''), { onclick: () => {
+    look.oldestFirst = look.sort === value && !look.oldestFirst;
+    look.sort = value; closeLayer(); narrowed();
+  } }, t(label), look.sort === value ? svg(look.oldestFirst ? 'north' : 'south', 18) : null);
+  const order = h('div.seg', null, by('Added', 'added'), by('Captured', 'captured'));
+  const filters = [h('small.head', null, t('Filter:')),
     allItems(filter('', t('All Items'), 'all')), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
-    filter('share', t('Shared by Me'), 'byme'), filterRow('group', t('Shared to shared album'), () => loadTeam().then(teamFilterBox), state.filter === 'team' && !state.media, true), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
-    filterRow('photo_library', t('Media Types'), mediaBox, !!state.media, true), personChoices(state.person, choosePerson)];
+    filter('share', t('Shared by Me'), 'byme'), filterRow('group', t('Shared to shared album'), () => loadTeam().then(teamFilterBox), look.filter === 'team' && !look.media, true), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
+    filterRow('photo_library', t('Media Types'), mediaBox, !!look.media, true), personChoices(look.person, (p) => choosePerson(p, narrowing, narrowed))];
   const view = row('', t('View Options'), viewBox);
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
   const kind = (icon, label, value) => filterRow(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
   const kinds = [kind('person', t('People'), 'people'), kind('location_on', t('Places'), 'places'), kind('folder', t('Albums'), 'albums'), kind('sell', t('Tags'), 'tags'), h('hr')];
-  if (part === 'order') menu(...order, h('hr'), view);
+  if (part === 'order') menu(order, h('hr'), view);
   else if (part === 'filter') menu(...kinds, ...filters);
-  else menu(seg, ...order, h('hr'), ...filters, h('hr'), view);
+  else if (inAlbum) menu(views, order, h('hr'), ...filters, h('hr'), view);
+  else menu(seg, views, order, h('hr'), ...filters, h('hr'), view);
   layer.lastChild.classList.add('sorts');
   if (part !== 'order' && part !== 'filter') underFilter();
 }
@@ -1254,17 +1262,17 @@ function hangUnder(label) {
   new MutationObserver((changes, seen) => { if (!layer.querySelector('.drop.wide')) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
 }
 function mediaBox() {
-  const media = (icon, label, value) => filterRow(icon, label, () => { state.media = value; state.filter = 'all'; closeLayer(); render(); }, state.media === value);
+  const media = (icon, label, value) => filterRow(icon, label, () => { narrowing.media = value; narrowing.filter = 'all'; closeLayer(); narrowed(); }, narrowing.media === value);
   menu(media('photo_library', t('Photos'), 'photo'), media('motion_photos_on', t('Live Photos'), 'live'), media('play_arrow', t('Videos'), 'video'), media('screenshot', t('Screenshots'), 'screenshot'));
   layer.lastChild.classList.add('sorts');
   underFilter();
 }
 function viewBox() {
-  const zoom = (by) => () => { state.cell = Math.min(400, Math.max(90, state.cell + by)); store.set('cell', state.cell); refresh(); };
+  const zoom = (by) => () => { state.cell = Math.min(400, Math.max(90, state.cell + by)); store.set('cell', state.cell); if (narrowing === state) refresh(); else currentMain.style.setProperty('--cell', state.cell + 'px'); };
   menu(row('zoom_in', t('Zoom In'), zoom(40)), row('zoom_out', t('Zoom Out'), zoom(-40)),
-    filterRow('aspect_ratio', t('Aspect Ratio Grid'), () => { state.view = state.view === 'actual' ? 'squares' : 'actual'; store.set('view', state.view); closeLayer(); render(); }, state.view === 'actual'),
+    filterRow('aspect_ratio', t('Aspect Ratio Grid'), () => { narrowing.view = narrowing.view === 'actual' ? 'squares' : 'actual'; if (narrowing === state) store.set('view', state.view); closeLayer(); narrowed(); }, narrowing.view === 'actual'),
     h('hr'), h('small', null, t('Show:')),
-    filterRow('screenshot', t('Screenshots'), () => { state.showScreenshots = !state.showScreenshots; render(); viewBox(); }, state.showScreenshots));
+    filterRow('screenshot', t('Screenshots'), () => { narrowing.showScreenshots = !narrowing.showScreenshots; narrowed(); viewBox(); }, narrowing.showScreenshots));
   layer.lastChild.classList.add('sorts');
   underFilter();
 }
@@ -1288,7 +1296,10 @@ async function searchBox() {
     personChoices(state.person, choosePerson),
     ...[['location_on', 'Places', 'places'], ['folder', 'Albums', 'albums'], ['sell', 'Tags', 'tags']].map(([icon, label, value]) => pickRow(icon, t(label), searchKind === value, () => { searchKind = searchKind === value ? '' : value; close(); return searchBox(); })),
     h('hr'),
-    ...[['all', 'All Items'], ['favourites', 'Favourites'], ['edited', 'Edited'], ['shared', 'Shared with You'], ['byme', 'Shared by Me'], ['mine', 'Captured by Me'], ['unfiled', 'Not in an Album']].map(([value, label]) => pickRow('', t(label), state.filter === value, () => { state.filter = value; state.media = ''; closeLayer(); render(); })),
+    ...[['all', 'All Items'], ['favourites', 'Favourites'], ['edited', 'Edited'], ['shared', 'Shared with You'], ['byme', 'Shared by Me'], ['mine', 'Captured by Me'], ['unfiled', 'Not in an Album']].map(([value, label]) => {
+      const line = pickRow('', t(label), state.filter === value, () => { state.filter = value; state.media = ''; closeLayer(); render(); });
+      return value === 'all' ? allItems(line) : line;
+    }),
   ], !!searchKind || state.filter !== 'all' || !!state.person);
   const results = h('div.tools');
   const box = drop(h('h2', null, t('Recents')), h('div.tools.find', null, el, round('swap_vert', t('Sort'), () => filterBox('order'))), results);
@@ -1324,6 +1335,12 @@ async function searchBox() {
   if (box.isConnected) draw();
 }
 // A list of photos that is not the whole library: a search, an album, a person, a place.
+function lookedAt(items) {
+  const list = shown(items, items.look);
+  list.order = items.look.sort;
+  return list;
+}
+const lookButton = () => round('filter_list', t('Sort and filter'), () => filterBox('album'), lookFiltered());
 function showSet(title, items, back, ...tools) {
   // A node with the class "lead" stands first in the page, under the buttons at the top.
   const lead = tools.find((x) => x?.classList?.contains('lead'));
@@ -1332,12 +1349,14 @@ function showSet(title, items, back, ...tools) {
   under = asPage ? null : under || { tab: state.tab, main: currentMain, list: currentList, redraw };
   const draw = () => {
     const main = h('main');
-    currentMain = main; currentList = items;
-    if (asPage) frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools), main);
+    // An open album has the filter button, and shows what its box leaves.
+    const list = items.look ? lookedAt(items) : items;
+    currentMain = main; currentList = list;
+    if (asPage) frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, ...(items.look ? [lookButton()] : [])), main);
     else box(title, back, tools, main);
     if (lead) main.append(lead);
-    if (!items.length) main.append(h('p', null, t('Nothing here yet')));
-    else grid(main, items, 'squares');
+    if (!list.length) main.append(h('p', null, t('Nothing here yet')));
+    else grid(main, list, items.look ? items.look.view : 'squares');
   };
   state.tab = 'set'; redraw = () => { keepScroll = currentMain.scrollTop; draw(); };
   draw();
@@ -2458,6 +2477,9 @@ function albumFilterRows(list, close) {
 async function showAlbum(a) {
   closeLayer();
   const data = await fetching((main) => frame(main), 'squares', api('GET', 'photos?limit=500&folder_id=' + a.folder_id + '&album=' + encodeURIComponent(a.path)));
+  freshLook();
+  albumLook.of = '';
+  data.items.look = albumLook;
   showSet(albumTitle(a), data.items, showAlbums,
     round('add', t('Add'), () => albumAddMenu(a, data.items)));
   takesDrops(currentMain, () => a);
@@ -2583,6 +2605,8 @@ async function showTeam(group, sub) {
   if (!a) return showAlbums();
   const query = 'photos?limit=500&folder_id=' + a.folder_id + (sub ? '&album=' + encodeURIComponent(sub) : '');
   const items = (await api('GET', query)).items;
+  if (albumLook.of !== group + '/' + sub) { freshLook(); albumLook.of = group + '/' + sub; }
+  items.look = albumLook;
   const title = sub ? folderTitle(sub) : a.name;
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
@@ -2592,10 +2616,12 @@ async function showTeam(group, sub) {
   const main = h('main');
   currentMain = main; currentList = items; state.tab = 'set';
   redraw = act(() => showTeam(group, sub));
-  frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools), main);
+  const list = lookedAt(items);
+  currentList = list;
+  frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, lookButton()), main);
   const folders = foldersIn(a, sub);
   if (folders.length) main.append(h('div.chips', null, folders.map((f) => h('button.chip', { onclick: act(() => showTeam(group, f.path)) }, folderTitle(f.path)))));
-  if (items.length) { const photos = h('div'); main.append(photos); grid(photos, items, 'squares'); } else if (!folders.length) main.append(h('p', null, t('Nothing here yet')));
+  if (list.length) { const photos = h('div'); main.append(photos); grid(photos, list, albumLook.view); } else if (!folders.length) main.append(h('p', null, t('Nothing here yet')));
 }
 function newTeamFolder(a, sub) {
   const name = field(t('Name of the folder'));
@@ -2646,7 +2672,7 @@ const takeBack = (ids) => dialog(t('Take back the sharing?'), h('span', null, t(
 // The filter "Shared to shared album": everything, one group, or one folder of it.
 function teamFilterBox() {
   const pick = (value, label, depth) => {
-    const el = filterRow('', label, () => { state.filter = 'team'; state.team = value; state.media = ''; closeLayer(); render(); }, state.filter === 'team' && state.team === value);
+    const el = filterRow('', label, () => { narrowing.filter = 'team'; narrowing.team = value; narrowing.media = ''; closeLayer(); narrowed(); }, narrowing.filter === 'team' && narrowing.team === value);
     el.style.paddingLeft = depth * 24 + 'px';
     return el;
   };

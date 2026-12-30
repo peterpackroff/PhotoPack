@@ -231,7 +231,7 @@ internal data class LibraryView(
     val oldestFirst: Boolean = false,
     val filter: ItemFilter = ItemFilter.All,
     val columns: Int = 3,
-    val aspectGrid: Boolean = false,
+    val mode: ViewMode = ViewMode.Filled,
     val screenshots: Boolean = true,
     /** With [ItemFilter.SharedToAlbum]: a group or "group/folder"; "" is every shared album. */
     val team: String = "",
@@ -239,8 +239,6 @@ internal data class LibraryView(
     val person: String? = null,
     val personPhotos: Set<String> = emptySet(),
 ) {
-    val mode: ViewMode get() = if (aspectGrid) ViewMode.ActualSize else ViewMode.Filled
-
     /** The photos it shows, in the order they were taken or added. */
     fun apply(photos: List<Photo>): List<Photo> {
         val kept = photos.filter {
@@ -275,6 +273,8 @@ internal fun SortMenu(
     header: (@Composable () -> Unit)? = null,
     /** Years, Months or All, at the top of the box and one with it. */
     periods: (@Composable () -> Unit)? = null,
+    /** The views as icons, under Years, Months and All. */
+    views: (@Composable () -> Unit)? = null,
     part: SortPart = SortPart.All,
     teamAlbums: List<TeamAlbum> = emptyList(),
     /** The "Persons" of the filter. */
@@ -295,9 +295,19 @@ internal fun SortMenu(
                 periods()
                 Spacer(Modifier.height(LineSpace))
             }
+            if (views != null) {
+                views()
+                Spacer(Modifier.height(LineSpace))
+            }
             if (part != SortPart.Filter) {
-                ArrowRow(stringResource(Res.string.sort_added), view.oldestFirst.takeIf { view.byAdded }) { onView(view.ordered(added = true)) }
-                ArrowRow(stringResource(Res.string.sort_captured), view.oldestFirst.takeIf { !view.byAdded }) { onView(view.ordered(added = false)) }
+                // Added and Captured stand on one line; a tap on the chosen one turns the order round.
+                PillChoice(
+                    listOf(stringResource(Res.string.sort_added), stringResource(Res.string.sort_captured)),
+                    if (view.byAdded) 0 else 1,
+                    { onView(view.ordered(added = it == 0)) },
+                    Modifier.fillMaxWidth(),
+                    arrow = if (view.oldestFirst) SearchSymbols.North else SearchSymbols.South,
+                )
             }
             if (part == SortPart.All) BoxDivider()
             if (part != SortPart.Order) {
@@ -356,8 +366,8 @@ internal fun SortMenu(
                     MenuRow(stringResource(Res.string.view_zoom_out), icon = SearchSymbols.ZoomOut) {
                         onView(view.copy(columns = (view.columns + 2).coerceAtMost(7)))
                     }
-                    MenuRow(stringResource(Res.string.view_aspect_grid), filter = view.aspectGrid, icon = SearchSymbols.AspectRatio) {
-                        onView(view.copy(aspectGrid = !view.aspectGrid))
+                    MenuRow(stringResource(Res.string.view_aspect_grid), filter = view.mode == ViewMode.ActualSize, icon = SearchSymbols.AspectRatio) {
+                        onView(view.copy(mode = if (view.mode == ViewMode.ActualSize) ViewMode.Filled else ViewMode.ActualSize))
                     }
                     BoxDivider()
                     MenuHeading(stringResource(Res.string.view_show))
@@ -374,7 +384,7 @@ internal fun SortMenu(
 @Composable
 internal fun MenuHeading(title: String) {
     Box(Modifier.fillMaxWidth().height(PillHeight), contentAlignment = Alignment.CenterStart) {
-        Text(title, color = PhotoPackColors.Brown)
+        Text(title, color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -445,32 +455,56 @@ internal fun MenuRow(
     }
 }
 
-/** Years, Months or All in one pill on a line of its own, as high as the round buttons; the chosen one is blue. */
+/**
+ * Choices side by side in one pill, as high as a text field: the chosen one is filled with the edge colour, its words
+ * brown like the others (the owner, 2026-12-30). Every such row of the app is this one.
+ */
 @Composable
-internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modifier) {
+internal fun PillChoice(
+    choices: List<String>,
+    chosen: Int,
+    onChoose: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    /** The arrow of the chosen one, where the choice is an order. */
+    arrow: ImageVector? = null,
+) {
     Row(
         modifier
-            .height(CircleSize)
+            .height(PillHeight)
             .border(1.dp, PhotoPackColors.Edge, CircleShape)
             .background(PhotoPackColors.Cream, CircleShape)
-            .padding(4.dp),
+            .padding(3.dp),
     ) {
-        listOf(Zoom.Year to Res.string.period_years, Zoom.Month to Res.string.period_months, null to Res.string.period_all).forEach { (value, title) ->
-            val chosen = value == period
-            Box(
+        choices.forEachIndexed { index, title ->
+            val on = index == chosen
+            Row(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .then(if (chosen) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
-                    .semantics { selected = chosen }
-                    .clickable(role = Role.Tab) { onPeriod(value) },
-                contentAlignment = Alignment.Center,
+                    .then(if (on) Modifier.background(PhotoPackColors.Edge) else Modifier)
+                    .semantics { selected = on }
+                    .clickable(role = Role.Tab) { onChoose(index) },
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(title), color = if (chosen) PhotoPackColors.Cream else PhotoPackColors.Brown, maxLines = 1)
+                Text(title, color = PhotoPackColors.Brown, maxLines = 1)
+                if (on && arrow != null) Icon(arrow, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(18.dp))
             }
         }
     }
+}
+
+/** Years, Months or All in one pill on a line of its own. */
+@Composable
+internal fun PeriodPill(period: Zoom?, onPeriod: (Zoom?) -> Unit, modifier: Modifier) {
+    val periods = listOf(Zoom.Year, Zoom.Month, null)
+    PillChoice(
+        listOf(stringResource(Res.string.period_years), stringResource(Res.string.period_months), stringResource(Res.string.period_all)),
+        periods.indexOf(period),
+        { onPeriod(periods[it]) },
+        modifier,
+    )
 }
 
 /**

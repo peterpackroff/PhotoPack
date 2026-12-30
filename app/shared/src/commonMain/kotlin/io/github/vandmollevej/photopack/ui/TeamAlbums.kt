@@ -76,6 +76,8 @@ internal fun SharedAlbumPage(
     barHeight: Dp,
     bottomPadding: Dp,
     modeButton: @Composable () -> Unit,
+    oldestFirst: Boolean = false,
+    order: Any? = null,
 ) {
     val folders = album.foldersIn(sub)
     Box {
@@ -91,6 +93,8 @@ internal fun SharedAlbumPage(
         PhotoOverview(
             photos = photos,
             mode = mode,
+            oldestFirst = oldestFirst,
+            order = order,
             selection = selection,
             onSelectionChange = onSelectionChange,
             thumbnails = services.thumbnails,

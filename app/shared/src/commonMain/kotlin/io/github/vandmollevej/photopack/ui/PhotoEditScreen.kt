@@ -399,7 +399,7 @@ private fun Amount(
                         .then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier),
                 )
             },
-            modifier = Modifier.weight(1f).semantics { contentDescription = name },
+            modifier = Modifier.weight(1f).height(PillHeight).semantics { contentDescription = name },
         )
     }
 }

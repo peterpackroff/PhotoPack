@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.blur
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.BoxScope
@@ -247,6 +248,8 @@ internal fun BoxOverlay(
                         top = if (attached) 0.dp else EdgePadding,
                         bottom = EdgePadding,
                     )
+                    // A little shadow under a box that hangs from its button (the owner, 2026-12-30).
+                    .then(if (attached) Modifier.shadow(16.dp, BoxShape, ambientColor = PhotoPackColors.Brown, spotColor = PhotoPackColors.Brown) else Modifier)
                     .clip(BoxShape)
                     .background(PhotoPackColors.Cream)
                     .border(1.dp, PhotoPackColors.Edge, BoxShape)

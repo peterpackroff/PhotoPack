@@ -1,8 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
 import io.github.vandmollevej.photopack.resources.recycle_rules_photos
@@ -97,8 +95,6 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -126,21 +122,15 @@ private fun Line(text: StringResource) = Text(stringResource(text), color = Phot
 @Composable
 internal fun FieldLabel(text: StringResource) = Text(stringResource(text), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold, modifier = TextSides)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TwoChoices(title: StringResource, first: StringResource, second: StringResource, secondChosen: Boolean, onChoose: (Boolean) -> Unit) {
     // One block, so that a question stands by its own answers and apart from those of the question before it.
     Column {
         FieldLabel(title)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Where there are two to choose between, the chosen one has a brown ring round it (the owner, 2026-12-30).
-            Choice(stringResource(first), !secondChosen, ring(!secondChosen)) { onChoose(false) }
-            Choice(stringResource(second), secondChosen, ring(secondChosen)) { onChoose(true) }
-        }
+        // Where there are two to choose between, they share one pill (the owner, 2026-12-30).
+        PillChoice(listOf(stringResource(first), stringResource(second)), if (secondChosen) 1 else 0, { onChoose(it == 1) }, Modifier.fillMaxWidth())
     }
 }
-
-private fun ring(chosen: Boolean) = Modifier.border(1.dp, if (chosen) PhotoPackColors.Brown else Color.Transparent, CircleShape)
 
 @Composable
 private fun AllOrNew(title: StringResource, onlyNew: Boolean, onChoose: (Boolean) -> Unit) =
