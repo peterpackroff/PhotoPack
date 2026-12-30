@@ -75,7 +75,7 @@ private val TagGap = 12.dp
 private val TagPadding = 12.dp
 
 /** How the tags are sorted once a sorting is chosen. */
-private enum class TagSort { Name, Created }
+internal enum class TagSort { Name, Created }
 
 private enum class TagStep { Choose, New, Icon }
 
@@ -182,11 +182,7 @@ internal fun TagBox(
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(TagGap)) {
                     CategoryRow(category) { category = it }
                     val found = known.filter { it.name.contains(search.trim(), ignoreCase = true) && (category.isEmpty() || it.category == category) }
-                    val shown = when (sort) {
-                        TagSort.Name -> found.sortedBy { it.name.lowercase() }
-                        TagSort.Created -> found.sortedBy { it.created }
-                        null -> found
-                    }.let { if (sort != null && !ascending) it.asReversed() else it }
+                    val shown = found.ordered(sort, ascending)
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                         val cell: @Composable (TagCount) -> Unit = { tag ->
                             TagCell(tag.name, has(tag.name), tag.icon?.let { symbols?.icon(it) }) { if (has(tag.name)) take(tag.name) else give(tag.name) }
@@ -217,39 +213,10 @@ internal fun TagBox(
                     }
                 }
                 if (sorting) {
-                    Column(
-                        Modifier.align(Alignment.TopEnd).width(240.dp).clip(BoxShape)
-                            .background(PhotoPackColors.Cream)
-                            .border(1.dp, PhotoPackColors.Edge, BoxShape)
-                            .pointerInput(Unit) { detectTapGestures { } }
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(TagGap),
-                    ) {
-                        listOf(TagSort.Name to Res.string.geotags_sort_name, TagSort.Created to Res.string.sort_date).forEach { (by, label) ->
-                            val on = sort == by
-                            // Names start at A, dates with the newest.
-                            val up = if (on) ascending else by == TagSort.Name
-                            Row(
-                                Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
-                                    .border(1.dp, if (on) PhotoPackColors.RoyalBlue else Color.Transparent, CircleShape)
-                                    .clickable(role = Role.Button) {
-                                        ascending = if (on) !ascending else by == TagSort.Name
-                                        sort = by
-                                        sorting = false
-                                    }
-                                    .padding(horizontal = TextInset),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(stringResource(label), color = PhotoPackColors.Brown, maxLines = 1)
-                                Icon(
-                                    if (up) SearchSymbols.North else SearchSymbols.South,
-                                    contentDescription = null,
-                                    tint = PhotoPackColors.Brown,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                    TagSortMenu(sort, ascending, Modifier.align(Alignment.TopEnd)) { by, up ->
+                        sort = by
+                        ascending = up
+                        sorting = false
                     }
                 }
             }
@@ -290,6 +257,50 @@ internal fun TagBox(
             },
             onClose = { step = TagStep.New },
         )
+    }
+}
+
+/** The tags in the order that was chosen; as they came while none is. */
+internal fun List<TagCount>.ordered(by: TagSort?, ascending: Boolean): List<TagCount> = when (by) {
+    TagSort.Name -> sortedBy { it.name.lowercase() }
+    TagSort.Created -> sortedBy { it.created }
+    null -> this
+}.let { if (by != null && !ascending) it.asReversed() else it }
+
+/** The orders of tags, under the sorting button: a tap chooses, and a tap on the chosen one turns it round. */
+@Composable
+internal fun TagSortMenu(chosen: TagSort?, ascending: Boolean, modifier: Modifier = Modifier, onChoose: (TagSort, Boolean) -> Unit) {
+    Column(
+        modifier.width(240.dp).clip(BoxShape)
+            .background(PhotoPackColors.Cream)
+            .border(1.dp, PhotoPackColors.Edge, BoxShape)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(TagGap),
+    ) {
+        listOf(TagSort.Name to Res.string.geotags_sort_name, TagSort.Created to Res.string.sort_date).forEach { (by, label) ->
+            val on = chosen == by
+            // Names start at A, dates with the newest.
+            val up = if (on) ascending else by == TagSort.Name
+            Row(
+                Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+                    .border(1.dp, if (on) PhotoPackColors.RoyalBlue else Color.Transparent, CircleShape)
+                    .clickable(role = Role.Button) {
+                        onChoose(by, if (on) !ascending else by == TagSort.Name)
+                    }
+                    .padding(horizontal = TextInset),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(label), color = PhotoPackColors.Brown, maxLines = 1)
+                Icon(
+                    if (up) SearchSymbols.North else SearchSymbols.South,
+                    contentDescription = null,
+                    tint = PhotoPackColors.Brown,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 }
 

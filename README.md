@@ -34,7 +34,7 @@ Work in progress. Nothing is released yet.
 
 ## Data
 
-PhotoPack finds the country and the city of a picture on your own NAS, from the position in the picture, and sends the position nowhere. For that it carries two public data sets: the country borders of [Natural Earth](https://www.naturalearthdata.com/) (public domain) and the cities with 5000 or more inhabitants of [GeoNames](https://www.geonames.org/) (licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)).
+PhotoPack finds the country and the city of a picture on your own NAS, from the position in the picture, and sends the position nowhere. For that it carries two public data sets: the country borders of [Natural Earth](https://www.naturalearthdata.com/) (public domain) and the towns with 1000 or more inhabitants and every village of Denmark of [GeoNames](https://www.geonames.org/) (licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
 ## License
 
