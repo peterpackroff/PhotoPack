@@ -30,7 +30,7 @@ import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 
 /** How much may be decoded before the pictures that are no longer used are cleared away. */
-private const val CollectAfterBytes = 48L * 1024 * 1024
+private const val CollectAfterBytes = 96L * 1024 * 1024
 
 @OptIn(ExperimentalAtomicApi::class)
 private val decodedSinceCollect = AtomicLong(0L)

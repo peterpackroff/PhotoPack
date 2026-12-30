@@ -20,6 +20,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -50,7 +52,15 @@ internal val TopIconSize = 26.dp
 /** What the glass of a button blurs: set only for the buttons that lie over the photos. */
 internal val LocalGlass = compositionLocalOf<HazeState?> { null }
 
+/**
+ * What is blurred is drawn at half the size first: a quarter of the pixels for each of the many glass buttons, in every
+ * frame of a scroll, and behind a blur of [BackgroundBlur] the difference is not seen.
+ */
+@OptIn(ExperimentalHazeApi::class)
+private val BlurScale = HazeInputScale.Fixed(0.5f)
+
 /** The glass under a button: what is behind it blurred, with [color] 25 % see-through over it. */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 internal fun Modifier.glass(color: Color): Modifier {
     val state = LocalGlass.current ?: return background(color.copy(alpha = ButtonAlpha))
@@ -60,7 +70,7 @@ internal fun Modifier.glass(color: Color): Modifier {
         blurRadius = BackgroundBlur,
         noiseFactor = 0f,
     )
-    return hazeEffect(state, style)
+    return hazeEffect(state, style) { inputScale = BlurScale }
 }
 
 // The owner's choice (2026-12-29, "A · 40 %"): brown over the top of the photos as they scroll under the status bar. It
@@ -75,6 +85,7 @@ private val TopFadeCurve = listOf(
 )
 
 /** The brown fade at the top of the screen, which also blurs the [state] under it. It takes no touches. */
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 internal fun TopFade(state: HazeState, statusTop: Dp, modifier: Modifier = Modifier) {
     val end = statusTop + TopFadeCurve.last().first.dp
@@ -93,6 +104,7 @@ internal fun TopFade(state: HazeState, statusTop: Dp, modifier: Modifier = Modif
     Box(
         modifier.fillMaxWidth().height(end)
             .hazeEffect(state, style) {
+                inputScale = BlurScale
                 mask = fade(Color.Black, 1f)
                 // Nothing can be read above the screen. Clamped there, the blur would smear the one top row of pixels down
                 // over the whole header, and that row changes with every pixel scrolled: the header flickered.

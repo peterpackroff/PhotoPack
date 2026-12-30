@@ -41,9 +41,10 @@ var contentTypes = map[string]string{
 	".mkv": "video/x-matroska", ".3gp": "video/3gpp",
 }
 
-// thumbnailable are the file types the thumbnail maker can read. HEIC, RAW and video need more work (see docs).
+// thumbnailable are the file types the thumbnail maker can read. RAW and video need more work (see docs).
 var thumbnailable = map[string]bool{
 	".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true, ".tif": true, ".tiff": true,
+	".heic": true, ".heif": true,
 }
 
 func extOf(rel string) string { return strings.ToLower(path.Ext(rel)) }

@@ -232,17 +232,27 @@ internal fun rememberPicture(vararg keys: Any?, load: suspend () -> ImageBitmap?
  * only a photo that has no thumbnail ([none]) is left empty. That is remembered by the loader, and asking again costs nothing.
  */
 @Composable
-internal fun rememberThumbnail(vararg keys: Any?, none: suspend () -> Boolean, load: suspend () -> ImageBitmap?): State<Picture> =
-    produceState(Picture(null, true), *keys) {
+internal fun rememberThumbnail(
+    vararg keys: Any?,
+    ready: () -> ImageBitmap? = { null },
+    none: suspend () -> Boolean,
+    load: suspend () -> ImageBitmap?,
+): State<Picture> {
+    // A picture that is in memory is there from the first frame, so that a list that is scrolled does not flicker.
+    val picture = remember(*keys) { mutableStateOf(ready()?.let { Picture(it, false) } ?: Picture(null, true)) }
+    LaunchedEffect(*keys) {
+        if (picture.value.image != null) return@LaunchedEffect
         var wait = 2_000L
         while (true) {
             val image = load()
-            value = Picture(image, image == null && !none())
+            picture.value = Picture(image, image == null && !none())
             if (image != null) break
             delay(wait)
             wait = minOf(wait * 2, 10_000L)
         }
     }
+    return picture
+}
 
 /**
  * The gradient that runs over the place of a picture while it is fetched: See You Cal's skeleton, in the app's two
