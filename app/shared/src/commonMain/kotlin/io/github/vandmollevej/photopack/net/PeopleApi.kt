@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.net
 
+import io.github.vandmollevej.photopack.people.FilterChoice
+import io.github.vandmollevej.photopack.people.PersonFilters
 import io.ktor.http.HttpMethod
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.json.Json
@@ -227,6 +229,24 @@ suspend fun PhotoPackApi.personPhotos(personId: String, cursor: String?, limit: 
         val o = e as? JsonObject ?: return@peopleCall null
         val items = o["items"] as? JsonArray ?: return@peopleCall null
         PhotoPage(items.mapNotNull(::parsePhoto), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() })
+    }
+
+/** What the photos of a person can be narrowed to. */
+suspend fun PhotoPackApi.personFilters(personId: String): PeopleResult<PersonFilters> =
+    peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}/filters") { e ->
+        val o = e as? JsonObject ?: return@peopleCall null
+        val photos = o["photos"].asIds()
+        fun choices(key: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { line ->
+            val c = line as? JsonObject ?: return@mapNotNull null
+            FilterChoice(
+                id = c["id"].asText() ?: return@mapNotNull null,
+                name = c["name"].asText().orEmpty(),
+                photos = (c["in"] as? JsonArray).orEmpty().mapNotNull { at -> at.asInt()?.let(photos::getOrNull) }.toSet(),
+                coverFaceId = c["cover_face_id"].asText(),
+                path = c["path"].asText(),
+            )
+        }
+        PersonFilters(choices("people"), choices("places"), choices("albums"), choices("tags"))
     }
 
 /** One page of the faces of a person that the user may see, the confirmed and the clearest first. */
