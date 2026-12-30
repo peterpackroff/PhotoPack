@@ -3114,52 +3114,84 @@ function showSettings() {
     foldRow(t('Language'), () => languageControl()),
     foldRow(t('People'), () => peopleControls()),
     // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-    me.manage_tags ? foldRow(t('Tags'), () => tagSettings()) : null,
+    me.manage_tags ? h('button.btn.o.foldrow', { onclick: act(showTags) }, h('span', null, t('Tags')), svg('chevron_right', 30)) : null,
     me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
 }
-// Every tag with its number of photos: mark one to rename it, several to merge them, or delete; with the log and undo.
-function tagSettings() {
-  const main = h('div.stack');
+// Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
+// and filter the tags. A tap marks a tag; the blue button in the bottom bar renames the one marked or merges several. With
+// the log and undo.
+const TAG_CATEGORIES = [['location_on', 'Places'], ['beach_access', 'Holidays'], ['celebration', 'Events'], ['person', 'People']];
+// The row of the four categories; the chosen one is brown, and a tap on it takes the choice away.
+function categoryRow(chosen, choose) {
+  return h('div.tagcats', null, TAG_CATEGORIES.map(([icon, label]) => {
+    const b = round(icon, t(label), () => choose(chosen === icon ? '' : icon), chosen === icon);
+    b.ariaPressed = String(chosen === icon);
+    return b;
+  }));
+}
+function showTags() {
+  const main = h('main.tagpage');
+  box(t('Tags'), showSettings, [], main);
+  const page = overlay.lastChild, back = page.querySelector('.sub .c'), bar = page.querySelector(':scope > .bar');
+  back.title = back.ariaLabel = t('Back');
+  back.replaceChildren(svg('arrow_back'));
   const marked = new Set();
-  const name = field(t('New name'));
-  name.maxLength = 64;
   const problem = h('p');
-  let data, timer = 0;
-  const ask = (question, run) => dialog('', h('span', null, question), atEnd(btn(t('Yes'), async () => {
+  let data, filter = '', timer = 0;
+  const run = async (what) => {
     closeLayer();
     problem.textContent = '';
-    try { await run(); marked.clear(); name.value = ''; } catch (e) { problem.textContent = e.message; }
+    try { await what(); marked.clear(); } catch (e) { problem.textContent = e.message; }
     await load();
-  })));
+  };
+  const change = (from, to, category) => run(() => api('POST', 'admin/tags/change', { from, to, category }));
+  const ask = (question, what) => dialog('', h('span', null, question), atEnd(btn(t('Yes'), () => run(what))));
+  // The box of Rename and Merge: the names on top of each other, the categories under them.
+  const changeBox = () => {
+    const tags = data.tags.filter((x) => marked.has(x.name));
+    const from = tags.map((x) => x.name), merge = from.length > 1;
+    let keep = from[0], category = (tags.find((x) => x.category) || {}).category || '';
+    const name = field(t('New name'), keep);
+    name.maxLength = 64;
+    const card = h('div.tagbox', { role: 'dialog' });
+    const draw = () => {
+      const save = btn(t(merge ? 'Merge' : 'Rename'), () => {
+        const to = merge ? keep : name.value.trim();
+        if (to) return change(from, to, category);
+      });
+      // A name that no file has as a tag cannot be taken out of any file.
+      const remove = tags.some((x) => x.count) ? h('button.textlink', { onclick: act(() => ask(t('Delete {0} from all photos? The photos stay.', from.join(', ')), () => api('POST', 'admin/tags/change', { from, to: '' }))) }, t('Delete')) : null;
+      card.replaceChildren(h('div.end', null, cross()),
+        ...(merge ? from.map((n) => { const b = btn(n, () => { keep = n; draw(); }, n !== keep); b.ariaPressed = String(n === keep); return b; }) : [name]),
+        categoryRow(category, (c) => { category = c; draw(); }), save, ...(remove ? [remove] : []));
+    };
+    draw();
+    layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), card);
+  };
   const draw = () => {
     const busy = data.runs.some((r) => r.state === 'running' || r.state === 'undoing');
     const may = data.write_files && !busy;
-    const from = [...marked];
-    const change = btn(t(from.length > 1 ? 'Merge' : 'Rename'), () => {
-      const to = name.value.trim();
-      ask(t(from.length > 1 ? 'Merge {0} into {1}?' : 'Rename {0} to {1}?', from.join(', '), to), () => api('POST', 'admin/tags/change', { from, to }));
+    const chips = data.tags.filter((x) => !filter || x.category === filter).map((tag) => {
+      const on = marked.has(tag.name);
+      const chip = h('button.chip' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: act(() => { if (on) marked.delete(tag.name); else marked.add(tag.name); draw(); }) }, tag.name);
+      return chip;
     });
-    const remove = btn(t('Delete'), () => ask(t('Delete {0} from all photos? The photos stay.', from.join(', ')), () => api('POST', 'admin/tags/change', { from, to: '' })), true);
-    const able = () => { change.disabled = !may || !from.length || !name.value.trim(); remove.disabled = !may || !from.length; };
-    name.oninput = able;
-    const lines = data.tags.map((tag) => row(null, tag.name + '  ' + t(tag.count === 1 ? '{0} photo' : '{0} photos', tag.count), () => {
-      if (marked.has(tag.name)) marked.delete(tag.name); else marked.add(tag.name);
-      // The first marked tag is the name to begin from.
-      if (marked.size === 1 && marked.has(tag.name)) name.value = tag.name;
-      if (!marked.size) name.value = '';
-      draw();
-    }, marked.has(tag.name)));
     const log = data.runs.map((r) => h('div.card', null,
       h('b', null, day(r.created_at) + '  ' + r.user),
       h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
       h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
       may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
-    able();
-    main.replaceChildren(problem,
+    main.replaceChildren(
+      categoryRow(filter, (c) => { filter = c; draw(); }),
+      problem,
       data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
-      h('p', null, t(data.tags.length ? 'Mark one tag to rename it, or several to merge them. The change is written into the photo files. Videos stay as they are.' : 'No photo has a tag yet.')),
-      ...(data.tags.length ? [...lines, name, change, remove] : []),
+      data.tags.length ? h('div.chips.tagchips', null, chips) : h('p', null, t('No photo has a tag yet.')),
       ...(log.length ? [h('h3', null, t('Log')), ...log] : []));
+    // The bar is there only while something is marked.
+    bar.hidden = !marked.size;
+    const act1 = btn(t(marked.size > 1 ? 'Merge' : 'Rename'), changeBox);
+    act1.disabled = busy;
+    bar.replaceChildren(...(marked.size ? [act1] : []));
   };
   const load = async () => {
     clearTimeout(timer);
@@ -3168,8 +3200,8 @@ function tagSettings() {
     draw();
     if (data.runs.some((r) => r.state === 'running' || r.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
   };
+  bar.hidden = true;
   act(load)();
-  return main;
 }
 // The rules that empty the recycle bin, as in the app: every one is off until chosen, and nothing is sent before Save.
 function recycleRulesCard(bare) {

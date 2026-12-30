@@ -13,6 +13,8 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Holidays': ['Ferie', 'Vacances', 'Vacaciones', 'Urlaub'],
+  'Events': ['Begivenheder', 'Événements', 'Eventos', 'Ereignisse'],
   'Push messages': ['Push-beskeder', 'Messages push', 'Mensajes push', 'Push-Mitteilungen'],
   'New photos in a shared album': ['Nye billeder i et fælles album', 'Nouvelles photos dans un album partagé', 'Fotos nuevas en un álbum compartido', 'Neue Fotos in einem gemeinsamen Album'],
   'At once': ['Med det samme', 'Tout de suite', 'Al momento', 'Sofort'],

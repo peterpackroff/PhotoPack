@@ -603,4 +603,7 @@
     <string name="camera_photo">Photo</string>
     <string name="camera_video">Vidéo</string>
     <string name="camera_video_saved">Vidéo enregistrée dans PhotoPack.</string>
+    <string name="tag_category_places">Lieux</string>
+    <string name="tag_category_holidays">Vacances</string>
+    <string name="tag_category_events">Événements</string>
 </resources>

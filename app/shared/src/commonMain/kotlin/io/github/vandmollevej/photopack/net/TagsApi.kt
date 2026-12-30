@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
 /** A tag that photos have in their files, and how many of them. */
-data class TagCount(val name: String, val count: Int, val icon: String? = null)
+data class TagCount(val name: String, val count: Int, val icon: String? = null, val category: String? = null)
 
 /** What giving tags did: [tagged] files got them, and [failed] did not, with the server's word for why. */
 data class TagChange(val tagged: Int, val failed: Int, val reason: String? = null)
@@ -71,7 +71,7 @@ suspend fun PhotoPackApi.tagAdmin(): ApiResult<TagAdmin> = getJson("/admin/tags"
     val o = element as? JsonObject ?: return@getJson null
     val tags = (o["tags"] as? JsonArray).orEmpty().mapNotNull { e ->
         val t = e as? JsonObject ?: return@mapNotNull null
-        TagCount(t["name"].asText() ?: return@mapNotNull null, t["count"].asInt() ?: 0)
+        TagCount(t["name"].asText() ?: return@mapNotNull null, t["count"].asInt() ?: 0, category = t["category"].asText())
     }
     val runs = (o["runs"] as? JsonArray).orEmpty().mapNotNull { e ->
         val r = e as? JsonObject ?: return@mapNotNull null
@@ -90,12 +90,16 @@ suspend fun PhotoPackApi.tagAdmin(): ApiResult<TagAdmin> = getJson("/admin/tags"
     TagAdmin(tags, runs, o["write_files"].asBool() == true)
 }
 
-/** Renames [from] to [to], merges several into [to], or deletes them when [to] is empty; the server's sentence when it could not. */
-suspend fun PhotoPackApi.changeAllTags(from: List<String>, to: String): String? = change(
+/**
+ * Renames [from] to [to], merges several into [to], or deletes them when [to] is empty; [category] is the main category
+ * [to] gets. The server's sentence when it could not.
+ */
+suspend fun PhotoPackApi.changeAllTags(from: List<String>, to: String, category: String = ""): String? = change(
     "/admin/tags/change",
     buildJsonObject {
         put("from", JsonArray(from.map { JsonPrimitive(it) }))
         put("to", JsonPrimitive(to))
+        put("category", JsonPrimitive(category))
     },
 )
 

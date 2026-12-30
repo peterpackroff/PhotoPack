@@ -1,5 +1,21 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Icon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import io.github.vandmollevej.photopack.net.TagCount
+import io.github.vandmollevej.photopack.resources.menu_close
+import io.github.vandmollevej.photopack.resources.tag_category_places
+import io.github.vandmollevej.photopack.resources.tag_category_holidays
+import io.github.vandmollevej.photopack.resources.tag_category_events
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -43,8 +59,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import io.github.vandmollevej.photopack.resources.face_heading
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.toggleable
 import kotlinx.coroutines.delay
 import io.github.vandmollevej.photopack.net.TagAdmin
 import io.github.vandmollevej.photopack.net.tagAdmin
@@ -53,10 +67,7 @@ import io.github.vandmollevej.photopack.net.undoTagRun
 import io.github.vandmollevej.photopack.resources.settings_section_tags
 import io.github.vandmollevej.photopack.resources.tag_admin_off
 import io.github.vandmollevej.photopack.resources.tag_admin_none
-import io.github.vandmollevej.photopack.resources.tag_admin_help
 import io.github.vandmollevej.photopack.resources.tag_admin_new_name
-import io.github.vandmollevej.photopack.resources.tag_admin_merge_question
-import io.github.vandmollevej.photopack.resources.tag_admin_rename_question
 import io.github.vandmollevej.photopack.resources.tag_admin_delete_question
 import io.github.vandmollevej.photopack.resources.tag_admin_merge
 import io.github.vandmollevej.photopack.resources.people_rename
@@ -149,79 +160,66 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
         sync.editing = true
         onDispose { sync.editing = false }
     }
-    // What Manage tags asks before it changes anything: the box lies over the whole page.
-    var question by remember { mutableStateOf<TagQuestion?>(null) }
+    // The page of all tags, opened from its row.
+    var tagsOpen by remember { mutableStateOf(false) }
     val faceLock = rememberFaceLock(onLeave = {})
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().veiled(question != null)) {
-            ScreenFrame(Res.string.menu_settings, onBack) {
-                Column(
-                    Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (albums.team.albums.isNotEmpty()) FoldRow(Res.string.menu_sharing) { TeamAutoChoice(services) }
-                    FoldRow(Res.string.settings_section_upload) {
-                        Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
-                        syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-                        FolderChoice(library.folders, albums.albums, chosen, sync::choose)
-                        UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
-                        NetworkChoice(chosen, sync::choose)
-                    }
-                    FoldRow(Res.string.settings_section_screenshots) { ScreenshotChoice(chosen, sync::choose) }
-                    FoldRow(Res.string.settings_section_files) {
-                        if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
-                        VideoChoice(chosen, sync::choose)
-                        NameChoice(chosen, sync::choose)
-                        ConflictRows(chosen, sync::choose)
-                    }
-                    FoldRow(Res.string.settings_section_view) { StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) } }
-                    FoldRow(Res.string.settings_section_remove) {
-                        RemoveChoice(sync.library, chosen, sync::choose)
-                        ClearUploaded(sync)
-                    }
-                    FoldRow(Res.string.menu_recycle_bin) { RecycleRulesChoice(services) }
-                    FoldRow(Res.string.settings_section_notifications) { PushChoice(services) }
-                    FoldRow(Res.string.settings_section_cache) {
-                        if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown, modifier = TextSides)
-                        CacheSizeChoice(cache)
-                        CacheNewestChoice(cache)
-                        Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown, modifier = TextSides)
-                        Text(
-                            stringResource(Res.string.settings_clear),
-                            color = PhotoPackColors.Brown,
-                            textDecoration = TextDecoration.Underline,
-                            modifier = Modifier.padding(horizontal = TextInset).align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
-                                scope.launch {
-                                    cache.clear()
-                                    services.thumbnails.forget()
-                                }
-                            }.padding(vertical = 12.dp),
-                        )
-                    }
-                    if (faceLock.available) FoldRow(Res.string.face_heading) { FaceChoice(chosen, sync::choose) }
-                    FoldRow(Res.string.settings_section_language) { LanguagePicker() }
-                    FoldRow(Res.string.menu_people) {
-                        MinPhotos(services)
-                        FrontOnly(services)
-                    }
-                    // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-                    if (library.me?.manageTags == true) FoldRow(Res.string.settings_section_tags) { ManageTags(services) { question = it } }
-                    if (library.me?.isAdmin == true) FoldRow(Res.string.mail_server) { MailServerSettings(services) }
-                }
+    if (tagsOpen) {
+        TagsPage(services) { tagsOpen = false }
+        return
+    }
+    ScreenFrame(Res.string.menu_settings, onBack) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (albums.team.albums.isNotEmpty()) FoldRow(Res.string.menu_sharing) { TeamAutoChoice(services) }
+            FoldRow(Res.string.settings_section_upload) {
+                Text(stringResource(Res.string.sync_status, syncState.uploaded, syncState.waiting), color = PhotoPackColors.Brown, modifier = TextSides)
+                syncState.problem?.let { Text(syncState.message ?: stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
+                FolderChoice(library.folders, albums.albums, chosen, sync::choose)
+                UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, chosen, sync::choose)
+                NetworkChoice(chosen, sync::choose)
             }
-        }
-        question?.let { asked ->
-            BoxOverlay(
-                { question = null },
-                bar = {
-                    PillButton(Res.string.tag_admin_yes, {
-                        question = null
-                        asked.yes()
-                    })
-                },
-            ) {
-                Text(asked.text, color = PhotoPackColors.Brown, modifier = TextSides)
+            FoldRow(Res.string.settings_section_screenshots) { ScreenshotChoice(chosen, sync::choose) }
+            FoldRow(Res.string.settings_section_files) {
+                if (sync.library.hasLivePhotos) LiveChoice(chosen, sync::choose)
+                VideoChoice(chosen, sync::choose)
+                NameChoice(chosen, sync::choose)
+                ConflictRows(chosen, sync::choose)
             }
+            FoldRow(Res.string.settings_section_view) { StripChoice(chosen.stripCropped) { sync.choose(chosen.copy(stripCropped = it)) } }
+            FoldRow(Res.string.settings_section_remove) {
+                RemoveChoice(sync.library, chosen, sync::choose)
+                ClearUploaded(sync)
+            }
+            FoldRow(Res.string.menu_recycle_bin) { RecycleRulesChoice(services) }
+            FoldRow(Res.string.settings_section_notifications) { PushChoice(services) }
+            FoldRow(Res.string.settings_section_cache) {
+                if (convertsHeic) Text(stringResource(Res.string.settings_converted_local), color = PhotoPackColors.Brown, modifier = TextSides)
+                CacheSizeChoice(cache)
+                CacheNewestChoice(cache)
+                Text(stringResource(Res.string.settings_used, (used / (1024 * 1024)).toInt()), color = PhotoPackColors.Brown, modifier = TextSides)
+                Text(
+                    stringResource(Res.string.settings_clear),
+                    color = PhotoPackColors.Brown,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.padding(horizontal = TextInset).align(Alignment.CenterHorizontally).clickable(role = Role.Button) {
+                        scope.launch {
+                            cache.clear()
+                            services.thumbnails.forget()
+                        }
+                    }.padding(vertical = 12.dp),
+                )
+            }
+            if (faceLock.available) FoldRow(Res.string.face_heading) { FaceChoice(chosen, sync::choose) }
+            FoldRow(Res.string.settings_section_language) { LanguagePicker() }
+            FoldRow(Res.string.menu_people) {
+                MinPhotos(services)
+                FrontOnly(services)
+            }
+            // Only for those the administrator has given "Manage tags" (and the administrators themselves).
+            if (library.me?.manageTags == true) PageRow(Res.string.settings_section_tags) { tagsOpen = true }
+            if (library.me?.isAdmin == true) FoldRow(Res.string.mail_server) { MailServerSettings(services) }
         }
     }
 }
@@ -288,8 +286,6 @@ private fun Modifier.fadedEnds() = graphicsLayer(compositingStrategy = Compositi
         blendMode = BlendMode.DstIn,
     )
 }
-
-private class TagQuestion(val text: String, val yes: () -> Unit)
 
 // The same choices as the server takes and the web page shows; 0 is off.
 private val RULE_DAYS = listOf(0, 30, 90, 180, 365)
@@ -363,28 +359,111 @@ internal fun RecycleRulesChoice(services: AppServices) {
     }
 }
 
-/** Every tag with its number of photos: mark one to rename it, several to merge them, or delete; with the log and undo. */
+/** A row of Settings that opens a page of its own. */
 @Composable
-private fun ColumnScope.ManageTags(services: AppServices, ask: (TagQuestion) -> Unit) {
+private fun PageRow(title: StringResource, open: () -> Unit) {
+    val arrow = rememberIconSet()?.icon("chevron_right")
+    Row(
+        Modifier.fillMaxWidth().height(PillHeight).clip(CircleShape)
+            .background(PhotoPackColors.Cream)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape)
+            .clickable(role = Role.Button, onClick = open).padding(horizontal = TextInset),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(title), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        if (arrow != null) Icon(arrow, contentDescription = null, tint = PhotoPackColors.Brown)
+    }
+}
+
+private class TagQuestion(val text: String, val yes: () -> Unit)
+
+// The main categories of a tag, each by the name of its icon, as the server keeps them.
+private val TagCategories = listOf(
+    "location_on" to Res.string.tag_category_places,
+    "beach_access" to Res.string.tag_category_holidays,
+    "celebration" to Res.string.tag_category_events,
+    "person" to Res.string.menu_people,
+)
+
+/** The four categories in a row; the chosen one is brown, and a touch on it takes the choice away. */
+@Composable
+private fun CategoryRow(chosen: String, choose: (String) -> Unit) {
+    val icons = rememberIconSet()
+    Row(Modifier.fillMaxWidth().padding(horizontal = TextInset), horizontalArrangement = Arrangement.SpaceBetween) {
+        TagCategories.forEach { (name, label) ->
+            val on = name == chosen
+            val said = stringResource(label)
+            Box(
+                Modifier.size(TopButtonSize).clip(CircleShape)
+                    .background(if (on) PhotoPackColors.Brown else PhotoPackColors.Cream)
+                    .border(1.dp, if (on) PhotoPackColors.Brown else PhotoPackColors.Edge, CircleShape)
+                    .semantics {
+                        contentDescription = said
+                        selected = on
+                    }
+                    .clickable(role = Role.Button) { choose(if (on) "" else name) },
+                contentAlignment = Alignment.Center,
+            ) {
+                icons?.icon(name)?.let {
+                    Icon(it, contentDescription = null, tint = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown, modifier = Modifier.size(TopIconSize))
+                }
+            }
+        }
+    }
+}
+
+/** A pill with a name in it: blue when it is the chosen one. */
+@Composable
+private fun NamePill(text: String, on: Boolean, modifier: Modifier = Modifier, small: Boolean = false, onClick: () -> Unit) {
+    Box(
+        modifier.height(if (small) NameHeight else PillHeight).clip(CircleShape)
+            .background(if (on) PhotoPackColors.RoyalBlue else PhotoPackColors.Cream)
+            .border(1.dp, if (on) PhotoPackColors.RoyalBlue else PhotoPackColors.Edge, CircleShape)
+            .semantics { selected = on }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (small) 12.dp else TextInset),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = if (on) PhotoPackColors.Cream else PhotoPackColors.Brown,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = if (small) 12.sp else TextUnit.Unspecified,
+        )
+    }
+}
+
+/**
+ * Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
+ * and filter the tags. A touch marks a tag; the blue button in the bottom bar renames the one marked or merges several.
+ * With the log and undo.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagsPage(services: AppServices, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<TagAdmin?>(null) }
     var marked by remember { mutableStateOf(emptyList<String>()) }
-    var name by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf<Problem?>(null) }
     var version by remember { mutableStateOf(0) }
-    fun confirm(text: String, act: suspend () -> String?) = ask(
-        TagQuestion(text) {
-            scope.launch {
-                problem = act()
-                if (problem == null) {
-                    marked = emptyList()
-                    name = ""
-                }
-                version++
-            }
-        },
-    )
+    var changing by remember { mutableStateOf(false) }
+    var question by remember { mutableStateOf<TagQuestion?>(null) }
+    fun run(act: suspend () -> String?) {
+        changing = false
+        question = null
+        scope.launch {
+            problem = act()
+            if (problem == null) marked = emptyList()
+            version++
+        }
+    }
+    fun confirm(text: String, act: suspend () -> String?) {
+        question = TagQuestion(text) { run(act) }
+    }
     LaunchedEffect(version) {
         while (true) {
             when (val result = services.api.tagAdmin()) {
@@ -399,57 +478,143 @@ private fun ColumnScope.ManageTags(services: AppServices, ask: (TagQuestion) -> 
             delay(2000)
         }
     }
-    failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
-    problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
-    val now = state ?: return
-    val busy = now.runs.any { it.working }
-    val may = now.writable && !busy
-    if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown, modifier = TextSides)
-    if (now.tags.isEmpty()) {
-        Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown, modifier = TextSides)
-    } else {
-        Text(stringResource(Res.string.tag_admin_help), color = PhotoPackColors.Brown, modifier = TextSides)
-        now.tags.forEach { tag ->
-            val on = tag.name in marked
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = PillHeight).toggleable(value = on, role = Role.Checkbox) { checked ->
-                    marked = if (checked) marked + tag.name else marked - tag.name
-                    // The first marked tag is the name to begin from.
-                    if (checked && marked.size == 1) name = tag.name
-                    if (marked.isEmpty()) name = ""
-                },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TickBox(on)
-                Text(tag.name, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
-                Text(tag.count.toString(), color = PhotoPackColors.Brown)
+    val now = state
+    val busy = now?.runs?.any { it.working } == true
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().veiled(changing || question != null)) {
+            ScreenFrame(Res.string.settings_section_tags, onBack) {
+                Column(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(EdgePadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CategoryRow(filter) { filter = it }
+                        failed?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = TextSides) }
+                        problem?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
+                        if (now != null) {
+                            if (!now.writable) Text(stringResource(Res.string.tag_admin_off), color = PhotoPackColors.Brown, modifier = TextSides)
+                            if (now.tags.isEmpty()) {
+                                Text(stringResource(Res.string.tag_admin_none), color = PhotoPackColors.Brown, modifier = TextSides)
+                            } else {
+                                FlowRow(
+                                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    now.tags.filter { filter.isEmpty() || it.category == filter }.forEach { tag ->
+                                        val on = tag.name in marked
+                                        NamePill(tag.name, on, small = true) { marked = if (on) marked - tag.name else marked + tag.name }
+                                    }
+                                }
+                            }
+                            TagLog(services, now, !busy, ::confirm)
+                        }
+                    }
+                    // The bar is there only while something is marked.
+                    if (marked.isNotEmpty()) {
+                        BottomBar {
+                            PillButton(
+                                if (marked.size > 1) Res.string.tag_admin_merge else Res.string.people_rename,
+                                onClick = { changing = true },
+                                modifier = Modifier.weight(1f),
+                                enabled = !busy,
+                            )
+                        }
+                    }
+                }
             }
         }
-        val hint = stringResource(Res.string.tag_admin_new_name)
-        PillField(name, { name = it.take(64) }, hint)
-        val from = marked
-        val to = name.trim()
-        val merge = from.size > 1
-        val question = if (merge) {
-            stringResource(Res.string.tag_admin_merge_question, from.joinToString(), to)
-        } else {
-            stringResource(Res.string.tag_admin_rename_question, from.firstOrNull().orEmpty(), to)
+        if (changing && now != null) {
+            val tags = now.tags.filter { it.name in marked }.sortedBy { marked.indexOf(it.name) }
+            ChangeTags(services, tags, onDismiss = { changing = false }, run = ::run, confirm = ::confirm)
         }
-        PillButton(
-            if (merge) Res.string.tag_admin_merge else Res.string.people_rename,
-            onClick = { confirm(question) { services.api.changeAllTags(from, to) } },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = may && from.isNotEmpty() && to.isNotEmpty(),
-        )
-        val remove = stringResource(Res.string.tag_admin_delete_question, from.joinToString())
-        QuietPill(
-            Res.string.action_delete,
-            onClick = { confirm(remove) { services.api.changeAllTags(from, "") } },
-            modifier = Modifier.fillMaxWidth(),
-            enabled = may && from.isNotEmpty(),
-        )
+        question?.let { asked ->
+            BoxOverlay(
+                { question = null },
+                bar = { PillButton(Res.string.tag_admin_yes, { asked.yes() }) },
+            ) {
+                Text(asked.text, color = PhotoPackColors.Brown, modifier = TextSides)
+            }
+        }
     }
+}
+
+/** The box of Rename and Merge, in the middle of the screen: the names on top of each other, the categories under them. */
+@Composable
+private fun ChangeTags(
+    services: AppServices,
+    tags: List<TagCount>,
+    onDismiss: () -> Unit,
+    run: (suspend () -> String?) -> Unit,
+    confirm: (String, suspend () -> String?) -> Unit,
+) {
+    val from = tags.map { it.name }
+    if (from.isEmpty()) return
+    val merge = from.size > 1
+    var keep by remember { mutableStateOf(from.first()) }
+    var name by remember { mutableStateOf(from.first()) }
+    var category by remember { mutableStateOf(tags.firstNotNullOfOrNull { it.category }.orEmpty()) }
+    val close = stringResource(Res.string.menu_close)
+    val removeQuestion = stringResource(Res.string.tag_admin_delete_question, from.joinToString())
+    SystemBack(onDismiss)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().semantics { contentDescription = close }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onDismiss),
+        )
+        Column(
+            Modifier.align(Alignment.Center)
+                .safeDrawingPadding()
+                .imePadding()
+                .padding(EdgePadding)
+                .fillMaxWidth()
+                .clip(BoxShape)
+                .background(PhotoPackColors.Cream)
+                .border(1.dp, PhotoPackColors.Edge, BoxShape)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .verticalScroll(rememberScrollState())
+                .padding(EdgePadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { CircleButton(PeopleSymbols.Close, close, onDismiss) }
+            if (merge) {
+                from.forEach { n -> NamePill(n, n == keep, Modifier.fillMaxWidth()) { keep = n } }
+            } else {
+                val hint = stringResource(Res.string.tag_admin_new_name)
+                PillField(name, { name = it.take(64) }, hint)
+            }
+            Box(Modifier.padding(vertical = 12.dp)) { CategoryRow(category) { category = it } }
+            PillButton(
+                if (merge) Res.string.tag_admin_merge else Res.string.people_rename,
+                onClick = {
+                    val to = if (merge) keep else name.trim()
+                    val chosen = category
+                    if (to.isNotEmpty()) run { services.api.changeAllTags(from, to, chosen) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // A name that no file has as a tag cannot be taken out of any file.
+            if (tags.any { it.count > 0 }) {
+                Text(
+                    stringResource(Res.string.action_delete),
+                    color = PhotoPackColors.Brown,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                        .clickable(role = Role.Button) {
+                            onDismiss()
+                            confirm(removeQuestion) { services.api.changeAllTags(from, "") }
+                        }
+                        .padding(vertical = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+/** What has been done to the tags, newest first, each with Undo while it can be taken back. */
+@Composable
+private fun ColumnScope.TagLog(services: AppServices, now: TagAdmin, idle: Boolean, confirm: (String, suspend () -> String?) -> Unit) {
+    val may = now.writable && idle
     if (now.runs.isNotEmpty()) {
         SectionHeading(Res.string.tag_admin_log)
         now.runs.forEach { run ->

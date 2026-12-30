@@ -301,7 +301,7 @@ internal fun BoxOverlay(
 
 /** The cream bar at the bottom that is kept for buttons, always at the same place. */
 @Composable
-private fun BottomBar(content: @Composable RowScope.() -> Unit) {
+internal fun BottomBar(content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
