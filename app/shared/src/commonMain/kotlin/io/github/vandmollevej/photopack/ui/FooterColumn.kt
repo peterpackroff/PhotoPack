@@ -38,9 +38,8 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -230,6 +229,9 @@ private fun FoundKind.icon() = when (this) {
     FoundKind.Tag -> SearchSymbols.Tag
 }
 
+/** The width of a function in the editor, with its name under it. */
+private val ToolWidth = 72.dp
+
 // The jiggle, the cross and the dashed outline are those of the button editor of See You Cal.
 private val CrossSize = 20.dp
 private val CrossIconSize = 13.dp
@@ -387,7 +389,6 @@ internal fun FooterStack(
  * field and the albums, which alone scroll, with "Done" at the bottom. A tap on one puts it in the first free
  * place; holding it drags it to a place of its own choosing. The column is to the left of this.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FooterEditor(
     services: AppServices,
@@ -424,23 +425,30 @@ internal fun FooterEditor(
                 .then(if (searchOpen || filterOpen) Modifier.blur(BackgroundBlur) else Modifier)
                 .background(PhotoPackColors.Cream)
                 .safeDrawingPadding()
-                .padding(start = EdgePadding * 2 + CircleSize, end = EdgePadding, top = EdgePadding, bottom = EdgePadding),
+                // As much room to the left column as the column has to the edge of the screen.
+                .padding(start = BottomPadding * 2 + CircleSize, end = EdgePadding, top = EdgePadding, bottom = EdgePadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FooterTool.entries.forEach { tool ->
-                    val item = FooterItem.Tool(tool)
-                    val title = stringResource(tool.title())
-                    Column(
-                        Modifier.width(72.dp)
-                            .semantics { contentDescription = title }
-                            .draggedAs(item, drag, afterHold = true, onDrop)
-                            .clickable(role = Role.Button) { onAdd(item) },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        FooterFace(item, false, thumbnails)
-                        Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            // Three to a row, the third at the right edge; a short row keeps the same columns.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FooterTool.entries.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        row.forEach { tool ->
+                            val item = FooterItem.Tool(tool)
+                            val title = stringResource(tool.title())
+                            Column(
+                                Modifier.width(ToolWidth)
+                                    .semantics { contentDescription = title }
+                                    .draggedAs(item, drag, afterHold = true, onDrop)
+                                    .clickable(role = Role.Button) { onAdd(item) },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                FooterFace(item, false, thumbnails)
+                                Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.width(ToolWidth)) }
                     }
                 }
             }
