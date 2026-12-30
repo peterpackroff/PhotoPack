@@ -97,4 +97,14 @@ class DomainTest {
         assertEquals(-0.25f, share(150f))
         assertEquals(-1f, share(0f))
     }
+
+    @Test
+    fun twoFingersChangeHowManyPicturesStandSideBySide() {
+        assertEquals(3, pinchedColumns(3, 1f))
+        assertEquals(2, pinchedColumns(3, 1.5f))
+        assertEquals(1, pinchedColumns(3, 4f))
+        assertEquals(4, pinchedColumns(3, 0.75f))
+        assertEquals(6, pinchedColumns(3, 0.1f))
+        assertEquals(3, pinchedColumns(3, 0f))
+    }
 }

@@ -20,6 +20,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import io.github.vandmollevej.photopack.domain.dragScrollShare
 import io.github.vandmollevej.photopack.domain.markedByDrag
+import io.github.vandmollevej.photopack.domain.pinchedColumns
+import io.github.vandmollevej.photopack.domain.StandardColumns
 import kotlin.math.abs
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.kind_live
@@ -121,7 +123,8 @@ fun PhotoOverview(
     bottomPadding: Dp = 0.dp,
     modifier: Modifier = Modifier,
     period: Zoom? = null,
-    columns: Int? = null,
+    /** Which page this is, such as an album. Another page, view or period begins with the pictures in the standard size again. */
+    page: Any? = null,
     /** A year or a month ("2026" or "2026-12") to stand at when the sections are ready; [onJumped] is then called. */
     jumpTo: String? = null,
     onJumped: () -> Unit = {},
@@ -150,7 +153,9 @@ fun PhotoOverview(
         }
     }
     val (shownOrder, sections) = grouped
-    val across = if (mode == ViewMode.Detail) 1 else columns ?: 3
+    // Two fingers change the size of the pictures (the owner, 2026-12-30). It is not kept: every view begins with the standard.
+    var columns by remember(mode, period, page) { mutableStateOf(StandardColumns) }
+    val across = if (mode == ViewMode.Detail) 1 else columns
     val padding = PaddingValues(start = 8.dp, top = topPadding, end = 8.dp, bottom = bottomPadding)
     val drag = remember { DragMarking<String>() }
     val ordered = remember(sections) { sections.flatMap { section -> section.photos.map { it.id } } }
@@ -200,7 +205,8 @@ fun PhotoOverview(
         bottomCovered = homeArea,
         onMarked = { onSelectionChange(Selection(it)) },
     )
-    Box(modifier.fillMaxSize()) {
+    val sizing = if (mode == ViewMode.Detail) Modifier else Modifier.pinchColumns(columns, busy = { drag.active }) { columns = it }
+    Box(modifier.fillMaxSize().then(sizing)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             // Only the views with pictures of different heights need the staggered grid, which is much heavier to scroll.
             if (mode == ViewMode.ActualSize) {
@@ -447,10 +453,53 @@ private const val DragFrameSeconds = 1f / 30
 /** How much more up or down than sideways a finger may start and still be marking, not scrolling: about 60 degrees. */
 private const val DragSteepness = 1.7f
 
+/**
+ * Two fingers change how many pictures stand side by side: apart gives larger pictures, together smaller ones. One finger
+ * is left alone, so scrolling, tapping and marking are as without it, and nothing happens while [busy] with another drag.
+ */
+internal fun Modifier.pinchColumns(columns: Int, busy: () -> Boolean = { false }, onColumns: (Int) -> Unit): Modifier = composed {
+    val now by rememberUpdatedState(columns)
+    val report by rememberUpdatedState(onColumns)
+    val taken by rememberUpdatedState(busy)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var from = 0
+            var apart = 0f
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val fingers = event.changes.filter { it.pressed }
+                if (fingers.isEmpty()) {
+                    // The lifting of the last finger is not a tap on a picture.
+                    if (from > 0) event.changes.forEach { it.consume() }
+                    break
+                }
+                if (fingers.size >= 2 && !taken()) {
+                    val distance = (fingers[0].position - fingers[1].position).getDistance()
+                    if (apart == 0f) {
+                        from = now
+                        apart = distance
+                    } else {
+                        val wanted = pinchedColumns(from, distance / apart)
+                        if (wanted != now) report(wanted)
+                    }
+                } else {
+                    // A finger that is put down again begins from the size that is there now.
+                    apart = 0f
+                }
+                if (from > 0) event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
 /** Where the pictures of one list are on the screen, so that a dragged finger can be told which one it is on. */
 internal class DragMarking<T : Any> {
     val cells = HashMap<T, Rect>()
     var origin = Offset.Zero
+
+    /** While a finger is marking. */
+    var active = false
 
     /** The picture right under [at], a point of the list. */
     fun under(at: Offset): T? = cells.entries.firstOrNull { it.value.contains(at + origin) }?.key
@@ -559,6 +608,7 @@ internal fun <T : Any> Modifier.dragMarking(
             if (from < 0) return@awaitEachGesture
             val one = Stroke(from, now, start !in now, start)
             stroke = one
+            drag.active = true
             report(markedByDrag(one.before, items, from, from, one.add))
             try {
                 while (true) {
@@ -573,6 +623,7 @@ internal fun <T : Any> Modifier.dragMarking(
             } finally {
                 finger = null
                 stroke = null
+                drag.active = false
             }
         }
     }

@@ -332,9 +332,6 @@
     <string name="items_filter">Filtre :</string>
     <string name="sort_added">Ajout</string>
     <string name="sort_captured">Prise de vue</string>
-    <string name="view_zoom_in">Zoom avant</string>
-    <string name="view_zoom_out">Zoom arrière</string>
-    <string name="view_aspect_grid">Grille au format d’origine</string>
     <string name="view_show">Afficher :</string>
     <string name="action_copy">Copier</string>
     <string name="action_duplicate">Dupliquer</string>
@@ -356,7 +353,6 @@
     <string name="items_shared">Partagés avec vous</string>
     <string name="items_shared_by_me">Partagés par moi</string>
     <string name="items_media">Types de médias</string>
-    <string name="items_view_options">Options d’affichage</string>
     <string name="items_photos">Photos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Vidéos</string>

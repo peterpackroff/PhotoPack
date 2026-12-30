@@ -105,6 +105,7 @@ internal fun SharedAlbumPage(
             mode = mode,
             oldestFirst = oldestFirst,
             order = order,
+            page = album.group to sub,
             selection = selection,
             onSelectionChange = onSelectionChange,
             thumbnails = services.thumbnails,
