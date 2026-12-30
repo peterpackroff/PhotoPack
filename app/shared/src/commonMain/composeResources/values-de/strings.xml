@@ -406,6 +406,8 @@
     <string name="edit_crop">Zuschneiden</string>
     <string name="edit_light">Licht und Farbe</string>
     <string name="edit_rotate">Drehen</string>
+    <string name="edit_rotate_left">Nach links drehen</string>
+    <string name="edit_rotate_right">Nach rechts drehen</string>
     <string name="edit_flip">Spiegeln</string>
     <string name="edit_reset">Zurücksetzen</string>
     <string name="edit_straighten">Begradigen</string>

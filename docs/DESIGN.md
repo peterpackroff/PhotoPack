@@ -197,6 +197,8 @@ The X that closes is at the top left of every box and overlay (the owner, 2026-1
 
 X or back arrow (the owner, 2026-12-29): an X is only for an overlay, that is a box that lies over the page, which shows behind it. A page that fills the whole screen (the large view and the editing of a picture among them) has a back arrow at the top left instead. Geotags and Recycle bin are overlays and keep the X (the owner, 2026-12-29). The cross that removes a thing (on a thumbnail or a person) is not meant by this rule. Applied to the app; the owner decides the web separately.
 
+Editing a picture (the owner, 2026-12-30): one strip of round 44 dp buttons (turn left, turn right, mirror, crop, and one wide button for light and colour). A turned picture shows a 2 dp blue quarter inside the ring of the turn button, one step further for each tap; a mirrored one shows a half ring. The crop frame has straight corners (32 dp arms, 6 dp thick). Light and colour has four sliders (brightness, contrast, colour, cold), which hold for a moment at 0 when dragged across it. Reset stands bottom left, over from Save. Only here there are colours beyond the palette, to show what a slider does: sun #FDD835, rainbow #F44336 #FF9800 #FFEB3B #4CAF50 #2196F3 #9C27B0, cold #2196F3 to warm #FF9800, and white to black for contrast.
+
 Every ordinary box (not the large windows that need more space) starts at the same height, 80 px from the top: the height of the box of the three-dots button in the mockup the owner has seen (the owner, 2026-12-28).
 
 The "Add a location" window has a map and goes all the way to the top (the owner, 2026-12-28).

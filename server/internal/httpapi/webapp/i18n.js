@@ -438,6 +438,8 @@ const TEXTS = {
   'Colour': ['Farve', 'Couleur', 'Color', 'Farbe'],
   'Straighten': ['Ret op', 'Redresser', 'Enderezar', 'Begradigen'],
   'Rotate': ['Roter', 'Pivoter', 'Girar', 'Drehen'],
+  'Rotate left': ['Roter til venstre', 'Pivoter à gauche', 'Girar a la izquierda', 'Nach links drehen'],
+  'Rotate right': ['Roter til højre', 'Pivoter à droite', 'Girar a la derecha', 'Nach rechts drehen'],
   'Mirror': ['Spejlvend', 'Miroir', 'Voltear', 'Spiegeln'],
   'Crop': ['Beskær', 'Rogner', 'Recortar', 'Zuschneiden'],
   'Light and colour': ['Lys og farve', 'Lumière et couleur', 'Luz y color', 'Licht und Farbe'],

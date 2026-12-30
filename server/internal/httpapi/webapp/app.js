@@ -3488,13 +3488,11 @@ async function peopleOnPhoto(p, added) {
     h('div.tools', null, name, btn(t('+ Add'), () => add(name.value))))).classList.add('add-person');
 }
 
-const FILTERS = [['Original', 1, 1, 1], ['B&W', 1, 1, 1, true], ['Warm', 1.1, 1, 0.9], ['Cool', 0.9, 1, 1.1]];
-// The same numbers as the app and the server.
-function colorMatrix(brightness, contrast, saturation, filter) {
-  const [name, red, green, blue, mono] = filter;
-  if (!brightness && !contrast && !saturation && name === 'Original') return null;
-  const s = mono ? 0 : 1 + saturation, c = 1 + contrast / 2, add = 128 * (1 - c) + brightness * 100;
-  const luma = [0.2126, 0.7152, 0.0722], gain = [red, green, blue], out = new Array(20).fill(0);
+// The same numbers as the app and the server. All four go from -1 to 1; warmth is cold below 0 and warm above it.
+function colorMatrix(brightness, contrast, saturation, warmth) {
+  if (!brightness && !contrast && !saturation && !warmth) return null;
+  const s = 1 + saturation, c = 1 + contrast / 2, add = 128 * (1 - c) + brightness * 100;
+  const luma = [0.2126, 0.7152, 0.0722], gain = [1 + warmth / 10, 1, 1 - warmth / 10], out = new Array(20).fill(0);
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 3; col++) out[row * 5 + col] = gain[row] * c * (luma[col] * (1 - s) + (row === col ? s : 0));
     out[row * 5 + 4] = gain[row] * add;
@@ -3506,7 +3504,7 @@ async function editPicture(p, saved) {
   if (p.media === 'video') { say(t('Videos cannot be edited.')); return; }
   const source = await loadImage(await picture(thumb(p.id, 'large')));
   const whole = () => ({ x: 0, y: 0, w: 1, h: 1 });
-  const s = { rotate: 0, flip: false, angle: 0, crop: whole(), brightness: 0, contrast: 0, saturation: 0, filter: FILTERS[0], light: false };
+  const s = { rotate: 0, flip: false, angle: 0, crop: whole(), brightness: 0, contrast: 0, saturation: 0, warmth: 0, light: false, turnedLeft: false };
   const canvas = h('canvas'), frame = h('div.frame.on.crop', null, h('i.nw'), h('i.ne'), h('i.sw'), h('i.se'));
   const stage = h('div.marking-pic.cropping', null, canvas, frame);
   const tools = h('div.edit-tools');
@@ -3519,7 +3517,7 @@ async function editPicture(p, saved) {
     const zoom = Math.cos(rad) + Math.abs(Math.sin(rad)) * Math.max(w / height, height / w);
     g.translate(w / 2, height / 2); g.rotate(rad); g.scale(zoom * (s.flip ? -1 : 1), zoom); g.rotate(s.rotate * Math.PI / 180);
     g.drawImage(source, -source.naturalWidth / 2, -source.naturalHeight / 2);
-    const m = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
+    const m = colorMatrix(s.brightness, s.contrast, s.saturation, s.warmth);
     if (m) {
       const data = g.getImageData(0, 0, w, height), d = data.data;
       for (let i = 0; i < d.length; i += 4) {
@@ -3552,26 +3550,60 @@ async function editPicture(p, saved) {
     s.crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
     place(frame, s.crop);
   };
-  const slider = (label, key, limit, step) => {
-    const input = h('input', { type: 'range', min: -limit, max: limit, step, value: s[key], ariaLabel: label });
-    input.oninput = () => { s[key] = Number(input.value); paint(); };
-    return h('label.amount', null, h('span', null, label), input);
+  // A slider with its sign in front of it and a track that shows what it does. It holds for a moment at 0 when it is
+  // dragged across it.
+  const slider = (label, key, limit, step, sign, track) => {
+    const input = h('input.' + track, { type: 'range', min: -limit, max: limit, step, value: s[key], ariaLabel: label });
+    let from = null;
+    input.oninput = () => {
+      const to = Number(input.value);
+      let next = to;
+      if (from !== null && Math.abs(to - from) < limit * 0.08) next = 0;
+      else if (from === null && s[key] * to < 0) { from = to; next = 0; }
+      else from = null;
+      if (next !== to) input.value = next;
+      s[key] = next; paint();
+    };
+    input.onchange = () => { from = null; };
+    return h('label.amount', null, sign, input);
   };
-  const choice = (label, on, run) => h('button.chip' + (on ? '.on' : ''), { onclick: act(run) }, label);
+  // A round button of the tool strip; arc is where its blue quarter (or half) starts, in degrees from three o'clock.
+  const tool = (cls, label, on, run, arc, sweep, ...kids) => {
+    const button = h('button.etool' + cls + (on ? '.on' : ''), { title: label, ariaLabel: label, ariaPressed: String(!!on), onclick: act(run) }, ...kids);
+    if (arc !== null) {
+      const ns = 'http://www.w3.org/2000/svg', ring = document.createElementNS(ns, 'svg'), circle = document.createElementNS(ns, 'circle');
+      const length = 2 * Math.PI * 21;
+      ring.setAttribute('class', 'arc'); ring.setAttribute('viewBox', '0 0 44 44');
+      for (const [k, v] of Object.entries({ cx: 22, cy: 22, r: 21, 'stroke-dasharray': length * sweep / 360 + ' ' + length, transform: 'rotate(' + arc + ' 22 22)' })) circle.setAttribute(k, v);
+      ring.append(circle); button.append(ring);
+    }
+    return button;
+  };
+  const palette = () => h('span.palette');
   const controls = () => {
+    frame.hidden = s.light;
+    // How far the picture is turned as it is seen: a mirrored picture is turned the other way on the server.
+    const turned = s.flip ? (360 - s.rotate) % 360 : s.rotate;
+    const turn = (left) => {
+      const seen = left ? 270 : 90;
+      s.rotate = (s.rotate + (s.flip ? 360 - seen : seen)) % 360; s.turnedLeft = left; s.crop = whole();
+      controls(); paint();
+    };
     tools.replaceChildren(...(s.light
-      ? [slider(t('Brightness'), 'brightness', 1, 0.01), slider(t('Contrast'), 'contrast', 1, 0.01), slider(t('Colour'), 'saturation', 1, 0.01),
-        h('div.chips', null, FILTERS.map((f) => choice(t(f[0]), s.filter === f, () => { s.filter = f; controls(); paint(); })))]
-      : [slider(t('Straighten'), 'angle', 45, 0.5), h('div.chips', null,
-        // The server turns before it mirrors: a mirrored picture is turned the other way there.
-        choice(t('Rotate'), false, () => { s.rotate = (s.rotate + (s.flip ? 270 : 90)) % 360; s.crop = whole(); paint(); }),
-        choice(t('Mirror'), false, () => { s.flip = !s.flip; s.angle = -s.angle; s.crop.x = 1 - s.crop.x - s.crop.w; controls(); paint(); }),
-        choice(t('Reset'), false, () => { Object.assign(s, { rotate: 0, flip: false, angle: 0, crop: whole() }); controls(); paint(); }))]),
-      h('div.chips', null, choice(t('Crop'), !s.light, () => { s.light = false; controls(); }), choice(t('Light and colour'), s.light, () => { s.light = true; controls(); })));
+      ? [slider(t('Brightness'), 'brightness', 1, 0.01, svg('brightness_7'), 'bright'), slider(t('Contrast'), 'contrast', 1, 0.01, svg('contrast'), 'contrast'),
+        slider(t('Colour'), 'saturation', 1, 0.01, palette(), 'colour'), slider(t('Cool'), 'warmth', 1, 0.01, svg('ac_unit'), 'cold')]
+      : [slider(t('Straighten'), 'angle', 45, 0.5, svg('square_foot'), 'straight')]),
+      h('div.etools', null,
+        tool('', t('Rotate left'), false, () => turn(true), turned === 270 ? 180 : turned === 180 && s.turnedLeft ? 90 : null, 90, svg('rotate_left')),
+        tool('', t('Rotate right'), false, () => turn(false), turned === 90 ? 270 : turned === 180 && !s.turnedLeft ? 0 : null, 90, svg('rotate_right')),
+        tool('', t('Mirror'), false, () => { s.flip = !s.flip; s.angle = -s.angle; s.crop.x = 1 - s.crop.x - s.crop.w; controls(); paint(); }, s.flip ? 270 : null, 180, svg('flip')),
+        tool('', t('Crop'), !s.light, () => { s.light = false; controls(); }, null, 0, svg('crop')),
+        tool('.wide', t('Light and colour'), s.light, () => { s.light = true; controls(); }, null, 0, svg('brightness_7', 28), palette(), svg('ac_unit', 28))));
   };
+  const reset = () => { Object.assign(s, { rotate: 0, flip: false, angle: 0, crop: whole(), brightness: 0, contrast: 0, saturation: 0, warmth: 0 }); controls(); paint(); };
   let close = null;
   const save = () => {
-    const color = colorMatrix(s.brightness, s.contrast, s.saturation, s.filter);
+    const color = colorMatrix(s.brightness, s.contrast, s.saturation, s.warmth);
     const c = s.crop, cropped = c.x > 0.001 || c.y > 0.001 || c.w < 0.999 || c.h < 0.999;
     if (!s.rotate && !s.flip && !s.angle && !cropped && !color) return;
     const send = (mode) => {
@@ -3588,7 +3620,11 @@ async function editPicture(p, saved) {
   };
   const saveButton = h('button.btn', { onclick: act(() => save()) }, t('Save'));
   controls(); paint();
-  close = panel(t('Edit'), saveButton, h('main.tagger', null, stage, tools));
+  close = panel('', h('div.edit-bar', null, h('button.ereset', { onclick: act(reset) }, svg('restart_alt', 18), t('Reset')), saveButton),
+    h('main.tagger.edit', null, h('div.edit-stage', null, stage), tools));
+  // A page that fills the screen has a back arrow, not a cross.
+  const back = tools.closest('.box').querySelector('.sub .c');
+  back.replaceChildren(svg('arrow_back')); back.title = back.ariaLabel = t('Back');
 }
 // The file has changed: its pictures are fetched anew, past what the browser has kept.
 async function forgetPictures(id) {

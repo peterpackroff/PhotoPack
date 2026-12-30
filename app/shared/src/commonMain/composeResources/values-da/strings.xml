@@ -406,6 +406,8 @@
     <string name="edit_crop">Beskær</string>
     <string name="edit_light">Lys og farve</string>
     <string name="edit_rotate">Roter</string>
+    <string name="edit_rotate_left">Roter til venstre</string>
+    <string name="edit_rotate_right">Roter til højre</string>
     <string name="edit_flip">Spejlvend</string>
     <string name="edit_reset">Nulstil</string>
     <string name="edit_straighten">Ret op</string>

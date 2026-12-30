@@ -406,6 +406,8 @@
     <string name="edit_crop">Rogner</string>
     <string name="edit_light">Lumière et couleur</string>
     <string name="edit_rotate">Pivoter</string>
+    <string name="edit_rotate_left">Pivoter à gauche</string>
+    <string name="edit_rotate_right">Pivoter à droite</string>
     <string name="edit_flip">Miroir</string>
     <string name="edit_reset">Réinitialiser</string>
     <string name="edit_straighten">Redresser</string>

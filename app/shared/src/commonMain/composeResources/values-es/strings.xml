@@ -406,6 +406,8 @@
     <string name="edit_crop">Recortar</string>
     <string name="edit_light">Luz y color</string>
     <string name="edit_rotate">Girar</string>
+    <string name="edit_rotate_left">Girar a la izquierda</string>
+    <string name="edit_rotate_right">Girar a la derecha</string>
     <string name="edit_flip">Voltear</string>
     <string name="edit_reset">Restablecer</string>
     <string name="edit_straighten">Enderezar</string>

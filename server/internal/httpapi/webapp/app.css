@@ -152,11 +152,28 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .marks{position:absolute;inset:0}
 .marking-pic.zoomable{overflow:hidden}.zoom{position:relative}.frame{position:absolute;border:calc(2px / var(--zoom,1)) solid #F9F2E6;pointer-events:none}.frame.on{border-color:#0255C9}
 .frame.crop{pointer-events:auto;cursor:move}
-.frame i{position:absolute;width:16px;height:16px;border-radius:50%;background:#0255C9}
-.frame i.nw{left:-8px;top:-8px;cursor:nwse-resize}.frame i.ne{right:-8px;top:-8px;cursor:nesw-resize}.frame i.sw{left:-8px;bottom:-8px;cursor:nesw-resize}.frame i.se{right:-8px;bottom:-8px;cursor:nwse-resize}
+/* The corners of the crop frame: two straight strokes each. */
+.frame i{position:absolute;width:32px;height:32px;border:0 solid #0255C9}
+.frame i.nw{left:-4px;top:-4px;border-width:6px 0 0 6px;cursor:nwse-resize}.frame i.ne{right:-4px;top:-4px;border-width:6px 6px 0 0;cursor:nesw-resize}.frame i.sw{left:-4px;bottom:-4px;border-width:0 0 6px 6px;cursor:nesw-resize}.frame i.se{right:-4px;bottom:-4px;border-width:0 6px 6px 0;cursor:nwse-resize}
 .cropping{overflow:visible}
-.edit-tools{display:flex;flex-direction:column;align-items:center;gap:10px;width:420px;max-width:100%}
-.amount{width:100%}.amount span{width:96px;flex:none}.amount input{flex:1;accent-color:#0255C9}
+/* Editing: the picture takes what the tools leave; it grows smaller when the four sliders are shown. */
+.tagger.edit>.edit-stage{flex:1 1 0;min-height:120px;align-self:stretch;container-type:size;display:flex;align-items:center;justify-content:center}.edit-stage canvas{max-width:100cqw;max-height:100cqh}
+.edit-tools{display:flex;flex-direction:column;gap:0;width:420px;max-width:100%;flex:none}
+.amount{display:flex;align-items:center;gap:12px;height:44px}.amount>svg,.amount>.palette{flex:none}.amount input{flex:1;min-width:0;height:44px;margin:0;background:none;-webkit-appearance:none;appearance:none}
+.amount input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--track)}.amount input::-moz-range-track{height:8px;border-radius:4px;background:var(--track)}
+.amount input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-6px;box-sizing:border-box;border-radius:50%;background:#0255C9;border:2px solid #F9F2E6}
+.amount input::-moz-range-thumb{width:20px;height:20px;box-sizing:border-box;border-radius:50%;background:#0255C9;border:2px solid #F9F2E6}
+/* What each slider does, in colours that only the edit screen has. */
+.amount input.straight{--track:#E0D0C0}.amount input.bright{--track:linear-gradient(90deg,#F9F2E6,#FDD835)}.amount input.contrast{--track:linear-gradient(90deg,#fff,#000)}
+.amount input.colour{--track:linear-gradient(90deg,#808080,#F44336,#FF9800,#FFEB3B,#4CAF50,#2196F3,#9C27B0)}.amount input.cold{--track:linear-gradient(90deg,#2196F3,#F9F2E6,#FF9800)}
+.amount input.contrast::-webkit-slider-runnable-track{box-shadow:0 0 0 1px #62200C}.amount input.contrast::-moz-range-track{box-shadow:0 0 0 1px #62200C}
+.amount>svg:has(+input.bright){color:#FDD835}
+.palette{width:24px;height:24px;border-radius:50%;background:conic-gradient(#F44336,#FF9800,#FFEB3B,#4CAF50,#2196F3,#9C27B0,#F44336)}
+.etools{display:flex;justify-content:space-between;align-items:center;gap:4px;padding-top:8px}
+.etool{position:relative;width:44px;height:44px;flex:none;box-sizing:border-box;border-radius:22px;border:1px solid #E0D0C0;background:#F9F2E6;color:#62200C;display:flex;align-items:center;justify-content:center;gap:8px;padding:0}
+.etool.on{background:#0255C9;color:#F9F2E6;border-color:#0255C9}.etool.wide{width:136px}.etool.wide>svg:first-child{color:#FDD835}.etool.wide>.palette{width:28px;height:28px}
+.etool>.arc{position:absolute;left:-1px;top:-1px;width:44px;height:44px;fill:none;stroke:#0255C9;stroke-width:2;pointer-events:none}
+.edit-bar{width:100%;display:flex;align-items:center;justify-content:space-between}.ereset{display:flex;align-items:center;gap:4px;height:44px;background:none;border:0;padding:0;color:inherit;font:inherit}
 /* Own places: the list, the street map and the icons. */
 div.line{display:flex;align-items:center;gap:12px;padding:0}.place{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;padding:12px 0;text-align:left}
 .fold{width:44px;height:44px;border-radius:50%;background:none;border:0;display:flex;align-items:center;justify-content:center;flex:none}
