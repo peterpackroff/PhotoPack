@@ -387,6 +387,9 @@ private enum class Kind {
     Row,
     Line,
     Heading,
+
+    /** A filled box: the room is seen in full on both sides, also next to a line of a list. */
+    Block,
 }
 
 private data class Part(val kind: Kind = Kind.Box, val weight: Float = 0f, val fill: Boolean = true, val align: Alignment.Horizontal? = null)
@@ -397,6 +400,8 @@ private class PartData(private val change: (Part) -> Part) : ParentDataModifier 
 
 /** A line of a list, or a list of them. */
 internal fun Modifier.rowPart(): Modifier = then(PartData { it.copy(kind = Kind.Row) })
+
+internal fun Modifier.blockPart(): Modifier = then(PartData { it.copy(kind = Kind.Block) })
 
 internal fun Modifier.headingPart(): Modifier = then(PartData { it.copy(kind = Kind.Heading) })
 
@@ -433,7 +438,11 @@ internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @C
                 if (above == null) 0.dp else SectionSpace - above - air(now)
             } else {
                 val before = parts[i - 1]
-                (if (section(before) || section(now)) SectionSpace else LineSpace) - air(before) - air(now)
+                if (before.kind == Kind.Block || now.kind == Kind.Block) {
+                    LineSpace
+                } else {
+                    (if (section(before) || section(now)) SectionSpace else LineSpace) - air(before) - air(now)
+                }
             }
             gap.roundToPx().coerceAtLeast(0)
         }

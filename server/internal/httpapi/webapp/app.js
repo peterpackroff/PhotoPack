@@ -1436,6 +1436,22 @@ function photoMenu(photos) {
 // The icons of the tags there are, the most used first; a tap gives the tag or takes it away. What the photos have stands
 // at the top beside the X.
 let tagWrites = Promise.resolve();
+// The search of tags with the sorting button beside it and its list; `sorted` leaves the order as it is until one is chosen.
+function tagTools(searchBar, changed) {
+  let sort = '', up = true;
+  const menu = h('div.tagsort', { hidden: true });
+  const button = round('swap_vert', t('Sort'), () => { menu.hidden = !menu.hidden; draw(); });
+  const draw = () => {
+    button.classList.toggle('on', !menu.hidden);
+    menu.replaceChildren(...[['name', 'A–Z', true], ['created', 'Date created', false]].map(([by, label, first]) => {
+      const on = sort === by;
+      return h('button', { ariaSelected: String(on), onclick: act(() => { if (on) up = !up; else { sort = by; up = first; } menu.hidden = true; draw(); changed(); }) },
+        h('span', null, t(label)), svg((on ? up : first) ? 'arrow_upward' : 'arrow_downward', 18));
+    }));
+  };
+  const order = (a, b) => (up ? 1 : -1) * (sort === 'created' ? a.created - b.created : a.name.localeCompare(b.name, LOCALE));
+  return { tools: h('div.tagtools', null, searchBar, button, menu), sorted: (tags) => (sort ? [...tags].sort(order) : tags), chosen: () => sort };
+}
 async function tagBox(ids) {
   const [icons, first] = await Promise.all([symbols(), ids.length === 1 ? api('GET', 'photos/' + encodeURIComponent(ids[0])).catch(() => null) : null]);
   let known = await api('GET', 'tags').catch(() => []);
@@ -1446,19 +1462,8 @@ async function tagBox(ids) {
   const grid = h('div.taggrid');
   const cats = h('div');
   // As many tags as possible in one look, until a sorting is chosen.
-  let category = '', sort = '', up = true;
-  const menu = h('div.tagsort', { hidden: true });
-  const sortButton = round('swap_vert', t('Sort'), () => { menu.hidden = !menu.hidden; drawSort(); });
-  const tools = h('div.tagtools', null, searchBar, sortButton, menu);
-  const drawSort = () => {
-    sortButton.classList.toggle('on', !menu.hidden);
-    menu.replaceChildren(...[['name', 'A–Z', true], ['created', 'Date created', false]].map(([by, label, first]) => {
-      const on = sort === by;
-      const b = h('button', { ariaSelected: String(on), onclick: act(() => { if (on) up = !up; else { sort = by; up = first; } menu.hidden = true; drawSort(); draw(); }) },
-        h('span', null, t(label)), svg((on ? up : first) ? 'arrow_upward' : 'arrow_downward', 18));
-      return b;
-    }));
-  };
+  let category = '';
+  const { tools, sorted, chosen: sortChosen } = tagTools(searchBar, () => draw());
   // The widest first, each on the first line with room for it.
   const pack = (items) => {
     const room = grid.clientWidth, lines = [];
@@ -1491,9 +1496,7 @@ async function tagBox(ids) {
     mine.replaceChildren(...[...chosen].map((n) => h('button.has', { title: t('Remove {0}', n), ariaLabel: t('Remove {0}', n), onclick: () => toggle(n) }, h('span.c.small' + (iconOf(n) ? '' : '.named'), null, iconOf(n) ? icons.icon(iconOf(n), 24) : n), svg('close', 18))));
     const wanted = search.value.trim().toLowerCase();
     cats.replaceChildren(categoryRow(category, (c) => { category = c; draw(); }));
-    const order = (a, b) => (up ? 1 : -1) * (sort === 'created' ? a.created - b.created : a.name.localeCompare(b.name, LOCALE));
-    const shown = known.filter((t) => t.name.toLowerCase().includes(wanted) && (!category || t.category === category));
-    if (sort) shown.sort(order);
+    const shown = sorted(known.filter((t) => t.name.toLowerCase().includes(wanted) && (!category || t.category === category)));
     const items = shown.map((t) => {
       let timer = 0, held = false;
       const b = h('button.tag' + (has(t.name) ? '.on' : '') + (t.icon ? '' : '.text'), { title: t.name, ariaLabel: t.name }, t.icon ? icons.icon(t.icon, 26) : h('span', null, t.name), h('small', null, t.name));
@@ -1503,7 +1506,7 @@ async function tagBox(ids) {
       return b;
     });
     grid.replaceChildren(...items);
-    if (!sort) pack(items);
+    if (!sortChosen()) pack(items);
   };
   search.oninput = draw;
   const choose = () => {
@@ -1604,7 +1607,6 @@ async function addLocation(ids) {
   el.append(map, round('close', t('Close'), close));
   document.body.insertBefore(veil, layer); document.body.insertBefore(el, layer);
   const street = streetMap(map, draft);
-  const canvas = map.querySelector('canvas');
   addressBar.append(ok);
   const fill = (x) => { chosen = x; address.value = x ? x.address : ''; ok.hidden = !x; };
   const put = (at) => { asked++; draft.at = at; pin.hidden = false; found.replaceChildren(); fill(null); street(); };
@@ -1614,7 +1616,20 @@ async function addLocation(ids) {
     if (mine === asked) fill(list[0] || null);
   });
   // A click on the map places the pin, the pin can be dragged, and a click on the pin asks where it stands.
-  canvas.onclick = (e) => { const r = canvas.getBoundingClientRect(); put(draft.under(e.clientX - r.left, e.clientY - r.top)); ask(); };
+  movePin(map, pin, draft, put, ask, ask);
+  // The address search is sent with Enter: the service does not allow a search for every letter.
+  address.oninput = () => { ok.hidden = !chosen || address.value !== chosen.address; };
+  searchAddress(address, found, (x) => {
+    Object.assign(draft, { lat: x.latitude, lon: x.longitude, zoom: 17 });
+    put({ lat: x.latitude, lon: x.longitude });
+    fill(x);
+  });
+}
+// A click on the map puts the pin there, and the pin can be dragged. placed is called after a click on the map, tapped after a
+// click on the pin, and dropped when the pin is let go after a drag.
+function movePin(map, pin, draft, put, placed, tapped, dropped) {
+  const canvas = map.querySelector('canvas');
+  canvas.onclick = (e) => { const r = canvas.getBoundingClientRect(); put(draft.under(e.clientX - r.left, e.clientY - r.top)); placed(); };
   let dragged = false;
   pin.onpointerdown = (e) => {
     pin.setPointerCapture(e.pointerId);
@@ -1629,19 +1644,161 @@ async function addLocation(ids) {
       last = { x: m.clientX, y: m.clientY };
     };
   };
-  pin.onpointerup = pin.onpointercancel = () => { pin.onpointermove = null; };
-  pin.onclick = () => { if (!dragged) ask(); dragged = false; };
-  // The address search is sent with Enter: the service does not allow a search for every letter.
-  address.oninput = () => { ok.hidden = !chosen || address.value !== chosen.address; };
+  pin.onpointerup = pin.onpointercancel = () => { const held = pin.onpointermove; pin.onpointermove = null; if (held && dragged && dropped) dropped(); };
+  pin.onclick = () => { if (!dragged && tapped) tapped(); dragged = false; };
+}
+function searchAddress(address, found, chosen) {
   address.onkeydown = act(async (e) => {
     if (e.key !== 'Enter' || address.value.trim().length < 2) return;
     const list = await api('GET', 'addresses?q=' + encodeURIComponent(address.value.trim()));
-    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => {
-      Object.assign(draft, { lat: x.latitude, lon: x.longitude, zoom: 17 });
-      put({ lat: x.latitude, lon: x.longitude });
-      fill(x);
-    } }, x.address)) : [h('p', null, t('Nothing found.'))]));
+    found.replaceChildren(...(list.length ? list.map((x) => h('button.line', { onclick: () => { found.replaceChildren(); chosen(x); } }, x.address)) : [h('p', null, t('Nothing found.'))]));
   });
+}
+// ---- the place of a photo on a map ----
+const mapStyle = () => store.get('mapstyle', 'simple');
+const hasPosition = (p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude);
+const metresBetween = (a, b) => {
+  const north = (a.lat - b.lat) * 111195, east = (a.lon - b.lon) * 111195 * Math.cos(a.lat * Math.PI / 180);
+  return Math.hypot(north, east);
+};
+const DISTANCES = [50, 100, 250, 500, 1000, 5000];
+const distanceField = (metres, changed) => {
+  const field = h('select.field', { ariaLabel: t('Distance') }, DISTANCES.map((m) => h('option', { value: m, selected: m === metres }, m < 1000 ? m + ' m' : m / 1000 + ' km')));
+  field.onchange = () => changed(Number(field.value));
+  return field;
+};
+// What stands above an opened photo about where it was taken: the town, or as much of the address as is chosen under
+// Settings, View. The town stands there until the address is known, and stays when it cannot be had.
+const askedAddresses = new Map();
+async function placeWords(p, still) {
+  const shown = store.get('placeshown', 'town');
+  if (shown === 'town' || !hasPosition(p)) return p.place;
+  const at = p.latitude + ',' + p.longitude;
+  if (!askedAddresses.has(at)) {
+    // Leafing through many photos asks for none of them.
+    await new Promise((next) => setTimeout(next, 400));
+    if (!still()) return p.place;
+    const found = await api('GET', 'addresses?lat=' + p.latitude + '&lon=' + p.longitude).catch(() => []);
+    if (!found[0]) return p.place;
+    askedAddresses.set(at, found[0]);
+  }
+  const a = askedAddresses.get(at);
+  if (shown === 'street') return [a.street, a.place].filter(Boolean).join(', ') || a.address;
+  return a.street && a.country_name ? a.address + ', ' + countryName(a.country, a.country_name) : a.address;
+}
+// Every photo taken within so many metres of a place, the newest first.
+async function photosNear(at, metres) {
+  const north = metres / 111195, east = north / Math.max(0.01, Math.cos(at.lat * Math.PI / 180));
+  const all = new Map();
+  let cursor = '';
+  do {
+    const data = await api('GET', 'photos?limit=500&bbox=' + [at.lat - north, at.lon - east, at.lat + north, at.lon + east].join(',') + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+    for (const p of data.items) if (hasPosition(p) && metresBetween(at, { lat: p.latitude, lon: p.longitude }) <= metres) all.set(p.id, p);
+    cursor = data.next_cursor || '';
+  } while (cursor);
+  return [...all.values()].sort((a, b) => b.taken_at.localeCompare(a.taken_at));
+}
+// Where a photo was taken, on a map, with the photos taken near it (the owner, 2026-12-30). The pin is moved with a click on
+// the map, by dragging it, or by a search; then the question comes whether only this photo or all of them get the new place.
+function showPhotoPlace(photo) {
+  const origin = { lat: photo.latitude, lon: photo.longitude };
+  // The ring fills about as much of the map whatever its distance, a little below the middle: the field lies over the top.
+  const viewOf = (at, metres) => {
+    const zoom = Math.min(17, 16 - Math.log2(metres / 100));
+    const perPixel = 40075016.686 * Math.cos(at.lat * Math.PI / 180) / (256 * 2 ** zoom);
+    return { lat: at.lat + 50 * perPixel / 111195, lon: at.lon, zoom };
+  };
+  let metres = 100, near = null, asked = 0, looked = 0;
+  const draft = { ...viewOf(origin, metres), radius: 20, pin: true, at: origin, ring: { ...origin, metres } };
+  const { el: addressBar, input: address } = searchField(t('Search address'));
+  const found = h('div.found');
+  const pin = h('button.pinpoint', { title: t('Location'), ariaLabel: t('Location') }, svg('location_on', 40));
+  const map = h('div.map.street', null, h('canvas'), pin, h('div.over-map', null, addressBar, found));
+  const count = h('span.cmd'), pick = h('div.pick');
+  const strip = store.get('mapstrip', false);
+  const photos = strip ? h('div.strip.nearstrip') : h('main.near');
+  box('', leaveOver, [], map, h('div.nearhead', null, count, pick), photos);
+  const el = overlay.lastChild;
+  el.classList.add('locate', 'photoplace');
+  el.querySelectorAll(':scope > .sub, :scope > .bar').forEach((e) => e.remove());
+  el.append(round('close', t('Close'), leaveOver));
+  const street = streetMap(map, draft);
+  const text = () => (near.length === 1 ? t('1 photo within') : t('{0} photos within', near.length));
+  const draw = () => {
+    count.textContent = near ? text() : '';
+    const open = (p) => () => openViewer(near, near.indexOf(p));
+    const list = near || [];
+    if (strip) {
+      const half = list.map((p) => stripThumb(p, p.id === photo.id, open(p)));
+      photos.replaceChildren(...half);
+      photos.querySelector('.cur')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    } else photos.replaceChildren(h('div.squares', null, list.map((p) => h('button.ph' + (p.id === photo.id ? '.cur' : ''), { title: p.name, onclick: open(p) }, lazy(thumb(p.id))))));
+  };
+  const look = async () => {
+    const mine = ++looked;
+    near = null;
+    const list = await photosNear(origin, metres);
+    if (mine !== looked) return;
+    near = list.some((p) => p.id === photo.id) ? list : [photo, ...list];
+    draw();
+  };
+  const choose = async (to) => {
+    metres = to;
+    pick.replaceChildren(distanceField(metres, choose));
+    draft.ring.metres = metres;
+    if (draft.at === origin) Object.assign(draft, viewOf(origin, metres));
+    street();
+    await look().catch((e) => say(e.message));
+  };
+  const put = (at) => { asked++; draft.at = at; found.replaceChildren(); street(); };
+  const back = () => { closeLayer(); asked++; draft.at = origin; address.value = ''; Object.assign(draft, viewOf(origin, metres)); street(); };
+  // Only this photo, or all that were taken near the old place.
+  const question = (to) => {
+    const at = draft.at;
+    let all = true;
+    const rows = h('div'), change = btn(t('Change'), async () => {
+      const ids = all ? near.map((p) => p.id) : [photo.id];
+      const name = (to.place || to.address).slice(0, 100).trim();
+      let changed = 0;
+      // The server takes this many in one change.
+      for (let i = 0; i < ids.length; i += 10000) {
+        const r = await api('POST', 'geotags', { photo_ids: ids.slice(i, i + 10000), action: 'set', country: to.country || '', place: name, latitude: at.lat, longitude: at.lon });
+        changed += r.changed;
+      }
+      leaveOver();
+      done();
+      say(t('The place of {0} photos was changed.', changed));
+    });
+    const redrawRows = () => {
+      const line = (on, words, value) => h('button.askline', { role: 'radio', ariaChecked: String(on), onclick: () => { all = value; redrawRows(); } }, tick(on), h('span', null, words));
+      rows.replaceChildren(line(!all, t('Only this photo'), false), line(all, !near ? t('All photos taken within this distance of the old location')
+        : near.length === 1 ? t('The 1 photo taken within this distance of the old location') : t('All {0} photos taken within this distance of the old location', near.length), true));
+      // Only a complete list may be changed as a whole.
+      change.disabled = all && !near;
+    };
+    const within = distanceField(metres, async (value) => { all = true; const looking = choose(value); redrawRows(); await looking; redrawRows(); });
+    redrawRows();
+    layer.replaceChildren(h('div.veil.clear', { onclick: back }), h('div.ask', null, h('h2', null, t('Change location')), h('p', null, to.address), rows, h('div.within', null, within),
+      h('div.asks', null, btn(t('Cancel'), back, true), change)));
+  };
+  const ask = act(async () => {
+    const mine = ++asked;
+    const list = await api('GET', 'addresses?lat=' + draft.at.lat + '&lon=' + draft.at.lon);
+    if (mine !== asked) return;
+    if (!list[0]) throw new Error(t('Nothing found.'));
+    address.value = list[0].address;
+    question(list[0]);
+  });
+  movePin(map, pin, draft, put, ask, null, ask);
+  searchAddress(address, found, (x) => {
+    Object.assign(draft, viewOf({ lat: x.latitude, lon: x.longitude }, metres));
+    put({ lat: x.latitude, lon: x.longitude });
+    address.value = x.address;
+    question(x);
+  });
+  const first = asked;
+  api('GET', 'addresses?lat=' + origin.lat + '&lon=' + origin.lon).then((list) => { if (first === asked && list[0] && !address.value) address.value = list[0].address; }).catch(() => {});
+  choose(metres);
 }
 const PLACE_PARAMS = (c, place) => (c ? 'country=' + c.code + (place ? '&place=' + encodeURIComponent(place) : '') : 'no_place=true');
 async function showPlaces() {
@@ -2023,6 +2180,7 @@ function pickIcon(current, chosen, back) {
 // The street map is drawn here from the vector tiles that PhotoPack fetches, in the four colours. The circle lies in the
 // middle: the map is moved under it, and the blue knob on its right side changes its size.
 const tileCache = new Map();
+const tileWaits = new Map();
 function readTile(buffer) {
   const bytes = new Uint8Array(buffer);
   const text = new TextDecoder();
@@ -2077,6 +2235,8 @@ function readTile(buffer) {
   }
   return layers;
 }
+// draft.ring is a circle of so many metres that stays at its place; draft.still is only a picture of a map; draft.style is
+// how it is drawn, and otherwise as chosen under Settings, View.
 function streetMap(map, draft) {
   const canvas = map.querySelector('canvas'), knob = map.querySelector('.knob'), metres = map.querySelector('.metres');
   const width = map.clientWidth, height = map.clientHeight;
@@ -2102,6 +2262,7 @@ function streetMap(map, draft) {
     const z = Math.max(0, Math.min(14, Math.floor(draft.zoom))), tile = size / 2 ** z, last = 2 ** z - 1;
     const clamp = (v) => Math.max(0, Math.min(last, Math.floor(v)));
     g.fillStyle = '#F9F2E6'; g.fillRect(0, 0, width, height);
+    const style = draft.style || mapStyle();
     const names = new Set();
     const labels = [];
     for (let tx = clamp(left / tile); tx <= clamp((left + width) / tile); tx++) {
@@ -2110,8 +2271,11 @@ function streetMap(map, draft) {
         if (!tileCache.has(key)) {
           if (tileCache.size > 64) tileCache.clear();
           tileCache.set(key, null);
-          request('GET', 'tiles/' + key).then((a) => a.arrayBuffer()).then((b) => { tileCache.set(key, readTile(b)); draw(); }).catch(() => tileCache.delete(key));
+          tileWaits.set(key, new Set());
+          request('GET', 'tiles/' + key).then((a) => a.arrayBuffer()).then((b) => { const waits = tileWaits.get(key) || []; tileCache.set(key, readTile(b)); tileWaits.delete(key); waits.forEach((again) => again()); }).catch(() => { tileCache.delete(key); tileWaits.delete(key); });
         }
+        // Several maps may wait for the same tile.
+        tileWaits.get(key)?.add(draw);
         const data = tileCache.get(key);
         if (!data) continue;
         const x = tx * tile - left, y = ty * tile - top;
@@ -2120,16 +2284,18 @@ function streetMap(map, draft) {
         g.fillStyle = '#E0D0C0';
         for (const name of ['water', 'building']) {
           const layer = data[name];
-          if (!layer) continue;
+          if (!layer || (name === 'building' && style === 'simple')) continue;
           g.beginPath();
           for (const f of layer.features) if (f.type === 3) path(f.parts, scale(layer), x, y, true);
           g.fill('evenodd');
+          if (name === 'building' && style === 'houses') { g.strokeStyle = '#62200C'; g.lineWidth = 1; g.stroke(); }
         }
         const roads = data.transportation;
         if (roads) {
           g.strokeStyle = '#62200C'; g.lineCap = 'round'; g.lineJoin = 'round';
           const widths = { motorway: 6, trunk: 6, primary: 6, secondary: 4, tertiary: 4, path: 1, track: 1, rail: 0, transit: 0, ferry: 0 };
-          for (const w of [1, 2, 4, 6]) {
+          // The simple map leaves out the paths.
+          for (const w of style === 'simple' ? [2, 4, 6] : [1, 2, 4, 6]) {
             g.lineWidth = w; g.beginPath();
             for (const f of roads.features) if (f.type === 2 && (widths[f.tags.class] ?? 2) === w) path(f.parts, scale(roads), x, y, false);
             g.stroke();
@@ -2138,7 +2304,7 @@ function streetMap(map, draft) {
         g.restore();
         const named = data.transportation_name;
         // Names of streets only when near enough to tell the streets apart.
-        if (named && draft.zoom >= 15) {
+        if (named && draft.zoom >= 15 && style !== 'simple') {
           for (const f of named.features) {
             const part = f.parts[0];
             if (!f.tags.name || !part) continue;
@@ -2154,6 +2320,11 @@ function streetMap(map, draft) {
       names.add(name);
       g.fillStyle = '#F9F2E6'; g.fillRect(x, y, g.measureText(name).width, 16);
       g.fillStyle = '#62200C'; g.fillText(name, x, y);
+    }
+    if (draft.ring) {
+      const at = draft.over(draft.ring);
+      g.strokeStyle = '#0255C9'; g.lineWidth = 2;
+      g.beginPath(); g.arc(at.x, at.y, draft.ring.metres / perPixel(), 0, 2 * Math.PI); g.stroke();
     }
     if (draft.pin) {
       if (draft.at) {
@@ -2171,6 +2342,7 @@ function streetMap(map, draft) {
     metres.textContent = m < 1000 ? m + ' m' : (m / 1000).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km';
     metres.style.left = width / 2 + 'px'; metres.style.top = Math.min(height - 24, height / 2 + circle + 12) + 'px';
   };
+  if (draft.still) { draw(); return draw; }
   const zoomTo = (zoom) => { draft.zoom = Math.max(3, Math.min(18, zoom)); draw(); };
   canvas.onwheel = (e) => { e.preventDefault(); zoomTo(draft.zoom + (e.deltaY < 0 ? 0.5 : -0.5)); };
   const drag = (element, moved) => {
@@ -3004,9 +3176,7 @@ function notifyTree(changed) {
       draw();
       await save();
     };
-    const el = row('folder', name, under.length ? unfold : choose, above || chosen.has(k), under.length > 0 && (isOpen ? 'open' : 'fold'));
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { el.firstChild.onclick = act(choose); }
+    const el = folderLine(name, depth, above || chosen.has(k), choose, isOpen, under.length ? unfold : null);
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1)) : [])];
   };
   const draw = () => rows.replaceChildren(...lib.folders.flatMap((f) => line(f.id, '', f.name, 0)));
@@ -3119,6 +3289,15 @@ function datedName(format, iso, name) {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? name.slice(0, dot) + ' ' + date + name.slice(dot) : name + ' ' + date;
 }
+// One folder in a list to choose from: a tap anywhere on the line runs "run", and only the arrow unfolds. "unfold" is
+// null for a folder with nothing in it.
+function folderLine(name, depth, on, run, isOpen, unfold) {
+  const line = row('folder', name, run, on);
+  line.children[0].style.marginLeft = depth * 34 + 'px';
+  if (!unfold) return line;
+  const label = t(isOpen ? 'Fold' : 'Unfold');
+  return h('div.folderline', { onclick: act(run) }, line, h('button.fold', { title: label, ariaLabel: label, onclick: act(unfold) }, foldArrow(isOpen)));
+}
 // The folder that new photos go to, however deep: closed it shows the chosen one, a tap unfolds the folders below, and
 // the arrow of a folder unfolds what is in it. The choice is written into "saved".
 // The user's own PhotoPack folder is where new photos go until another is chosen.
@@ -3138,10 +3317,8 @@ function folderTree(saved, changed) {
     const key = id + '/' + path, under = inside(id, path), isOpen = open.has(key);
     const unfold = () => { if (isOpen) open.delete(key); else open.add(key); draw(); };
     const choose = () => { saved.folder = id; saved.path = path; changed(); draw(); };
-    // The whole line unfolds a folder with folders in it, and then the mark chooses it.
-    const el = row('folder', name, under.length || !may ? unfold : choose, saved.folder === id && saved.path === path, under.length > 0 && (isOpen ? 'open' : 'fold'));
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    if (under.length) { if (may) el.firstChild.onclick = act(choose); }
+    // A folder that may not be chosen unfolds by a tap on the line.
+    const el = folderLine(name, depth, saved.folder === id && saved.path === path, may ? choose : unfold, isOpen, under.length ? unfold : null);
     return [el, ...(isOpen ? under.flatMap((a) => line(id, a.path, a.name, depth + 1, a.writable)) : [])];
   };
   const draw = () => rows.replaceChildren(...folders.flatMap((f) => line(f.id, '', f.name, 0, true)));
@@ -3211,9 +3388,10 @@ function languageControl() {
 }
 // One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour in a brown line, and its
 // choices stand under it in a brown frame of their own.
-// Several can be open. What is in it is made each time it is opened.
-function foldRow(title, content) {
-  const button = h('button.btn.o.foldrow', { ariaExpanded: 'false' });
+// Several can be open. What is in it is made each time it is opened. A filled one has the edge colour also when it is
+// closed. A page that is drawn again says with `open` that it was open, and is told by `toggled`.
+function foldRow(title, content, { filled, open, toggled } = {}) {
+  const button = h('button.btn.o.foldrow' + (filled ? '.filled' : ''), { ariaExpanded: 'false' });
   const body = h('div.card.foldbody', { hidden: true });
   const draw = () => button.replaceChildren(h('span', null, title), foldArrow(!body.hidden, 1));
   button.onclick = act(() => {
@@ -3222,10 +3400,14 @@ function foldRow(title, content) {
     draw();
     body.replaceChildren();
     if (!body.hidden) body.append(...[content()].flat(Infinity).filter(Boolean));
+    if (toggled) toggled(!body.hidden);
   });
   draw();
+  if (open) button.onclick();
   return h('div.fold-group', null, button, body);
 }
+// A row of Settings that opens a page of its own: the arrow of the dropdowns, turned to the right.
+const pageRow = (title, open) => h('button.btn.o.foldrow.page', { onclick: act(open) }, h('span', null, title), foldArrow(false, 1));
 // What is shown: a tick for every folder the user may read, and whether to be told of new shared things. The same under
 // Settings and in the setup, under the words of each. Every tick is kept at once.
 function viewChoice(intro, renames) {
@@ -3254,7 +3436,38 @@ function viewChoice(intro, renames) {
 }
 function showView() {
   closeLayer();
-  box(t('View'), showSettings, [], h('main', null, viewChoice(t('Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.')), stripChoice()));
+  box(t('View'), showSettings, [], h('main', null, viewChoice(t('Besides your personal folder you may have access to shared group folders and other content that you are invited to. Choose what you want to see in the app.\nPlease note that you only see places, people and faces based on the view you have chosen.')), stripChoice(), placeChoice()));
+  drawSamples();
+}
+// What stands above an opened photo about its place, the three ways to draw the map, and where the photos near an opened one
+// lie on its map. The chosen one has a tick or the brown ring.
+let drawSamples = () => {};
+function placeChoice() {
+  const place = { lat: 54.9205, lon: 9.5935 };
+  const sampleMap = (style, zoom, pinned) => {
+    const map = h('div.map.sample', null, h('canvas'), pinned ? h('span.pinpoint', null, svg('location_on', 40)) : null);
+    map.draw = () => streetMap(map, { ...place, zoom, radius: 20, pin: true, at: pinned ? place : null, still: true, style });
+    return map;
+  };
+  const near = [sampleMap(null, 15), sampleMap(null, 15)];
+  const ticks = h('div'), maps = h('div.samples'), nears = h('div.samples');
+  const set = (key, value) => () => { store.set(key, value); draw(); };
+  const sample = (name, on, run, ...kids) => h('button.map-sample' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: run }, h('span', null, name), ...kids);
+  const styles = [['simple', t('Simple')], ['streets', t('Streets')], ['houses', t('Houses')]].map(([style, name]) => [style, name, sampleMap(style, 16, true)]);
+  const draw = () => {
+    const shown = store.get('placeshown', 'town'), style = mapStyle(), strip = store.get('mapstrip', false);
+    ticks.replaceChildren(...[['town', t('Town'), 'Gråsten'], ['street', t('Street and town'), 'Torvet, Gråsten'], ['full', t('Full address'), 'Torvet 1, 6300 Gråsten, ' + countryName('DK', 'Denmark')]]
+      .map(([value, name, example]) => h('button.askline', { role: 'radio', ariaChecked: String(value === shown), onclick: set('placeshown', value) }, tick(value === shown), h('span', null, h('b', null, name), example))));
+    maps.replaceChildren(...styles.map(([value, name, map]) => sample(name, value === style, set('mapstyle', value), map)));
+    nears.replaceChildren(
+      sample(t('Below'), !strip, set('mapstrip', false), h('span.mini', null, near[0], h('span.minigrid', null, Array.from({ length: 12 }, (_, i) => h(i === 5 ? 'i.cur' : 'i'))))),
+      sample(t('Strip'), strip, set('mapstrip', true), h('span.mini.low', null, near[1], h('span.ministrip', null, Array.from({ length: 9 }, (_, i) => h(i === 4 ? 'i.cur' : 'i'))))));
+    drawSamples();
+  };
+  // A map is drawn when it is on the page and has its size.
+  drawSamples = () => { for (const map of [...styles.map((s) => s[2]), ...near]) if (map.isConnected) map.draw(); };
+  draw();
+  return [h('span.cmd', null, t('Place above the photo')), ticks, h('span.cmd', null, t('Map')), maps, h('span.cmd', null, t('Photos by the map')), nears];
 }
 // The two kinds of strip under an opened photo, drawn as empty boxes: a tap chooses, and the chosen one has the brown ring.
 function stripChoice() {
@@ -3311,7 +3524,7 @@ function showSettings() {
     sharing,
     foldRow(t('Upload'), () => uploadControls()),
     storage,
-    h('button.btn.o.foldrow.strong', { onclick: act(showView) }, h('span', null, t('View')), svg('chevron_right', 30)),
+    pageRow(t('View'), showView),
     foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
     foldRow(t('Push messages'), () => pushControls()),
     foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
@@ -3321,7 +3534,7 @@ function showSettings() {
     foldRow(t('Language'), () => languageControl()),
     foldRow(t('People'), () => peopleControls()),
     // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-    me.manage_tags ? h('button.btn.o.foldrow', { onclick: act(() => showTags()) }, h('span', null, t('Tags')), svg('chevron_right', 30)) : null,
+    me.manage_tags ? pageRow(t('Tags'), () => showTags()) : null,
     me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
 }
 // Every tag, and every name made in PhotoPack, on a page of its own. The four icons at the top are the main categories
@@ -3340,12 +3553,20 @@ function categoryRow(chosen, choose) {
 function showTags(leave = showSettings) {
   const main = h('main.tagpage');
   box(t('Tags'), leave, [], main);
+  // The search, the sorting and the categories stay while the tags scroll under them (the owner, 2026-12-30).
+  const { el: searchBar, input: search } = searchField(t('Search tags'));
+  const { tools, sorted } = tagTools(searchBar, () => draw());
+  search.oninput = () => draw();
+  const cats = h('div');
+  main.before(h('div.tagtop', null, tools, cats));
+  // When each tag was made, for the sorting by date.
+  let made = new Map();
   const page = overlay.lastChild, back = page.querySelector('.sub .c'), bar = page.querySelector(':scope > .bar');
   back.title = back.ariaLabel = t('Back');
   back.replaceChildren(svg('arrow_back'));
   const marked = new Set();
   const problem = h('p');
-  let data, filter = '', timer = 0;
+  let data, filter = '', timer = 0, logOpen = false;
   const run = async (what) => {
     closeLayer();
     problem.textContent = '';
@@ -3377,24 +3598,27 @@ function showTags(leave = showSettings) {
     layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), card);
   };
   const draw = () => {
+    if (!data) return;
     const busy = data.runs.some((r) => r.state === 'running' || r.state === 'undoing');
     const may = data.write_files && !busy;
-    const chips = data.tags.filter((x) => !filter || x.category === filter).map((tag) => {
+    const wanted = search.value.trim().toLowerCase();
+    const chips = sorted(data.tags.filter((x) => (!filter || x.category === filter) && x.name.toLowerCase().includes(wanted))
+      .map((x) => ({ ...x, created: made.get(x.name.toLowerCase()) || 0 }))).map((tag) => {
       const on = marked.has(tag.name);
       const chip = h('button.chip' + (on ? '.on' : ''), { ariaPressed: String(on), onclick: act(() => { if (on) marked.delete(tag.name); else marked.add(tag.name); draw(); }) }, tag.name);
       return chip;
     });
-    const log = data.runs.map((r) => h('div.card', null,
-      h('b', null, day(r.created_at) + '  ' + r.user),
+    const log = () => data.runs.map((r) => h('div.tagrun', null,
+      h('span', null, day(r.created_at) + '  ' + r.user),
       h('span', null, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', '))),
       h('span', null, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '')),
       may && r.state !== 'undone' && (r.changed > 0 || r.state === 'stopped') ? btn(t('Undo'), () => ask(t('Give the photos the tags they had before?'), () => api('POST', 'admin/tags/runs/' + r.id + '/undo', {})), true) : null));
+    cats.replaceChildren(categoryRow(filter, (c) => { filter = c; draw(); }));
     main.replaceChildren(
-      categoryRow(filter, (c) => { filter = c; draw(); }),
       problem,
       data.write_files ? '' : h('p', null, t('Writing into the files is switched off, so tags cannot be changed.')),
       data.tags.length ? h('div.chips.tagchips', null, chips) : h('p', null, t('No photo has a tag yet.')),
-      ...(log.length ? [h('h3', null, t('Log')), ...log] : []));
+      data.runs.length ? foldRow(t('Log'), log, { filled: true, open: logOpen, toggled: (on) => { logOpen = on; } }) : '');
     // The bar is there only while something is marked.
     bar.hidden = !marked.size;
     const act1 = btn(t(marked.size > 1 ? 'Merge' : 'Rename'), changeBox);
@@ -3403,7 +3627,9 @@ function showTags(leave = showSettings) {
   };
   const load = async () => {
     clearTimeout(timer);
-    data = await api('GET', 'admin/tags');
+    const [now, known] = await Promise.all([api('GET', 'admin/tags'), api('GET', 'tags').catch(() => [])]);
+    data = now;
+    made = new Map(known.map((x) => [x.name.toLowerCase(), x.created]));
     for (const n of [...marked]) if (!data.tags.some((x) => x.name === n)) marked.delete(n);
     draw();
     if (data.runs.some((r) => r.state === 'running' || r.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
@@ -3465,10 +3691,7 @@ async function chooseFolder(next) {
     const isOpen = open.has(place.path);
     const unfold = async () => { if (isOpen) open.delete(place.path); else { if (!under.has(place.path)) await load(place.path); open.add(place.path); } draw(); };
     const choose = () => { chosen = place.path; problem.textContent = ''; draw(); };
-    // As in the list of upload folders: the line unfolds, and the mark chooses.
-    const el = row('folder', !depth && place.name === 'home' ? t('Home') : place.name, unfold, chosen === place.path, isOpen ? 'open' : 'fold');
-    el.children[0].style.marginLeft = depth * 34 + 'px';
-    el.firstChild.onclick = act(choose);
+    const el = folderLine(!depth && place.name === 'home' ? t('Home') : place.name, depth, chosen === place.path, choose, isOpen, unfold);
     return [el, ...(isOpen ? under.get(place.path).flatMap((p) => line(p, depth + 1)) : [])];
   };
   const draw = () => {
@@ -3869,25 +4092,31 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const link = (text) => h('span.link.right', null, text);
   const people = h('div.who');
   api('GET', 'photos/' + encodeURIComponent(p.id) + '/people').then((r) => people.replaceChildren(...[...new Set(r.items.map((t) => t.name).filter(Boolean))].map((n) => h('span.name', null, n)))).catch(() => {});
-  const tags = h('div.tagrow', { onclick: (e) => e.stopPropagation() });
-  // A tap puts the tag on the photo; one that it has is blue. A tag without an icon shows its name.
-  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => tags.replaceChildren(...all.sort((a, b) => b.count - a.count).map((tag) => {
-    const on = (p.tags || []).some((x) => x.toLowerCase() === tag.name.toLowerCase());
-    return h('button.c.small' + (on ? '.on' : '') + (tag.icon ? '' : '.named'), { title: tag.name, ariaLabel: tag.name, onclick: act(async () => {
-      if (on) return;
-      const r = await api('POST', 'tags', { photo_ids: [p.id], tags: [tag.name] });
+  // The tags of this photo, each with its whole name; the cross takes it off the photo.
+  const tags = h('div.tagrow');
+  const drawTags = (all, icons) => tags.replaceChildren(...(p.tags || []).map((name) => {
+    const icon = all.find((x) => x.name.toLowerCase() === name.toLowerCase())?.icon;
+    const remove = h('button', { title: t('Remove {0}', name), ariaLabel: t('Remove {0}', name), onclick: act(async () => {
+      const r = await api('POST', 'tags/remove', { photo_ids: [p.id], tags: [name] });
       if ((r.failed || []).length) { say(t('The tag could not be saved.')); return; }
       Object.assign(p, await api('GET', 'photos/' + encodeURIComponent(p.id)));
       redrawn();
       loadPhotos();
-    }) }, tag.icon ? icons.icon(tag.icon, 24) : tag.name);
-  }))).catch(() => {});
+    }) }, svg('close', 18));
+    return h('span.owntag', { title: name }, icon && icons ? icons.icon(icon, 24) : h('span', null, name), remove);
+  }), h('span.link', null, t('+ Add tags')));
+  drawTags([], null);
+  Promise.all([api('GET', 'tags'), symbolsRead]).then(([all, icons]) => drawTags(all, icons)).catch(() => {});
 
   const caption = field(t('Caption'), edits.caption ?? p.caption ?? '');
   caption.hidden = edits.caption === null || newCaption(edits) === null;
   const captionText = p.caption ? h('span.grow', null, p.caption) : link(t('+ Add a caption'));
   captionText.hidden = !caption.hidden;
+  // The name of the file can be typed in after "Edit name".
   const name = field(t('File name'), edits.name ?? edits.stem());
+  name.hidden = newName(edits) === null;
+  const nameText = h('span.grow', null, edits.stem());
+  const nameRow = h('div.daterow', { hidden: !name.hidden, onclick: () => { name.hidden = false; nameRow.hidden = true; name.focus(); } }, nameText, h('span.link', null, t('Edit name')));
   // Save shows only when something was changed.
   const save = act(async () => {
     if (!await saveEdits(edits)) return;
@@ -3900,17 +4129,21 @@ function detailsList(p, symbolsRead, redrawn, edits) {
   const changed = () => { saveBar.hidden = newName(edits) === null && newCaption(edits) === null; };
   caption.oninput = () => { edits.caption = caption.value; changed(); };
   name.oninput = () => { edits.name = name.value; changed(); };
-  caption.onkeydown = name.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
+  caption.onkeydown = (e) => { if (e.key === 'Enter') saveButton.click(); };
+  name.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    if (newName(edits) !== null) { saveButton.click(); return; }
+    edits.name = null; name.value = edits.stem(); name.hidden = true; nameRow.hidden = false; changed();
+  };
   changed();
-  const taken = new Date(p.taken_at);
-  const when = cap(taken.toLocaleDateString(LOCALE, { weekday: 'long', timeZone: 'UTC' })) + ' • ' + day(p.taken_at) + ' • ' + clock(p.taken_at);
+  const when = day(p.taken_at) + ' • ' + clock(p.taken_at);
   return [h('div.details', null,
     card(() => addToAlbum([p.id]), svg('folder', 26), link(t('Move to album'))),
     card(() => peopleOnPhoto(p), svg('person', 26), people, h('span.link', null, t('+ Add person'))),
-    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? h('span.grow', null, p.place) : link(t('+ Add a location'))),
-    card(() => tagBox([p.id]), svg('sell', 26), tags, link(t('+ Add tags'))),
+    card(() => addLocation([p.id]), svg('location_on', 26), p.place ? [h('span.grow', null, p.place), h('span.link', null, t('Adjust location'))] : link(t('+ Add a location'))),
+    card(() => tagBox([p.id]), svg('sell', 26), tags),
     card(() => { caption.hidden = false; captionText.hidden = true; caption.focus(); }, svg('edit', 26), captionText, caption),
-    h('div.card', null, h('div.daterow', { onclick: act(() => dateBox([p.id], p)) }, h('span.grow', null, when), h('span.link', null, t('Adjust date'))), name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null),
+    h('div.card.datecard', null, h('div.daterow', { onclick: act(() => dateBox([p.id], p)) }, h('span.grow', null, when), h('span.link', null, t('Adjust date'))), nameRow, name, p.width ? h('span', null, Math.round(p.width * p.height / 1e6) + ' MP • ' + p.width + ' × ' + p.height) : null),
     card(() => copyPhoto(p.id), svg('content_copy', 26), link(t('Copy'))),
     card(() => bulk('photos/duplicate', { photo_ids: [p.id] }), svg('library_add', 26), link(t('Duplicate'))),
     card(() => downloadPhotos([p]), svg('download', 26), link(t('Download'))),
@@ -3919,6 +4152,15 @@ function detailsList(p, symbolsRead, redrawn, edits) {
 }
 
 // ---- the large view ----
+// A photo in a strip, in the shape of the photo or cropped, as chosen under Settings, View.
+function stripThumb(q, current, run) {
+  const button = h('button.ph' + (current ? '.cur' : ''), { title: q.name, onclick: run }, lazy(thumb(q.id, 'medium')));
+  if (!store.get('stripcrop', false) && q.width > 0 && q.height > 0) {
+    const shape = q.turn === 90 || q.turn === 270 ? q.height / q.width : q.width / q.height;
+    button.style.width = (current ? 74 * shape + 6 : 64 * shape) + 'px';
+  }
+  return button;
+}
 function openViewer(list, at) {
   let side = '', edits = null;
   const view = h('div.viewer');
@@ -4004,14 +4246,7 @@ function openViewer(list, at) {
     }
     // The chosen one in the middle, with a half of the strip on each side. Each has the strip's height and the width
     // of its own shape, so that nothing of it is cut off.
-    const thumbButton = (q) => {
-      const button = h('button.ph' + (q === p ? '.cur' : ''), { title: q.name, onclick: () => { at = list.indexOf(q); draw(); } }, lazy(thumb(q.id, 'medium')));
-      if (!store.get('stripcrop', false) && q.width > 0 && q.height > 0) {
-        const shape = q.turn === 90 || q.turn === 270 ? q.height / q.width : q.width / q.height;
-        button.style.width = (q === p ? 74 * shape + 6 : 64 * shape) + 'px';
-      }
-      return button;
-    };
+    const thumbButton = (q) => stripThumb(q, q === p, () => { at = list.indexOf(q); draw(); });
     const half = (from, to) => h('div.half', null, list.slice(Math.max(0, from), Math.max(0, to)).map(thumbButton));
     const strip = h('div.strip', null, half(at - 9, at), thumbButton(p), half(at + 1, at + 10));
     const adjust = async (run) => { await run(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); };
@@ -4091,10 +4326,13 @@ function openViewer(list, at) {
     };
     if (side && p.screenshot) pic.append(h('span.shot', null, t('Screenshot')));
     afterChange = async () => { const fresh = await api('GET', 'photos/' + p.id).catch(() => null); if (fresh) { Object.assign(p, fresh); draw(); } };
+    // Without a position there is nothing to show on a map, only the photos of that name.
+    const words = h('span', null, p.place);
+    if (p.place) placeWords(p, () => words.isConnected).then((text) => { words.textContent = text; });
     view.classList.toggle('open', !!side);
     view.replaceChildren(
       h('header', null, round('arrow_back', t('Back'), close), h('span.when', null, when)),
-      h('div.vw', null, p.place ? h('div.where', { role: 'button', tabIndex: 0, onclick: act(() => { close(); return showNamedPlace(p.place); }) }, svg('location_on', 18), p.place) : null, h('div.stage', null, pic)),
+      h('div.vw', null, p.place ? h('div.where', { role: 'button', tabIndex: 0, onclick: act(() => { close(); return hasPosition(p) ? showPhotoPlace(p) : showNamedPlace(p.place); }) }, svg('location_on', 18), words) : null, h('div.stage', null, pic)),
       ...(side ? detailsList(p, symbols(), draw, edits) : [strip]), bar);
   };
   document.body.insertBefore(view, layer);
