@@ -3154,12 +3154,14 @@ async function teamInviteBox(a) {
     closeLayer();
     say(t('Invited'));
   };
+  // The same line as in Settings: the box, 12, and the text.
+  const line = (label, on, pick) => { const l = check(label, on); l.box.onchange = () => { pick(); draw(); }; return l; };
   const draw = () => {
     const top = layer.lastChild?.scrollTop || 0;
     const box = dialog(t('Invite') + ' · ' + a.name, h('small', null, t('Can only view')),
-      ...people.map((name) => row('', name, () => { if (!chosen.delete(name)) chosen.add(name); draw(); }, chosen.has(name))),
+      ...people.map((name) => line(name, chosen.has(name), () => { if (!chosen.delete(name)) chosen.add(name); })),
       h('hr'), h('small', null, t('Expires after')),
-      ...LIFETIMES.map(([v, label]) => row('', t(label), () => { hours = v; draw(); }, hours === v)),
+      ...LIFETIMES.map(([v, label]) => line(t(label), hours === v, () => { hours = v; })),
       chosen.size ? primary(btn(t('Invite'), send)) : null);
     box.classList.add('big');
     box.scrollTop = top;
