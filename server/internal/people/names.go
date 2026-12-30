@@ -175,7 +175,7 @@ func (s *Service) regroupLocked(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT `+faceColumns+` FROM faces WHERE person_id IS NULL AND state = ? ORDER BY taken_at, id`, StateAuto)
+	rows, err := tx.QueryContext(ctx, `SELECT `+faceColumns+` FROM faces WHERE person_id IS NULL AND state = ?`+isFace("")+` ORDER BY taken_at, id`, StateAuto)
 	if err != nil {
 		return err
 	}

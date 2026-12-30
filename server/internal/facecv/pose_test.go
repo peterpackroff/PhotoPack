@@ -1,6 +1,10 @@
 package facecv
 
-import "testing"
+import (
+	"image"
+	"image/color"
+	"testing"
+)
 
 func TestPose(t *testing.T) {
 	front := [5][2]float32{{30, 40}, {70, 40}, {50, 62}, {36, 80}, {64, 80}}
@@ -21,6 +25,39 @@ func TestPose(t *testing.T) {
 	} {
 		if got := pose(c.pts, 100, 100, c.score); got != c.want {
 			t.Errorf("%s: pose %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestClearLeavesOutDarkAndBlurred(t *testing.T) {
+	picture := func(shade func(x, y int) uint8) *upright {
+		img := image.NewGray(image.Rect(0, 0, 100, 100))
+		for y := 0; y < 100; y++ {
+			for x := 0; x < 100; x++ {
+				img.SetGray(x, y, color.Gray{Y: shade(x, y)})
+			}
+		}
+		return newUpright(img, 1)
+	}
+	checks := func(light, dark uint8) func(x, y int) uint8 {
+		return func(x, y int) uint8 {
+			if (x/6+y/6)%2 == 0 {
+				return light
+			}
+			return dark
+		}
+	}
+	for _, c := range []struct {
+		name  string
+		shade func(x, y int) uint8
+		want  bool
+	}{
+		{"light and sharp", checks(200, 100), true},
+		{"dark", checks(60, 10), false},
+		{"without detail", func(x, y int) uint8 { return uint8(100 + x/2) }, false},
+	} {
+		if got := clear(picture(c.shade), 0, 0, 100, 100); got != c.want {
+			t.Errorf("%s: clear %v, want %v", c.name, got, c.want)
 		}
 	}
 }

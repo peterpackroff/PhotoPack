@@ -161,7 +161,20 @@ func Open(path string) (*DB, error) {
 			return nil, fmt.Errorf("update schema: %w", err)
 		}
 	}
-	return &DB{db: db, path: path}, nil
+	d := &DB{db: db, path: path}
+	// Faces that passed an older, looser rule are judged again, once: with pose 0 the analyzer looks at them anew.
+	const rule = "pose_rule_2"
+	done, err := d.Setting(context.Background(), rule)
+	if err == nil && done == "" {
+		if _, err = db.Exec(`UPDATE faces SET pose = ? WHERE pose = ? AND state = ?`, facecv.PoseUnknown, facecv.PoseFront, StateAuto); err == nil {
+			err = d.SetSetting(context.Background(), rule, "done")
+		}
+	}
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("judge the faces again: %w", err)
+	}
+	return d, nil
 }
 
 // Close closes the database.

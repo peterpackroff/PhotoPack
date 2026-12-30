@@ -7,9 +7,10 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 )
 
-// isFace leaves out what was judged to be no face, unless a user has said who it is. prefix is "" or a table alias and a dot.
+// isFace leaves out what cannot be used (no face, or not a clear face from the front), unless a user has said who it is.
+// prefix is "" or a table alias and a dot.
 func isFace(prefix string) string {
-	return ` AND (` + prefix + `pose != ` + strconv.Itoa(facecv.PoseNone) + ` OR ` + prefix + `state = '` + StateConfirmed + `')`
+	return ` AND (` + prefix + `pose NOT IN (` + strconv.Itoa(facecv.PoseNone) + `, ` + strconv.Itoa(facecv.PoseSide) + `) OR ` + prefix + `state = '` + StateConfirmed + `')`
 }
 
 // fromFront is the part of a query that leaves out profiles; a face that a user has said who is stays.
@@ -54,8 +55,8 @@ func (s *Service) SetPoses(ctx context.Context, photoID string, width, height in
 		if _, err := s.db.db.ExecContext(ctx, `UPDATE faces SET pose = ? WHERE id = ?`, p, id); err != nil {
 			return err
 		}
-		if p == facecv.PoseNone {
-			s.ix.built = false // what is no face must not be part of what a person looks like
+		if p != facecv.PoseFront {
+			s.ix.built = false // what cannot be used must not be part of what a person looks like
 		}
 	}
 	return nil

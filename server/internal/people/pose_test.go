@@ -51,7 +51,8 @@ func TestProfilesAndNonFacesAreNotSuggested(t *testing.T) {
 	if got := count(true); got != 1 {
 		t.Errorf("front only: %d groups, want 1", got)
 	}
-	if got := count(false); got != 2 {
-		t.Errorf("all faces: %d groups, want 2", got)
+	// A profile is not used at all, also when the user asks for every face.
+	if got := count(false); got != 1 {
+		t.Errorf("all faces: %d groups, want 1", got)
 	}
 }

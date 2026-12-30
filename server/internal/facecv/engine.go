@@ -165,8 +165,9 @@ func (e *Engine) Analyze(img image.Image, orientation int) (*Analysis, error) {
 		for i, p := range r.pts {
 			lm[i] = [2]float32{p[0] * fx, p[1] * fy}
 		}
-		// What shows no face is not kept: backs of heads and other round things.
-		if f.Pose = pose(lm, f.W, f.H, f.Score); f.Pose == PoseNone {
+		// Only a clear face seen from the front is kept: not backs of heads, profiles, dark or blurred finds. The user can
+		// still point at any other face in the photo and say who it is.
+		if f.Pose = pose(lm, f.W, f.H, f.Score); f.Pose != PoseFront || !clear(up, f.X, f.Y, f.W, f.H) {
 			continue
 		}
 		var pts [5][2]float64
@@ -210,7 +211,9 @@ func (e *Engine) Poses(img image.Image, orientation int) (*Analysis, error) {
 		for i, p := range r.pts {
 			f.Landmarks[i] = [2]float32{p[0] * fx, p[1] * fy}
 		}
-		f.Pose = pose(f.Landmarks, f.W, f.H, f.Score)
+		if f.Pose = pose(f.Landmarks, f.W, f.H, f.Score); f.Pose == PoseFront && !clear(up, f.X, f.Y, f.W, f.H) {
+			f.Pose = PoseSide
+		}
 		res.Faces = append(res.Faces, f)
 	}
 	return res, nil
