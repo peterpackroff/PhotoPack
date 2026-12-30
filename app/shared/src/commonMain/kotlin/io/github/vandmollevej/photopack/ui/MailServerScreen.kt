@@ -3,12 +3,8 @@ package io.github.vandmollevej.photopack.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +30,6 @@ import io.github.vandmollevej.photopack.resources.mail_none
 import io.github.vandmollevej.photopack.resources.mail_password
 import io.github.vandmollevej.photopack.resources.mail_port
 import io.github.vandmollevej.photopack.resources.mail_sender
-import io.github.vandmollevej.photopack.resources.mail_server
 import io.github.vandmollevej.photopack.resources.mail_server_host
 import io.github.vandmollevej.photopack.resources.mail_test
 import io.github.vandmollevej.photopack.resources.mail_test_failed
@@ -51,7 +46,7 @@ private val SECURITY = listOf("starttls", "tls", "none")
 
 /** The mail server, for the administrator. Every field is kept as soon as it is left; the password never comes back. */
 @Composable
-internal fun MailServerScreen(services: AppServices, onBack: () -> Unit) {
+internal fun MailServerSettings(services: AppServices) {
     val scope = rememberCoroutineScope()
     var kept by remember { mutableStateOf<MailSetup?>(null) }
     var host by remember { mutableStateOf("") }
@@ -78,55 +73,50 @@ internal fun MailServerScreen(services: AppServices, onBack: () -> Unit) {
         }
     }
 
-    ScreenFrame(Res.string.mail_server, onBack) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(EdgePadding),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val setup = kept ?: return@Column
+        MailField(host, { host = it }, stringResource(Res.string.mail_server_host)) { if (host != setup.host) save("host", host) }
+        MailField(port, { port = it }, stringResource(Res.string.mail_port), KeyboardType.Number) {
+            val number = port.toIntOrNull()
+            if (number != null && number != setup.port) save("port", "", number)
+        }
+        val none = stringResource(Res.string.mail_none)
+        Dropdown(setup.security, SECURITY, {
+            when (it) {
+                "starttls" -> "STARTTLS"
+                "tls" -> "SSL/TLS"
+                else -> none
+            }
+        }, {
+            kept = setup.copy(security = it)
+            save("security", it)
+        })
+        MailField(user, { user = it }, stringResource(Res.string.mail_user)) { if (user != setup.user) save("user", user) }
+        MailField(
+            password,
+            { password = it },
+            if (setup.hasPassword) "••••••••" else stringResource(Res.string.mail_password),
+            KeyboardType.Password,
+            hidden = true,
         ) {
-            val setup = kept ?: return@Column
-            MailField(host, { host = it }, stringResource(Res.string.mail_server_host)) { if (host != setup.host) save("host", host) }
-            MailField(port, { port = it }, stringResource(Res.string.mail_port), KeyboardType.Number) {
-                val number = port.toIntOrNull()
-                if (number != null && number != setup.port) save("port", "", number)
+            if (password.isNotEmpty()) {
+                save("password", password)
+                password = ""
             }
-            val none = stringResource(Res.string.mail_none)
-            Dropdown(setup.security, SECURITY, {
-                when (it) {
-                    "starttls" -> "STARTTLS"
-                    "tls" -> "SSL/TLS"
-                    else -> none
-                }
-            }, {
-                kept = setup.copy(security = it)
-                save("security", it)
-            })
-            MailField(user, { user = it }, stringResource(Res.string.mail_user)) { if (user != setup.user) save("user", user) }
-            MailField(
-                password,
-                { password = it },
-                if (setup.hasPassword) "••••••••" else stringResource(Res.string.mail_password),
-                KeyboardType.Password,
-                hidden = true,
-            ) {
-                if (password.isNotEmpty()) {
-                    save("password", password)
-                    password = ""
-                }
+        }
+        MailField(sender, { sender = it }, stringResource(Res.string.mail_sender), KeyboardType.Email) { if (sender != setup.sender) save("sender", sender) }
+        val focus = LocalFocusManager.current
+        PillButton(Res.string.mail_test, {
+            focus.clearFocus()
+            result = null
+            scope.launch {
+                saving?.join()
+                val answer = services.api.testMail()
+                if (answer != null) result = answer.ok to if (answer.ok) answer.to else answer.error
             }
-            MailField(sender, { sender = it }, stringResource(Res.string.mail_sender), KeyboardType.Email) { if (sender != setup.sender) save("sender", sender) }
-            val focus = LocalFocusManager.current
-            PillButton(Res.string.mail_test, {
-                focus.clearFocus()
-                result = null
-                scope.launch {
-                    saving?.join()
-                    val answer = services.api.testMail()
-                    if (answer != null) result = answer.ok to if (answer.ok) answer.to else answer.error
-                }
-            }, Modifier.fillMaxWidth())
-            result?.let { (ok, text) ->
-                Text(stringResource(if (ok) Res.string.mail_test_sent else Res.string.mail_test_failed, text), color = PhotoPackColors.Brown, modifier = TextSides)
-            }
+        }, Modifier.fillMaxWidth())
+        result?.let { (ok, text) ->
+            Text(stringResource(if (ok) Res.string.mail_test_sent else Res.string.mail_test_failed, text), color = PhotoPackColors.Brown, modifier = TextSides)
         }
     }
 }

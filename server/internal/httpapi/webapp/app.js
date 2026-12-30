@@ -2609,8 +2609,8 @@ function teamFilterBox() {
   underFilter();
 }
 // New photos are shared by themselves: one folder for each group, off to begin with.
-function sharingCard() {
-  const card = h('div.card', null, h('h3', null, t('Sharing')));
+function sharingCard(bare) {
+  const card = h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Sharing')));
   loadTeam().then(() => {
     if (!team.albums.length) { card.hidden = true; return; }
     const on = check(t('Share new photos to shared albums automatically'), team.auto.enabled);
@@ -2883,9 +2883,10 @@ function pushControls() {
   return rows;
 }
 // The mail server, for the administrator. The password is sent to the server and never comes back; an empty field keeps it.
-async function showMail() {
+function mailSettings() {
+  const main = h('div.stack');
+  act(async () => {
   const kept = await api('GET', 'admin/mail');
-  closeLayer();
   const problem = h('span');
   const text = (label, value, type) => field(label, value, type);
   const inputs = {
@@ -2911,7 +2912,9 @@ async function showMail() {
     const answer = await api('POST', 'admin/mail/test', {});
     problem.textContent = answer.ok ? t('Test mail sent to {0}', answer.to) : t('The test mail could not be sent: {0}', answer.error);
   });
-  box(t('Mail server'), leaveOver, [], h('main', null, h('div.stack', null, Object.values(inputs), test, problem)));
+  main.replaceChildren(...Object.values(inputs), test, problem);
+  })();
+  return main;
 }
 
 // ---- settings and recycle bin ----
@@ -3008,29 +3011,46 @@ function languageControl() {
   });
   return language;
 }
+// One group of Settings: closed it is a framed dropdown; open it is filled with the edge colour, its choices under it.
+// Several can be open. What is in it is made each time it is opened.
+function foldRow(title, content) {
+  const button = h('button.btn.o.foldrow', { ariaExpanded: 'false' });
+  const body = h('div.card.foldbody', { hidden: true });
+  const draw = () => button.replaceChildren(h('span', null, title), foldArrow(!body.hidden, 1));
+  button.onclick = act(() => {
+    body.hidden = !body.hidden;
+    button.ariaExpanded = String(!body.hidden);
+    draw();
+    body.replaceChildren();
+    if (!body.hidden) body.append(...[content()].flat(Infinity).filter(Boolean));
+  });
+  draw();
+  return h('div.fold-group', null, button, body);
+}
 function showSettings() {
   closeLayer();
   state.tab = 'settings';
-  const recycle = recycleRulesCard();
-  box(t('Settings'), leaveOver, [], h('main', null,
-    h('div.card', null, h('h3', null, t('Language')), languageControl()),
-    h('br'), sharingCard(),
-    h('br'), h('div.card', null, h('h3', null, t('Upload')), uploadControls()),
-    h('br'), h('div.card', null, h('h3', null, t('Push messages')), pushControls()),
-    h('br'), h('div.card', null, h('h3', null, t('Cache')), cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))),
-    h('br'), recycle,
-    h('br'), h('div.card', null, h('h3', null, t('People')), peopleControls()),
-    h('br'), h('div.card', null, h('h3', null, 'Face ID'), faceChoice(),
+  const sharing = foldRow(t('Sharing'), () => sharingCard(true));
+  sharing.hidden = true;
+  loadTeam().then(() => { sharing.hidden = !team.albums.length; });
+  box(t('Settings'), leaveOver, [], h('main', null, h('div.folds', null,
+    sharing,
+    foldRow(t('Upload'), () => uploadControls()),
+    foldRow(t('Recycle bin'), () => recycleRulesCard(true)),
+    foldRow(t('Push messages'), () => pushControls()),
+    foldRow(t('Cache'), () => [cacheControls(), h('button.textlink', { onclick: act(async () => { pictures.clear(); await jpgDo('readwrite', (s) => s.clear()).catch(() => {}); say(t('Clear cache')); }) }, t('Clear cache'))]),
+    foldRow('Face ID', () => [faceChoice(),
       btn(t('+ Add another device'), async () => { await register(); say(t('Saved')); }, true),
-      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)),
+      btn(t('Remove Face ID'), async () => { await api('DELETE', 'web/passkey'); await showStart(); }, true)]),
+    foldRow(t('Language'), () => languageControl()),
+    foldRow(t('People'), () => peopleControls()),
     // Only for those the administrator has given "Manage tags" (and the administrators themselves).
-    me.manage_tags ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Tags')), btn(t('Manage tags'), () => showTags(), true))) : null,
-    me.is_admin ? h('div', null, h('br'), h('div.card', null, h('h3', null, t('Mail server')), btn(t('Mail server'), () => showMail(), true))) : null));
+    me.manage_tags ? foldRow(t('Tags'), () => tagSettings()) : null,
+    me.is_admin ? foldRow(t('Mail server'), () => mailSettings()) : null)));
 }
 // Every tag with its number of photos: mark one to rename it, several to merge them, or delete; with the log and undo.
-async function showTags() {
-  closeLayer();
-  const main = h('main');
+function tagSettings() {
+  const main = h('div.stack');
   const marked = new Set();
   const name = field(t('New name'));
   name.maxLength = 64;
@@ -3079,11 +3099,11 @@ async function showTags() {
     draw();
     if (data.runs.some((r) => r.state === 'running' || r.state === 'undoing')) timer = setTimeout(() => { if (main.isConnected) act(load)(); }, 2000);
   };
-  await load();
-  box(t('Tags'), showSettings, [], main);
+  act(load)();
+  return main;
 }
 // The rules that empty the recycle bin, as in the app: every one is off until chosen, and nothing is sent before Save.
-function recycleRulesCard() {
+function recycleRulesCard(bare) {
   const choices = [
     ['older_than_days', t('Delete when older than'), [0, 30, 90, 180, 365], (n) => t('{0} days', n)],
     ['max_gigabytes', t('Delete the oldest when they take up more than'), [0, 1, 5, 10, 50], (n) => n + ' GB'],
@@ -3105,7 +3125,7 @@ function recycleRulesCard() {
   buttons.hidden = warning.hidden = true;
   selects.forEach((s) => { s.onchange = changed; });
   api('GET', 'recycle/rules').then((rules) => { saved = rules; show(rules); }).catch(() => {});
-  return h('div.card', null, h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
+  return h(bare ? 'div.card.foldbody' : 'div.card', null, bare ? null : h('h3', null, t('Recycle bin')), h('span', null, t('Photos you delete in PhotoPack go to the recycle bin. Choose how it is emptied. Photos removed by these rules are deleted permanently.')),
     choices.map(([, label], i) => h('div.choice', null, h('span.cmd', null, label), selects[i])), warning, buttons);
 }
 
