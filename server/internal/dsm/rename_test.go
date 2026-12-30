@@ -34,7 +34,7 @@ func TestRenameOwn(t *testing.T) {
 	}
 	// A folder from before: the photos lie right in the folder with the user's name.
 	put("/anna/2026/a.jpg")
-	put("/#recycle/anna/2026/b.jpg")
+	put("/anna/#recycle/2026/b.jpg")
 	if dir, err := p.ownFolder(access.User{Name: "anna"}); err != nil || dir != share+"/anna" {
 		t.Fatalf("a folder from before stays: %q %v", dir, err)
 	}
@@ -44,7 +44,7 @@ func TestRenameOwn(t *testing.T) {
 		t.Fatalf("%q %v %v", root, own, err)
 	}
 	there("/anna/Mine/2026/a.jpg")
-	there("/#recycle/anna/Mine/2026/b.jpg")
+	there("/anna/#recycle/Mine/2026/b.jpg")
 	if owner, in := p.ownerOf(root); !in || !sameUser(owner, "anna") || sameUser(owner, "bo") {
 		t.Fatal("the folder is still only anna's")
 	}
@@ -53,7 +53,7 @@ func TestRenameOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	there("/anna/Ours/2026/a.jpg")
-	there("/#recycle/anna/Ours/2026/b.jpg")
+	there("/anna/#recycle/Ours/2026/b.jpg")
 
 	put("/anna/Taken/c.jpg")
 	if _, _, err := p.RenameOwn(anna, root, "Taken"); !errors.Is(err, fs.ErrExist) {

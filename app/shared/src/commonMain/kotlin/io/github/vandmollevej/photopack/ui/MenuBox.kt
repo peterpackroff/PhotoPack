@@ -359,6 +359,10 @@ internal fun BoxDivider() {
 /** The room seen over and under a line and a heading: twice that between two boxes (the owner, 2026-12-30). */
 private val SectionSpace = 24.dp
 
+/** The room seen over and under the heading of a section of a page (the owner, 2026-12-30). */
+private val TitleOver = 28.dp
+private val TitleUnder = 16.dp
+
 /** What a part of a box is, as far as the room around it goes. A part with no mark is a box. */
 private enum class Kind {
     Box,
@@ -367,6 +371,9 @@ private enum class Kind {
     Row,
     Line,
     Heading,
+
+    /** The heading of a section of a page: more room over it than under it, so that it is seen to belong to what follows. */
+    Title,
 }
 
 private data class Part(val kind: Kind = Kind.Box, val weight: Float = 0f, val fill: Boolean = true, val align: Alignment.Horizontal? = null)
@@ -377,6 +384,8 @@ private class PartData(private val change: (Part) -> Part) : ParentDataModifier 
 
 /** A line of a list, or a list of them. */
 internal fun Modifier.rowPart(): Modifier = then(PartData { it.copy(kind = Kind.Row) })
+
+internal fun Modifier.titlePart(): Modifier = then(PartData { it.copy(kind = Kind.Title) })
 
 internal fun Modifier.headingPart(): Modifier = then(PartData { it.copy(kind = Kind.Heading) })
 
@@ -413,7 +422,13 @@ internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @C
                 if (above == null) 0.dp else SectionSpace - above - air(now)
             } else {
                 val before = parts[i - 1]
-                (if (section(before) || section(now)) SectionSpace else LineSpace) - air(before) - air(now)
+                val room = when {
+                    now.kind == Kind.Title -> TitleOver
+                    before.kind == Kind.Title -> TitleUnder
+                    section(before) || section(now) -> SectionSpace
+                    else -> LineSpace
+                }
+                room - air(before) - air(now)
             }
             gap.roundToPx().coerceAtLeast(0)
         }

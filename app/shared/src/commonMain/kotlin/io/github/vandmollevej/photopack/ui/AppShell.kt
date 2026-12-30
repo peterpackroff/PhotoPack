@@ -678,6 +678,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     shared = albumsState.team.albums,
                                     onOpenShared = { openSharedAlbum(it, "") },
                                     order = albumSort,
+                                    last = { RecycleTile(services, route, Modifier.clickable(role = Role.Button) { route = Route.RecycleBin }) },
                                 )
                             }
                         }

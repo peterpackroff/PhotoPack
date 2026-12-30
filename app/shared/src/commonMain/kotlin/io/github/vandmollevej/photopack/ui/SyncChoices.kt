@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.ui
 
+import io.github.vandmollevej.photopack.resources.settings_cache_photos
 import androidx.compose.runtime.CompositionLocalProvider
 import io.github.vandmollevej.photopack.net.ViewChoices
 import io.github.vandmollevej.photopack.net.ViewFolder
@@ -312,6 +313,11 @@ internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) 
         Example(Res.string.sync_after, settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))
         CheckRow(Res.string.sync_rename_uploaded, settings.renameUploaded) { choose(settings.copy(renameUploaded = it)) }
     }
+}
+
+/** The word first in the name of screenshots: in Settings it stands with the other choices about them. */
+@Composable
+internal fun ScreenshotNameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
     NameGroup(
         settings.screenshotPrefix,
         head = { CheckRow(Res.string.sync_screenshot_prefix, settings.screenshotPrefix, framed = settings.screenshotPrefix) { choose(settings.copy(screenshotPrefix = it)) } },
@@ -513,6 +519,9 @@ internal fun CacheSizeChoice(cache: CacheController) {
     val settings by cache.settings.collectAsState()
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
+    val used by cache.cache.used.collectAsState()
+    var photos by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(settings.maxBytes, used) { photos = cache.photosIn(settings.maxBytes) }
 
     @Composable
     fun size(megabytes: Int) = if (megabytes < 1024) {
@@ -521,7 +530,11 @@ internal fun CacheSizeChoice(cache: CacheController) {
         stringResource(Res.string.settings_gigabytes, megabytes / 1024)
     }
     Stack(Modifier.headingPart()) {
-        DropdownField(size(settings.maxMegabytes), open, Modifier.fillMaxWidth(0.5f)) { open = !open }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DropdownField(size(settings.maxMegabytes), open, Modifier.weight(1f)) { open = !open }
+            // How many photos that is, by the size of those already kept.
+            Text(photos?.let { stringResource(Res.string.settings_cache_photos, it.toString()) }.orEmpty(), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        }
         if (open) {
             val sizes = CacheSettings.MAX_CHOICES.associateWith { size(it) }
             DropList(CacheSettings.MAX_CHOICES, settings.maxMegabytes, { sizes[it].orEmpty() }, {
@@ -532,27 +545,24 @@ internal fun CacheSizeChoice(cache: CacheController) {
     }
 }
 
-/** Removes what is uploaded from the phone, now. */
+/** Removes what is uploaded from the phone, now. A row across the page under Settings, a pill as the others on Storage. */
 @Composable
-internal fun ClearUploaded(sync: SyncController) {
+internal fun ClearUploaded(sync: SyncController, pill: Boolean = false) {
     val scope = rememberCoroutineScope()
     // Asked here only when the phone itself will not ask.
     var asking by remember { mutableStateOf(emptyList<String>()) }
-    IconRowButton(
-        SearchSymbols.Delete,
-        Res.string.sync_clear_uploaded,
-        onClick = {
-            scope.launch {
-                val ids = sync.engine.uploadedOnPhone()
-                if (ids.isEmpty()) return@launch
-                if (sync.library.mayDeleteWithoutAsking()) {
-                    asking = ids
-                } else {
-                    sync.engine.clear(ids)
-                }
+    val clear: () -> Unit = {
+        scope.launch {
+            val ids = sync.engine.uploadedOnPhone()
+            if (ids.isEmpty()) return@launch
+            if (sync.library.mayDeleteWithoutAsking()) {
+                asking = ids
+            } else {
+                sync.engine.clear(ids)
             }
-        },
-    )
+        }
+    }
+    if (pill) IconWordPill(SearchSymbols.Delete, Res.string.sync_clear_uploaded, clear) else IconRowButton(SearchSymbols.Delete, Res.string.sync_clear_uploaded, clear)
     if (asking.isEmpty()) return
     Popup(onDismissRequest = { asking = emptyList() }, properties = PopupProperties(focusable = true)) {
         WindowVeil.Register()

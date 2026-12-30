@@ -215,7 +215,10 @@ internal fun SetupScreen(services: AppServices) {
                             Step.Upload -> UploadChoice(photos.access, sync.library.accessDenied(), photos.ask, settings, sync::choose)
                             Step.Screenshots -> ScreenshotChoice(settings, sync::choose)
                             Step.Network -> NetworkChoice(settings, sync::choose)
-                            Step.Name -> NameChoice(settings, sync::choose)
+                            Step.Name -> {
+                                NameChoice(settings, sync::choose)
+                                ScreenshotNameChoice(settings, sync::choose)
+                            }
                             Step.Live -> LiveChoice(settings, sync::choose)
                             Step.Video -> VideoChoice(settings, sync::choose)
                             Step.Conflicts -> ConflictRows(settings, sync::choose)

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -306,14 +307,33 @@ func (p *FileStation) ownFolder(u access.User) (string, error) {
 	return dir, nil
 }
 
-// recycleOwn moves files of PhotoPack's own share into the recycle bin at its root, keeping the folders below it.
+// binName is the folder that holds what a user has deleted, in the user's own folder.
+const binName = "#recycle"
+
+// Share is PhotoPack's own shared folder, "" when there is none.
+func (p *FileStation) Share() string { return p.opt.OwnShare }
+
+// OwnBin is where what is deleted below root lies when root is in PhotoPack's own share: every user has a recycle bin in
+// the user's own folder (the owner, 2026-12-30), <share>/<user>/#recycle, which keeps the folders. "" for a root elsewhere.
+func OwnBin(share, root string) string {
+	if share == "" {
+		return ""
+	}
+	rel, in := strings.CutPrefix(path.Clean(filepath.ToSlash(root)), share+"/")
+	if !in {
+		return ""
+	}
+	owner, rest, _ := strings.Cut(rel, "/")
+	return path.Join(share, owner, binName, rest)
+}
+
+// recycleOwn moves files of PhotoPack's own share into the recycle bin of the user whose folder they lie in.
 func (p *FileStation) recycleOwn(realPaths []string) error {
 	for _, real := range realPaths {
-		rel, in := strings.CutPrefix(path.Clean(filepath.ToSlash(real)), p.opt.OwnShare+"/")
-		if !in {
+		to := OwnBin(p.opt.OwnShare, real)
+		if to == "" {
 			return access.ErrForbidden
 		}
-		to := path.Join(p.opt.OwnShare, "#recycle", rel)
 		if err := os.MkdirAll(path.Dir(to), 0o700); err != nil {
 			return err
 		}
@@ -328,5 +348,51 @@ func (p *FileStation) recycleOwn(realPaths []string) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// MoveBins moves what was deleted before every user had a recycle bin of their own out of the one at the root of the
+// share. Only renames are used, and a file whose place is taken stays where it is.
+func (p *FileStation) MoveBins() {
+	if p.opt.OwnShare == "" {
+		return
+	}
+	old := path.Join(p.opt.OwnShare, binName)
+	entries, _ := os.ReadDir(old)
+	for _, e := range entries {
+		home := path.Join(p.opt.OwnShare, e.Name())
+		if info, err := os.Lstat(home); err != nil || !info.IsDir() || !e.IsDir() || !plainName(e.Name()) {
+			continue
+		}
+		if err := moveInto(path.Join(old, e.Name()), path.Join(home, binName)); err != nil {
+			log.Printf("recycle bin: a user's files could not be moved to the user's own: %v", err)
+		}
+	}
+}
+
+func moveInto(from, to string) error {
+	there, err := os.Lstat(to)
+	if errors.Is(err, fs.ErrNotExist) {
+		return os.Rename(from, to)
+	} else if err != nil {
+		return err
+	}
+	here, err := os.Lstat(from)
+	if err != nil {
+		return err
+	}
+	if !here.IsDir() || !there.IsDir() {
+		return nil
+	}
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := moveInto(path.Join(from, e.Name()), path.Join(to, e.Name())); err != nil {
+			return err
+		}
+	}
+	_ = os.Remove(from) // only when it is empty
 	return nil
 }
