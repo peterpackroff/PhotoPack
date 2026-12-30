@@ -48,6 +48,9 @@ class FolderFileStore(private val folder: String) : FileStore {
     }
 }
 
+// What ThumbnailLoader puts after the id of the photo: the size, the fit and the turn.
+private val PictureKind = Regex("-[a-z]+-[a-z]+(-[0-9]+)?$")
+
 /**
  * The thumbnails kept on the phone, never more than [maxBytes] of them. The pictures of the newest photos ([pin]) are the
  * last to go; of the others the one used longest ago goes first.
@@ -110,6 +113,12 @@ class ThumbnailCache(private val files: FileStore, private var maxBytes: Long) {
         kept.keys.forEach(files::delete)
         kept.clear()
         total = 0
+    }
+
+    /** What the pictures of one photo take on average, of those kept now; 0 when nothing is kept. */
+    suspend fun perPhoto(): Long = locked { kept ->
+        val photos = kept.keys.distinctBy { it.replace(PictureKind, "") }.size
+        if (photos == 0) 0 else kept.values.sum() / photos
     }
 
     /** Reads what the folder holds, so that [used] is right before anything has been asked for. */

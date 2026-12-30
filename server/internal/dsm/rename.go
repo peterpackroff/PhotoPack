@@ -48,10 +48,28 @@ func (p *FileStation) RenameOwn(u access.User, root, name string) (moved string,
 		return "", true, err
 	}
 	// What has been deleted follows, so that it can still be put back.
-	if err := renameUnder(path.Join(p.opt.OwnShare, "#recycle"), owner, rel, name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := p.binFollows(owner, rel, name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Printf("private folder: the recycle bin did not follow a new name: %v", err)
 	}
 	return path.Join(p.opt.OwnShare, owner, name), true, nil
+}
+
+// binFollows gives the folder in the user's recycle bin the new name as well.
+func (p *FileStation) binFollows(owner, rel, name string) error {
+	home := path.Join(p.opt.OwnShare, owner)
+	bin := path.Join(home, binName)
+	if rel != owner {
+		return os.Rename(path.Join(bin, path.Base(rel)), path.Join(bin, name))
+	}
+	// The whole folder of the user has moved one step down, with the recycle bin in it.
+	inside := path.Join(home, name, binName)
+	if _, err := os.Lstat(inside); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		return err
+	}
+	return os.Rename(inside, path.Join(bin, name))
 }
 
 // renameUnder makes base/rel into base/owner/name. rel is "owner" or "owner/old". Only renames are used: the folder stays

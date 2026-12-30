@@ -122,8 +122,11 @@ func TestRecycleRoot(t *testing.T) {
 		"/volume1/photo":            "/volume1/photo/#recycle",
 		"/volume1/photo/family/old": "/volume1/photo/#recycle/family/old",
 		"/srv/pictures":             "/srv/pictures/#recycle",
+		// The recycle bin of a user in PhotoPack's own share.
+		"/volume1/PhotoPack/anna":      "/volume1/PhotoPack/anna/#recycle",
+		"/volume1/PhotoPack/anna/Mine": "/volume1/PhotoPack/anna/#recycle/Mine",
 	} {
-		if got := recycleRoot(in); got != want {
+		if got := recycleRoot("/volume1/PhotoPack", in); got != want {
 			t.Errorf("recycleRoot(%q) = %q, want %q", in, got, want)
 		}
 	}
