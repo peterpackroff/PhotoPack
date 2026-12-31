@@ -434,14 +434,25 @@ class SyncEngine(
         val old = ledger.old.orEmpty()
         val ids = removable(assets, chosen, now(), isNew = { it !in old }) { ledger[it]?.confirmed == true }
         if (ids.isEmpty()) return
-        // Marked before the phone deletes, so that they are not taken for photos the user deleted.
+        if (takeOffPhone(ids) != true) removalRefused = true
+    }
+
+    /**
+     * Removes the phone's copies. The server must never take them for photos that the user deleted, so they are marked as gone
+     * before the phone deletes. The mark is taken back only after a no, and only from what is seen to be on the phone still:
+     * some can be deleted although the answer was no. When in doubt the mark stays, and the server keeps the photo.
+     */
+    private suspend fun takeOffPhone(ids: List<String>): Boolean? {
         val before = ids.mapNotNull { id -> ledger[id]?.let { id to it } }
         before.forEach { (id, e) -> ledger[id] = e.copy(gone = true) }
         ledger.save()
-        if (!library.delete(ids)) {
-            removalRefused = true
-            before.forEach { (id, e) -> ledger[id] = e }
+        val deleted = library.delete(ids)
+        if (deleted == false) {
+            val left = library.assets().mapTo(HashSet()) { it.id }
+            before.forEach { (id, e) -> if (id in left) ledger[id] = e }
+            ledger.save()
         }
+        return deleted
     }
 
     /** The photos that are on the phone and confirmed on the server. */
@@ -453,16 +464,7 @@ class SyncEngine(
         library.assets().map { it.id }.filter { ledger[it]?.photoId in photoIds }
 
     /** Removes uploaded photos from the phone, because the user has asked for it now. They stay on the server. */
-    suspend fun clear(ids: List<String>): Boolean = lock.withLock {
-        // Marked before the phone deletes, so that they are not taken for photos the user deleted.
-        val before = ids.mapNotNull { id -> ledger[id]?.let { id to it } }
-        before.forEach { (id, e) -> ledger[id] = e.copy(gone = true) }
-        ledger.save()
-        val deleted = library.delete(ids)
-        if (!deleted) before.forEach { (id, e) -> ledger[id] = e }
-        ledger.save()
-        deleted
-    }
+    suspend fun clear(ids: List<String>): Boolean = lock.withLock { takeOffPhone(ids) == true }
 
     /** Notes photos that the app has downloaded to the phone, so that they are not uploaded as new ones. */
     suspend fun skip(ids: List<String>) = lock.withLock {

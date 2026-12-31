@@ -26,7 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 actual fun rememberPhotoLibrary(): PhotoLibrary {
     val context = LocalContext.current.applicationContext
     val library = remember(context) { AndroidPhotoLibrary(context) }
-    var waiting by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    var waiting by remember { mutableStateOf<CompletableDeferred<Boolean?>?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         waiting?.complete(result.resultCode == Activity.RESULT_OK)
         waiting = null
@@ -39,7 +39,8 @@ actual fun rememberPhotoLibrary(): PhotoLibrary {
         }
         onDispose {
             library.confirm = null
-            waiting?.complete(false)
+            // The phone was turned, for one: its question is still open, and may yet be answered with a yes.
+            waiting?.complete(null)
         }
     }
     return library

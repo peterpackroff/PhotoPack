@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-private class MemoryFiles : FileStore {
+internal class MemoryFiles : FileStore {
     val files = mutableMapOf<String, ByteArray>()
 
     override fun list() = files.map { it.key to it.value.size.toLong() }

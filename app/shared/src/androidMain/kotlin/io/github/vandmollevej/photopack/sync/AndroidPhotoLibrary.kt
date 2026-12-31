@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit
 
 private const val WORK = "photopack.sync"
 private const val WIFI_WORK = "photopack.sync.wifi"
+private const val DELETE_IN_ONE_REQUEST = 500
 
 /** What a [SyncWorker] waits for, when it is not the one that runs by the hour. */
 internal const val WAIT = "wait"
@@ -58,10 +59,11 @@ internal fun waitForWifi(context: Context, wait: String, policy: ExistingWorkPol
 
 /**
  * The photos of an Android phone (MediaStore). [confirm] shows the phone's own question about deleting and says whether
- * the user agreed; it is null when no screen is open (the sync in the background removes nothing).
+ * the user agreed, or null when the screen went away before the answer; it is itself null when no screen is open (the sync
+ * in the background removes nothing).
  */
 class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
-    var confirm: ((PendingIntent, CompletableDeferred<Boolean>) -> Unit)? = null
+    var confirm: ((PendingIntent, CompletableDeferred<Boolean?>) -> Unit)? = null
 
     private val resolver get() = context.contentResolver
 
@@ -171,15 +173,19 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
         }.getOrNull()
     }
 
-    override suspend fun delete(ids: List<String>): Boolean {
-        val ask = confirm ?: return false
+    override suspend fun delete(ids: List<String>): Boolean? {
         if (Build.VERSION.SDK_INT >= 30) {
-            val answer = CompletableDeferred<Boolean>()
-            // A request holds at most some thousands of photos; the rest go at the next round.
-            val request = MediaStore.createDeleteRequest(resolver, ids.take(500).map(::uri))
-            ask(request, answer)
-            return answer.await() && ids.size <= 500
+            // A request holds at most some thousands of photos: each group is a question of its own.
+            for (group in ids.chunked(DELETE_IN_ONE_REQUEST)) {
+                val ask = confirm ?: return false
+                val answer = CompletableDeferred<Boolean?>()
+                ask(MediaStore.createDeleteRequest(resolver, group.map(::uri)), answer)
+                val agreed = answer.await()
+                if (agreed != true) return agreed
+            }
+            return true
         }
+        if (confirm == null) return false
         return withContext(Dispatchers.IO) {
             runCatching { ids.forEach { resolver.delete(uri(it), null, null) } }.isSuccess
         }

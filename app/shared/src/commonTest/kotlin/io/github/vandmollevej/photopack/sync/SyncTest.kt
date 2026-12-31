@@ -2,8 +2,17 @@ package io.github.vandmollevej.photopack.sync
 
 import io.github.vandmollevej.photopack.domain.MediaKind
 import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.library.MemoryFiles
 import io.github.vandmollevej.photopack.net.ExistingFile
 import io.github.vandmollevej.photopack.net.MemorySecureStore
+import io.github.vandmollevej.photopack.net.PhotoPackApi
+import io.github.vandmollevej.photopack.net.Session
+import io.github.vandmollevej.photopack.net.jsonHeaders
+import io.github.vandmollevej.photopack.net.mockClient
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -144,6 +153,69 @@ class SyncTest {
         assertEquals(Outcome.Replace, of(ConflictChoice.KeepBest, there(100, 40, 30, 5)))
         assertEquals(Outcome.Skip, of(ConflictChoice.KeepBest, there(100, 40, 30, 50)))
         assertEquals(Outcome.Both, of(ConflictChoice.KeepBest, there(100, 30, 40, 10)))
+    }
+
+    /** A phone that deletes the first [deletes] photos it is asked to, and then answers [answer]. */
+    private class FakePhone(count: Int, val deletes: Int, val answer: Boolean?) : PhotoLibrary {
+        var here = (1..count).map { LocalAsset("$it", "$it.jpg", it.toLong(), 1, "") }
+
+        override fun access() = PhotoAccess.Full
+        override suspend fun assets() = here
+        override suspend fun export(id: String, livePart: Boolean): ExportedFile? = null
+        override fun release(file: ExportedFile) = Unit
+        override suspend fun location(id: String): Pair<Double, Double>? = null
+        override suspend fun thumbnail(id: String): ByteArray? = null
+        override suspend fun delete(ids: List<String>): Boolean? {
+            val gone = ids.take(deletes).toSet()
+            here = here.filterNot { it.id in gone }
+            return answer
+        }
+        override fun onWifi() = true
+        override fun schedule(enabled: Boolean, mobileData: Boolean) = Unit
+    }
+
+    /** Clears [count] uploaded photos off the phone, runs a round after it, and gives what the server was asked to delete. */
+    private fun askedToDeleteAfterClear(phone: FakePhone, count: Int, meanwhile: () -> Unit = {}): List<String> {
+        val asked = mutableListOf<String>()
+        runTest {
+            val api = PhotoPackApi(
+                mockClient { request ->
+                    if (request.url.encodedPath.endsWith("/photos/delete")) asked += request.body.toByteArray().decodeToString()
+                    respond("""{"deleted":[],"failed":0}""", HttpStatusCode.OK, jsonHeaders())
+                },
+                Session("https://nas.example.net:5001", "peter", "SID-ABCD1234", "TOKEN-ABCD1"),
+            )
+            val ledger = Ledger(MemoryFiles())
+            (1..count).forEach { ledger["$it"] = LedgerEntry("p$it") }
+            // Something else that is known is still on the phone, as it always is.
+            phone.here += LocalAsset("other", "other.jpg", 0, 1, "")
+            ledger["other"] = LedgerEntry("pother")
+            val settings = SyncSettings(setupSeen = true, folderId = "f", deleteOnServer = true)
+            val engine = SyncEngine(api, phone, ledger, { settings }, { 0L })
+            engine.clear((1..count).map { "$it" })
+            meanwhile()
+            engine.run(mayRemove = true)
+        }
+        return asked
+    }
+
+    @Test
+    fun whatIsClearedOffThePhoneIsNeverDeletedOnTheServer() {
+        for ((deletes, answer) in listOf(800 to true, 500 to false, 0 to false, 500 to null, 0 to null)) {
+            assertEquals(emptyList(), askedToDeleteAfterClear(FakePhone(800, deletes, answer), 800), "$deletes deleted, answer $answer")
+        }
+        // The phone was turned while it asked, and the user says yes only after that.
+        val turned = FakePhone(800, 0, null)
+        assertEquals(emptyList(), askedToDeleteAfterClear(turned, 800) { turned.here = turned.here.filter { it.id == "other" } })
+    }
+
+    @Test
+    fun aPhotoTheUserDeletesLaterStillFollowsOnTheServer() {
+        // The user said no to clearing, and then deletes one photo in the phone's own album.
+        val phone = FakePhone(3, 0, false)
+        val asked = askedToDeleteAfterClear(phone, 3) { phone.here = phone.here.filterNot { it.id == "2" } }
+        assertEquals(1, asked.size)
+        assertEquals(true, "\"p2\"" in asked.single() && "\"p1\"" !in asked.single() && "\"p3\"" !in asked.single())
     }
 
     @Test

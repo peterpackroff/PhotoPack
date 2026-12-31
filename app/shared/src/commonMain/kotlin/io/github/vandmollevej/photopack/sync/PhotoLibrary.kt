@@ -53,8 +53,12 @@ interface PhotoLibrary {
     /** A small picture of the asset for comparing, as an encoded image, or null. */
     suspend fun thumbnail(id: String): ByteArray?
 
-    /** Asks the phone to delete the photos. The phone may ask the user first; false when nothing was deleted. */
-    suspend fun delete(ids: List<String>): Boolean
+    /**
+     * Asks the phone to delete the photos. The phone may ask the user first. True when all are deleted; false when the user
+     * or the phone said no, where some may be deleted all the same; null when nobody knows, as the question of the phone may
+     * still be open or its answer was lost.
+     */
+    suspend fun delete(ids: List<String>): Boolean?
 
     /** True when the phone is on Wi-Fi or a cable, false on mobile data. */
     fun onWifi(): Boolean
