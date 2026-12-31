@@ -341,7 +341,6 @@
     <string name="period_all">Alle</string>
     <string name="items_favourites">Favoriten</string>
     <string name="items_edited">Bearbeitet</string>
-    <string name="items_mine">Von mir aufgenommen</string>
     <string name="items_no_album">In keinem Album</string>
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Hinzugefügt</string>
@@ -367,6 +366,7 @@
     <string name="items_shared">Mit dir geteilt</string>
     <string name="items_shared_by_me">Von mir geteilt</string>
     <string name="items_media">Medienarten</string>
+    <string name="items_sharing">Freigaben</string>
     <string name="items_photos">Fotos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videos</string>

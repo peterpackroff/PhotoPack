@@ -57,4 +57,6 @@ android {
 dependencies {
     implementation(project(":shared"))
     implementation("androidx.activity:activity-compose:1.10.1")
+    // The widgets are drawn by a worker, with the same version as in the shared module.
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
 }

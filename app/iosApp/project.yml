@@ -21,6 +21,9 @@ targets:
     platform: iOS
     sources:
       - path: PhotoPack
+    # The home screen widgets go inside the app.
+    dependencies:
+      - target: PhotoPackWidgets
     # Notifications about new photos. The export of a release puts in the production value of its profile.
     entitlements:
       path: PhotoPack.entitlements
@@ -56,3 +59,18 @@ targets:
         OTHER_LDFLAGS: "$(inherited) -framework Shared"
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  # After the app: the scripts that read the bundle id of the app take the first one.
+  PhotoPackWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PhotoPackWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.vandmollevej.photopack.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: PhotoPackWidgets/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: PhotoPack
+        CODE_SIGN_ENTITLEMENTS: PhotoPackWidgets/PhotoPackWidgets.entitlements
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"

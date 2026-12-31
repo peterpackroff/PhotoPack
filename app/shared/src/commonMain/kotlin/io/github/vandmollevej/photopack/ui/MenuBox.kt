@@ -80,6 +80,7 @@ import io.github.vandmollevej.photopack.domain.MenuItem
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.menu_face_recognition
+import io.github.vandmollevej.photopack.resources.items_favourites
 import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
@@ -545,6 +546,7 @@ internal fun Stack(modifier: Modifier = Modifier, above: Dp? = null, content: @C
 
 /** The symbol of a menu item. */
 private fun MenuItem.icon(): ImageVector = when (this) {
+    MenuItem.Favourites -> SearchSymbols.Favorite
     MenuItem.Sharing -> Symbols.Share
     MenuItem.SharedItems -> Symbols.FolderShared
     MenuItem.Geotags -> Symbols.LocationOn
@@ -560,6 +562,7 @@ private fun MenuItem.icon(): ImageVector = when (this) {
 
 /** The words of a menu item. They are not written on the button, only said by a screen reader. */
 private fun MenuItem.title(): StringResource = when (this) {
+    MenuItem.Favourites -> Res.string.items_favourites
     MenuItem.Sharing -> Res.string.menu_sharing
     MenuItem.SharedItems -> Res.string.menu_shared_items
     MenuItem.Geotags -> Res.string.menu_geotags

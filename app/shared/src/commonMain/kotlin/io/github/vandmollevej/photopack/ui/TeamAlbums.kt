@@ -87,6 +87,7 @@ internal fun SharedAlbumPage(
     modeButton: @Composable () -> Unit,
     oldestFirst: Boolean = false,
     order: Any? = null,
+    favouritesFirst: Boolean = false,
 ) {
     val folders = album.foldersIn(sub)
     Box {
@@ -104,6 +105,7 @@ internal fun SharedAlbumPage(
             mode = mode,
             oldestFirst = oldestFirst,
             order = order,
+            favouritesFirst = favouritesFirst,
             page = album.group to sub,
             selection = selection,
             onSelectionChange = onSelectionChange,

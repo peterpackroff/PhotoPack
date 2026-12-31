@@ -104,6 +104,13 @@ data class PhotoFilter(
     val ownPlace: String? = null,
     /** Only the photos that this person is in. */
     val person: String? = null,
+    /** Only the user's favorites. */
+    val favorite: Boolean = false,
+    /** Only the photos taken on this day of a year, "MM-DD". */
+    val day: String? = null,
+    /** An attached folder, and with [album] the photos right in that folder below it. */
+    val folderId: String? = null,
+    val album: String? = null,
 ) {
     internal fun query(): List<Pair<String, String>> = listOfNotNull(
         country?.let { "country" to it },
@@ -115,6 +122,10 @@ data class PhotoFilter(
         tag?.let { "tag" to it },
         ownPlace?.let { "own_place" to it },
         person?.let { "person" to it },
+        if (favorite) "favorite" to "true" else null,
+        day?.let { "day" to it },
+        folderId?.let { "folder_id" to it },
+        album?.let { "album" to it },
     )
 }
 

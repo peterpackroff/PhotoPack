@@ -198,7 +198,6 @@ internal enum class ItemFilter(val title: StringResource) {
     SharedWithYou(Res.string.items_shared),
     SharedByMe(Res.string.items_shared_by_me),
     SharedToAlbum(Res.string.team_filter),
-    CapturedByMe(Res.string.items_mine),
     NotInAlbum(Res.string.items_no_album),
     Photos(Res.string.items_photos),
     Live(Res.string.items_live),
@@ -206,7 +205,10 @@ internal enum class ItemFilter(val title: StringResource) {
     Screenshots(Res.string.items_screenshots);
 
     /** Whether it is one of the lines under Media Types. */
-    val isMedia: Boolean get() = this == Photos || this == Live || this == Videos || this == Screenshots
+    val isMedia: Boolean get() = this == Photos || this == Live || this == Videos || this == Screenshots || this == Edited
+
+    /** Whether it is one of the lines under Sharing. */
+    val isSharing: Boolean get() = this == SharedWithYou || this == SharedByMe || this == SharedToAlbum
 
     fun shows(photo: Photo): Boolean = when (this) {
         All -> true
@@ -215,7 +217,6 @@ internal enum class ItemFilter(val title: StringResource) {
         SharedWithYou -> photo.sharedWithMe
         SharedByMe -> photo.sharedByMe
         SharedToAlbum -> photo.sharedIn.isNotEmpty()
-        CapturedByMe -> photo.mine
         NotInAlbum -> !photo.inAlbum
         Photos -> photo.kind == MediaKind.Photo && !photo.isScreenshot
         Live -> photo.kind == MediaKind.Live
@@ -237,6 +238,8 @@ internal data class LibraryView(
     /** The person that is chosen in the filter, and the ids of the photos that they are in. */
     val person: String? = null,
     val personPhotos: Set<String> = emptySet(),
+    /** The favorites stand first, each part by the time the photos were taken. */
+    val favouritesFirst: Boolean = false,
 ) {
     /** The photos it shows, in the order they were taken or added. */
     fun apply(photos: List<Photo>): List<Photo> {
@@ -252,7 +255,10 @@ internal data class LibraryView(
 }
 
 /** A tap on the chosen order turns it round; the other one starts with the newest first. */
-private fun LibraryView.ordered(added: Boolean) = copy(byAdded = added, oldestFirst = added == byAdded && !oldestFirst)
+private fun LibraryView.ordered(added: Boolean) =
+    copy(byAdded = added, favouritesFirst = false, oldestFirst = added == byAdded && !favouritesFirst && !oldestFirst)
+
+private fun LibraryView.favouritesOrdered() = copy(byAdded = false, favouritesFirst = true, oldestFirst = favouritesFirst && !oldestFirst)
 
 /** What the box of [SortMenu] has in it. On the search page the order and the filter each have their own button. */
 internal enum class SortPart { All, Order, Filter }
@@ -282,13 +288,9 @@ internal fun SortMenu(
     onOrder: (AlbumSort) -> Unit = {},
     /** The line with the days that the photos are of, in the box of a place. */
     dates: (@Composable () -> Unit)? = null,
+    /** False on the page of the favorites, where neither the line nor the order of them has a meaning. */
+    favourites: Boolean = true,
 ) {
-    var media by remember { mutableStateOf(view.filter.isMedia) }
-    var shared by remember { mutableStateOf(view.filter == ItemFilter.SharedToAlbum) }
-    fun show(filter: ItemFilter) {
-        onView(view.copy(filter = filter))
-        onDismiss()
-    }
     // Opened from the sorting icon at the top, the box is as wide as the large ones and hangs right under the icon (the
     // owner, 2026-12-29).
     BoxOverlay(onDismiss, header = header, cross = false, narrow = header == null, attached = header != null) {
@@ -302,9 +304,13 @@ internal fun SortMenu(
             if (part != SortPart.Filter) {
                 // Added and Captured stand on one line; a tap on the chosen one turns the order round.
                 PillChoice(
-                    listOf(stringResource(Res.string.sort_added), stringResource(Res.string.sort_captured)),
-                    if (view.byAdded) 0 else 1,
-                    { onView(view.ordered(added = it == 0)) },
+                    listOfNotNull(
+                        stringResource(Res.string.sort_added),
+                        stringResource(Res.string.sort_captured),
+                        if (favourites) stringResource(Res.string.items_favourites) else null,
+                    ),
+                    if (view.favouritesFirst) 2 else if (view.byAdded) 0 else 1,
+                    { onView(if (it == 2) view.favouritesOrdered() else view.ordered(added = it == 0)) },
                     Modifier.fillMaxWidth(),
                     arrow = if (view.oldestFirst) SearchSymbols.North else SearchSymbols.South,
                 )
@@ -320,49 +326,7 @@ internal fun SortMenu(
                     BoxDivider()
                 }
                 MenuHeading(stringResource(Res.string.items_filter))
-                listOf(
-                    ItemFilter.All to null,
-                    ItemFilter.Favourites to SearchSymbols.Favorite,
-                    ItemFilter.Edited to SearchSymbols.Tune,
-                    ItemFilter.SharedWithYou to Symbols.Group,
-                    ItemFilter.SharedByMe to Symbols.Share,
-                    ItemFilter.SharedToAlbum to Symbols.Group,
-                    ItemFilter.CapturedByMe to SearchSymbols.CapturedByMe,
-                    ItemFilter.NotInAlbum to SearchSymbols.NotInAlbum,
-                ).forEach { (filter, icon) ->
-                    // The shared albums open a list of their own under their line, as the media types do.
-                    val list = filter == ItemFilter.SharedToAlbum
-                    // "All Items" has no icon: its words stand where the icons of the others do, a little heavier, so that it stands out.
-                    val all = filter == ItemFilter.All
-                    MenuRow(stringResource(filter.title), filter = view.filter == filter, icon = icon, more = list, open = list && shared, iconSlot = !all, weight = FontWeight.SemiBold.takeIf { all }) {
-                        if (list) shared = !shared else show(filter)
-                    }
-                    if (list && shared) {
-                        @Composable
-                        fun pick(value: String, label: String, depth: Int) {
-                            Box(Modifier.rowPart().padding(start = TopIconSize * depth)) {
-                                MenuRow(label, filter = view.filter == filter && view.team == value) {
-                                    onView(view.copy(filter = filter, team = value))
-                                    onDismiss()
-                                }
-                            }
-                        }
-                        pick("", stringResource(filter.title), 0)
-                        teamAlbums.forEach { album ->
-                            pick(album.group, album.name, 1)
-                            album.folders.forEach { pick("${album.group}/${it.path}", folderTitle(it.path), 1 + it.path.split('/').size) }
-                        }
-                    }
-                }
-                MenuRow(stringResource(Res.string.items_media), filter = view.filter.isMedia, icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
-                if (media) {
-                    ItemFilter.entries.filter { it.isMedia }.forEach { MenuRow(stringResource(it.title), filter = view.filter == it) { show(it) } }
-                    // Whether the screenshots stand among the other photos (the owner, 2026-12-30).
-                    MenuHeading(stringResource(Res.string.view_show))
-                    MenuRow(stringResource(Res.string.items_screenshots), filter = view.screenshots, icon = SearchSymbols.Screenshot) {
-                        onView(view.copy(screenshots = !view.screenshots))
-                    }
-                }
+                FilterLines(view, onView, teamAlbums, favourites, onDone = onDismiss)
                 persons?.invoke()
             }
             if (order != null) {
@@ -372,6 +336,78 @@ internal fun SortMenu(
                     ArrowRow(stringResource(Res.string.sort_name), order.ascending.takeIf { order.by == AlbumSort.Name }) { onOrder(AlbumSort.Name) }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The lines of a filter, the same in every box that has one (the owner, 2026-12-31): the shared ones together under
+ * Sharing, and Edited under Media Types. A chosen line closes the box through [onDone]; the screenshots are a switch and
+ * keep it open.
+ */
+@Composable
+internal fun FilterLines(
+    view: LibraryView,
+    onView: (LibraryView) -> Unit,
+    teamAlbums: List<TeamAlbum>,
+    favourites: Boolean,
+    onDone: () -> Unit,
+) {
+    var sharing by remember { mutableStateOf(view.filter.isSharing) }
+    var team by remember { mutableStateOf(view.filter == ItemFilter.SharedToAlbum) }
+    var media by remember { mutableStateOf(view.filter.isMedia) }
+    fun show(filter: ItemFilter) {
+        onView(view.copy(filter = filter))
+        onDone()
+    }
+
+    @Composable
+    fun line(filter: ItemFilter, icon: ImageVector?, depth: Int = 0) {
+        // "All Items" has no icon: its words stand where the icons of the others do, a little heavier, so that it stands out.
+        val all = filter == ItemFilter.All
+        Box(Modifier.rowPart().padding(start = TopIconSize * depth)) {
+            MenuRow(stringResource(filter.title), filter = view.filter == filter, icon = icon, iconSlot = !all, weight = FontWeight.SemiBold.takeIf { all }) {
+                show(filter)
+            }
+        }
+    }
+    line(ItemFilter.All, null)
+    if (favourites) line(ItemFilter.Favourites, SearchSymbols.Favorite)
+    MenuRow(stringResource(Res.string.items_sharing), icon = Symbols.Share, more = true, open = sharing) { sharing = !sharing }
+    if (sharing) {
+        line(ItemFilter.SharedWithYou, Symbols.Group, 1)
+        line(ItemFilter.SharedByMe, Symbols.Share, 1)
+        // The shared albums open a list of their own under their line.
+        val added = ItemFilter.SharedToAlbum
+        Box(Modifier.rowPart().padding(start = TopIconSize)) {
+            MenuRow(stringResource(added.title), filter = view.filter == added, icon = Symbols.Group, more = true, open = team) { team = !team }
+        }
+        if (team) {
+            @Composable
+            fun pick(value: String, label: String, depth: Int) {
+                Box(Modifier.rowPart().padding(start = TopIconSize * depth)) {
+                    MenuRow(label, filter = view.filter == added && view.team == value) {
+                        onView(view.copy(filter = added, team = value))
+                        onDone()
+                    }
+                }
+            }
+            pick("", stringResource(added.title), 1)
+            teamAlbums.forEach { album ->
+                pick(album.group, album.name, 2)
+                album.folders.forEach { pick("${album.group}/${it.path}", folderTitle(it.path), 2 + it.path.split('/').size) }
+            }
+        }
+    }
+    line(ItemFilter.NotInAlbum, SearchSymbols.NotInAlbum)
+    MenuRow(stringResource(Res.string.items_media), icon = Symbols.PhotoLibrary, more = true, open = media) { media = !media }
+    if (media) {
+        ItemFilter.entries.filter { it.isMedia && it != ItemFilter.Edited }.forEach { line(it, null, 1) }
+        line(ItemFilter.Edited, SearchSymbols.Tune, 1)
+        // Whether the screenshots stand among the other photos (the owner, 2026-12-30).
+        MenuHeading(stringResource(Res.string.view_show))
+        MenuRow(stringResource(Res.string.items_screenshots), filter = view.screenshots, icon = SearchSymbols.Screenshot) {
+            onView(view.copy(screenshots = !view.screenshots))
         }
     }
 }
@@ -499,7 +535,7 @@ internal fun PillChoice(
             val on = index == chosen
             Row(
                 Modifier
-                    .weight(1f)
+                    .weight(if (choices.size > 2) title.length + 4f else 1f)
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .then(if (on) Modifier.background(PhotoPackColors.Edge) else Modifier)

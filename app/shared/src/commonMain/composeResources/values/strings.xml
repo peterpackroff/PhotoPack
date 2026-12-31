@@ -348,7 +348,6 @@
     <string name="period_all">All</string>
     <string name="items_favourites">Favourites</string>
     <string name="items_edited">Edited</string>
-    <string name="items_mine">Captured by Me</string>
     <string name="items_no_album">Not in an Album</string>
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Added</string>
@@ -374,6 +373,7 @@
     <string name="items_shared">Shared with You</string>
     <string name="items_shared_by_me">Shared by Me</string>
     <string name="items_media">Media Types</string>
+    <string name="items_sharing">Sharing</string>
     <string name="items_photos">Photos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videos</string>
@@ -521,7 +521,7 @@
     <string name="team_take_back_note">The copies are removed from the shared albums. Your own photos stay.</string>
     <string name="team_take_back">Take back</string>
     <string name="team_take_back_sharing">Take back sharing</string>
-    <string name="team_filter">Shared to shared album</string>
+    <string name="team_filter">Added to shared album</string>
     <string name="team_auto">Share new photos to shared albums automatically</string>
     <string name="team_can_take_back">You can always take a shared photo back.</string>
     <string name="team_off">Off</string>

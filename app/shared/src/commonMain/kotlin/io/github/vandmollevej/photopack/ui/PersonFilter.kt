@@ -61,6 +61,10 @@ internal fun PersonFilterBox(
     onChosen: (ChosenFilters) -> Unit,
     faces: FaceImageLoader<ImageBitmap>,
     onDismiss: () -> Unit,
+    /** What the persons in the photos are called here. */
+    persons: StringResource = Res.string.filter_together,
+    /** See [SortMenu]. */
+    favourites: Boolean = true,
 ) {
     SystemBack(onDismiss)
     SortMenu(
@@ -68,6 +72,7 @@ internal fun PersonFilterBox(
         onView = onView,
         onDismiss = onDismiss,
         teamAlbums = teamAlbums,
+        favourites = favourites,
         views = { ViewIcons(view.mode) { onView(view.copy(mode = it)) } },
         // The button stands where the one that opened the box stands, so that the box hangs right under it.
         header = {
@@ -79,7 +84,7 @@ internal fun PersonFilterBox(
             }
         },
         persons = {
-            Choices(Res.string.filter_together, Symbols.Person, filters.people, chosen.people, faces) { onChosen(chosen.copy(people = it)) }
+            Choices(persons, Symbols.Person, filters.people, chosen.people, faces) { onChosen(chosen.copy(people = it)) }
             Choices(SearchKind.Places.title, Symbols.LocationOn, filters.places, chosen.places) { onChosen(chosen.copy(places = it)) }
             Choices(SearchKind.Albums.title, Symbols.Folder, filters.albums, chosen.albums) { onChosen(chosen.copy(albums = it)) }
             Choices(SearchKind.Tags.title, SearchSymbols.Tag, filters.tags, chosen.tags) { onChosen(chosen.copy(tags = it)) }

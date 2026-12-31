@@ -47,3 +47,32 @@ func TestTheFiltersOfAPersonHoldOnlyWhatTheUserMaySee(t *testing.T) {
 		t.Errorf("B is only in the private folder: %d", code)
 	}
 }
+
+func TestTheFavoritesAreEachUsersOwnAndHaveTheirFilters(t *testing.T) {
+	env := newPeopleLibrary(t)
+	if rec := peopleCall(env.h, http.MethodPost, "/api/v1/photos/favorite", "parent", `{"photo_ids":["`+famPic+`"],"favorite":true}`); rec.Code != 200 {
+		t.Fatalf("favorite: %d %s", rec.Code, rec.Body)
+	}
+	if got, code := list(t, env.h, "/api/v1/photos?favorite=true", "parent"); code != 200 || len(got.Items) != 1 || got.Items[0].ID != famPic {
+		t.Errorf("only the favorite: %d %+v", code, got)
+	}
+	if got, code := list(t, env.h, "/api/v1/photos?favorite=true", "guest"); code != 200 || len(got.Items) != 0 {
+		t.Errorf("the guest has none: %d %+v", code, got)
+	}
+	if _, code := list(t, env.h, "/api/v1/photos?day=13-01", "parent"); code != http.StatusBadRequest {
+		t.Errorf("a day that is not one: %d", code)
+	}
+	all, _ := list(t, env.h, "/api/v1/photos", "parent")
+	day := all.Items[0].TakenAt[5:10]
+	if got, code := list(t, env.h, "/api/v1/photos?day="+day, "parent"); code != 200 || len(got.Items) == 0 {
+		t.Errorf("the photos of %s: %d %+v", day, code, got)
+	}
+	rec := peopleCall(env.h, http.MethodGet, "/api/v1/favorites/filters", "parent", "")
+	var filters personFiltersJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &filters); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(filters.Photos, []string{famPic}) || len(filters.Places) != 1 {
+		t.Errorf("the filters of the favorites: %+v", filters)
+	}
+}

@@ -12,6 +12,7 @@ class MenuActionsTest {
     fun theMenuHasTheItemsInTheOrderOfRequirementR65() {
         assertEquals(
             listOf(
+                MenuItem.Favourites,
                 MenuItem.Sharing,
                 MenuItem.SharedItems,
                 MenuItem.Geotags,

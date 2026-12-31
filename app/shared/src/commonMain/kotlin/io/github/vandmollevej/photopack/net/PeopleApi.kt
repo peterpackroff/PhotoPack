@@ -233,21 +233,27 @@ suspend fun PhotoPackApi.personPhotos(personId: String, cursor: String?, limit: 
 
 /** What the photos of a person can be narrowed to. */
 suspend fun PhotoPackApi.personFilters(personId: String): PeopleResult<PersonFilters> =
-    peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}/filters") { e ->
-        val o = e as? JsonObject ?: return@peopleCall null
-        val photos = o["photos"].asIds()
-        fun choices(key: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { line ->
-            val c = line as? JsonObject ?: return@mapNotNull null
-            FilterChoice(
-                id = c["id"].asText() ?: return@mapNotNull null,
-                name = c["name"].asText().orEmpty(),
-                photos = (c["in"] as? JsonArray).orEmpty().mapNotNull { at -> at.asInt()?.let(photos::getOrNull) }.toSet(),
-                coverFaceId = c["cover_face_id"].asText(),
-                path = c["path"].asText(),
-            )
-        }
-        PersonFilters(choices("people"), choices("places"), choices("albums"), choices("tags"))
+    peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}/filters", read = ::filtersOf)
+
+/** What the user's favorites can be narrowed to. */
+suspend fun PhotoPackApi.favoriteFilters(): PeopleResult<PersonFilters> =
+    peopleCall(HttpMethod.Get, "/favorites/filters", read = ::filtersOf)
+
+private fun filtersOf(e: JsonElement?): PersonFilters? {
+    val o = e as? JsonObject ?: return null
+    val photos = o["photos"].asIds()
+    fun choices(key: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { line ->
+        val c = line as? JsonObject ?: return@mapNotNull null
+        FilterChoice(
+            id = c["id"].asText() ?: return@mapNotNull null,
+            name = c["name"].asText().orEmpty(),
+            photos = (c["in"] as? JsonArray).orEmpty().mapNotNull { at -> at.asInt()?.let(photos::getOrNull) }.toSet(),
+            coverFaceId = c["cover_face_id"].asText(),
+            path = c["path"].asText(),
+        )
     }
+    return PersonFilters(choices("people"), choices("places"), choices("albums"), choices("tags"))
+}
 
 /** One page of the faces of a person that the user may see, the confirmed and the clearest first. */
 suspend fun PhotoPackApi.personFaces(personId: String, cursor: String?, limit: Int = 100): PeopleResult<FacePage> =

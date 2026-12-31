@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_featured">Udvalgte</string>
+    <string name="widget_featured_about">Billeder fra denne dag i tidligere år</string>
+    <string name="widget_album">Album</string>
+    <string name="widget_album_about">Billeder fra et album</string>
+    <string name="widget_favourites">Favoritter</string>
+    <string name="widget_open">Åbn PhotoPack</string>
+</resources>

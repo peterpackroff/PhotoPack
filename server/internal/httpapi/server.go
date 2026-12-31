@@ -147,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/admin/directories", s.withUser(s.directories))
 	mux.HandleFunc("GET /api/v1/admin/scans", s.withUser(s.scans))
 	mux.HandleFunc("GET /api/v1/photos", s.withUser(s.photos))
+	mux.HandleFunc("GET /api/v1/favorites/filters", s.withUser(s.favoriteFilters))
 	mux.HandleFunc("GET /api/v1/places", s.withUser(s.places))
 	mux.HandleFunc("GET /api/v1/places/map", s.withUser(s.mapPoints))
 	mux.HandleFunc("GET /api/v1/countries", s.withUser(s.countries))
@@ -815,6 +816,22 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 			return
 		}
 		query.Limit = n
+	}
+	// The widgets and the page of the favourites: only the caller's own favourites, or the photos of one day of the year.
+	switch q.Get("favorite") {
+	case "":
+	case "true":
+		query.FavoriteOf = u.ID
+	default:
+		writeError(w, http.StatusBadRequest, "favorite must be true")
+		return
+	}
+	if v := q.Get("day"); v != "" {
+		if _, err := time.Parse("2006-01-02", "2000-"+v); err != nil {
+			writeError(w, http.StatusBadRequest, "day must be MM-DD")
+			return
+		}
+		query.Day = v
 	}
 	if album := q.Get("album"); album != "" {
 		if q.Get("folder_id") == "" {

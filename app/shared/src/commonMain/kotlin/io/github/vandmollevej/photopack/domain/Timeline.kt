@@ -29,6 +29,9 @@ internal fun civilFromEpochMillis(epochMillis: Long, utcOffsetMinutes: Int): Civ
 fun List<Photo>.byTime(oldestFirst: Boolean = false): List<Photo> =
     if (oldestFirst) sortedBy { it.takenAtEpochMillis } else sortedByDescending { it.takenAtEpochMillis }
 
+/** The favorites first, and within each part the order that the list had. */
+fun List<Photo>.favouritesFirst(): List<Photo> = sortedByDescending { it.favorite }
+
 /** Groups the photos into sections for the chosen zoom, newest first unless [oldestFirst]. */
 fun groupTimeline(photos: List<Photo>, zoom: Zoom, utcOffsetMinutes: Int = 0, oldestFirst: Boolean = false): List<Section> {
     val sections = LinkedHashMap<String, MutableList<Photo>>()

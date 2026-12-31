@@ -430,6 +430,7 @@ private fun PlacePhotos(
         photos = shown,
         mode = look.mode,
         oldestFirst = look.oldestFirst,
+        favouritesFirst = look.favouritesFirst,
         order = listOf(look.byAdded, look.filter, look.team, look.person, look.screenshots),
         selection = selection,
         onSelectionChange = onSelectionChange,
