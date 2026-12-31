@@ -19,6 +19,7 @@ s/(Apple Development|Apple Distribution|iPhone Developer|iPhone Distribution|iOS
 s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/<email hidden>/g
 s/([Tt]eam|[Aa]ccount|[Pp]rovider|[Pp]ublisher)( [Nn]ame)? (['"])[^'"]*(['"])/\1\2 \3<name hidden>\4/g
 s/(Team Name|Developer Name|Account Holder|Account Name|Provider Name|Full Name|Legal Name|Organization Name): .*/\1: <name hidden>/g
+s/[0-9A-F]{8}-[0-9A-F]{16}/<device hidden>/g
 SED
 if ! "$sed_cmd" -E -f "$script"; then
   # The filter itself is broken (sed is not the same everywhere). Hide the rest instead of risking a name in a public log,
