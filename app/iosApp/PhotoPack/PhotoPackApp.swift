@@ -15,6 +15,8 @@ struct PhotoPackApp: App {
     @UIApplicationDelegateAdaptor(PushDelegate.self) private var push
 
     init() {
+        // The watch app gets its login from here, also when it wakes this app to ask for it.
+        WatchLink.shared.start()
         // Has to be registered before the app has finished starting.
         for identifier in [syncTask, checkTask] {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
@@ -39,6 +41,8 @@ struct PhotoPackApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
+            // A login or a logout made just now reaches the watch.
+            WatchLink.shared.send()
             if phase == .background {
                 askForBackgroundTime()
                 // After a logout or a change of the lock the widgets must not go on showing what they had.

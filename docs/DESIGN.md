@@ -328,3 +328,7 @@ Files and whole folders can be dropped anywhere on the web page; folders become 
 ## Folder visibility (the owner, 2026-12-30; app and web)
 
 A page "View" under Settings and as the second page of the setup: a tick for every folder the user may read (all ticked to begin with). Under them the view that the gallery opens with and the photos per row, with a small sample; what is changed in the gallery itself does not change them. Photos, places, people, tags and albums are listed from the ticked folders only. The setup box keeps 16 from the edge and 16 inside. A check box stands at the first line of its text.
+
+## Apple Watch
+
+The watch app only shows photos (the owner, 2026-12-31; screens AW-1 to AW-5 of the prototype): the start with the pill rows Photos, Favourites and Albums, a grid of two squares across with 4 pt between, one photo on the whole screen with its date (crown or swipe for the next), and before the login a framed sentence. Cream ground and brown text as the app, chosen knowing that the white clock of the watch hardly shows on it. No face recognition and nothing else. It shows the photos also when the app asks for Face ID. No Wear OS app.

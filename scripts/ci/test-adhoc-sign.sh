@@ -59,7 +59,7 @@ expect "no nested code" out_has "0 nested item(s)"
 # --- an app with nested code: inside out, the app last
 nested="$work/Nested.xcarchive"
 app="$nested/Products/Applications/PhotoPack.app"
-mkdir -p "$app/Frameworks/Inner.framework/Libraries" "$app/PlugIns/Share.appex" "$app/Frameworks/Outer.framework"
+mkdir -p "$app/Frameworks/Inner.framework/Libraries" "$app/PlugIns/Share.appex" "$app/Frameworks/Outer.framework" "$app/Watch/Watch.app"
 : > "$app/Frameworks/Inner.framework/Libraries/libdeep.dylib"
 : > "$app/Frameworks/libtop.dylib"
 run "$nested"
@@ -73,13 +73,13 @@ else
   bad "inside-out order (deep=$deep inner=$inner app=$appline)"
   cat "$log"
 fi
-for item in "libtop.dylib" "Share.appex" "Outer.framework"; do
+for item in "libtop.dylib" "Share.appex" "Outer.framework" "Watch.app"; do
   n=$(line_of "$item")
   if [ -n "$n" ] && [ "$n" -lt "$appline" ]; then ok "$item is signed before the app"; else bad "$item is signed before the app"; fi
 done
 signed=$(grep -cF -- "--force --sign -" "$log" || true)
-expect "five nested items and the app: six signatures (found $signed)" [ "$signed" -eq 6 ]
-expect "the count is reported" out_has "5 nested item(s)"
+expect "six nested items and the app: seven signatures (found $signed)" [ "$signed" -eq 7 ]
+expect "the count is reported" out_has "6 nested item(s)"
 
 # --- names with spaces
 spaced="$work/My Archive.xcarchive"

@@ -21,9 +21,10 @@ targets:
     platform: iOS
     sources:
       - path: PhotoPack
-    # The home screen widgets go inside the app.
+    # The home screen widgets and the watch app go inside the app.
     dependencies:
       - target: PhotoPackWidgets
+      - target: PhotoPackWatch
     # Notifications about new photos. The export of a release puts in the production value of its profile.
     entitlements:
       path: PhotoPack.entitlements
@@ -74,3 +75,26 @@ targets:
         CODE_SIGN_ENTITLEMENTS: PhotoPackWidgets/PhotoPackWidgets.entitlements
         SKIP_INSTALL: YES
         TARGETED_DEVICE_FAMILY: "1"
+  # The watch app: only shows photos. It is native SwiftUI, without the Kotlin framework.
+  PhotoPackWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: PhotoPackWatch
+      - path: PhotoPack/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.vandmollevej.photopack.watchkitapp
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: PhotoPack
+        INFOPLIST_KEY_WKApplication: YES
+        INFOPLIST_KEY_WKCompanionAppBundleIdentifier: io.github.vandmollevej.photopack
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: PhotoPack connects over the home network.
+        # As old as the Xcode that builds allows: Xcode 26 (the releases) reaches watchOS 8, so Apple Watch Series 3 and
+        # newer; Xcode 27 starts at watchOS 9, so Series 4 and newer.
+        WATCHOS_DEPLOYMENT_TARGET: "$(PHOTOPACK_WATCH_MIN_$(XCODE_VERSION_MAJOR):default=9.0)"
+        PHOTOPACK_WATCH_MIN_2600: "8.0"
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
