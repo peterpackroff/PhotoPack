@@ -117,12 +117,10 @@ enum WidgetLibrary {
             guard let items = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["items"] as? [[String: Any]] else {
                 throw WidgetError.offline
             }
-            // Still pictures that the server can make: no videos, screenshots or HEIC.
+            // Still pictures only: no videos or screenshots.
             let found: [Found] = items.compactMap { item in
                 guard let id = item["id"] as? String, item["media"] as? String != "video",
                       item["screenshot"] as? Bool != true else { return nil }
-                let name = (item["name"] as? String ?? "").lowercased()
-                if name.hasSuffix(".heic") || name.hasSuffix(".heif") { return nil }
                 return Found(id: id, taken: date(item["taken_at"] as? String ?? ""))
             }
             // A new photo every hour.
