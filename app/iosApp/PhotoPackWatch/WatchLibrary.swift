@@ -137,8 +137,7 @@ actor WatchClient {
         token = login.token
     }
 
-    /// One page of a list, newest first, and where the next page starts. Only still pictures that the server can make:
-    /// no videos and no HEIC.
+    /// One page of a list, newest first, and where the next page starts. Only still pictures: no videos.
     func photos(_ list: PhotoList, after cursor: String?) async throws -> ([WatchPhoto], String?) {
         var query = list.query
         query["limit"] = "100"
@@ -146,8 +145,6 @@ actor WatchClient {
         let answer = try json(await get("/photos", query))
         let photos: [WatchPhoto] = (answer["items"] as? [[String: Any]] ?? []).compactMap { item in
             guard let id = item["id"] as? String, item["media"] as? String != "video" else { return nil }
-            let name = (item["name"] as? String ?? "").lowercased()
-            if name.hasSuffix(".heic") || name.hasSuffix(".heif") { return nil }
             return WatchPhoto(id: id, taken: date(item["taken_at"] as? String ?? ""))
         }
         return (photos, answer["next_cursor"] as? String)
