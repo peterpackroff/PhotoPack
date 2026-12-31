@@ -72,37 +72,106 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc"
 
-  # ONE-TIME, reverted right after it is started: the saved archive of build 15 is sent again with a new build number,
-  # to find out whether the app or Apple's side is why newer builds cannot be installed. Nothing is built.
+  # No secrets in this job: everything it downloads could read them.
   build:
     needs: preflight
     runs-on: macos-26
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
+    timeout-minutes: 90
     env:
       BUNDLE_ID: ${{ needs.preflight.outputs.bundle_id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: 2f7c44277bc0de0fe310d16f1a397d28ed3b53fe
           persist-credentials: false
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: photopack-xcarchive
-          run-id: 52726177126
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/download
+      # Build 16, the first one made with Xcode 27, could not be installed from TestFlight; build 15 (Xcode 26) could.
+      # Apple takes Xcode 26 until April 2027.
+      - name: Select Xcode 26
+        env:
+          MIN_XCODE_MAJOR: "26"
+        run: bash scripts/ci/select-xcode.sh
 
-      - name: Give the saved archive of build 15 a new build number
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Build the Kotlin framework for iPhone
+        working-directory: app
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :shared:linkReleaseFrameworkIosArm64
+
+      - name: Generate the Xcode project
+        working-directory: app/iosApp
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+
+      # An archive check cannot tell whether the app actually opens.
+      - name: Launch the release app in an iPhone simulator
+        working-directory: app/iosApp
         run: |
           set -euo pipefail
-          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/download/PhotoPack.xcarchive.tar.gz"
-          archive="$RUNNER_TEMP/PhotoPack.xcarchive"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" "$archive/Products/Applications/PhotoPack.app/Info.plist"
-          /usr/libexec/PlistBuddy -c "Set :ApplicationProperties:CFBundleVersion ${{ github.run_number }}" "$archive/Info.plist"
+          if [ "$(uname -m)" != arm64 ]; then
+            echo "::error title=iPhone startup::An arm64 Mac runner is required for the simulator framework."
+            exit 1
+          fi
+          # Not an iPhone with two screens: "simctl io screenshot" cannot choose between them.
+          simulator=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next((device["udid"] for runtime in reversed(list(devices.values())) for device in runtime if device["name"].startswith("iPhone") and "Duo" not in device["name"] and device["state"] == "Shutdown"), ""))')
+          if [ -z "$simulator" ]; then
+            echo "::error title=iPhone startup::No shut down iPhone simulator is available."
+            exit 1
+          fi
+          xcodebuild build \
+            -project PhotoPack.xcodeproj -scheme PhotoPack -configuration Release \
+            -destination "platform=iOS Simulator,id=$simulator" \
+            -derivedDataPath "$RUNNER_TEMP/ios-smoke" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          app="$RUNNER_TEMP/ios-smoke/Build/Products/Release-iphonesimulator/PhotoPack.app"
+          test -d "$app"
+          xcrun simctl boot "$simulator"
+          trap 'xcrun simctl shutdown "$simulator" || true' EXIT
+          xcrun simctl bootstatus "$simulator" -b
+          xcrun simctl install "$simulator" "$app"
+          launch=$(xcrun simctl launch "$simulator" io.github.vandmollevej.photopack)
+          echo "$launch"
+          pid=$(printf '%s\n' "$launch" | awk -F': ' '/io.github.vandmollevej.photopack:/{print $2}' | tail -1)
+          if ! [[ "$pid" =~ ^[0-9]+$ ]]; then
+            echo "::error title=iPhone startup::The simulator did not return an app process ID."
+            exit 1
+          fi
+          sleep 20
+          if ! kill -0 "$pid" 2>/dev/null; then
+            xcrun simctl spawn "$simulator" log show --last 3m --style compact --predicate 'process == "PhotoPack" OR eventMessage CONTAINS[c] "io.github.vandmollevej.photopack"' | tail -100 || true
+            echo "::error title=iPhone startup::PhotoPack exited within 20 seconds; TestFlight upload stopped."
+            exit 1
+          fi
+          # The picture is only for review: it must not stop the upload of an app that opens.
+          xcrun simctl io "$simulator" screenshot "$RUNNER_TEMP/PhotoPack-start.png" || echo "::warning title=iPhone startup::The app opened, but there is no screenshot."
+          echo "PhotoPack remained open for 20 seconds in the iPhone simulator."
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: photopack-ios-startup
+          path: ${{ runner.temp }}/PhotoPack-start.png
+          if-no-files-found: ignore
+          retention-days: 1
+
+      # No signing here: see the note at the top.
+      - name: Archive (unsigned)
+        working-directory: app/iosApp
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project PhotoPack.xcodeproj -scheme PhotoPack -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/PhotoPack.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
 
       - name: Sign the app ad hoc
         run: bash scripts/ci/adhoc-sign.sh "$RUNNER_TEMP/PhotoPack.xcarchive" app/iosApp/PhotoPack.entitlements
@@ -110,6 +179,7 @@ jobs:
       - name: Check the archive
         run: bash scripts/ci/check-archive.sh "$RUNNER_TEMP/PhotoPack.xcarchive" "$BUNDLE_ID"
 
+      # A tar keeps the permissions and links of the app, which an artifact on its own does not.
       - name: Pack the archive
         run: tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/PhotoPack.xcarchive.tar.gz" PhotoPack.xcarchive
 
@@ -118,7 +188,7 @@ jobs:
           name: photopack-xcarchive
           path: ${{ runner.temp }}/PhotoPack.xcarchive.tar.gz
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
           compression-level: 0
 
   # The only job that signs and uploads. It builds nothing and runs nothing from the archive it gets.
