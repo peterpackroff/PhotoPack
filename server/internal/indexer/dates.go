@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Vandmollevej/PhotoPack/server/internal/exif"
+	"github.com/Vandmollevej/PhotoPack/server/internal/pathsafe"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
@@ -29,6 +31,29 @@ func guessDate(p *store.Photo) {
 	} else if t, ok := dateFromFolder(p.RelPath, p.ModTime); ok && !p.Dated {
 		p.TakenAt = t
 	}
+}
+
+// CaptureDate is when the picture or video at rel was surely taken: the date that the camera wrote in the file or in
+// its name. The day a file was copied, moved, exported or changed is never given; ok is false then.
+func CaptureDate(root, rel string, video bool) (time.Time, bool) {
+	var taken time.Time
+	if f, err := pathsafe.Open(root, rel); err == nil {
+		defer f.Close()
+		if info, err := f.Stat(); err == nil {
+			if video {
+				taken, _ = exif.VideoTakenAt(f, info.Size(), time.Local)
+			} else if exifExt[strings.ToLower(path.Ext(rel))] {
+				if x, ok := exif.Read(f, info.Size()); ok && !x.FromChange {
+					taken = x.TakenAt
+				}
+			}
+		}
+	}
+	// As for the date that is shown: a date in the name wins over one in the file that is more than two days later.
+	if t, ok := dateFromName(rel); ok && (taken.IsZero() || taken.Sub(t) > 48*time.Hour) {
+		return t, true
+	}
+	return taken, !taken.IsZero()
 }
 
 // dateFromName reads the date that a camera or an app wrote into the file name.

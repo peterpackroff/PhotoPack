@@ -16,7 +16,16 @@ import kotlinx.serialization.json.doubleOrNull
 // answers only from the folders that the logged-in user may read in DSM, so nothing here has to check that.
 
 /** A person, or a group of faces that nobody has named yet ([name] is then null). The counts are those of what the user may see. */
-data class Person(val id: String, val name: String?, val faces: Int, val photos: Int, val coverFaceId: String?)
+data class Person(
+    val id: String,
+    val name: String?,
+    val faces: Int,
+    val photos: Int,
+    val coverFaceId: String?,
+    /** The day the person was born and died, "YYYY-MM-DD"; only the one person that is asked for has them. */
+    val born: String? = null,
+    val died: String? = null,
+)
 
 /** [total] is how many people all the pages hold together; an older server does not say. */
 data class PeoplePage(val people: List<Person>, val nextCursor: String?, val total: Int? = null)
@@ -102,6 +111,8 @@ private fun parsePerson(e: JsonElement): Person? {
         faces = o["faces"].asInt() ?: 0,
         photos = o["photos"].asInt() ?: 0,
         coverFaceId = o["cover_face_id"].asText(),
+        born = o["born"].asText()?.takeIf { it.isNotEmpty() },
+        died = o["died"].asText()?.takeIf { it.isNotEmpty() },
     )
 }
 
@@ -299,6 +310,21 @@ suspend fun PhotoPackApi.nameGroup(personId: String, name: String, faces: List<S
         val o = e as? JsonObject ?: return@peopleCall null
         NameResult(o["person_id"].asText() ?: return@peopleCall null, o["merged_into"].asText())
     }
+
+/** One person, with the day the person was born and died. */
+suspend fun PhotoPackApi.person(personId: String): PeopleResult<Person> =
+    peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}", read = { e -> e?.let(::parsePerson) })
+
+/** Saves the day a person was born and died ("YYYY-MM-DD"); null takes a day away. */
+suspend fun PhotoPackApi.setPersonDates(personId: String, born: String?, died: String?): PeopleResult<Unit> =
+    peopleCall(
+        HttpMethod.Put,
+        "/people/${personId.encodeURLPathPart()}/dates",
+        body = buildJsonObject {
+            put("born", JsonPrimitive(born.orEmpty()))
+            put("died", JsonPrimitive(died.orEmpty()))
+        },
+    ) { }
 
 /** Says that the shown [faces] of a group are the same person as [intoId]. */
 suspend fun PhotoPackApi.mergeGroup(personId: String, intoId: String, faces: List<String> = emptyList()): PeopleResult<Unit> =

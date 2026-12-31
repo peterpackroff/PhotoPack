@@ -116,6 +116,14 @@ import io.github.vandmollevej.photopack.resources.sync_no
 import io.github.vandmollevej.photopack.resources.sync_yes
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.vandmollevej.photopack.net.parseRfc3339Millis
+import io.github.vandmollevej.photopack.sync.rfc3339
+import io.github.vandmollevej.photopack.resources.menu_close
+import io.github.vandmollevej.photopack.resources.person_born
+import io.github.vandmollevej.photopack.resources.person_died
+import io.github.vandmollevej.photopack.resources.viewer_months
+import org.jetbrains.compose.resources.stringArrayResource
 
 /**
  * One person (requirement R47): the photos that the person is in, as the photo overview shows photos, and the faces of the
@@ -285,6 +293,15 @@ internal fun PersonPage(
                                 onDone = save,
                             )
                         }
+                        // Only here, under Edit, are the days shown (the owner, 2026-12-31).
+                        if (person.name != null) {
+                            PersonDays(source, person.id) {
+                                // The faces from before the birth have left the person.
+                                photos.retry()
+                                faceList.retry()
+                                scope.launch { (source.person(person.id) as? PeopleResult.Ok)?.let { person = it.value } }
+                            }
+                        }
                     }
                     faceState.message?.let { Text(it, color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
                     if (showGroups) {
@@ -336,6 +353,102 @@ internal class PageButtons(
 )
 
 internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }
+
+/**
+ * The day the person was born, with the cross that sets the day of death, which then has a field of its own. A tap on a
+ * field opens the calendar, which starts in the year 2000 when no day is set, so that it is as far to every other year.
+ */
+@Composable
+private fun PersonDays(source: PeopleSource, personId: String, onChanged: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val months = stringArrayResource(Res.array.viewer_months)
+    var loaded by remember(personId) { mutableStateOf(false) }
+    var born by remember(personId) { mutableStateOf<String?>(null) }
+    var died by remember(personId) { mutableStateOf<String?>(null) }
+    // Which calendar is up: true the day of death, false the birthday, null none.
+    var picking by remember(personId) { mutableStateOf<Boolean?>(null) }
+    var problem by remember(personId) { mutableStateOf<String?>(null) }
+    var failed by remember(personId) { mutableStateOf<Problem?>(null) }
+    LaunchedEffect(personId) {
+        (source.person(personId) as? PeopleResult.Ok)?.let {
+            born = it.value.born
+            died = it.value.died
+            loaded = true
+        }
+    }
+    // An older server does not know the days, and there is then nothing to set.
+    if (!loaded) return
+
+    fun save(newBorn: String?, newDied: String?) {
+        scope.launch {
+            when (val result = source.setDates(personId, newBorn, newDied)) {
+                is PeopleResult.Ok -> {
+                    born = newBorn
+                    died = newDied
+                    problem = null
+                    failed = null
+                    onChanged()
+                }
+                is PeopleResult.Failed -> {
+                    problem = result.message
+                    failed = result.problem
+                }
+                PeopleResult.NotSetUp -> Unit
+            }
+        }
+    }
+
+    fun shown(day: String): String {
+        val (year, month, date) = day.split("-").map { it.toInt() }
+        return "$date ${months.getOrNull(month - 1).orEmpty().take(3)} $year"
+    }
+
+    val bornLabel = stringResource(Res.string.person_born)
+    val diedLabel = stringResource(Res.string.person_died)
+    Column(Modifier.padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            DayField(born?.let(::shown), bornLabel, PeopleSymbols.Calendar, { picking = false }, { save(null, died) }, Modifier.weight(1f))
+            CircleButton(PeopleSymbols.Cross, diedLabel, { picking = true }, selected = died != null, size = PillHeight)
+        }
+        died?.let { day ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                DayField(shown(day), diedLabel, PeopleSymbols.Cross, { picking = true }, { save(born, null) }, Modifier.weight(1f))
+                Spacer(Modifier.size(PillHeight))
+            }
+        }
+        (problem ?: failed?.let { stringResource(it.sentence()) })?.let { Text(it, color = PhotoPackColors.Brown, modifier = TextSides) }
+    }
+
+    picking?.let { death ->
+        val current = (if (death) died else born)?.let { parseRfc3339Millis("${it}T00:00:00Z") }
+        DateBox(current, onDismiss = { picking = null }, month = current ?: YearTwoThousand) { millis ->
+            val day = rfc3339(millis).take(10)
+            picking = null
+            if (death) save(born, day) else save(day, died)
+        }
+    }
+}
+
+/** 1 January 2000, where the calendar starts when no day is set. */
+private const val YearTwoThousand = 946_684_800_000L
+
+@Composable
+private fun DayField(day: String?, label: String, icon: ImageVector, onOpen: () -> Unit, onClear: () -> Unit, modifier: Modifier) {
+    val close = stringResource(Res.string.menu_close)
+    PillField(
+        value = day.orEmpty(),
+        onValueChange = {},
+        hint = label,
+        modifier = modifier,
+        leading = {
+            Icon(icon, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.padding(end = 8.dp).size(TopIconSize))
+        },
+        trailing = if (day == null) null else {
+            { FieldButton(PeopleSymbols.Close, close, PhotoPackColors.Brown, onClear) }
+        },
+        onOpen = onOpen,
+    )
+}
 
 /** One face of the person, large: say that it is not this person, or leave it. */
 @Composable

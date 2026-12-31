@@ -31,7 +31,9 @@ type vec = [facecv.EmbeddingSize]float32
 // profile is what a person looks like to the program: the mean of the confirmed faces of the person, or the mean of all
 // faces of a group that nobody has named yet.
 type profile struct {
-	ignored   bool // the user never wants to see it; it is not joined with another group
+	ignored   bool   // the user never wants to see it; it is not joined with another group
+	born      string // YYYY-MM-DD, "" when not said
+	died      string
 	id        string
 	scope     string
 	named     bool
@@ -132,13 +134,13 @@ func (ix *index) remove(id string) {
 // build reads every person and every placed face.
 func (ix *index) build(ctx context.Context, d *DB) error {
 	fresh := newIndex()
-	rows, err := d.db.QueryContext(ctx, `SELECT id, scope, name IS NOT NULL, ignored FROM people`)
+	rows, err := d.db.QueryContext(ctx, `SELECT id, scope, name IS NOT NULL, ignored, born, died FROM people`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		p := &profile{}
-		if err := rows.Scan(&p.id, &p.scope, &p.named, &p.ignored); err != nil {
+		if err := rows.Scan(&p.id, &p.scope, &p.named, &p.ignored, &p.born, &p.died); err != nil {
 			rows.Close()
 			return err
 		}
@@ -183,7 +185,7 @@ func (ix *index) build(ctx context.Context, d *DB) error {
 func (ix *index) reload(ctx context.Context, d *DB, id string) error {
 	ix.remove(id)
 	p := &profile{id: id}
-	err := d.db.QueryRowContext(ctx, `SELECT scope, name IS NOT NULL, ignored FROM people WHERE id = ?`, id).Scan(&p.scope, &p.named, &p.ignored)
+	err := d.db.QueryRowContext(ctx, `SELECT scope, name IS NOT NULL, ignored, born, died FROM people WHERE id = ?`, id).Scan(&p.scope, &p.named, &p.ignored, &p.born, &p.died)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

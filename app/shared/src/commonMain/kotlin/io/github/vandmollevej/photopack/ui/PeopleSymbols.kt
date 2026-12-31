@@ -21,6 +21,19 @@ internal object PeopleSymbols {
         materialSymbol("swap_horiz", "M280-160 80-360l200-200 56 57-103 103h287v80H233l103 103-56 57Zm400-240-56-57 103-103H440v-80h287L624-743l56-57 200 200-200 200Z")
     }
 
+    /** In front of the day a person was born or died: it opens the calendar. */
+    val Calendar: ImageVector by lazy {
+        materialSymbol(
+            "calendar_today",
+            "M200-80q-33 0-56.5-23.5T120-160v-560q0-33 23.5-56.5T200-800h40v-80h80v80h320v-80h80v80h40q33 0 56.5 23.5T840-720v560q0 33-23.5 56.5T760-80H200Zm0-80h560v-400H200v400Zm0-480h560v-80H200v80Zm0 0v-80 80Z",
+        )
+    }
+
+    /** The cross of somebody who has died (drawn here: Material Symbols has no Latin cross). */
+    val Cross: ImageVector by lazy {
+        materialSymbol("cross", "M440-120v-480H240v-80h200v-160h80v160h200v80H520v480h-80Z")
+    }
+
     /** "No, it is not this person". */
     val Close: ImageVector by lazy {
         materialSymbol("close", "m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z")

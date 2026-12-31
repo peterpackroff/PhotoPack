@@ -20,6 +20,7 @@ import (
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
 	"github.com/Vandmollevej/PhotoPack/server/internal/httpapi"
+	"github.com/Vandmollevej/PhotoPack/server/internal/indexer"
 	"github.com/Vandmollevej/PhotoPack/server/internal/ipplace"
 	"github.com/Vandmollevej/PhotoPack/server/internal/metasync"
 	"github.com/Vandmollevej/PhotoPack/server/internal/modelfetch"
@@ -189,6 +190,40 @@ func purgeShares(ctx context.Context, s *shares.Service) {
 	}
 }
 
+// captureDates says when a photo was surely taken, for the days that people were born and died: the date that a person
+// gave it, else the date that the camera wrote in the file or its name. What was read from a file is kept while the
+// file stays the same.
+func captureDates(st *store.Store) people.CaptureDates {
+	type key struct {
+		id          string
+		size, mtime int64
+	}
+	var read sync.Map // key -> time.Time, zero when the file does not say
+	return func(ctx context.Context, photoID string) (time.Time, bool) {
+		if t, ok := st.GivenDate(ctx, photoID); ok {
+			return t, true
+		}
+		p, err := st.PhotoByID(ctx, photoID)
+		if err != nil {
+			return time.Time{}, false
+		}
+		k := key{p.ID, p.Size, p.ModTime.Unix()}
+		if t, ok := read.Load(k); ok {
+			return t.(time.Time), !t.(time.Time).IsZero()
+		}
+		folder, err := st.Folder(ctx, p.FolderID)
+		if err != nil {
+			return time.Time{}, false
+		}
+		t, ok := indexer.CaptureDate(folder.RootPath, p.RelPath, p.Media == "video")
+		if !ok {
+			t = time.Time{}
+		}
+		read.Store(k, t)
+		return t, ok
+	}
+}
+
 // startFaces opens the database of faces and starts the background job that reads the photos. The job waits for the two
 // models: they are in the models folder of the data folder when they have been fetched before; otherwise they are fetched
 // at once, with a check of their SHA-256, unless an administrator has switched face recognition off. It returns nil when the database cannot be opened.
@@ -199,6 +234,7 @@ func startFaces(ctx context.Context, cfg config.Config, st *store.Store) (*peopl
 		return nil, nil, nil, nil
 	}
 	svc := people.NewService(db)
+	svc.SetCaptureDates(captureDates(st))
 	job := people.NewAnalyzer(svc, st, nil, people.AnalyzerOptions{
 		Workers:     cfg.FaceWorkers,
 		CropDir:     filepath.Join(cfg.DataDir, "faces"),
