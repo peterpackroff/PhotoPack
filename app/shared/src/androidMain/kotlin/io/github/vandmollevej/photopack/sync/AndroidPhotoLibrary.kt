@@ -77,6 +77,13 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
         else -> PhotoAccess.None
     }
 
+    private val preferences get() = context.getSharedPreferences("photo-access", Context.MODE_PRIVATE)
+
+    /** Android does not say whether the user has said no, so the answer to its question is kept (see rememberPhotoAccess). */
+    override fun accessDenied(): Boolean = preferences.getBoolean("refused", false)
+
+    fun refused() = preferences.edit().putBoolean("refused", true).apply()
+
     override fun openSettings() {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

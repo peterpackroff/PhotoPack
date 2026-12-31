@@ -268,8 +268,9 @@ internal fun UploadChoice(
         access == PhotoAccess.Limited -> Line(Res.string.sync_access_limited)
         else -> AccessGranted(onReviewAccess)
     }
-    if (access == PhotoAccess.None && !denied) {
-        PillButton(Res.string.sync_access_ask, onAskAccess, Modifier.fillMaxWidth())
+    // After a no the phone does not ask again, so the same button opens the settings of the phone.
+    if (access == PhotoAccess.None) {
+        PillButton(Res.string.sync_access_ask, if (denied) onReviewAccess else onAskAccess, Modifier.fillMaxWidth())
     }
     AllOrNew(Res.string.sync_scope, settings.onlyNew) { choose(settings.copy(onlyNew = it)) }
 }
@@ -286,16 +287,16 @@ private fun YesOrNo(question: StringResource, yes: Boolean, onChoose: (Boolean) 
     TwoChoices(question, Res.string.sync_yes, Res.string.sync_no, !yes) { onChoose(!it) }
 
 /**
- * That PhotoPack has all the photos: a square box in the light colour with a white tick in a brown circle at its side. A tap
+ * That PhotoPack has all the photos: a square box in dark brown with a white tick in a brown circle at its side. A tap
  * opens the page of PhotoPack in the settings of the phone, the only place where the access can be changed or taken back.
  */
 @Composable
 private fun AccessGranted(onReview: () -> Unit) = Row(
-    Modifier.blockPart().fillMaxWidth().background(PhotoPackColors.Edge).clickable(role = Role.Button, onClick = onReview).padding(horizontal = TextInset, vertical = 12.dp),
+    Modifier.blockPart().fillMaxWidth().background(PhotoPackColors.Brown).clickable(role = Role.Button, onClick = onReview).padding(horizontal = TextInset, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
-    Text(stringResource(Res.string.sync_access_granted), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+    Text(stringResource(Res.string.sync_access_granted), color = PhotoPackColors.Cream, modifier = Modifier.weight(1f))
     Box(Modifier.size(20.dp).background(PhotoPackColors.Brown, CircleShape), contentAlignment = Alignment.Center) {
         Icon(Symbols.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
     }

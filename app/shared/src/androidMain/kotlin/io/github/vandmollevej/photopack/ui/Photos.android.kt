@@ -3,6 +3,10 @@ package io.github.vandmollevej.photopack.ui
 import android.widget.NumberPicker
 import androidx.compose.ui.viewinterop.AndroidView
 import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.SystemClock
+import io.github.vandmollevej.photopack.sync.PhotoAccess
 import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,6 +56,11 @@ actual fun rememberDataFolder(): String {
     return remember(context) { dataFolderOf(context) }
 }
 
+/** An answer sooner than this after the question cannot come from a user. */
+private const val NotAskedMillis = 500L
+
+private tailrec fun Context.findActivity(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.findActivity()
+
 private fun permissions(): Array<String> = buildList {
     if (Build.VERSION.SDK_INT >= 33) {
         add(Manifest.permission.READ_MEDIA_IMAGES)
@@ -67,7 +76,19 @@ private fun permissions(): Array<String> = buildList {
 @Composable
 actual fun rememberPhotoAccess(library: PhotoLibrary): PhotoAccessRequest {
     var answered by remember { mutableStateOf(0) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answered++ }
+    val activity = LocalContext.current.findActivity()
+    var asked by remember { mutableStateOf(0L) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (library is AndroidPhotoLibrary && library.access() == PhotoAccess.None) {
+            // A rationale is due after a clear no. Without one, an answer that comes at once means that the phone did not
+            // ask at all, as the user has said no before; a question that was only closed is neither.
+            val saidNo = activity != null && permissions().any(activity::shouldShowRequestPermissionRationale)
+            val notAsked = !saidNo && SystemClock.elapsedRealtime() - asked < NotAskedMillis
+            if (saidNo || notAsked) library.refused()
+            if (notAsked) library.openSettings()
+        }
+        answered++
+    }
     // Read again after every answer, and while this is open: it can also be changed in the settings of the phone.
     var access by remember(answered) { mutableStateOf(library.access()) }
     LaunchedEffect(answered) {
@@ -76,7 +97,10 @@ actual fun rememberPhotoAccess(library: PhotoLibrary): PhotoAccessRequest {
             access = library.access()
         }
     }
-    return PhotoAccessRequest(access) { launcher.launch(permissions()) }
+    return PhotoAccessRequest(access) {
+        asked = SystemClock.elapsedRealtime()
+        launcher.launch(permissions())
+    }
 }
 
 @Composable
