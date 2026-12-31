@@ -573,15 +573,18 @@ func (s *Server) mayReadFile(ctx context.Context, u access.User, p store.Photo) 
 
 func viewHiddenKey(u access.User) string { return "view_hidden:" + u.ID }
 
+// viewChosenKey keeps the folders that are not shown from the start and that the user has chosen to see.
+func viewChosenKey(u access.User) string { return "view_chosen:" + u.ID }
+
 // viewNotifyKey holds "0" when the user does not want to be told of new things that are shared with them.
 func viewNotifyKey(userID string) string { return "view_notify:" + userID }
 
 // userNameKey keeps the DSM name of a user, so that the groups of the user can be asked for when something is shared.
 func userNameKey(userID string) string { return "user_name:" + userID }
 
-// viewHidden returns the folders that the user has chosen not to see in the app.
-func (s *Server) viewHidden(ctx context.Context, u access.User) (map[string]bool, error) {
-	text, err := s.deps.Store.Meta(ctx, viewHiddenKey(u))
+// folderSet reads a list of folder ids that was kept with commas between them.
+func (s *Server) folderSet(ctx context.Context, key string) (map[string]bool, error) {
+	text, err := s.deps.Store.Meta(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -594,7 +597,32 @@ func (s *Server) viewHidden(ctx context.Context, u access.User) (map[string]bool
 	return out, nil
 }
 
-// shownFolders is visibleFolders without those that the user has chosen not to see. It is what photos, places, people,
+// viewHidden returns those of the folders that the user does not see in the app. From the start everybody, administrators
+// too, sees the folder of their own and the shared albums (the owner, 2026-12-30). Any other folder that DSM lets the user
+// read is seen only once the user has chosen it, and every folder can be chosen away.
+func (s *Server) viewHidden(ctx context.Context, u access.User, visible []folderJSON) (map[string]bool, error) {
+	away, err := s.folderSet(ctx, viewHiddenKey(u))
+	if err != nil {
+		return nil, err
+	}
+	chosen, err := s.folderSet(ctx, viewChosenKey(u))
+	if err != nil {
+		return nil, err
+	}
+	team, err := s.teamFolders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, f := range visible {
+		if away[f.ID] || !(f.Own || team[f.ID] || chosen[f.ID]) {
+			out[f.ID] = true
+		}
+	}
+	return out, nil
+}
+
+// shownFolders is visibleFolders without those that the user does not see (viewHidden). It is what photos, places, people,
 // tags and albums are listed from. It is a choice of what to see, not a right: a folder that is asked for by itself,
 // and uploading and sharing, still go by visibleFolders.
 func (s *Server) shownFolders(r *http.Request, u access.User) ([]folderJSON, error) {
@@ -602,7 +630,7 @@ func (s *Server) shownFolders(r *http.Request, u access.User) ([]folderJSON, err
 	if err != nil {
 		return nil, err
 	}
-	hidden, err := s.viewHidden(r.Context(), u)
+	hidden, err := s.viewHidden(r.Context(), u, visible)
 	if err != nil {
 		return nil, err
 	}
@@ -635,7 +663,7 @@ func (s *Server) getView(w http.ResponseWriter, r *http.Request, u access.User) 
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return
 	}
-	hidden, err := s.viewHidden(r.Context(), u)
+	hidden, err := s.viewHidden(r.Context(), u, visible)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not read the settings")
 		return
@@ -667,7 +695,31 @@ func (s *Server) putView(w http.ResponseWriter, r *http.Request, u access.User) 
 			return
 		}
 	}
-	err := s.deps.Store.SetMeta(r.Context(), viewHiddenKey(u), strings.Join(req.Hidden, ","))
+	visible, err := s.visibleFolders(r, u)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
+	chosen, err := s.folderSet(r.Context(), viewChosenKey(u))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the settings")
+		return
+	}
+	// What is not hidden has been chosen. The choice of a folder that the user may not read just now is kept.
+	for _, f := range visible {
+		chosen[f.ID] = !slices.Contains(req.Hidden, f.ID)
+	}
+	var keep []string
+	for id, on := range chosen {
+		if on {
+			keep = append(keep, id)
+		}
+	}
+	slices.Sort(keep)
+	err = s.deps.Store.SetMeta(r.Context(), viewHiddenKey(u), strings.Join(req.Hidden, ","))
+	if err == nil {
+		err = s.deps.Store.SetMeta(r.Context(), viewChosenKey(u), strings.Join(keep, ","))
+	}
 	if err == nil && req.Notify != nil {
 		err = s.deps.Store.SaveNotifyChoices(r.Context(), u.ID, store.NotifyChoices{Push: map[string]bool{store.NotifyShared: *req.Notify}})
 	}
@@ -726,7 +778,7 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 			writeError(w, http.StatusInternalServerError, "could not list folders")
 			return
 		}
-		hidden, err := s.viewHidden(r.Context(), u)
+		hidden, err := s.viewHidden(r.Context(), u, visible)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not list folders")
 			return

@@ -146,12 +146,12 @@ internal fun SetupScreen(services: AppServices) {
     val pages = asked.dropLast(1) + sharing + asked.takeLast(1)
     val at = settings.setupStep.coerceIn(0, pages.lastIndex)
 
-    // The user's own PhotoPack folder to begin with (requirement R62), else the one called photo, else the first one.
+    // The user's own PhotoPack folder to begin with (requirement R62), else the first one, as on the web.
     val writable = library.folders.filter { it.rights.upload }
     LaunchedEffect(writable, settings.folderId) {
         if (settings.folderId.isEmpty() && writable.isNotEmpty()) {
             val folder = writable.firstOrNull { it.own || (it.kind == "personal" && it.name == "PhotoPack") }
-                ?: writable.firstOrNull { it.name.equals("photo", ignoreCase = true) } ?: writable.first()
+                ?: writable.first()
             sync.choose(settings.copy(folderId = folder.id))
         }
     }

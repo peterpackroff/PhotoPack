@@ -75,6 +75,7 @@ func newPeopleLibrary(t *testing.T) *peopleEnv {
 			t.Fatal(err)
 		}
 	}
+	chooseFolders(t, st, "parent", "guest", "admin")
 	taken := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 	mk := func(id, folder string, n int) store.Photo {
 		return store.Photo{ID: id, FolderID: folder, RelPath: id + ".jpg", Media: "photo", TakenAt: taken.Add(time.Duration(n) * time.Hour), Width: 4, Height: 3}

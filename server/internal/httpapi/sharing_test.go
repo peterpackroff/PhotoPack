@@ -91,6 +91,7 @@ func newSharing(t *testing.T) *sharing {
 			t.Fatal(err)
 		}
 	}
+	chooseFolders(t, st, "owner", "friend", "reader", "stranger", "admin")
 	directory := fakeDirectory{"owner": {"family"}, "friend": {"family"}, "reader": {"family"}, "stranger": {"others"}}
 	svc, err := shares.New(st.DB(), shares.Options{Now: func() time.Time { return f.now }, GroupsOf: directory.GroupsOf})
 	if err != nil {

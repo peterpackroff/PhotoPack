@@ -139,6 +139,7 @@ func newMedia(t *testing.T) mediaFixture {
 			t.Fatal(err)
 		}
 	}
+	chooseFolders(t, st, "parent", "guest", "admin")
 	taken := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
 	item := func(id, folder, rel, kind string) store.Photo {
 		return store.Photo{ID: id, FolderID: folder, RelPath: rel, Media: kind, TakenAt: taken, ModTime: taken, Size: int64(len(files[rel]))}

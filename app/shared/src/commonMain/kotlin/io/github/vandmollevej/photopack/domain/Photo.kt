@@ -39,3 +39,6 @@ data class Photo(
     /** The name of the file. */
     val name: String = "",
 )
+
+/** Width divided by height of the picture as it was taken; 1 when the size is not known. */
+fun Photo.aspect(): Float = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else 1f

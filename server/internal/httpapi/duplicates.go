@@ -248,11 +248,18 @@ func (s *Server) listDuplicates(w http.ResponseWriter, r *http.Request, u access
 		writeError(w, http.StatusInternalServerError, "could not list folders")
 		return
 	}
+	hidden, err := s.viewHidden(r.Context(), u, visible)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list folders")
+		return
+	}
 	var folderIDs []string
 	want := q["folder_id"]
 	for _, f := range visible {
 		if len(want) == 0 {
-			folderIDs = append(folderIDs, f.ID)
+			if !hidden[f.ID] {
+				folderIDs = append(folderIDs, f.ID)
+			}
 			continue
 		}
 		for _, id := range want {

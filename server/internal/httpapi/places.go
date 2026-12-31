@@ -112,7 +112,7 @@ func (s *Server) places(w http.ResponseWriter, r *http.Request, u access.User) {
 			return
 		}
 	} else {
-		hidden, err := s.viewHidden(r.Context(), u)
+		hidden, err := s.viewHidden(r.Context(), u, visible)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not list folders")
 			return

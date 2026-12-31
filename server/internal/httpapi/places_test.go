@@ -33,6 +33,7 @@ func placesLibrary(t *testing.T) http.Handler {
 			t.Fatal(err)
 		}
 	}
+	chooseFolders(t, st, "parent", "guest", "admin")
 	mk := func(id, folder string, month, day int) store.Photo {
 		return store.Photo{ID: id, FolderID: folder, RelPath: id + ".jpg", Media: "photo", Width: 4, Height: 3,
 			TakenAt: time.Date(2025, time.Month(month), day, 12, 0, 0, 0, time.UTC)}

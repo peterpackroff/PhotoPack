@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,7 +77,140 @@ func newAttach(t *testing.T) attachFixture {
 			"admin":  {ID: "admin", Name: "admin", Admin: true},
 		},
 	})
-	return attachFixture{server: server, handler: server.Handler(), scanner: sc, grants: grants, root: root, outside: outside}
+	// Only a user's own folder and the shared albums are shown from the start, and most tests are about what an attached
+	// folder shows: here everybody has chosen to see what an administrator attaches (TestWhatIsShownFromTheStart does not).
+	real := server.Handler()
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		real.ServeHTTP(w, r)
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/folders" {
+			chooseFolders(t, st, "parent", "guest", "admin")
+		}
+	})
+	return attachFixture{server: server, handler: handler, scanner: sc, grants: grants, root: root, outside: outside}
+}
+
+// chooseFolders lets the users have chosen to see every folder that is attached.
+func chooseFolders(t *testing.T, st *store.Store, userIDs ...string) {
+	t.Helper()
+	all, err := st.Folders(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, len(all))
+	for i, f := range all {
+		ids[i] = f.ID
+	}
+	for _, id := range userIDs {
+		if err := st.SetMeta(context.Background(), viewChosenKey(access.User{ID: id}), strings.Join(ids, ",")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWhatIsShownFromTheStart(t *testing.T) {
+	fx := newAttach(t)
+	ctx := context.Background()
+	st := fx.server.deps.Store
+	fx.server.deps.Auth = headerAuth{
+		"parent": {ID: "parent", Name: "parent", Groups: []string{"family"}},
+		"guest":  {ID: "guest", Name: "guest", Groups: []string{"family"}},
+		"admin":  {ID: "admin", Name: "admin", Groups: []string{"family"}, Admin: true},
+	}
+	h := fx.server.Handler() // nobody has chosen anything
+	put := func(p, date string) string {
+		t.Helper()
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "x.jpg"), exiftest.JPEG(exiftest.Options{Date: date}), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	users := []string{"parent", "guest", "admin"}
+	for _, f := range []store.Folder{
+		{ID: "photo", Name: "photo", RootPath: put(filepath.Join(fx.root, "old"), "2020:01:01 00:00:00")},
+		{ID: "group", Name: "Family", RootPath: put(filepath.Join(fx.root, "group"), "2021:01:01 00:00:00")},
+		{ID: "own-parent", Name: "PhotoPack", RootPath: put(filepath.Join(fx.root, "own-parent"), "2022:01:01 00:00:00")},
+		{ID: "own-admin", Name: "PhotoPack", RootPath: put(filepath.Join(fx.root, "own-admin"), "2023:01:01 00:00:00")},
+	} {
+		if err := st.AddFolder(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		fx.scanner.Queue(f.ID)
+	}
+	fx.scanner.Wait()
+	if err := st.SaveTeamAlbum(ctx, store.TeamAlbum{Group: "family", FolderID: "group", Name: "Family", TeamRights: store.AllTeamRights}); err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range users {
+		fx.grants[u]["photo"] = access.Rights{Read: true, Upload: true}
+		fx.grants[u]["group"] = access.Rights{Read: true}
+	}
+	for _, u := range []string{"parent", "admin"} {
+		fx.grants[u][access.FolderID("own-"+u)] = access.Rights{Read: true, Upload: true}
+		if err := st.SetUserFolder(ctx, u, "own-"+u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ticked := func(user string) string {
+		t.Helper()
+		var view viewJSON
+		if rec := get(h, "/api/v1/view", user); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &view) != nil {
+			t.Fatalf("view: %d %s", rec.Code, rec.Body)
+		}
+		var out []string
+		for _, f := range view.Folders {
+			if f.Shown {
+				out = append(out, f.ID)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	listed := func(user string) string {
+		t.Helper()
+		var page struct{ Items []photoJSON }
+		if rec := get(h, "/api/v1/photos", user); rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &page) != nil {
+			t.Fatalf("photos: %d %s", rec.Code, rec.Body)
+		}
+		var out []string
+		for _, p := range page.Items {
+			out = append(out, p.FolderID)
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	choose := func(user, hidden string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/view", strings.NewReader(hidden))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Test-User", user)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("choose: %d %s", rec.Code, rec.Body)
+		}
+	}
+	expect := func(user, view, photos string) {
+		t.Helper()
+		if got := ticked(user); got != view {
+			t.Errorf("%s has ticked %q, want %q", user, got, view)
+		}
+		if got := listed(user); got != photos {
+			t.Errorf("%s sees photos of %q, want %q", user, got, photos)
+		}
+	}
+	// An administrator gets what any other user gets. The photos of a shared album stand in the album.
+	expect("parent", "group own-parent", "own-parent")
+	expect("admin", "group own-admin", "own-admin")
+	expect("guest", "group", "")
+	// The other folder is seen by who ticks it, and by nobody else, until the tick is taken away.
+	choose("admin", `{"hidden":["group"]}`)
+	expect("admin", "own-admin photo", "own-admin photo")
+	expect("parent", "group own-parent", "own-parent")
+	choose("admin", `{"hidden":["group","photo"]}`)
+	expect("admin", "own-admin", "own-admin")
 }
 
 func post(h http.Handler, target, user, body string) *httptest.ResponseRecorder {

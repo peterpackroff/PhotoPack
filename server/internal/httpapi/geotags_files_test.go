@@ -52,6 +52,7 @@ func filesLibrary(t *testing.T, writeFiles bool) (http.Handler, string) {
 	if err := st.AddFolder(ctx, store.Folder{ID: "f-files", Name: "files", RootPath: root}); err != nil {
 		t.Fatal(err)
 	}
+	chooseFolders(t, st, "parent", "guest", "admin")
 	if err := st.ReplaceFolderPhotos(ctx, "f-files", photos); err != nil {
 		t.Fatal(err)
 	}
