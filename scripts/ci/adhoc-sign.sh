@@ -43,7 +43,7 @@ nested=0
 while IFS= read -r -d '' item; do
   sign "$item"
   nested=$((nested + 1))
-done < <(find "$app" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name '*.xpc' \) -print0)
+done < <(find "$app" -mindepth 1 -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) -print0)
 if [ -n "$entitlements" ]; then
   [ -f "$entitlements" ] || fail "The entitlements file $entitlements does not exist."
   "$codesign_cmd" --force --sign - --timestamp=none --entitlements "$entitlements" "$app" || fail "codesign could not sign $app"

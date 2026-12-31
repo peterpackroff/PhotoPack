@@ -93,7 +93,8 @@ jobs:
       - name: Build the app for the simulator
         working-directory: app/iosApp
         run: |
-          xcodebuild -project PhotoPack.xcodeproj -scheme PhotoPack -sdk iphonesimulator \
+          # No -sdk: it would build the watch app with the SDK of the iPhone too.
+          xcodebuild -project PhotoPack.xcodeproj -scheme PhotoPack \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 
       # The same archive as the TestFlight build, only without signing, so a mistake shows up here and not at
