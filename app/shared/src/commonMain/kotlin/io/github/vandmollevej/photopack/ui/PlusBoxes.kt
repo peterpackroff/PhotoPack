@@ -227,13 +227,13 @@ internal fun DeleteBox(count: Int, onDismiss: () -> Unit, warn: Boolean = false,
 /** A new date for the photos. The time of day of [current] is kept. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateBox(current: Long, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+internal fun DateBox(current: Long?, onDismiss: () -> Unit, month: Long? = current, onSave: (Long) -> Unit) {
     val day = 86_400_000L
-    val picker = rememberDatePickerState(initialSelectedDateMillis = current)
+    val picker = rememberDatePickerState(initialSelectedDateMillis = current, initialDisplayedMonthMillis = month)
     val brown = PhotoPackColors.Brown
     BoxOverlay(
         onDismiss,
-        bar = { PillButton(Res.string.tag_save, { picker.selectedDateMillis?.let { onSave(it + current.mod(day)) } }) },
+        bar = { PillButton(Res.string.tag_save, { picker.selectedDateMillis?.let { onSave(it + (current?.mod(day) ?: 0L)) } }) },
     ) {
         DatePicker(
             state = picker,

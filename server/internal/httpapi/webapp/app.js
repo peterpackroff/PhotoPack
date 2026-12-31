@@ -2795,10 +2795,58 @@ async function showPerson(who, editing) {
   }
   const f = await api('GET', 'people/' + person.id + '/faces?limit=500');
   state.tab = 'set'; redraw = () => {};
-  const main = h('main', null, lead, name, h('h3.facehead', null, t('Recognised in...')),
+  const main = h('main', null, lead, name, person.name ? personDays(person, again) : null, h('h3.facehead', null, t('Recognised in...')),
     h('div.faces', null, f.items.map((face) => h('button.face', { onclick: act(() => large(face.id)) }, h('span.ph', null, facePic(face.id))))), reset);
   currentMain = main; currentList = data.items;
   box(title, person.back || showPeople, tools, main);
+}
+// The day a person was born, with the cross that sets the day of death, which then has a field of its own. Only under
+// Edit (the owner, 2026-12-31). A tap on a field opens the calendar, which starts in the year 2000 when no day is set.
+function personDays(person, saved) {
+  const el = h('div.days');
+  const draw = (days) => {
+    const save = async (born, died) => {
+      try { await api('PUT', 'people/' + person.id + '/dates', { born, died }); } catch (e) { return say(e.message); }
+      // The faces from before the birth have left the person.
+      if (born !== days.born && born) return saved();
+      draw({ born, died });
+    };
+    const line = (value, label, icon, death, end) => h('div.dayline', null,
+      h('div.field.day', null,
+        h('button.pick', { ariaLabel: label, onclick: act(() => calendar(label, value, async (picked) => { await (death ? save(days.born, picked) : save(picked, days.died)); })) }, svg(icon), h('span', null, value ? day(value) : label)),
+        value ? h('button.clear', { title: t('Close'), ariaLabel: t('Close'), onclick: act(() => (death ? save(days.born, '') : save('', days.died))) }, svg('close')) : null),
+      end);
+    const cross = round('cross', t('Date of death'), () => calendar(t('Date of death'), days.died, (picked) => save(days.born, picked)), Boolean(days.died));
+    el.replaceChildren(line(days.born, t('Birthday'), 'calendar_today', false, cross),
+      days.died ? line(days.died, t('Date of death'), 'cross', true, h('span.room')) : '');
+  };
+  api('GET', 'people/' + person.id).then((p) => draw({ born: p.born || '', died: p.died || '' })).catch((e) => say(e.message));
+  return el;
+}
+// A calendar in a box: the month and the year are chosen in the two lists, the day in the grid.
+function calendar(title, value, save) {
+  let picked = value || '';
+  let [year, month] = (value || '2000-01-01').split('-').map(Number);
+  const two = (n) => String(n).padStart(2, '0');
+  const months = h('select.field', { ariaLabel: t('Month'), onchange: () => { month = Number(months.value); draw(); } }, Array.from({ length: 12 }, (x, i) => h('option', { value: i + 1 }, monthName(i + 1))));
+  const last = new Date().getFullYear();
+  const years = h('select.field', { ariaLabel: t('Year'), onchange: () => { year = Number(years.value); draw(); } }, Array.from({ length: last - 1800 + 1 }, (x, i) => h('option', { value: last - i }, String(last - i))));
+  const grid = h('div.calendar');
+  const ok = h('button.btn', { onclick: act(async () => { closeLayer(); await save(picked); }) }, t('Save'));
+  const draw = () => {
+    months.value = month; years.value = year;
+    const start = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(), count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const cells = Array.from({ length: count }, (x, i) => {
+      const iso = year + '-' + two(month) + '-' + two(i + 1);
+      return h('button' + (iso === picked ? '.on' : ''), { onclick: () => { picked = iso; draw(); } }, String(i + 1));
+    });
+    cells[0].style.gridColumnStart = (start + 6) % 7 + 1;
+    const letters = Array.from({ length: 7 }, (x, i) => h('span', null, new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(LOCALE, { weekday: 'narrow', timeZone: 'UTC' })));
+    grid.replaceChildren(...letters, ...cells);
+    ok.disabled = !picked;
+  };
+  draw();
+  dialog(title, h('div.pair.calhead', null, months, years), grid, atEnd(ok));
 }
 // The three pages that recognise faces. Two of them ask about one person: the one given, or else the one chosen first.
 // Each has the icons of the two others at the top (the owner, 2026-12-30).

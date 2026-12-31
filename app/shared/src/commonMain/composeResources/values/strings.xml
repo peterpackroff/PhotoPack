@@ -87,6 +87,8 @@
     <string name="people_rename">Rename</string>
     <string name="people_cancel">Cancel</string>
     <string name="people_edit">Edit</string>
+    <string name="person_born">Birthday</string>
+    <string name="person_died">Date of death</string>
     <string name="people_show_faces">Recognised in...</string>
     <string name="training_take_out">Not the same person: take this face out</string>
     <string name="menu_settings">Settings</string>

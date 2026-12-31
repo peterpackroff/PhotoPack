@@ -835,6 +835,17 @@ func (s *Store) SetEdited(ctx context.Context, photoID string) error {
 	return err
 }
 
+// GivenDate is the date that a person gave a photo. A photo that PhotoPack has written a new picture for has the date of
+// the old one stored, which nobody chose, so it has none here.
+func (s *Store) GivenDate(ctx context.Context, photoID string) (time.Time, bool) {
+	var at int64
+	if err := s.db.QueryRowContext(ctx, `SELECT taken_at FROM photo_date WHERE photo_id = ?
+AND NOT EXISTS (SELECT 1 FROM photo_edited WHERE photo_id = ?)`, photoID, photoID).Scan(&at); err != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(at, 0).UTC(), true
+}
+
 // SetTakenAt gives a photo a date, which it keeps when its file is read again.
 func (s *Store) SetTakenAt(ctx context.Context, photoID string, at time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)

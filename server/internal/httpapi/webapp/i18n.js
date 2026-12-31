@@ -13,6 +13,9 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Birthday': ['Fødselsdag', 'Date de naissance', 'Cumpleaños', 'Geburtstag'],
+  'Date of death': ['Dødsdag', 'Date de décès', 'Fecha de fallecimiento', 'Todestag'],
+  'Changed the dates of a person': ['Ændrede en persons datoer', 'A modifié les dates d’une personne', 'Cambió las fechas de una persona', 'Hat die Daten einer Person geändert'],
   'Changed what is kept in the own log': ['Ændrede, hvad der gemmes i egen log', 'A modifié ce que garde son journal', 'Cambió lo que se guarda en su registro', 'Hat geändert, was im eigenen Protokoll bleibt'],
   'Cleared the own log': ['Ryddede egen log', 'A vidé son journal', 'Vació su registro', 'Hat das eigene Protokoll geleert'],
   'Changed the warning about storage': ['Ændrede advarslen om lagerplads', 'A modifié l’avertissement de stockage', 'Cambió el aviso de almacenamiento', 'Hat die Speicherwarnung geändert'],

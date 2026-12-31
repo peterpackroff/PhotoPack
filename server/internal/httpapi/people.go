@@ -63,6 +63,7 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/people/{id}/filters", s.withPeople(s.personFilters))
 	mux.HandleFunc("GET /api/v1/people/{id}/faces", s.withPeople(s.personFaces))
 	mux.HandleFunc("POST /api/v1/people/{id}/name", s.withPeople(s.naming(s.personName)))
+	mux.HandleFunc("PUT /api/v1/people/{id}/dates", s.withPeople(s.naming(s.personDates)))
 	mux.HandleFunc("POST /api/v1/people/{id}/merge", s.withPeople(s.naming(s.personMerge)))
 	mux.HandleFunc("POST /api/v1/people/{id}/reject", s.withPeople(s.naming(s.personReject)))
 	mux.HandleFunc("POST /api/v1/people/{id}/skip", s.withPeople(s.personSkip))
@@ -113,6 +114,9 @@ type personJSON struct {
 	Faces     int     `json:"faces"`
 	Photos    int     `json:"photos"`
 	CoverFace *string `json:"cover_face_id"`
+	// Born and Died are YYYY-MM-DD. Only the one person that is asked for has them.
+	Born string `json:"born,omitempty"`
+	Died string `json:"died,omitempty"`
 }
 
 func toPersonJSON(p people.Person) personJSON {
@@ -133,6 +137,8 @@ func peopleError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, people.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not found")
+	case errors.Is(err, people.ErrBadDay):
+		writeError(w, http.StatusBadRequest, "the date is not valid")
 	case errors.Is(err, people.ErrBadName):
 		writeError(w, http.StatusBadRequest, "the name is not valid (it must have 1 to 80 characters, no control characters)")
 	case errors.Is(err, people.ErrOtherScope):
@@ -273,7 +279,28 @@ func (s *Server) personOne(w http.ResponseWriter, r *http.Request, _ access.User
 		peopleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toPersonJSON(p))
+	out := toPersonJSON(p)
+	if out.Born, out.Died, err = s.deps.People.Dates(r.Context(), p.ID); err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// personDates saves the day a person was born and died; "" takes a day away.
+func (s *Server) personDates(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	var req struct {
+		Born string `json:"born"`
+		Died string `json:"died"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := s.deps.People.SetDates(r.Context(), readable, u.ID, r.PathValue("id"), req.Born, req.Died); err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 // onlyPerson narrows the rest of the request to the photos of the person in "person", when one is asked for. It is

@@ -36,6 +36,13 @@ internal fun group(id: String, faces: List<String> = listOf("$id-1", "$id-2"), p
 
 /** A made-up PhotoPack: every answer can be set, and every call is written down in [calls]. */
 internal class FakeSource : PeopleSource {
+    override suspend fun person(personId: String): PeopleResult<Person> = PeopleResult.NotSetUp
+
+    override suspend fun setDates(personId: String, born: String?, died: String?): PeopleResult<Unit> {
+        calls += "dates $personId $born $died"
+        return PeopleResult.Ok(Unit)
+    }
+
     val calls = mutableListOf<String>()
 
     var statusReply: () -> PeopleResult<PeopleStatus> = { PeopleResult.Ok(statusOf()) }

@@ -1080,3 +1080,69 @@ func TestTheFacesToCheckComeFromTheOnesWithoutAName(t *testing.T) {
 		t.Fatalf("answered faces come back: %v", got)
 	}
 }
+
+// Nobody is in a photo from before the birth or after the death (the owner, 2026-12-31).
+func TestBirthAndDeathDaysKeepOtherFacesAway(t *testing.T) {
+	e := newEnv(t)
+	days := map[string]time.Time{}
+	e.svc.SetCaptureDates(func(_ context.Context, photo string) (time.Time, bool) {
+		at, ok := days[photo]
+		return at, ok
+	})
+	day := func(year int) time.Time { return time.Date(year, 6, 1, 12, 0, 0, 0, time.UTC) }
+	photo := func(id string) string {
+		f, err := e.svc.db.Face(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.PhotoID
+	}
+	old := e.record("open", "g", at(0, 10, 0.95))[0]
+	new := e.record("open", "g", at(0, 11, 0.95))[0]
+	unsure := e.record("open", "g", at(0, 12, 0.95))[0]
+	days[photo(old)], days[photo(new)] = day(1990), day(2020)
+
+	group := faceGroup(e, old)
+	named, err := e.svc.Name(ctx, open, "u", group, "Anna", old, new, unsure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.SetDates(ctx, open, "u", named.PersonID, "2000-01-01", "2010-01-01"); err != nil {
+		t.Fatal(err)
+	}
+	if got := faceGroup(e, old); got == named.PersonID {
+		t.Error("the face from before the birth is still the person")
+	}
+	// From after the death, and without a sure date: both stay.
+	if faceGroup(e, new) != named.PersonID || faceGroup(e, unsure) != named.PersonID {
+		t.Error("a face that must stay has left")
+	}
+	born, died, err := e.svc.Dates(ctx, named.PersonID)
+	if err != nil || born != "2000-01-01" || died != "2010-01-01" {
+		t.Fatalf("dates %q %q %v", born, died, err)
+	}
+	// A new face from after the death is not asked about.
+	later := e.record("open", "g", at(0, 13, 0.95))[0]
+	days[photo(later)] = day(2021)
+	asked, err := e.svc.CheckFaces(ctx, open, named.PersonID, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range asked {
+		if id == later || id == old {
+			t.Errorf("asked about a face from a day the person was not alive: %v", asked)
+		}
+	}
+	items, err := e.svc.Training(ctx, open, "u", 5, 1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if len(it.Suggest) != 0 {
+			t.Errorf("suggested a person for a photo from a day they were not alive: %+v", it)
+		}
+	}
+	if err := e.svc.SetDates(ctx, open, "u", named.PersonID, "2010-01-01", "2000-01-01"); err != ErrBadDay {
+		t.Errorf("death before birth: %v", err)
+	}
+}

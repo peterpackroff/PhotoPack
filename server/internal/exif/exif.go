@@ -15,6 +15,8 @@ type Info struct {
 	// TakenAt is the clock time the picture was taken, read as UTC because EXIF stores no time zone.
 	// It is the zero time when the file has no date.
 	TakenAt time.Time
+	// FromChange says that TakenAt is only when the picture was last changed: the file has no date of its taking.
+	FromChange bool
 	// Orientation is 1 to 8 as in the EXIF standard (1 is upright). It is 1 when the file does not say.
 	Orientation int
 	// HasPosition is true when the file says where the picture was taken (the GPS block of the EXIF data). A camera
@@ -212,7 +214,7 @@ func parseTIFF(b []byte, info *Info) {
 	if fileTime != nil {
 		if s, ok := ascii(b, bo, *fileTime); ok {
 			if t, ok := parseTime(s); ok {
-				info.TakenAt = t
+				info.TakenAt, info.FromChange = t, true
 			}
 		}
 	}

@@ -87,6 +87,8 @@
     <string name="people_rename">Renommer</string>
     <string name="people_cancel">Annuler</string>
     <string name="people_edit">Modifier</string>
+    <string name="person_born">Date de naissance</string>
+    <string name="person_died">Date de décès</string>
     <string name="people_show_faces">Reconnu sur...</string>
     <string name="training_take_out">Pas la même personne : retirer ce visage</string>
     <string name="menu_settings">Réglages</string>

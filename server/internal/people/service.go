@@ -48,6 +48,8 @@ type Service struct {
 	shown     map[string]map[string][]string // by user and group: the faces that Face training showed last
 
 	cropDir string // where the small pictures of the faces are kept ("" when they are not)
+
+	captured CaptureDates // says when a photo was taken; nil when nothing does
 }
 
 // NewService creates the service on a database.
@@ -425,6 +427,13 @@ func (s *Service) mergeInto(ctx context.Context, from, into string) error {
 }
 
 func mergeTx(ctx context.Context, x execer, from, into string) error {
+	// A day that only the one that goes knows is kept.
+	if _, err := x.ExecContext(ctx, `
+UPDATE people SET born = CASE born WHEN '' THEN COALESCE((SELECT born FROM people WHERE id = ?2), '') ELSE born END,
+  died = CASE died WHEN '' THEN COALESCE((SELECT died FROM people WHERE id = ?2), '') ELSE died END
+WHERE id = ?1`, into, from); err != nil {
+		return err
+	}
 	// A group that holds the one now holds the other.
 	if _, err := x.ExecContext(ctx, `
 INSERT OR IGNORE INTO group_members(group_id, person_id, name)
@@ -761,8 +770,10 @@ ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MI
 
 // candidate is a face of a group that may be shown.
 type candidate struct {
-	id  string
-	emb vec
+	id    string
+	emb   vec
+	photo string
+	day   string // the day the photo was taken, "" when that is not surely known
 }
 
 // candidatesOf lists the faces of a group that the user may see and that were not skipped in the last day, in the order of sampleOf.
@@ -776,7 +787,7 @@ func (s *Service) candidatesOf(ctx context.Context, readable []string, groupID s
 		front = ` AND ` + fromFront("")
 	}
 	rows, err := s.db.db.QueryContext(ctx, `
-SELECT id, emb FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state NOT IN ('`+StateIgnored+`', '`+StateManual+`')`+isFace("")+front+hidden+` AND skipped_at < ?
+SELECT id, emb, photo_id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state NOT IN ('`+StateIgnored+`', '`+StateManual+`')`+isFace("")+front+hidden+` AND skipped_at < ?
 ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MIN(size_px, 400.0) DESC, id`, args...)
 	if err != nil {
 		return nil, err
@@ -786,7 +797,7 @@ ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MI
 	for rows.Next() {
 		var c candidate
 		var raw []byte
-		if err := rows.Scan(&c.id, &raw); err != nil {
+		if err := rows.Scan(&c.id, &raw, &c.photo); err != nil {
 			return nil, err
 		}
 		if c.emb, err = decodeEmb(raw); err != nil {
@@ -795,6 +806,18 @@ ORDER BY (state = '`+StateConfirmed+`') DESC, `+fromFront("")+` DESC, score * MI
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// dateCandidates fills in the day of each face, when one of the named people has a day that it must be held against.
+func (s *Service) dateCandidates(ctx context.Context, faces []candidate, named []*profile) {
+	for _, p := range named {
+		if p.born != "" || p.died != "" {
+			for i := range faces {
+				faces[i].day = s.takenDay(ctx, faces[i].photo)
+			}
+			return
+		}
+	}
 }
 
 // rejectedIn is who the faces of a group are not, by face, as the users have said.
@@ -849,7 +872,7 @@ func looksLike(faces []candidate, who *profile, named []*profile, rejected map[s
 	}
 	var list []scored
 	for i := range faces {
-		if rejected[faces[i].id][who.id] {
+		if rejected[faces[i].id][who.id] || !who.alive(faces[i].day) {
 			continue
 		}
 		if x := who.score(&faces[i].emb); x >= suggestThreshold {
@@ -862,7 +885,7 @@ next:
 	for _, l := range list {
 		f := &faces[l.at]
 		for _, p := range named {
-			if p != who && !rejected[f.id][p.id] && p.score(&f.emb) > l.score {
+			if p != who && !rejected[f.id][p.id] && p.alive(f.day) && p.score(&f.emb) > l.score {
 				continue next
 			}
 		}
@@ -883,7 +906,7 @@ func alike(faces []candidate, named []*profile, rejected map[string]map[string]b
 	var who *profile
 	var best float32 = suggestThreshold
 	for _, p := range named {
-		if x := p.score(&first.emb); x >= best && !rejected[first.id][p.id] {
+		if x := p.score(&first.emb); x >= best && !rejected[first.id][p.id] && p.alive(first.day) {
 			who, best = p, x
 		}
 	}
@@ -985,7 +1008,7 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id`, args...)
 		for _, p := range named[g.scope] {
 			var sum float32
 			for i := range faces {
-				if rejected[faces[i].id][p.id] {
+				if rejected[faces[i].id][p.id] || !p.alive(faces[i].day) {
 					continue people
 				}
 				sum += p.score(&faces[i].emb)
@@ -1040,6 +1063,7 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id`, args...)
 			if err != nil {
 				return nil, err
 			}
+			s.dateCandidates(ctx, faces, named[who.scope])
 			if faces = looksLike(faces, who, named[who.scope], rejected, sampleFaces); len(faces) == 0 {
 				continue
 			}
@@ -1073,6 +1097,7 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id`, args...)
 		if g != nil {
 			known = named[g.scope]
 		}
+		s.dateCandidates(ctx, faces, known)
 		if err := finish(&it, g, alike(faces, known, rejected, sampleFaces), rejected); err != nil {
 			return nil, err
 		}
@@ -1698,6 +1723,7 @@ WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` ORDER BY p.id`,
 		if err != nil {
 			return nil, err
 		}
+		s.dateCandidates(ctx, faces, named[who.scope])
 		found = append(found, looksLike(faces, who, named[who.scope], rejected, n)...)
 	}
 	score := make(map[string]float32, len(found))
@@ -2017,4 +2043,153 @@ func (s *Service) SetMember(ctx context.Context, user string, readable []string,
 INSERT INTO group_members(group_id, person_id, name) VALUES(?, ?, ?)
 ON CONFLICT(group_id, person_id) DO UPDATE SET name = excluded.name`, group, p.ID, p.Name)
 	return err
+}
+
+// ---- The day a person was born and died ----------------------------------------------------------------------------
+
+// ErrBadDay is returned for a day that is no date, lies ahead, or a death before the birth.
+var ErrBadDay = errors.New("the date is not valid")
+
+// CaptureDates says when a photo was taken. ok is false when that is not surely known: the day that a file was copied,
+// moved or changed is never given.
+type CaptureDates func(ctx context.Context, photoID string) (time.Time, bool)
+
+// SetCaptureDates tells the service how to find out when a photo was taken.
+func (s *Service) SetCaptureDates(f CaptureDates) { s.captured = f }
+
+// takenDay is the day (YYYY-MM-DD) that a photo was taken, or "" when that is not surely known.
+func (s *Service) takenDay(ctx context.Context, photoID string) string {
+	if s.captured == nil {
+		return ""
+	}
+	t, ok := s.captured(ctx, photoID)
+	if !ok {
+		return ""
+	}
+	return t.Format(time.DateOnly)
+}
+
+// alive tells whether the person can be in a photo of that day. A day that is not known says nothing.
+func (p *profile) alive(day string) bool {
+	return day == "" || ((p.born == "" || day >= p.born) && (p.died == "" || day <= p.died))
+}
+
+// Dates returns the day a person was born and died, each "" when nobody has said it.
+func (s *Service) Dates(ctx context.Context, id string) (born, died string, err error) {
+	err = s.db.db.QueryRowContext(ctx, `SELECT born, died FROM people WHERE id = ?`, id).Scan(&born, &died)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	return born, died, err
+}
+
+func validDay(day string, now time.Time) bool {
+	if day == "" {
+		return true
+	}
+	t, err := time.Parse(time.DateOnly, day)
+	return err == nil && t.Year() >= 1800 && !t.After(now.Add(24*time.Hour))
+}
+
+// SetDates saves the day a named person was born and died. The faces in photos that were surely taken before the birth
+// leave the person. The faces from after the death stay: scans of old pictures often carry the day they were scanned
+// (the owner, 2026-12-31). Neither is suggested for the person again.
+func (s *Service) SetDates(ctx context.Context, readable []string, user, personID, born, died string) error {
+	ctx = context.WithoutCancel(ctx) // as in Name
+	p, err := s.visiblePerson(ctx, readable, personID)
+	if err != nil {
+		return err
+	}
+	now := s.now()
+	if p.Name == "" || !validDay(born, now) || !validDay(died, now) || (born != "" && died != "" && died < born) {
+		return ErrBadDay
+	}
+	// The files are read before anybody is made to wait.
+	early, err := s.facesBefore(ctx, personID, born)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE people SET born = ?, died = ? WHERE id = ?`, born, died, personID); err != nil {
+		return err
+	}
+	for _, f := range early {
+		if _, err := tx.ExecContext(ctx, `UPDATE faces SET person_id = NULL, state = ? WHERE id = ?`, StateAuto, f.ID); err != nil {
+			return err
+		}
+	}
+	if err := s.db.log(ctx, tx, user, "dates", "", personID, born+" "+died); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.ix.built = false
+	if len(early) == 0 {
+		return nil
+	}
+	// The faces that left are put in groups without a name, as new faces are.
+	if err := s.ensureIndex(ctx); err != nil {
+		return err
+	}
+	tx2, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx2.Rollback()
+	for i := range early {
+		id, err := s.ix.placeNew(ctx, tx2, &early[i], now.Unix())
+		if err != nil {
+			s.ix.built = false
+			return err
+		}
+		if _, err := tx2.ExecContext(ctx, `UPDATE faces SET person_id = ? WHERE id = ?`, id, early[i].ID); err != nil {
+			s.ix.built = false
+			return err
+		}
+		s.dirty[id] = true
+	}
+	if err := tx2.Commit(); err != nil {
+		s.ix.built = false
+		return err
+	}
+	return nil
+}
+
+// facesBefore lists the faces of a person in photos that were surely taken before the day born. A face that a user put
+// on a photo by hand stays.
+func (s *Service) facesBefore(ctx context.Context, personID, born string) ([]Face, error) {
+	if born == "" {
+		return nil, nil
+	}
+	rows, err := s.db.db.QueryContext(ctx, `SELECT `+faceColumns+` FROM faces WHERE person_id = ? AND state IN (?, ?)`, personID, StateAuto, StateConfirmed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var all []Face
+	for rows.Next() {
+		f, err := scanFace(rows)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	var out []Face
+	for _, f := range all {
+		if day := s.takenDay(ctx, f.PhotoID); day != "" && day < born {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }

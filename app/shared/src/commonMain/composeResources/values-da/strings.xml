@@ -87,6 +87,8 @@
     <string name="people_rename">Omdøb</string>
     <string name="people_cancel">Annuller</string>
     <string name="people_edit">Rediger</string>
+    <string name="person_born">Fødselsdag</string>
+    <string name="person_died">Dødsdag</string>
     <string name="people_show_faces">Genkendt i...</string>
     <string name="training_take_out">Ikke samme person: tag dette ansigt ud</string>
     <string name="menu_settings">Indstillinger</string>

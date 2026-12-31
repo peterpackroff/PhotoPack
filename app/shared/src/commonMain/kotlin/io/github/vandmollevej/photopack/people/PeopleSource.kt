@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.people
 
+import io.github.vandmollevej.photopack.net.person
+import io.github.vandmollevej.photopack.net.setPersonDates
 import io.github.vandmollevej.photopack.net.PeopleGroup
 import io.github.vandmollevej.photopack.net.peopleGroups
 import io.github.vandmollevej.photopack.net.createPeopleGroup
@@ -8,6 +10,7 @@ import io.github.vandmollevej.photopack.net.deletePeopleGroup
 import io.github.vandmollevej.photopack.net.setGroupMember
 import io.github.vandmollevej.photopack.net.FacePage
 import io.github.vandmollevej.photopack.net.NameResult
+import io.github.vandmollevej.photopack.net.Person
 import io.github.vandmollevej.photopack.net.PeoplePage
 import io.github.vandmollevej.photopack.net.PeopleResult
 import io.github.vandmollevej.photopack.net.PeopleStatus
@@ -45,6 +48,10 @@ interface PeopleSource {
     suspend fun personPhotos(personId: String, cursor: String?): PeopleResult<PhotoPage>
 
     suspend fun personFilters(personId: String): PeopleResult<PersonFilters>
+
+    suspend fun person(personId: String): PeopleResult<Person>
+
+    suspend fun setDates(personId: String, born: String?, died: String?): PeopleResult<Unit>
 
     suspend fun personFaces(personId: String, cursor: String?): PeopleResult<FacePage>
 
@@ -93,6 +100,10 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
     override suspend fun personPhotos(personId: String, cursor: String?) = api.personPhotos(personId, cursor)
 
     override suspend fun personFilters(personId: String) = api.personFilters(personId)
+
+    override suspend fun person(personId: String) = api.person(personId)
+
+    override suspend fun setDates(personId: String, born: String?, died: String?) = api.setPersonDates(personId, born, died)
 
     override suspend fun personFaces(personId: String, cursor: String?) = api.personFaces(personId, cursor)
 
