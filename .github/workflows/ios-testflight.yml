@@ -255,6 +255,7 @@ jobs:
           info="$RUNNER_TEMP/PhotoPack.xcarchive/Info.plist"
           /usr/libexec/PlistBuddy -c "Delete :ApplicationProperties:Team" "$info" 2> /dev/null || true
           /usr/libexec/PlistBuddy -c "Add :ApplicationProperties:Team string $ASC_TEAM" "$info"
+          bash scripts/ci/sign-widgets.sh "$RUNNER_TEMP/PhotoPack.xcarchive" "$ASC_TEAM"
           python3 scripts/ci/export_options.py "$ASC_TEAM" "$RUNNER_TEMP/ExportOptions.plist"
           plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive \

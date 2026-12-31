@@ -782,15 +782,17 @@ function shown(all = lib.photos, s = state) {
       case 'shared': return p.shared_with_me;
       case 'byme': return p.shared_by_me;
       case 'team': return (p.shared_in || []).some((where) => !s.team || inFolder(where, s.team));
-      case 'mine': return p.mine;
       case 'unfiled': return !p.in_album;
       default: return true;
     }
   });
   const key = s.sort === 'added' ? 'added_at' : 'taken_at';
   const newest = list.sort((a, b) => (a[key] < b[key] ? 1 : a[key] > b[key] ? -1 : 0));
-  return s.oldestFirst ? newest.reverse() : newest;
+  const inOrder = s.oldestFirst ? newest.reverse() : newest;
+  return s.sort === 'favourites' ? favouritesFirst(inOrder) : inOrder;
 }
+// The favorites first, and within each part the order that the list had.
+const favouritesFirst = (list) => [...list.filter((p) => p.favorite), ...list.filter((p) => !p.favorite)];
 
 const initials = () => {
   const parts = (me.name || '').split(/[\s._-]+/).filter(Boolean);
@@ -887,6 +889,7 @@ function content() {
   if (!list.length) { main.append(h('p', null, t(lib.folders.length ? 'There are no photos in your folders yet.' : 'PhotoPack has no folders that you may see yet.'))); return main; }
   if (state.period !== 'All') { sizedFor(state.period); return periods(main, list); }
   sizedFor('photos/' + state.view);
+  list.order = state.sort;
   grid(main, list, state.view);
   setTimeout(() => addScrub(main), 0);
   return main;
@@ -903,11 +906,16 @@ function addScrub(main) {
 function periods(main, list) {
   const years = state.period === 'Years';
   const sections = [];
-  for (const p of list) {
+  // By favorites the years and months stay, with the favorites first in each.
+  const byFavourite = state.sort === 'favourites';
+  const byTaken = byFavourite ? [...list].sort((a, b) => (a.taken_at < b.taken_at ? 1 : a.taken_at > b.taken_at ? -1 : 0)) : list;
+  if (byFavourite && state.oldestFirst) byTaken.reverse();
+  for (const p of byTaken) {
     const key = (state.sort === 'added' ? p.added_at : p.taken_at).slice(0, years ? 4 : 7);
     if (!sections.length || sections[sections.length - 1].key !== key) sections.push({ key, items: [] });
     sections[sections.length - 1].items.push(p);
   }
+  if (byFavourite) sections.forEach((s) => { s.items = favouritesFirst(s.items); });
   main.classList.add('periods');
   main.resized = () => main.style.setProperty('--n', Math.max(state.cell ? 1 : 3, Math.floor(galleryWidth() / cellSize())));
   main.resized();
@@ -983,7 +991,7 @@ async function showPlaceSet(title, items, back, dates, ...tools) {
   if (!dates.from) placeLook.first = dates.first || (items.length ? items.reduce((a, p) => (p.taken_at < a ? p.taken_at : a), items[0].taken_at) : '');
   placeLook.dates = dates;
   // Only every photo of the place can be narrowed or turned round, not the first page of them.
-  const whole = () => (placeFiltered() || !placeLook.showScreenshots || placeLook.oldestFirst || placeLook.sort === 'added' ? theRest(items) : null);
+  const whole = () => (placeFiltered() || !placeLook.showScreenshots || placeLook.oldestFirst || placeLook.sort !== 'captured' ? theRest(items) : null);
   placeLook.changed = act(async () => { state.marked.clear(); await whole(); redraw(); });
   await whole();
   items.byMonth = true;
@@ -1094,7 +1102,8 @@ addEventListener('gestureend', () => { if (pinch?.gesture) pinch = null; });
 
 // Sections are drawn as they are scrolled to, so that a library of many thousand photos stays quick.
 function grid(main, list, view) {
-  const dated = view === 'squares';
+  // By favorites the list is one run: the days would not stand in order.
+  const dated = view === 'squares' && list.order !== 'favourites';
   const sections = [];
   if (list.places) {
     // Under each chosen place, in place of the days; a long one is drawn in parts.
@@ -1155,7 +1164,8 @@ function cell(p, list, main) {
   const img = lazy(thumb(p.id));
   const mark = h('span.mark', null, svg('check', 18));
   const e = h('button.ph' + (state.marked.has(p.id) ? '.marked' : ''), { title: p.name }, img, mark,
-    p.shared_in ? h('span.shared', { title: t('Shared to shared album') }, svg('check', 13)) : null,
+    p.shared_in ? h('span.shared', { title: t('Added to shared album') }, svg('check', 13)) : null,
+    p.favorite ? h('span.fav', { title: t('Favourite') }, svg('favorite_fill', 18)) : null,
     p.media === 'video' ? h('span.kind', null, svg('play_arrow', 16)) : p.media === 'live' ? h('span.livemark', null, svg('motion_photos_on', 18), 'LIVE') : null);
   e.dataset.id = p.id;
   e.pick = {
@@ -1380,6 +1390,47 @@ function nameSearch(placeholder) {
 const pickRow = (icon, label, on, run) => filterRow(icon, label, run, on);
 // "All Items" has no icon: its words stand where the icons of the others do, a little heavier.
 function allItems(row) { row.children[1].remove(); row.classList.add('all'); return row; }
+// A line that opens to more lines under it, a step in.
+function unfold(head, open, lines) {
+  const names = h('div', { hidden: !open }, lines);
+  head.classList.toggle('open', open);
+  head.onclick = (event) => { event.stopPropagation(); names.hidden = !names.hidden; head.classList.toggle('open', !names.hidden); };
+  return h('div.persons', null, head, names);
+}
+const stepIn = (el, steps) => { el.style.paddingLeft = steps * 24 + 'px'; return el; };
+// The lines of a filter: the shared ones together under Sharing, and Edited under Media Types (the owner, 2026-12-31).
+// [done] closes the box and shows what was chosen; [again] shows it and keeps the box, for the switch of the screenshots.
+function filterLines(look, done, again) {
+  const filter = (icon, label, value) => filterRow(icon, label, () => { look.filter = value; look.media = ''; done(); }, look.filter === value && !look.media);
+  const media = (icon, label, value) => filterRow(icon, label, () => { look.media = value; look.filter = 'all'; done(); }, look.media === value);
+  // The shared albums: everything, one group, or one folder of it.
+  const inTeam = look.filter === 'team' && !look.media;
+  const teams = h('div');
+  const fill = () => {
+    const pick = (value, label, depth) => stepIn(filterRow('', label, () => { look.filter = 'team'; look.team = value; look.media = ''; done(); }, inTeam && look.team === value), depth);
+    teams.replaceChildren(pick('', t('Added to shared album'), 1), ...team.albums.flatMap((a) => [pick(a.group, a.name, 2),
+      ...a.folders.map((f) => pick(a.group + '/' + f.path, folderTitle(f.path), 2 + f.path.split('/').length))]));
+  };
+  const added = stepIn(filterRow('group', t('Added to shared album'), () => {}, inTeam, true), 1);
+  const addedList = unfold(added, inTeam, teams);
+  const open = added.onclick;
+  added.onclick = (event) => { open(event); if (!teams.childElementCount) loadTeam().then(fill); };
+  if (inTeam) loadTeam().then(fill);
+  const sharing = ['shared', 'byme', 'team'].includes(look.filter) && !look.media;
+  const mediaOpen = !!look.media || look.filter === 'edited' || !!look.keepMedia;
+  delete look.keepMedia;
+  const shots = () => filterRow('screenshot', t('Screenshots'), () => { look.showScreenshots = !look.showScreenshots; look.keepMedia = true; again(); }, look.showScreenshots);
+  return [
+    allItems(filter('', t('All Items'), 'all')),
+    look.noFavourites ? null : filter('favorite', t('Favourites'), 'favourites'),
+    unfold(row('share', t('Sharing'), () => {}, undefined, true), sharing,
+      [stepIn(filter('group', t('Shared with You'), 'shared'), 1), stepIn(filter('share', t('Shared by Me'), 'byme'), 1), addedList]),
+    filter('hide_image', t('Not in an Album'), 'unfiled'),
+    unfold(row('photo_library', t('Media Types'), () => {}, undefined, true), mediaOpen,
+      [...[['', 'Photos', 'photo'], ['', 'Live Photos', 'live'], ['', 'Videos', 'video'], ['', 'Screenshots', 'screenshot']].map(([icon, label, value]) => stepIn(media(icon, t(label), value), 1)),
+        stepIn(filter('tune', t('Edited'), 'edited'), 1), h('small', null, t('Show:')), shots()]),
+  ].filter(Boolean);
+}
 // "Persons", which opens to everybody with a name, A to Z. A tap on a name narrows to that person; on the chosen one, back.
 function personChoices(chosen, choose) {
   const names = h('div', { hidden: true });
@@ -1432,7 +1483,7 @@ function personFilterRows(look) {
     head.classList.toggle('open', !names.hidden);
     return h('div.persons', null, head, names);
   };
-  return [kind('people', 'person', t('Together with')), kind('places', 'location_on', t('Places')), kind('albums', 'folder', t('Albums')), kind('tags', 'sell', t('Tags'))].filter(Boolean);
+  return [kind('people', 'person', t(look.persons || 'Together with')), kind('places', 'location_on', t('Places')), kind('albums', 'folder', t('Albums')), kind('tags', 'sell', t('Tags'))].filter(Boolean);
 }
 // The whole box, or only its order or only its filter, as the two buttons of the search have it.
 function filterBox(part) {
@@ -1446,17 +1497,19 @@ function filterBox(part) {
     look.view = v;
     closeLayer(); narrowed();
   } }, viewIcon(v))));
-  const filter = (icon, label, value) => filterRow(icon, label, () => { look.filter = value; look.media = ''; closeLayer(); narrowed(); }, look.filter === value && !look.media);
   // Added and Captured on one line: a tap on the chosen one turns it round; the other one starts with the newest first.
   const by = (label, value) => h('button' + (look.sort === value ? '.on' : ''), { onclick: () => {
     look.oldestFirst = look.sort === value && !look.oldestFirst;
     look.sort = value; closeLayer(); narrowed();
   } }, t(label), look.sort === value ? svg(look.oldestFirst ? 'north' : 'south', 18) : null);
-  const order = h('div.seg', null, by('Added', 'added'), by('Captured', 'captured'));
+  const order = h('div.seg' + (look.noFavourites ? '' : '.three'), null, by('Added', 'added'), by('Captured', 'captured'), look.noFavourites ? null : by('Favourites', 'favourites'));
+  const again = () => {
+    const at = layer.lastChild.scrollTop;
+    narrowed(); filterBox(part);
+    layer.lastChild.scrollTop = at;
+  };
   const filters = [h('small.head', null, t('Filter:')),
-    allItems(filter('', t('All Items'), 'all')), filter('favorite', t('Favourites'), 'favourites'), filter('tune', t('Edited'), 'edited'), filter('group', t('Shared with You'), 'shared'),
-    filter('share', t('Shared by Me'), 'byme'), filterRow('group', t('Shared to shared album'), () => loadTeam().then(teamFilterBox), look.filter === 'team' && !look.media, true), filter('frame_person', t('Captured by Me'), 'mine'), filter('hide_image', t('Not in an Album'), 'unfiled'),
-    filterRow('photo_library', t('Media Types'), mediaBox, !!look.media, true),
+    ...filterLines(look, () => { closeLayer(); narrowed(); }, again),
     ...(look.chosen ? personFilterRows(look) : [personChoices(look.person, (p) => choosePerson(p, narrowing, narrowed))])];
   // In the search the filter also has what to search among; a tap on the chosen one takes the choice away.
   const kind = (icon, label, value) => filterRow(icon, label, () => { searchKind = searchKind === value ? '' : value; closeLayer(); return searchBox(); }, searchKind === value);
@@ -1488,17 +1541,10 @@ function hangUnder(label) {
   button.classList.add('on');
   new MutationObserver((changes, seen) => { if (!layer.querySelector('.drop.wide')) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
 }
-function mediaBox() {
-  const media = (icon, label, value) => filterRow(icon, label, () => { narrowing.media = value; narrowing.filter = 'all'; closeLayer(); narrowed(); }, narrowing.media === value);
-  menu(media('photo_library', t('Photos'), 'photo'), media('motion_photos_on', t('Live Photos'), 'live'), media('play_arrow', t('Videos'), 'video'), media('screenshot', t('Screenshots'), 'screenshot'),
-    h('hr'), h('small', null, t('Show:')),
-    filterRow('screenshot', t('Screenshots'), () => { narrowing.showScreenshots = !narrowing.showScreenshots; narrowed(); mediaBox(); }, narrowing.showScreenshots));
-  layer.lastChild.classList.add('sorts');
-  underFilter();
-}
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
   dialog('', h('div.faces.three', null,
+    item('favorite', t('Favourites'), showFavourites),
     item('share', t('Sharing'), () => { if (state.marked.size) shareBox([...state.marked]); else { closeLayer(); say(t('Select photos to share first.')); } }),
     item('folder_shared', t('Shared items'), () => showShares('mine')), item('location_on', t('Geotags'), showPlaces),
     item('person', t('People'), showPeople),
@@ -1521,10 +1567,7 @@ async function searchBox() {
     personChoices(state.person, choosePerson),
     ...[['location_on', 'Places', 'places'], ['folder', 'Albums', 'albums'], ['sell', 'Tags', 'tags']].map(([icon, label, value]) => pickRow(icon, t(label), searchKind === value, () => { searchKind = searchKind === value ? '' : value; close(); return searchBox(); })),
     h('hr'),
-    ...[['all', 'All Items'], ['favourites', 'Favourites'], ['edited', 'Edited'], ['shared', 'Shared with You'], ['byme', 'Shared by Me'], ['mine', 'Captured by Me'], ['unfiled', 'Not in an Album']].map(([value, label]) => {
-      const line = pickRow('', t(label), state.filter === value, () => { state.filter = value; state.media = ''; closeLayer(); render(); });
-      return value === 'all' ? allItems(line) : line;
-    }),
+    ...filterLines(state, () => { closeLayer(); render(); }, () => { render(); searchBox(); }),
   ], !!searchKind || state.filter !== 'all' || !!state.person);
   const results = h('div.tools');
   const box = drop(h('h2', null, t('Recents')), h('div.tools.find', null, el, round('swap_vert', t('Sort'), () => filterBox('order'))), results);
@@ -2673,8 +2716,30 @@ async function showPersonGroups(person) {
 }
 // Who else is in the photos of a person, and their places, albums and tags, each with the ids of its photos.
 async function personChoicesOf(person) {
-  const data = await api('GET', 'people/' + person.id + '/filters');
+  return choicesOf(await api('GET', 'people/' + person.id + '/filters'));
+}
+function choicesOf(data) {
   return Object.fromEntries(KINDS.map((k) => [k, data[k].map((c) => ({ ...c, photos: new Set(c.in.map((i) => data.photos[i])) }))]));
+}
+// The page of the favorites: their grid with the filter of the page of a person (the owner, 2026-12-31).
+async function showFavourites() {
+  closeLayer();
+  const [photos, choices] = await fetching((main) => box(t('Favourites'), leaveOver, [], main), 'squares', Promise.all([
+    (async () => {
+      const all = [];
+      let cursor = '';
+      do {
+        const data = await api('GET', 'photos?favorite=true&limit=500' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+        all.push(...data.items);
+        cursor = data.next_cursor || '';
+      } while (cursor);
+      return all;
+    })(),
+    api('GET', 'favorites/filters').then(choicesOf),
+  ]));
+  photos.look = { view: 'actual', sort: 'captured', oldestFirst: false, showScreenshots: true, filter: 'all', media: '', team: '', person: null, personIds: null,
+    choices, chosen: Object.fromEntries(KINDS.map((k) => [k, new Set()])), unfolded: new Set(), persons: 'Persons', noFavourites: true };
+  showSet(t('Favourites'), photos, leaveOver);
 }
 async function showPerson(who, editing) {
   const person = { ...who };
@@ -3356,17 +3421,6 @@ async function teamShareBox(source, name) {
 }
 const takeBack = (ids) => dialog(t('Take back the sharing?'), h('span', null, t('The copies are removed from the shared albums. Your own photos stay.')),
   atEnd(btn(t('Take back'), async () => { await bulk('team/revoke', { photo_ids: ids }); await loadPhotos(); }), cancel()));
-// The filter "Shared to shared album": everything, one group, or one folder of it.
-function teamFilterBox() {
-  const pick = (value, label, depth) => {
-    const el = filterRow('', label, () => { narrowing.filter = 'team'; narrowing.team = value; narrowing.media = ''; closeLayer(); narrowed(); }, narrowing.filter === 'team' && narrowing.team === value);
-    el.style.paddingLeft = depth * 24 + 'px';
-    return el;
-  };
-  menu(pick('', t('Shared to shared album'), 0), ...team.albums.flatMap((a) => [pick(a.group, a.name, 1),
-    ...a.folders.map((f) => pick(a.group + '/' + f.path, folderTitle(f.path), 1 + f.path.split('/').length))]));
-  underFilter();
-}
 // New photos are shared by themselves: one folder for each group, off to begin with.
 function sharingControls() {
   const group = h('div.group');

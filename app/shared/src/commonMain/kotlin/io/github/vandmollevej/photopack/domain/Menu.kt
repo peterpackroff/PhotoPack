@@ -5,6 +5,7 @@ package io.github.vandmollevej.photopack.domain
  * not routes: they are always there. A route is shown over the whole app, with a way back.
  */
 enum class Route {
+    Favourites,
     Sharing,
     SharedItems,
     Geotags,
@@ -18,11 +19,12 @@ enum class Route {
 }
 
 /**
- * The items of the burger menu, in the order the menu shows them (requirement R65): sharing and the overview of what is
+ * The items of the burger menu, in the order the menu shows them (requirement R65): the favorites, sharing and the overview of what is
  * shared, geotags, people, tags and the recycle bin; on a line of their own the three ways to recognise faces; and Log out
  * and Settings at the bottom. [route] is the screen that an item opens; Log out opens none.
  */
 enum class MenuItem(val route: Route?) {
+    Favourites(Route.Favourites),
     Sharing(Route.Sharing),
     SharedItems(Route.SharedItems),
     Geotags(Route.Geotags),

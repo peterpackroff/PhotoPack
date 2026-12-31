@@ -341,7 +341,6 @@
     <string name="period_all">Alle</string>
     <string name="items_favourites">Favoritter</string>
     <string name="items_edited">Redigerede</string>
-    <string name="items_mine">Taget af mig</string>
     <string name="items_no_album">Ikke i et album</string>
     <string name="items_filter">Filter:</string>
     <string name="sort_added">Tilføjet</string>
@@ -367,6 +366,7 @@
     <string name="items_shared">Delt med dig</string>
     <string name="items_shared_by_me">Delt af mig</string>
     <string name="items_media">Medietyper</string>
+    <string name="items_sharing">Deling</string>
     <string name="items_photos">Fotos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Videoer</string>
@@ -521,7 +521,7 @@
     <string name="team_take_back_note">Kopierne fjernes fra de delte albums. Dine egne billeder bliver.</string>
     <string name="team_take_back">Tilbagekald</string>
     <string name="team_take_back_sharing">Tilbagekald deling</string>
-    <string name="team_filter">Delt i fællesmappe</string>
+    <string name="team_filter">Føjet til fællesmappe</string>
     <string name="team_auto">Del automatisk nye billeder i fælles album</string>
     <string name="team_can_take_back">Du kan altid tilbagekalde en deling.</string>
     <string name="team_off">Fra</string>

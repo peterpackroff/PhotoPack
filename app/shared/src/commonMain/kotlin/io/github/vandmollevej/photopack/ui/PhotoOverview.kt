@@ -34,6 +34,7 @@ import io.github.vandmollevej.photopack.resources.viewer_live
 import io.github.vandmollevej.photopack.resources.kind_photo
 import io.github.vandmollevej.photopack.resources.kind_video
 import io.github.vandmollevej.photopack.resources.team_filter
+import io.github.vandmollevej.photopack.resources.viewer_favorite
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -106,6 +107,7 @@ import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
 import io.github.vandmollevej.photopack.domain.aspect
 import io.github.vandmollevej.photopack.domain.byTime
+import io.github.vandmollevej.photopack.domain.favouritesFirst
 import io.github.vandmollevej.photopack.domain.groupTimeline
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
 import io.github.vandmollevej.photopack.net.ThumbFit
@@ -148,21 +150,24 @@ fun PhotoOverview(
     order: Any? = null,
     /** Photos under names of their own, in this order, in place of the sections by date. */
     groups: List<Pair<String, List<Photo>>>? = null,
+    /** The favorites stand first: in one run of their own order where the days have no names, else first in each section. */
+    favouritesFirst: Boolean = false,
 ) {
     // The photos change page by page while they are read, and grouping many thousands takes long enough to make scrolling
     // jerk, so it is done away from the main thread. What was there stays until the new grouping is ready.
     // The order goes with the sections, so that the list moves to the top when the newly ordered ones are there.
-    val asked = order to oldestFirst
-    val grouped by produceState(Grouped(asked, emptyList()), photos, mode.byDay, period, oldestFirst, order, groups) {
+    val asked = listOf(order, favouritesFirst) to oldestFirst
+    val grouped by produceState(Grouped(asked, emptyList()), photos, mode.byDay, period, oldestFirst, order, groups, favouritesFirst) {
         value = withContext(Dispatchers.Default) {
             val made = when {
                 photos.isEmpty() -> emptyList()
                 groups != null -> groups.mapIndexed { index, (name, list) -> Section("$GroupKey$index$GroupKey$name", list.byTime(oldestFirst)) }
                 period != null -> groupTimeline(photos, period, oldestFirst = oldestFirst)
+                favouritesFirst -> listOf(Section(OneRun, photos.byTime(oldestFirst).favouritesFirst()))
                 mode.byDay -> groupTimeline(photos, Zoom.Day, oldestFirst = oldestFirst)
                 else -> listOf(Section(OneRun, photos.byTime(oldestFirst)))
             }
-            Grouped(asked, made)
+            Grouped(asked, if (favouritesFirst) made.map { Section(it.key, it.photos.favouritesFirst()) } else made)
         }
     }
     val shownOrder = grouped.order
@@ -456,7 +461,12 @@ private fun PhotoCell(
             picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             if (photo.sharedIn.isNotEmpty()) SharedMark(Modifier.align(Alignment.BottomStart).padding(8.dp))
             // While marking, each photo has a round circle at the top left: a cream ring, or blue with a cream tick when marked.
-            if (selecting) MarkCircle(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
+            // Else a favorite has its heart there (the owner, 2026-12-31).
+            if (selecting) {
+                MarkCircle(selected, Modifier.align(Alignment.TopStart).padding(8.dp))
+            } else if (photo.favorite) {
+                FavouriteMark(Modifier.align(Alignment.TopStart).padding(8.dp))
+            }
             // A Live Photo has its mark at the bottom right.
             if (photo.kind == MediaKind.Live) LiveMark(Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
@@ -490,6 +500,21 @@ private fun LiveMark(modifier: Modifier) {
     ) {
         Icon(ViewerSymbols.Live, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(18.dp))
         Text(stringResource(Res.string.viewer_live), color = PhotoPackColors.Brown, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+/** The mark of a favorite: a brown heart on cream, 80 % covering as the LIVE field. */
+@Composable
+private fun FavouriteMark(modifier: Modifier) {
+    val said = stringResource(Res.string.viewer_favorite)
+    Box(
+        modifier.size(28.dp)
+            .background(PhotoPackColors.Cream.copy(alpha = 0.8f), CircleShape)
+            .border(1.dp, PhotoPackColors.Edge, CircleShape)
+            .semantics { contentDescription = said },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(ViewerSymbols.HeartFilled, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(18.dp))
     }
 }
 

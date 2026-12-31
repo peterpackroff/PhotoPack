@@ -457,6 +457,7 @@ private fun ColumnScope.PhotosView(
         photos = shown,
         mode = view.mode,
         oldestFirst = view.oldestFirst,
+        favouritesFirst = view.favouritesFirst,
         order = listOf(view.byAdded, view.filter, view.team, chosen),
         groups = places,
         selection = selection,

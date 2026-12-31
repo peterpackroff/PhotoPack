@@ -46,6 +46,15 @@ object PushOpen {
     }
 }
 
+/** The photo of a widget that was tapped, until the app has opened it. */
+object PhotoOpen {
+    val wanted = MutableStateFlow<String?>(null)
+
+    fun open(photoId: String) {
+        wanted.value = photoId
+    }
+}
+
 /** The key under which the address of this phone is kept, so that it can be taken back at logout. */
 const val PushTokenKey = "push.token"
 

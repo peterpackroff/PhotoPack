@@ -8,6 +8,7 @@ import (
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/access"
 	"github.com/Vandmollevej/PhotoPack/server/internal/geo"
+	"github.com/Vandmollevej/PhotoPack/server/internal/people"
 	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
@@ -31,12 +32,66 @@ type personFiltersJSON struct {
 // personFilters lists what the photos of a person can be narrowed to: who is in them too, and their places, albums and
 // tags. Only what those photos have is listed.
 func (s *Server) personFilters(w http.ResponseWriter, r *http.Request, _ access.User, readable []string) {
-	ctx := r.Context()
-	ids, companions, err := s.deps.People.Together(ctx, readable, r.PathValue("id"))
+	ids, companions, err := s.deps.People.Together(r.Context(), readable, r.PathValue("id"))
 	if err != nil {
 		peopleError(w, err)
 		return
 	}
+	s.writeFilters(w, r, ids, companions)
+}
+
+// favoriteFilters is the same for the user's favourites: the persons, places, albums and tags that they have.
+func (s *Server) favoriteFilters(w http.ResponseWriter, r *http.Request, u access.User) {
+	ctx := r.Context()
+	failed := func() { writeError(w, http.StatusInternalServerError, "could not read the photos") }
+	shown, err := s.shownFolders(r, u)
+	if err != nil {
+		failed()
+		return
+	}
+	team, err := s.teamFolders(ctx)
+	if err != nil {
+		failed()
+		return
+	}
+	var readable []string
+	for _, f := range shown {
+		if !team[f.ID] {
+			readable = append(readable, f.ID)
+		}
+	}
+	// shownFolders may have narrowed what may be seen to single files.
+	ctx = r.Context()
+	query := store.Query{FolderIDs: readable, FavoriteOf: u.ID, Limit: 500}
+	var ids []string
+	for {
+		items, next, err := s.deps.Store.ListPhotos(ctx, query)
+		if err != nil {
+			failed()
+			return
+		}
+		for _, p := range items {
+			ids = append(ids, p.ID)
+		}
+		if next == "" {
+			break
+		}
+		query.Cursor = next
+	}
+	var companions []people.Companion
+	if s.deps.People != nil && len(ids) > 0 {
+		companions, err = s.deps.People.Among(ctx, readable, ids)
+		if err != nil {
+			peopleError(w, err)
+			return
+		}
+	}
+	s.writeFilters(w, r, ids, companions)
+}
+
+// writeFilters answers with what the photos of ids can be narrowed to; companions are the persons who are in them.
+func (s *Server) writeFilters(w http.ResponseWriter, r *http.Request, ids []string, companions []people.Companion) {
+	ctx := r.Context()
 	failed := func() { writeError(w, http.StatusInternalServerError, "could not read the photos") }
 	var photos []store.Photo
 	for part := range slices.Chunk(ids, 500) {

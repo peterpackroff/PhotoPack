@@ -341,7 +341,6 @@
     <string name="period_all">Todo</string>
     <string name="items_favourites">Favoritos</string>
     <string name="items_edited">Editados</string>
-    <string name="items_mine">Capturados por mí</string>
     <string name="items_no_album">Sin álbum</string>
     <string name="items_filter">Filtro:</string>
     <string name="sort_added">Añadido</string>
@@ -367,6 +366,7 @@
     <string name="items_shared">Compartido contigo</string>
     <string name="items_shared_by_me">Compartido por mí</string>
     <string name="items_media">Tipos de contenido</string>
+    <string name="items_sharing">Compartir</string>
     <string name="items_photos">Fotos</string>
     <string name="items_live">Live Photos</string>
     <string name="items_videos">Vídeos</string>
@@ -521,7 +521,7 @@
     <string name="team_take_back_note">Las copias se quitan de los álbumes compartidos. Tus fotos se conservan.</string>
     <string name="team_take_back">Retirar</string>
     <string name="team_take_back_sharing">Retirar lo compartido</string>
-    <string name="team_filter">Compartido en álbum común</string>
+    <string name="team_filter">Añadido a un álbum común</string>
     <string name="team_auto">Compartir automáticamente las fotos nuevas en álbumes compartidos</string>
     <string name="team_can_take_back">Siempre puedes retirar una foto compartida.</string>
     <string name="team_off">Desactivado</string>

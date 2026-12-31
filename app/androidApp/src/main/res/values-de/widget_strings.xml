@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_featured">Highlights</string>
+    <string name="widget_featured_about">Fotos von diesem Tag aus früheren Jahren</string>
+    <string name="widget_album">Album</string>
+    <string name="widget_album_about">Fotos aus einem Album</string>
+    <string name="widget_favourites">Favoriten</string>
+    <string name="widget_open">PhotoPack öffnen</string>
+</resources>

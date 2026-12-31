@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_featured">Destacadas</string>
+    <string name="widget_featured_about">Fotos de este día en años anteriores</string>
+    <string name="widget_album">Álbum</string>
+    <string name="widget_album_about">Fotos de un álbum</string>
+    <string name="widget_favourites">Favoritos</string>
+    <string name="widget_open">Abrir PhotoPack</string>
+</resources>

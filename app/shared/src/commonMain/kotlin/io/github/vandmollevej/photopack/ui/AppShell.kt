@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 import io.ktor.http.HttpMethod
 import io.ktor.http.encodeURLPathPart
 import androidx.compose.foundation.layout.ColumnScope
+import io.github.vandmollevej.photopack.net.PhotoOpen
 import io.github.vandmollevej.photopack.net.PushOpen
 import io.github.vandmollevej.photopack.net.notifications
 import androidx.compose.ui.geometry.Rect
@@ -22,6 +23,7 @@ import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.net.ApiResult
 import androidx.compose.foundation.layout.fillMaxWidth
 import io.github.vandmollevej.photopack.domain.byTime
+import io.github.vandmollevej.photopack.domain.favouritesFirst
 import io.github.vandmollevej.photopack.domain.AlbumOrder
 import io.github.vandmollevej.photopack.domain.AlbumSort
 import io.github.vandmollevej.photopack.domain.FoundKind
@@ -214,6 +216,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var albumSort by remember { mutableStateOf(AlbumOrder.of(services.store.read(AlbumSortKey))) }
     var selection by remember { mutableStateOf(Selection()) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
+    // The photos that the page of the favorites shows, in its order: the large picture pages through these there.
+    var favouriteOrder by remember { mutableStateOf(emptyList<String>()) }
     var tagging by remember { mutableStateOf<Photo?>(null) }
     var cropping by remember { mutableStateOf<Photo?>(null) }
     // Goes up after every change of a photo, so that the details under the large picture are read again.
@@ -410,6 +414,16 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         if (folder.path.isEmpty()) show(FooterTool.Photos)
         else openPinned(FooterItem.Pinned(folder.folderId, folder.path, folder.path.substringAfterLast('/'), null))
     }
+    // A tap on a widget opens its photo, as soon as the library has it.
+    val wantedPhoto by PhotoOpen.wanted.collectAsState()
+    LaunchedEffect(wantedPhoto, state.photos) {
+        val id = wantedPhoto ?: return@LaunchedEffect
+        val photo = state.photos.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        PhotoOpen.wanted.value = null
+        route = null
+        show(FooterTool.Photos)
+        viewing = photo
+    }
     fun sortAlbums(next: AlbumSort) {
         albumSort = albumSort.chose(next)
         services.store.write(AlbumSortKey, albumSort.stored)
@@ -561,6 +575,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     PhotoOverview(
                                         photos = shown,
                                         oldestFirst = view.oldestFirst,
+                                        favouritesFirst = view.favouritesFirst,
                                         order = listOf(view.byAdded, view.filter, view.team, view.person, view.screenshots),
                                         mode = view.mode,
                                         selection = selection,
@@ -609,6 +624,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                     PhotoOverview(
                         photos = remember(albumsState.photos, albumView) { albumView.apply(albumsState.photos) },
                         oldestFirst = albumView.oldestFirst,
+                        favouritesFirst = albumView.favouritesFirst,
                         mode = albumView.mode,
                         page = album.folderId to album.path,
                         selection = selection,
@@ -650,6 +666,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         loading = albumsState.photosLoading,
                         mode = albumView.mode,
                         oldestFirst = albumView.oldestFirst,
+                        favouritesFirst = albumView.favouritesFirst,
                         order = listOf(albumView.byAdded, albumView.filter, albumView.team, albumView.person, albumView.screenshots),
                         selection = selection,
                         onSelectionChange = { selection = it },
@@ -987,15 +1004,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                         }
                     }
                     BoxDivider()
-                    ItemFilter.entries.forEach {
-                        val all = it == ItemFilter.All
-                        MenuRow(stringResource(it.title), filter = view.filter == it, iconSlot = !all, weight = FontWeight.SemiBold.takeIf { all }) {
-                            view = view.copy(filter = it)
+                    FilterLines(
+                        view,
+                        onView = {
+                            view = it
                             selection = Selection()
+                        },
+                        teamAlbums = albumsState.team.albums,
+                        favourites = true,
+                        onDone = {
                             close()
                             closeSearch()
-                        }
-                    }
+                        },
+                    )
                 },
                 filtered = view.filter != ItemFilter.All || view.person != null,
                 sorting = false,
@@ -1163,6 +1184,23 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
             CompositionLocalProvider(LocalPageButtons provides pageButtons) {
                 foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
             }
+            if (route == Route.Favourites) {
+                CompositionLocalProvider(LocalPageButtons provides pageButtons) {
+                    key(routeRun) {
+                        FavouritesPage(
+                            services,
+                            faces,
+                            photos = remember(state.photos) { state.photos.filter { it.favorite } },
+                            loading = !state.complete,
+                            onOpen = { photo, list ->
+                                favouriteOrder = list.map { it.id }
+                                viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo
+                            },
+                            onBack = { route = null },
+                        )
+                    }
+                }
+            }
             foundPhotos?.let { (title, filters) ->
                 FoundPhotos(services, title, filters, view.mode, onOpen = { viewing = it }, onBack = { foundPhotos = null })
             }
@@ -1270,12 +1308,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         viewing?.let { start ->
             // Kept between redraws: made again at every one of them it freezes the screen while the library comes.
-            val shown = remember(start.id, tab, openAlbum, openShared, view, albumView, state.photos, sharedPhotos, albumsState.photos) {
+            val shown = remember(start.id, tab, openAlbum, openShared, view, albumView, state.photos, sharedPhotos, albumsState.photos, route, favouriteOrder) {
+                if (route == Route.Favourites) {
+                    val byId = state.photos.associateBy { it.id }
+                    val among = favouriteOrder.mapNotNull { byId[it] }
+                    if (among.any { it.id == start.id }) return@remember among
+                }
                 val list = if (tab == FooterTool.Shared && sharedPhotos.any { it.id == start.id }) sharedPhotos
                 else if ((openAlbum != null || openShared != null) && tab == FooterTool.Albums) albumView.copy(byAdded = false).apply(albumsState.photos)
                 // Only the filter of the view: the order is by the time taken, and these are the photos themselves.
                 else view.copy(byAdded = false).apply(state.photos)
-                list.byTime(oldestFirst = if (tab == FooterTool.Photos) view.oldestFirst else tab == FooterTool.Albums && albumView.oldestFirst)
+                val inOrder = list.byTime(oldestFirst = if (tab == FooterTool.Photos) view.oldestFirst else tab == FooterTool.Albums && albumView.oldestFirst)
+                val favouritesFirst = if (tab == FooterTool.Photos) view.favouritesFirst else tab == FooterTool.Albums && albumView.favouritesFirst
+                if (favouritesFirst) inOrder.favouritesFirst() else inOrder
             }
             val countries = searchable.places?.countries.orEmpty()
             fun open(photo: Photo, box: PlusBox) {
@@ -1577,6 +1622,8 @@ private fun RouteScreen(
     onBack: () -> Unit,
 ) {
     when (route) {
+        // Drawn under the large picture, where what was opened from the search is.
+        Route.Favourites -> Unit
         Route.Sharing -> SharingScreen(services, onBack, sharing, newShare, sharingAlbum, onShared)
         Route.SharedItems -> SharedItemsScreen(services, onBack)
         Route.Geotags -> GeotagsScreen(services, onBack)

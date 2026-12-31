@@ -91,6 +91,12 @@ type Query struct {
 	// Only the photos that were taken in this place that a person made.
 	OwnPlace *OwnPlace
 
+	// Only the favorites of this user.
+	FavoriteOf string
+
+	// Only the photos that were taken on this day of a year, "MM-DD".
+	Day string
+
 	// Only the photos that have this tag.
 	Tag string
 
@@ -517,6 +523,14 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		n := len([]rune(prefix))
 		where = append(where, "substr(rel_path, 1, ?) = ? AND instr(substr(rel_path, ?), '/') = 0")
 		args = append(args, n, prefix, n+1)
+	}
+	if q.FavoriteOf != "" {
+		where = append(where, "photos.id IN (SELECT photo_id FROM photo_favorite WHERE user_id = ?)")
+		args = append(args, q.FavoriteOf)
+	}
+	if q.Day != "" {
+		where = append(where, "strftime('%m-%d', taken_at, 'unixepoch') = ?")
+		args = append(args, q.Day)
 	}
 	if q.Tag != "" {
 		where = append(where, "photos.id IN (SELECT photo_id FROM photo_tags WHERE tag = ?)")

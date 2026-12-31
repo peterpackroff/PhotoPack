@@ -3,6 +3,7 @@ import SwiftUI
 import Shared
 import UIKit
 import UserNotifications
+import WidgetKit
 
 private let syncTask = "io.github.vandmollevej.photopack.sync"
 // A short round that iOS also gives when the phone does not charge, for the messages of the phone.
@@ -28,10 +29,21 @@ struct PhotoPackApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ComposeView().ignoresSafeArea()
+            ComposeView()
+                .ignoresSafeArea()
+                // A tapped widget: photopack://photo/<id>.
+                .onOpenURL { url in
+                    if url.scheme == "photopack", url.host == "photo" {
+                        PhotoOpen.shared.open(photoId: url.lastPathComponent)
+                    }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { askForBackgroundTime() }
+            if phase == .background {
+                askForBackgroundTime()
+                // After a logout or a change of the lock the widgets must not go on showing what they had.
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 }

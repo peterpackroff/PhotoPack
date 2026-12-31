@@ -2,6 +2,7 @@ package people
 
 import (
 	"context"
+	"slices"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
@@ -10,6 +11,46 @@ import (
 type Companion struct {
 	Person
 	Photos []string // the photos that both are in
+}
+
+// Among returns the persons with a name who are in any of the photos, by name, each with the ones that they are in.
+func (s *Service) Among(ctx context.Context, readable, photos []string) ([]Companion, error) {
+	names, err := s.Names(ctx, readable)
+	if err != nil {
+		return nil, err
+	}
+	in, inArgs := inList(readable)
+	hidden, hiddenArgs := visibility.Clause(ctx, "f.photo_id")
+	found := map[string][]string{}
+	for part := range slices.Chunk(photos, 500) {
+		of, ofArgs := inList(part)
+		args := append(append(append([]any{}, inArgs...), ofArgs...), hiddenArgs...)
+		rows, err := s.db.db.QueryContext(ctx,
+			`SELECT DISTINCT f.person_id, f.photo_id FROM faces f WHERE f.folder_id IN `+in+` AND f.photo_id IN `+of+` AND f.person_id IS NOT NULL`+
+				` AND f.state != '`+StateIgnored+`'`+isFace("f.")+hidden, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var person, photo string
+			if err := rows.Scan(&person, &photo); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			found[person] = append(found[person], photo)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	var out []Companion
+	for _, p := range names {
+		if len(found[p.ID]) > 0 {
+			out = append(out, Companion{p, found[p.ID]})
+		}
+	}
+	return out, nil
 }
 
 // Together returns every photo of a person that the user may see, newest first, and the people with a name who are in
