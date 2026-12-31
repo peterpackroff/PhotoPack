@@ -305,3 +305,24 @@ jobs:
       - name: Remove the key file
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc"
+
+  # The code of each release keeps a name (tag iphone-<build number>), so an earlier version can be made again.
+  # The five newest names are kept. It runs no code from the repository.
+  keep:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Keep the code of the five newest iPhone releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/iphone-$GITHUB_RUN_NUMBER" -f sha="$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/iphone-" --jq '.[].ref' |
+            sed 's#^refs/tags/iphone-##' | { grep -E '^[0-9]+$' || true; } | sort -rn | tail -n +6 |
+            while read -r old; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/iphone-$old"
+            done
