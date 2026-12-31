@@ -78,7 +78,6 @@
     <string name="check_faces">Tjek ansigter</string>
     <string name="check_swipe">Swipe ansigter</string>
     <string name="check_remove">Ikke denne person</string>
-    <string name="check_reload">Genindlæs</string>
     <string name="people_reset_person">Nulstil ansigtsgenkendelsen for denne person</string>
     <string name="settings_reset_people_note">Kun de valg, du selv har truffet, nulstilles.</string>
     <string name="settings_reset">Nulstil</string>

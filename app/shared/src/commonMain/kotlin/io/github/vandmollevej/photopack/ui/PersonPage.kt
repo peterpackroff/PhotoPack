@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import io.github.vandmollevej.photopack.resources.check_faces
 import io.github.vandmollevej.photopack.resources.check_is_this
-import io.github.vandmollevej.photopack.resources.check_reload
 import io.github.vandmollevej.photopack.resources.check_remove
 import io.github.vandmollevej.photopack.resources.check_swipe
 import io.github.vandmollevej.photopack.resources.training_done
@@ -95,6 +94,27 @@ import io.github.vandmollevej.photopack.resources.training_not_a_face
 import io.github.vandmollevej.photopack.resources.training_not_this
 import io.github.vandmollevej.photopack.resources.training_save
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import io.github.vandmollevej.photopack.resources.setup_next
+import io.github.vandmollevej.photopack.resources.sync_no
+import io.github.vandmollevej.photopack.resources.sync_yes
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -493,19 +513,19 @@ private fun ColumnScope.FacesView(
     }
 }
 
-/** How many answered faces each side keeps at the bottom, so a wrong swipe can be done again. */
-private const val Kept = 6
-
-/** The picture that the person is known by, and the question. */
+/** The picture that the person is known by, and the question; at the right end Reset, an icon without a ring. */
 @Composable
-private fun CheckHeader(faces: FaceImageLoader<ImageBitmap>, person: Person, name: String) {
+private fun CheckHeader(faces: FaceImageLoader<ImageBitmap>, person: Person, name: String, onReset: () -> Unit) {
     Row(
         Modifier.padding(horizontal = EdgePadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         FaceCircle(person.coverFaceId, faces, Modifier.size(CheckCoverSize))
-        Text(stringResource(Res.string.check_is_this, name), color = PhotoPackColors.Brown)
+        Text(stringResource(Res.string.check_is_this, name), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+        Box(Modifier.size(CircleSize).clickable(role = Role.Button, onClick = onReset), contentAlignment = Alignment.CenterEnd) {
+            Icon(EditSymbols.Reset, contentDescription = stringResource(Res.string.settings_reset), tint = PhotoPackColors.Brown, modifier = Modifier.size(IconSize))
+        }
     }
 }
 
@@ -515,7 +535,11 @@ private val CheckCoverSize = 72.dp
 // The picture at the top of the page of a person, as the round buttons of the boxes (docs/DESIGN.md).
 private val PersonFaceSize = 128.dp
 
-/** "Is this [name]?" one face at a time: swipe right for yes, left for no. Every swipe goes to the server at once. */
+/**
+ * "Is this [name]?" one face at a time: swipe right for yes, left for no. Every swipe goes to the server at once. The
+ * answered faces lie at the bottom; a tap on one brings it up to be swiped again, while it stays where it is. Reset
+ * takes the answered faces off the screen and changes no answer.
+ */
 @Composable
 internal fun SwipeCheck(
     source: PeopleSource,
@@ -529,6 +553,9 @@ internal fun SwipeCheck(
     var queue by remember { mutableStateOf(emptyList<String>()) }
     var yes by remember { mutableStateOf(emptyList<String>()) }
     var no by remember { mutableStateOf(emptyList<String>()) }
+    // An answered face that is up again.
+    var tapped by remember { mutableStateOf<String?>(null) }
+    val drag = remember { SwipeDrag() }
     var answered by remember { mutableStateOf(emptySet<String>()) }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<Problem?>(null) }
@@ -547,95 +574,165 @@ internal fun SwipeCheck(
     LaunchedEffect(Unit) { fetch() }
 
     fun answer(isYes: Boolean) {
-        val id = queue.firstOrNull() ?: return
-        queue = queue.drop(1)
+        val again = tapped
+        val id = again ?: queue.firstOrNull() ?: return
+        tapped = null
+        if (again == null) queue = queue.drop(1)
         answered = answered + id
-        if (isYes) yes = (listOf(id) + yes).take(Kept) else no = (listOf(id) + no).take(Kept)
+        yes = yes - id
+        no = no - id
+        if (isYes) yes = listOf(id) + yes else no = listOf(id) + no
         scope.launch {
             val result = order.withLock { source.answerFace(id, person.id, isYes) }
             if (result is PeopleResult.Failed) problem = result.problem
         }
-        if (queue.isEmpty()) scope.launch { fetch() }
-    }
-
-    fun again(id: String) {
-        yes = yes - id
-        no = no - id
-        queue = listOf(id) + (queue - id)
+        if (again == null && queue.isEmpty()) scope.launch { fetch() }
     }
 
     ScreenFrame(title = FaceWay.Swipe.title, onBack = onBack, action = { OtherWays(FaceWay.Swipe, onSwitch) }) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CheckHeader(faces, person, name)
-            problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val id = queue.firstOrNull()
-                if (id != null) {
-                    var moved by remember(id) { mutableStateOf(0f) }
-                    FaceCircle(
-                        id,
-                        faces,
-                        Modifier
-                            .widthIn(max = 420.dp)
-                            .fillMaxWidth(0.7f)
-                            .graphicsLayer {
-                                translationX = moved
-                                rotationZ = moved / 40f
-                            }
-                            .pointerInput(id) {
-                                detectHorizontalDragGestures(
-                                    onDragEnd = {
-                                        when {
-                                            moved > size.width / 4 -> answer(true)
-                                            moved < -size.width / 4 -> answer(false)
-                                            else -> moved = 0f
-                                        }
-                                    },
-                                    onDragCancel = { moved = 0f },
-                                ) { change, amount ->
-                                    change.consume()
-                                    moved += amount
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val density = LocalDensity.current
+            var page by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            // Four faces across on each side. As many rows as there is room for under the large face, seven at most.
+            val pool = minOf(PoolWidth, (maxWidth - EdgePadding * 2 - 12.dp) / 2)
+            val cell = (pool - PoolGap * (PileColumns - 1)) / PileColumns
+            val room = maxHeight - CheckCoverSize - 24.dp - minOf(SwipeFaceMax, maxWidth * 0.7f) - EdgePadding - PoolHeading
+            val rows = ((room + PoolGap) / (cell + PoolGap)).toInt().coerceIn(2, PileRows)
+
+            Box(Modifier.matchParentSize().onGloballyPositioned { page = it })
+            GlowBehind(drag)
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CheckHeader(faces, person, name) {
+                    yes = emptyList()
+                    no = emptyList()
+                    tapped = null
+                }
+                problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val id = tapped ?: queue.firstOrNull()
+                    if (id != null) {
+                        Box(
+                            Modifier
+                                .widthIn(max = SwipeFaceMax)
+                                .fillMaxWidth(0.7f)
+                                .aspectRatio(1f)
+                                .onGloballyPositioned { place ->
+                                    page?.takeIf { it.isAttached }?.let {
+                                        val box = it.localBoundingBoxOf(place, clipBounds = false)
+                                        drag.circle = box.center / density.density
+                                        drag.radius = box.width / 2f / density.density
+                                    }
                                 }
-                            },
-                    )
-                } else if (loading) {
-                    SkeletonCell(modifier = Modifier.widthIn(max = 192.dp))
-                } else {
-                    Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
+                                .pointerInput(id) {
+                                    var moved = 0f
+                                    var from = Offset.Zero
+                                    fun here(at: Offset) = drag.circle + (at - Offset(size.width / 2f, size.height / 2f)) / density.density
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            moved = 0f
+                                            from = here(it)
+                                        },
+                                        onDragEnd = {
+                                            drag.rest()
+                                            when {
+                                                moved > size.width / 4 -> answer(true)
+                                                moved < -size.width / 4 -> answer(false)
+                                            }
+                                        },
+                                        onDragCancel = { drag.rest() },
+                                    ) { change, amount ->
+                                        change.consume()
+                                        moved += amount
+                                        drag.move(moved / density.density, here(change.position), from)
+                                    }
+                                },
+                        ) {
+                            FaceCircle(
+                                id,
+                                faces,
+                                Modifier.fillMaxWidth().graphicsLayer {
+                                    translationX = drag.pull * density.density
+                                    rotationZ = drag.pull / 40f
+                                },
+                            )
+                        }
+                    } else if (loading) {
+                        SkeletonCell(modifier = Modifier.widthIn(max = 192.dp))
+                    } else {
+                        Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
+                    }
+                }
+                // The refused to the left and the chosen to the right: the side that was swiped to.
+                Row(
+                    Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding).height(PoolHeading + (cell + PoolGap) * rows - PoolGap),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Pool(Res.string.sync_no, NoRed, no, tapped, rows, pool, cell, fromLeft = true, faces) { tapped = it }
+                    Pool(Res.string.sync_yes, YesGreen, yes, tapped, rows, pool, cell, fromLeft = false, faces) { tapped = it }
                 }
             }
-            // The latest refused to the left, nothing in the middle, the latest chosen to the right: the side that was swiped to.
-            Row(Modifier.fillMaxWidth().padding(EdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pool(no, faces, ::again, Modifier.weight(1f))
-                Spacer(Modifier.weight(1f))
-                Pool(yes, faces, ::again, Modifier.weight(1f))
-            }
+            GlowOver(drag)
         }
     }
 }
 
+private val SwipeFaceMax = 420.dp
+private val PoolWidth = 156.dp
+private val PoolGap = 6.dp
+
+// The word over a pile, and the 4 dp down to the faces.
+private val PoolHeading = 32.dp
+
+/** The answered faces of one side, with the word over them. The oldest lies in the corner; a full pile lets the oldest go. */
 @Composable
 private fun Pool(
+    label: StringResource,
+    color: Color,
     ids: List<String>,
+    tapped: String?,
+    rows: Int,
+    width: Dp,
+    cell: Dp,
+    fromLeft: Boolean,
     faces: FaceImageLoader<ImageBitmap>,
-    onAgain: (String) -> Unit,
-    modifier: Modifier,
+    onTap: (String) -> Unit,
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ids.chunked(Kept / 2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                row.forEach { id ->
-                    FaceCircle(id, faces, Modifier.weight(1f).clickable(role = Role.Button) { onAgain(id) })
-                }
-                repeat(Kept / 2 - row.size) { Spacer(Modifier.weight(1f)) }
+    val places = remember(rows) { pile(rows) }
+    val shown = ids.take(places.size).reversed()
+    val step = cell + PoolGap
+    Box(Modifier.width(width).fillMaxHeight()) {
+        // The word stands over the faces just below it, the second column, and not over the outer one, which may be higher.
+        val under = maxOf(minOf(shown.size, 1), shown.indices.count { places[it].column == 1 })
+        Text(
+            stringResource(label),
+            color = PhotoPackColors.Brown,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.BottomCenter).offset(y = if (under == 0) 0.dp else -(step * under - PoolGap + 4.dp)),
+        )
+        shown.forEachIndexed { at, id ->
+            val place = places[at]
+            key(id) {
+                FaceCircle(
+                    id,
+                    faces,
+                    Modifier
+                        .align(if (fromLeft) Alignment.BottomStart else Alignment.BottomEnd)
+                        .offset(x = step * (if (fromLeft) place.column else -place.column), y = -step * place.row)
+                        .size(cell)
+                        .drawBehind { drawCircle(color, radius = size.minDimension / 2f + 0.5.dp.toPx(), style = Stroke(1.dp.toPx())) }
+                        .clip(CircleShape)
+                        .then(if (id == tapped) Modifier.border(3.dp, PhotoPackColors.RoyalBlue, CircleShape) else Modifier)
+                        .clickable(role = Role.Button) { onTap(id) },
+                )
             }
         }
     }
 }
 
 /**
- * Many faces of the person at once. The cross marks a face that is not the person; the reload button sends the marked ones
- * as "no" and the others that have been on the screen as "yes", and fetches again. Leaving the screen sends only the "no".
+ * Many faces at once. The cross marks a face that is not the person; Next sends the marked ones as "no" and the others that
+ * have been on the screen as "yes", and fetches new ones. Reset takes the crosses away. Leaving the screen sends only the "no".
  */
 @Composable
 internal fun GridCheck(
@@ -689,9 +786,10 @@ internal fun GridCheck(
 
     ScreenFrame(title = FaceWay.Check.title, onBack = { leave(onBack) }, action = { OtherWays(FaceWay.Check) { way -> leave { onSwitch(way) } } }) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CheckHeader(faces, person, name)
+            CheckHeader(faces, person, name) { gone = emptySet() }
             problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
             if (loading) SkeletonGrid(3, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
+            else if (shown.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown) }
             else LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.weight(1f),
@@ -712,29 +810,30 @@ internal fun GridCheck(
                                 Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(CheckCoverSize))
                             }
                         }
-                        CircleButton(
-                            icon = PeopleSymbols.Close,
-                            label = stringResource(Res.string.check_remove),
-                            onClick = { gone = if (marked) gone - id else gone + id },
-                            modifier = Modifier.align(Alignment.TopEnd),
+                        val label = stringResource(Res.string.check_remove)
+                        FaceCross(
+                            Modifier.align(Alignment.TopEnd)
+                                .semantics { contentDescription = label }
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) { gone = if (marked) gone - id else gone + id },
+                            size = 36.dp,
                         )
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = EdgePadding), horizontalArrangement = Arrangement.End) {
-                CircleButton(
-                    icon = PeopleSymbols.Reload,
-                    label = stringResource(Res.string.check_reload),
-                    onClick = {
-                        scope.launch {
-                            confirm()
-                            send()
-                            fetch()
-                        }
-                    },
-                    size = CircleSize,
-                )
-            }
+            PillButton(
+                Res.string.setup_next,
+                onClick = {
+                    loading = true
+                    scope.launch {
+                        confirm()
+                        send()
+                        fetch()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding),
+                enabled = !loading,
+            )
         }
     }
 }

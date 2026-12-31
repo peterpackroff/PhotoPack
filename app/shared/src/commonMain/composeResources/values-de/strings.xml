@@ -78,7 +78,6 @@
     <string name="check_faces">Gesichter prüfen</string>
     <string name="check_swipe">Gesichter wischen</string>
     <string name="check_remove">Nicht diese Person</string>
-    <string name="check_reload">Neu laden</string>
     <string name="people_reset_person">Gesichtserkennung für diese Person zurücksetzen</string>
     <string name="settings_reset_people_note">Nur deine eigenen Auswahlen werden zurückgesetzt.</string>
     <string name="settings_reset">Zurücksetzen</string>

@@ -252,18 +252,18 @@ internal fun PeopleFaces(
     }
 }
 
-/** The small cross at the corner of a face: it takes the face, or the person, out. */
+/** The small cross at the corner of a face: it takes the face, or the person, out. The cross itself is half as wide. */
 @Composable
-internal fun FaceCross(modifier: Modifier = Modifier) {
+internal fun FaceCross(modifier: Modifier = Modifier, size: Dp = 32.dp) {
     Box(
         modifier
-            .size(32.dp)
+            .size(size)
             .clip(CircleShape)
             .background(PhotoPackColors.Cream)
             .border(1.dp, PhotoPackColors.Edge, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(16.dp))
+        Icon(PeopleSymbols.Close, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(size / 2))
     }
 }
 

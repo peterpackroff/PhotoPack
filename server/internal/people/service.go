@@ -908,6 +908,21 @@ func alike(faces []candidate, named []*profile, rejected map[string]map[string]b
 // lower than for one face, as the group may hold others too.
 const followFrom = 0.25
 
+// near is how alike a group is to the person p, or -1 when the group is in another scope or too far from p to hold a face of p.
+func (p *profile) near(g *profile) float32 {
+	if g.scope != p.scope {
+		return -1
+	}
+	from := float32(followFrom)
+	if g.confirmed+g.auto == 1 {
+		from = suggestThreshold
+	}
+	if x := p.score(&g.mean); x >= from {
+		return x
+	}
+	return -1
+}
+
 // Training lists the groups that nobody has named yet and that the user can see, the biggest first (one answer then
 // names the most faces), each with some faces of one person and the people that those look like. After the user has said
 // who somebody is, the faces that look like that person come first, until there are none left (the owner, 2026-12-30).
@@ -1008,16 +1023,10 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id`, args...)
 		}
 		var list []near
 		for i := range groups {
-			g := s.ix.profiles[groups[i].PersonID]
-			if g == nil || g.scope != who.scope {
-				continue
-			}
-			from := float32(followFrom)
-			if g.confirmed+g.auto == 1 {
-				from = suggestThreshold
-			}
-			if x := who.score(&g.mean); x >= from {
-				list = append(list, near{i, x})
+			if g := s.ix.profiles[groups[i].PersonID]; g != nil {
+				if x := who.near(g); x >= 0 {
+					list = append(list, near{i, x})
+				}
 			}
 		}
 		sort.SliceStable(list, func(i, j int) bool { return list[i].score > list[j].score })
@@ -1601,7 +1610,9 @@ func (s *Service) IgnorePerson(ctx context.Context, readable []string, user, per
 	})
 }
 
-// CheckFaces lists the faces that the program placed in a person and that nobody has answered about, the clearest first.
+// CheckFaces lists the faces to ask "is this that person?" about: those that the program placed in the person and that
+// nobody has answered about, and then those in the groups without a name that look like the person, the most alike first.
+// None of them gets the name before somebody has said yes (the owner, 2026-12-30).
 func (s *Service) CheckFaces(ctx context.Context, readable []string, id string, limit int) ([]string, error) {
 	if _, err := s.Person(ctx, readable, id); err != nil {
 		return nil, err
@@ -1625,7 +1636,80 @@ ORDER BY `+fromFront("")+` DESC, score * MIN(size_px, 400.0) DESC, id LIMIT ?`, 
 		}
 		ids = append(ids, f)
 	}
-	return ids, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if len(ids) >= limit {
+		return ids, nil
+	}
+	more, err := s.unnamedLike(ctx, readable, id, limit-len(ids))
+	if err != nil {
+		return nil, err
+	}
+	return append(ids, more...), nil
+}
+
+// unnamedLike lists at most n faces that look like a named person, from all the groups without a name, the most alike first.
+func (s *Service) unnamedLike(ctx context.Context, readable []string, id string, n int) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ensureIndex(ctx); err != nil {
+		return nil, err
+	}
+	named, names, err := s.namedIn(ctx, readable)
+	if err != nil {
+		return nil, err
+	}
+	who := s.ix.profiles[id]
+	if who == nil || names[id] == "" {
+		return nil, nil
+	}
+	in, args := inList(readable)
+	rows, err := s.db.db.QueryContext(ctx, `
+SELECT DISTINCT p.id FROM people p JOIN faces f ON f.person_id = p.id
+WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` ORDER BY p.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var groups []string
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			return nil, err
+		}
+		if p := s.ix.profiles[g]; p != nil && who.near(p) >= 0 {
+			groups = append(groups, g)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	var found []candidate
+	for _, g := range groups {
+		faces, err := s.candidatesOf(ctx, readable, g, false)
+		if err != nil {
+			return nil, err
+		}
+		rejected, err := s.rejectedIn(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, looksLike(faces, who, named[who.scope], rejected, n)...)
+	}
+	score := make(map[string]float32, len(found))
+	for i := range found {
+		score[found[i].id] = who.score(&found[i].emb)
+	}
+	sort.SliceStable(found, func(i, j int) bool { return score[found[i].id] > score[found[j].id] })
+	var ids []string
+	for _, f := range found[:min(len(found), n)] {
+		ids = append(ids, f.id)
+	}
+	return ids, nil
 }
 
 // Answer is the user's yes or no to "is this face that person?". A new answer replaces the one before.

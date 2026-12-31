@@ -2752,53 +2752,176 @@ async function chooseFaces(label) {
     ? h('main', null, h('div.faces', null, people.items.map((p) => faceButton(p, () => open(p, () => chooseFaces(label))))))
     : h('div.center', null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), () => showTraining()))));
 }
-// The picture that the person is known by, and the question.
-const checkHead = (person) => h('div.who', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)));
+// The picture that the person is known by, and the question; at the right end Reset, an icon without a ring.
+const checkHead = (person, reset) => h('div.who.ask', null, h('span.ph', null, facePic(person.cover_face_id)), h('span', null, t('Is this {0}?', person.name)),
+  h('button.reset', { title: t('Reset'), ariaLabel: t('Reset'), onclick: act(reset) }, svg('restart_alt', 30)));
 const checkFaces = async (person) => (await api('GET', 'people/' + person.id + '/check?limit=30')).face_ids;
 const answerFace = (person, id, yes) => api('POST', 'faces/' + id + '/answer', { person_id: person.id, yes });
-// One face at a time: swipe right for yes, left for no. Every swipe is sent at once.
+// The light of Swipe faces, as in the app (ui/SwipeGlow.kt): a thin red strip at the left and a green one at the right.
+// While the face is dragged, the colour of the side that it leaves is pulled out by the finger, and the colour of the side
+// that it is pushed to lies on half the picture and closes round it. Both follow the line of the finger.
+const NO_RED = '#F44336', YES_GREEN = '#4CAF50';
+function swipeGlow(main) {
+  const layer = (over, inner) => {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', over ? 'glow over' : 'glow');
+    s.innerHTML = inner;
+    return s;
+  };
+  const blur = (id, by) => '<filter id="glow' + id + '" x="-200" y="-200" width="4000" height="4000" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="' + by + '"/></filter>';
+  const fade = (id, stops) => '<linearGradient id="glow' + id + '" gradientUnits="userSpaceOnUse">' + stops.map(([at, alpha]) => '<stop offset="' + at + '" stop-opacity="' + alpha + '"/>').join('') + '</linearGradient>';
+  const behind = layer(false, '<defs>' + blur('Rest', 4) + blur('Wide', 14) + fade('Pull', [[0, 0.7], [0.4, 0.36], [1, 0.06]]) + '</defs>'
+    + '<g opacity=".3" filter="url(#glowRest)"><path data-l="left" fill="' + NO_RED + '"/><path data-l="right" fill="' + YES_GREEN + '"/></g>'
+    + '<g opacity=".35"><path data-l="pull" fill="url(#glowPull)" filter="url(#glowWide)"/></g>');
+  const over = layer(true, '<defs>' + blur('Near', 11) + blur('Soft', 6) + blur('Line', 1.5) + fade('Side', [[0, 1], [0.3, 0.8], [1, 0.45]])
+    + fade('Tint', [[0, 0.75], [0.4, 0.42], [0.75, 0.14], [1, 0]]) + fade('Band', [[0, 1], [0.45, 0.9], [0.75, 0.45], [1, 0]]) + fade('Edge', [[0, 1], [0.45, 0.9], [0.75, 0.4], [1, 0]]) + '</defs>'
+    + '<g opacity=".35"><circle data-l="tint" fill="url(#glowTint)"/></g><g opacity=".35"><path data-l="near" fill="url(#glowSide)" filter="url(#glowNear)"/></g>'
+    + '<g opacity=".35"><path data-l="band" fill="url(#glowBand)" filter="url(#glowSoft)"/><path data-l="edge" fill="url(#glowEdge)" filter="url(#glowLine)"/></g>');
+  const part = (name) => (behind.querySelector('[data-l=' + name + ']') || over.querySelector('[data-l=' + name + ']'));
+  const hold = (v, a, b) => Math.min(b, Math.max(a, v));
+  // An area from the side of the page and in to where `out` says, from top to bottom.
+  const side = (right, width, top, bottom, out) => {
+    const x = (w) => (right ? width - w : w).toFixed(1);
+    let d = 'M' + x(-20) + ' ' + top;
+    for (let n = 0; n <= 64; n++) { const y = top + (bottom - top) * n / 64; d += 'L' + x(out(y)) + ' ' + y.toFixed(1); }
+    return d + 'L' + x(-20) + ' ' + bottom + 'Z';
+  };
+  const place = (id, color, x1, y1, x2, y2) => {
+    const g = main.querySelector('#glow' + id);
+    for (const [k, v] of Object.entries({ x1, y1, x2, y2 })) g.setAttribute(k, v);
+    for (const s of g.children) s.setAttribute('stop-color', color);
+  };
+  // How far the face is pushed, where it stands at rest ({x, y, r}), where the finger is and the slope of its line.
+  const draw = (pull = 0, rest, finger, slope) => {
+    const area = main.getBoundingClientRect(), width = main.clientWidth, height = main.clientHeight;
+    const middle = innerHeight / 2 - area.top, half = height * 0.225;
+    const bow = (y) => Math.max(0, Math.sin(Math.PI * ((y - middle) / half + 1) / 2));
+    for (const right of [false, true]) part(right ? 'right' : 'left').setAttribute('d', side(right, width, middle - half, middle + half, (y) => 3 * bow(y) ** 0.5));
+    const parts = ['pull', 'tint', 'near', 'band', 'edge'].map(part);
+    if (Math.abs(pull) < 1) { for (const e of parts) e.style.opacity = 0; return; }
+    const no = pull < 0, color = no ? NO_RED : YES_GREEN, scale = rest.r / 136.5, x = rest.x + pull, y = rest.y;
+    const strength = Math.min(1, Math.abs(pull) / (68 * scale));
+    const ahead = no ? finger.x : width - finger.x;
+    const near = hold(finger.y + slope * ahead, y - 110 * scale, y + 110 * scale);
+    const far = hold(finger.y - slope * (width - ahead), middle - half * 0.7, middle + half * 0.7);
+    const turn = Math.atan2(near - y, 138 * scale), ux = (no ? -1 : 1) * Math.cos(turn), uy = Math.sin(turn);
+    const grip = Math.PI * Math.min(1, Math.abs(pull) / (92 * scale)), edge = Math.max(0, no ? x : width - x) / Math.cos(turn);
+    const along = (id, from, to) => place(id, color, x + from * ux, y + from * uy, x + to * ux, y + to * uy);
+    const fromSide = (id, right, tone) => place(id, tone, right ? width : 0, 0, right ? width - 70 : 70, 0);
+    for (const e of parts) e.style.opacity = strength;
+    part('band').style.opacity = part('edge').style.opacity = 1;
+    fromSide('Pull', no, no ? YES_GREEN : NO_RED);
+    part('pull').setAttribute('d', side(no, width, middle - half, middle + half, (v) => strength * (4 * bow(v) ** 0.5 + 44 * Math.exp(-(((v - far) / 58) ** 2)) * bow(v) ** 0.1)));
+    const tint = part('tint'), lit = Math.min(136 * scale, edge);
+    for (const [k, v] of Object.entries({ cx: x, cy: y, r: rest.r })) tint.setAttribute(k, v);
+    along('Tint', lit, lit - 176 * scale);
+    fromSide('Side', !no, color);
+    // Drawn to the circle as by a magnet: slowly at first, and in over the picture.
+    const reach = strength * strength * (hold(rest.x - rest.r - Math.abs(pull), 0, 58.5) + 55);
+    part('near').setAttribute('d', side(!no, width, y - 240, y + 240, (v) => reach * (0.75 * Math.exp(-(Math.abs((v - y) / 112) ** 3)) + 0.35 * Math.exp(-(((v - near) / 60) ** 2)) * Math.exp(-(((v - y) / 150) ** 4))) - 2));
+    // The band round the circle thins out at its ends and slips in over the edge of the picture.
+    const from = Math.atan2(uy, ux);
+    for (const [name, id, thick] of [['band', 'Band', 14], ['edge', 'Edge', 5]]) {
+      const point = (u, out) => {
+        const v = Math.max(0, (Math.abs(u) - 0.3) / 0.7), z = (138 - 7 * v * v) * scale + out * thick / 2 * (1 - v * v), a = from + grip * u;
+        return (x + z * Math.cos(a)).toFixed(1) + ' ' + (y + z * Math.sin(a)).toFixed(1);
+      };
+      const line = [];
+      for (let n = -60; n <= 60; n++) line.push(point(n / 60, 1));
+      for (let n = 60; n >= -60; n--) line.push(point(n / 60, -1));
+      part(name).setAttribute('d', 'M' + line.join('L') + 'Z');
+      along(id, Math.min(138 * scale, edge), 138 * scale * Math.cos(grip));
+    }
+  };
+  return { behind, over, draw };
+}
+// The places of the answered faces, in the order that they are filled: they pile up like balls against the side of the
+// screen, so no column is ever more than one higher than the next one (the owner, 2026-12-30).
+const facePile = (rows) => [...Array(rows * 4).keys()].map((i) => ({ row: i >> 2, col: i % 4 })).sort((a, b) => a.row + a.col - b.row - b.col || b.col - a.col);
+// One face at a time: swipe right for yes, left for no. Every swipe is sent at once. A tap on an answered face brings it up
+// to be swiped again, while it stays where it is. Reset takes the answered faces off the screen and changes no answer.
 async function showSwipe(person, back = () => showPerson(person)) {
   const tools = () => otherWays('Swipe faces', person, back);
   let queue = await fetching((main) => box(t('Swipe faces'), back, tools(), main), 'faces', checkFaces(person));
   const answered = new Set();
   let order = Promise.resolve();
+  let tapped = null;
   const stage = h('div.stage');
-  const pools = { yes: h('div.list'), no: h('div.list') };
+  const pools = { no: [], yes: [] };
+  const sides = { no: h('div.pool.no'), yes: h('div.pool.yes') };
+  const holder = h('div.pools', null, sides.no, sides.yes);
+  const drawPools = () => {
+    // Four across. As many rows as there is room for under the large face, seven at most.
+    const cell = (sides.no.clientWidth - 18) / 4, step = cell + 6;
+    const face = Math.min(300, innerWidth * 0.7);
+    const rows = Math.max(2, Math.min(7, Math.floor((main.clientHeight - 72 - 24 - face - 24 - 32 + 6) / step)));
+    holder.style.height = 32 + rows * step - 6 + 'px';
+    const places = facePile(rows);
+    for (const side of ['no', 'yes']) {
+      const shown = pools[side].slice(0, places.length).reverse();
+      // The word stands over the faces just below it, the second column, and not over the outer one, which may be higher.
+      const under = Math.max(Math.min(shown.length, 1), shown.filter((_, i) => places[i].col === 1).length);
+      const word = h('b', null, t(side === 'no' ? 'No' : 'Yes'));
+      word.style.bottom = (under ? under * step - 2 : 0) + 'px';
+      sides[side].replaceChildren(word, ...shown.map((id, i) => {
+        const chip = h('button.ph' + (id === tapped ? '.on' : ''), { title: t('Swipe again'), onclick: () => { tapped = id; draw(); } }, facePic(id));
+        chip.style.cssText = 'width:' + cell + 'px;height:' + cell + 'px;bottom:' + places[i].row * step + 'px;' + (side === 'no' ? 'left:' : 'right:') + places[i].col * step + 'px';
+        return chip;
+      }));
+    }
+  };
   const draw = () => {
-    const id = queue[0];
+    drawPools();
+    glow.draw();
+    const id = tapped || queue[0];
     if (!id) { stage.replaceChildren(h('p', null, t('Nothing is left to ask about.'))); return; }
     const card = h('span.ph.card', null, facePic(id));
-    let from = null;
-    card.onpointerdown = (e) => { e.preventDefault(); from = e.clientX; card.setPointerCapture(e.pointerId); };
-    card.onpointermove = (e) => { if (from !== null) card.style.transform = 'translateX(' + (e.clientX - from) + 'px) rotate(' + (e.clientX - from) / 40 + 'deg)'; };
-    card.onpointercancel = () => { from = null; card.style.transform = ''; };
+    let from = null, rest = null;
+    const still = () => { from = null; card.style.transform = ''; glow.draw(); };
+    card.onpointerdown = (e) => {
+      e.preventDefault();
+      const c = card.getBoundingClientRect(), m = main.getBoundingClientRect();
+      from = { x: e.clientX, y: e.clientY };
+      rest = { x: c.left + c.width / 2 - m.left, y: c.top + c.height / 2 - m.top, r: c.width / 2 };
+      card.setPointerCapture(e.pointerId);
+    };
+    card.onpointermove = (e) => {
+      if (!from) return;
+      const moved = e.clientX - from.x, m = main.getBoundingClientRect();
+      card.style.transform = 'translateX(' + moved + 'px) rotate(' + moved / 40 + 'deg)';
+      glow.draw(moved, rest, { x: e.clientX - m.left, y: e.clientY - m.top }, Math.max(-1, Math.min(1, (e.clientY - from.y) / Math.max(24, Math.abs(moved)))));
+    };
+    card.onpointercancel = still;
     card.onpointerup = (e) => {
-      const moved = from === null ? 0 : e.clientX - from;
-      from = null;
-      if (Math.abs(moved) > card.offsetWidth / 4) answer(moved > 0); else card.style.transform = '';
+      const moved = from ? e.clientX - from.x : 0;
+      still();
+      if (Math.abs(moved) > card.offsetWidth / 4) answer(moved > 0);
     };
     stage.replaceChildren(card);
   };
   // The answers go one after another, so that the last one about a face is the one that stays.
   const answer = (yes) => {
-    const id = queue.shift();
+    const again = tapped;
+    const id = again || queue.shift();
+    tapped = null;
     answered.add(id);
-    const chip = h('button.ph', { title: t('Swipe again'), onclick: () => { chip.remove(); queue = [id, ...queue.filter((x) => x !== id)]; draw(); } }, facePic(id));
-    const list = pools[yes ? 'yes' : 'no'];
-    list.querySelector('[data-id="' + id + '"]')?.remove();
-    chip.dataset.id = id;
-    list.prepend(chip);
-    while (list.children.length > 6) list.lastChild.remove();
+    for (const side of ['no', 'yes']) pools[side] = pools[side].filter((x) => x !== id);
+    pools[yes ? 'yes' : 'no'].unshift(id);
     order = order.then(() => answerFace(person, id, yes)).catch((e) => say(e.message));
-    if (!queue.length) order = order.then(async () => { queue = (await checkFaces(person)).filter((x) => !answered.has(x)); draw(); }).catch((e) => say(e.message));
+    if (!again && !queue.length) order = order.then(async () => { queue = (await checkFaces(person)).filter((x) => !answered.has(x)); draw(); }).catch((e) => say(e.message));
     draw();
   };
-  box(t('Swipe faces'), back, tools(), h('main.check', null, checkHead(person), stage,
-    h('div.pools', null, pools.no, h('div'), pools.yes)));
+  const main = h('main.check.swipe', null, checkHead(person, () => { pools.no = []; pools.yes = []; tapped = null; draw(); }), stage, holder);
+  const glow = swipeGlow(main);
+  main.prepend(glow.behind);
+  main.append(glow.over);
+  box(t('Swipe faces'), back, tools(), main);
   draw();
+  const resized = () => { if (main.isConnected) { drawPools(); glow.draw(); } else removeEventListener('resize', resized); };
+  addEventListener('resize', resized);
 }
-// Many faces at once: the cross marks a face that is not the person. Reload sends the marked ones as "no" and the others
-// that have been on the screen as "yes"; leaving sends only the "no".
+// Many faces at once: the cross marks a face that is not the person. Next sends the marked ones as "no" and the others
+// that have been on the screen as "yes", and fetches new ones; leaving sends only the "no". Reset takes the crosses away.
 async function showCheckGrid(person, back = () => showPerson(person)) {
   const marked = new Set();
   const grid = h('div.faces');
@@ -2810,19 +2933,25 @@ async function showCheckGrid(person, back = () => showPerson(person)) {
     const ids = await checkFaces(person);
     grid.replaceChildren(...(ids.length ? ids.map((id) => {
       const cell = h('div.cell', null, h('span.ph', null, facePic(id)));
-      cell.append(round('close', t('Not this person'), () => {
+      cell.append(h('button.x.big', { title: t('Not this person'), ariaLabel: t('Not this person'), onclick: () => {
         if (!marked.delete(id)) marked.add(id);
         cell.classList.toggle('gone', marked.has(id));
-      }));
+      } }, svg('close', 18)));
       cell.dataset.id = id;
       watch.observe(cell);
       return cell;
     }) : [h('p', null, t('Nothing is left to ask about.'))]));
+    grid.parentElement?.scrollTo(0, 0);
   };
+  const reset = () => { marked.clear(); for (const cell of grid.querySelectorAll('.gone')) cell.classList.remove('gone'); };
+  const next = btn(t('Next'), async () => {
+    next.disabled = true;
+    try { await confirm(); await send(); await load(); } finally { next.disabled = false; }
+  });
   const tools = () => otherWays('Check faces', person, back, send);
   await fetching((main) => box(t('Check faces'), back, tools(), main), 'faces', load());
-  box(t('Check faces'), async () => { await send(); await back(); }, [...tools(), round('refresh', t('Reload'), async () => { await confirm(); await send(); await load(); })],
-    h('main', null, checkHead(person), grid));
+  box(t('Check faces'), async () => { await send(); await back(); }, tools(),
+    h('main', null, checkHead(person, reset), grid), h('div.nextbar', null, next));
 }
 async function showTraining(person, back) {
   closeLayer();

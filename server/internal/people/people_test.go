@@ -1011,3 +1011,72 @@ func TestTheThreeButtonsAreAboutTheShownFaces(t *testing.T) {
 		})
 	}
 }
+
+// Check faces and Swipe faces ask about the faces without a name that look like the person, also when all of them lie in
+// one big group, and nobody gets the name before the user has said yes. An answered face does not come back.
+func TestTheFacesToCheckComeFromTheOnesWithoutAName(t *testing.T) {
+	e := newEnv(t)
+	var ellen, sirid []string
+	for i := 0; i < 8; i++ {
+		ellen = append(ellen, e.record("open", "g", at(0, 10+i, 0.95))...)
+	}
+	for i := 0; i < 8; i++ {
+		sirid = append(sirid, e.record("open", "g", at(1, 30+i, 0.95))...)
+	}
+	el, err := e.svc.Name(ctx, open, "u", faceGroup(e, ellen[0]), "Ellen", ellen[:3]...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Name(ctx, open, "u", faceGroup(e, sirid[0]), "Sirid", sirid[:3]...); err != nil {
+		t.Fatal(err)
+	}
+	group := faceGroup(e, sirid[5])
+	for _, id := range append(append([]string{}, ellen[3:]...), sirid[3:]...) {
+		if _, err := e.svc.db.db.Exec(`UPDATE faces SET person_id = ? WHERE id = ?`, group, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.svc.ix = newIndex()
+	check := func(limit int) map[string]bool {
+		t.Helper()
+		ids, err := e.svc.CheckFaces(ctx, open, el.PersonID, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, id := range ids {
+			got[id] = true
+		}
+		if len(got) != len(ids) {
+			t.Fatalf("a face is listed twice: %v", ids)
+		}
+		return got
+	}
+	got := check(30)
+	if len(got) != 5 {
+		t.Fatalf("%d faces to check, want Ellen's 5 without a name", len(got))
+	}
+	for _, id := range ellen[3:] {
+		if !got[id] {
+			t.Fatalf("a face of Ellen is missing")
+		}
+		if faceGroup(e, id) != group {
+			t.Fatalf("a face has got the name without an answer")
+		}
+	}
+	if n := len(check(2)); n != 2 {
+		t.Fatalf("%d faces, want the 2 asked for", n)
+	}
+	if err := e.svc.Answer(ctx, open, "u", ellen[3], el.PersonID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Answer(ctx, open, "u", ellen[4], el.PersonID, false); err != nil {
+		t.Fatal(err)
+	}
+	if faceGroup(e, ellen[3]) != el.PersonID || faceGroup(e, ellen[4]) != group {
+		t.Fatalf("yes gives the name and no leaves the face where it is")
+	}
+	if got = check(30); len(got) != 3 || got[ellen[3]] || got[ellen[4]] {
+		t.Fatalf("answered faces come back: %v", got)
+	}
+}

@@ -78,7 +78,6 @@
     <string name="check_faces">Vérifier les visages</string>
     <string name="check_swipe">Balayer les visages</string>
     <string name="check_remove">Pas cette personne</string>
-    <string name="check_reload">Recharger</string>
     <string name="people_reset_person">Réinitialiser la reconnaissance faciale de cette personne</string>
     <string name="settings_reset_people_note">Seuls vos propres choix sont réinitialisés.</string>
     <string name="settings_reset">Réinitialiser</string>

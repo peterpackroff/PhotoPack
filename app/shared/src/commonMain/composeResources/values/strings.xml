@@ -78,7 +78,6 @@
     <string name="check_faces">Check faces</string>
     <string name="check_swipe">Swipe faces</string>
     <string name="check_remove">Not this person</string>
-    <string name="check_reload">Reload</string>
     <string name="people_reset_person">Reset face-recognition for this person</string>
     <string name="settings_reset_people_note">Only the choices you made yourself are reset.</string>
     <string name="settings_reset">Reset</string>

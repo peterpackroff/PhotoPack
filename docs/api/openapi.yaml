@@ -1507,7 +1507,7 @@ paths:
   /people/{personId}/check:
     get:
       tags: [people]
-      summary: Faces of the person that nobody has answered about
+      summary: Faces to ask about, those placed in the person without an answer and those without a name that look like the person
       parameters:
         - { name: personId, in: path, required: true, schema: { type: string } }
       responses:
