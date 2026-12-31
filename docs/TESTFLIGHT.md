@@ -72,6 +72,16 @@ Features that read the camera, the photo library or the location need usage desc
 
 The app icon is the PhotoPack logo on cream (see `DESIGN.md`). Android has no release workflow yet: the CI artifact `photopack-android-debug` is a debug app.
 
+## Without TestFlight
+
+When TestFlight cannot install (2026-12-30: Apple expired every build of the account), the same workflow can make an app for the registered iPhones only:
+
+```
+gh workflow run ios-testflight.yml --ref main -f distribution=direct
+```
+
+The iPhone must be registered first (developer.apple.com -> Devices). The run leaves the artifact `photopack-direct` with the `.ipa`. The repository is public, so download it at once and delete the artifact. Install it over the cable from a computer (`pymobiledevice3 apps install PhotoPack.ipa`). Nothing is uploaded to App Store Connect.
+
 ## First upload
 
 The first upload went through on 2026-12-25: version 0.1.0, build 2, from `main`. The export reported "Upload succeeded", and the second job asked App Store Connect and got the answer that the build was processed and ready for testing. Apple also printed a warning that from April 2027 uploads need the iOS 27 SDK (see `OPEN-DECISIONS.md`). The first run (build 1) failed in the archive step, before the signing moved to the export.

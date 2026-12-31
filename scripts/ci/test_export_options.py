@@ -23,6 +23,17 @@ class Build(unittest.TestCase):
             },
         )
 
+    def test_the_options_for_an_iphone_without_testflight(self):
+        self.assertEqual(
+            export_options.build("1A2B3C4D5E", direct=True),
+            {
+                "method": "release-testing",
+                "destination": "export",
+                "teamID": "1A2B3C4D5E",
+                "signingStyle": "automatic",
+            },
+        )
+
     def test_a_team_id_must_be_ten_capital_letters_and_digits(self):
         for bad in ("", None, "ABC", "1A2B3C4D5E6", "1a2b3c4d5e", "1A2B3C4D5-", " 1A2B3C4D5", "1A2B3C4D5\n"):
             with self.assertRaises(ValueError, msg=repr(bad)):
