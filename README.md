@@ -43,3 +43,7 @@ MIT, see [LICENSE](LICENSE).
 ### Face recognition
 
 PhotoPack finds faces with two small neural networks from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo): YuNet (face detection, MIT licence) and SFace (face recognition, Apache 2.0 licence). Their files are not in this repository, and not in the Synology package either (it has to stay under 10 MB): the server fetches them once, from a pinned address, by itself, and checks their SHA-256 (see [server/models](server/models/README.md)); only their licence texts are in the package. They run on the NAS, in the program itself, and nothing about a face ever leaves the NAS. Face recognition is on from the start; an administrator can switch it off.
+
+## Version numbers
+
+Every release gets its number by itself (2.0, 2.01, 2.0111, 2.0112 ...), the same for the same commit on the server, the web, Android and iPhone: the release workflows run `scripts/tag-release.mjs`. A release built by hand takes its number from `node scripts/tag-release.mjs` (`PHOTOPACK_VERSION` for Android). The major number is in `version.json`.

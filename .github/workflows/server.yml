@@ -15,7 +15,28 @@ on:
       - ".github/workflows/server.yml"
 
 jobs:
+  # The version number of this release (scripts/tag-release.mjs): the same commit gets the same number everywhere.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # saves the number as a tag
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: version
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            echo "version=0.0.0" >> "$GITHUB_OUTPUT"   # a pull request is not a release and takes no number
+          else
+            version=$(node scripts/tag-release.mjs "$GITHUB_SHA")
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,8 +69,9 @@ jobs:
       - name: Build the static binary
         working-directory: server
         run: |
-          VERSION="0.1.0-$(printf '%04d' "${{ github.run_number }}")"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          # The program and the apps show the number alone; the package adds its build number, which DSM needs to upgrade.
+          VERSION="${{ needs.version.outputs.version }}"
+          echo "PACKAGE_VERSION=$VERSION-$(printf '%04d' "${{ github.run_number }}")" >> "$GITHUB_ENV"
           mkdir -p ../build/tree/bin
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -tags noasm -gcflags=github.com/gen2brain/h265/...=-l \
             -ldflags "-s -w -X github.com/Vandmollevej/PhotoPack/server/internal/version.Version=$VERSION" \
@@ -58,7 +80,7 @@ jobs:
           cp models/licenses/* ../build/tree/share/models/   # only the licence texts of the models
 
       - name: Assemble the .spk
-        run: sh spk/build-spk.sh build/tree build/out "$VERSION"
+        run: sh spk/build-spk.sh build/tree build/out "$PACKAGE_VERSION"
 
       - name: Look inside the .spk
         run: sh spk/check-spk.sh build/out/*.spk

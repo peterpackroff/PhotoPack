@@ -23,7 +23,8 @@ android {
         targetSdk = 36
         // Google Play wants a higher number for every upload.
         versionCode = System.getenv("PHOTOPACK_VERSION_CODE")?.toInt() ?: 1
-        versionName = "0.1.0"
+        // Releases get their number from scripts/tag-release.mjs.
+        versionName = System.getenv("PHOTOPACK_VERSION") ?: "0.0.0-dev"
     }
     buildTypes {
         getByName("release") {

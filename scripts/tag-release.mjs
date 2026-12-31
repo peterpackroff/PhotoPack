@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Automatisk versionsnummer ved hver deploy (Peter 2026-12-31): 2.0, 2.01, 2.0111, 2.0112 …
+// The version number of a release: 2.0, 2.01, 2.0111, 2.0112, 2.0113 ... (never 2.02 or 2.001).
 //
-//   node scripts/tag-release.mjs [sha]    skriver versionen for commit'et og gemmer den som tag på GitHub
-//   node scripts/tag-release.mjs --test   tjekker talrækken
+//   node scripts/tag-release.mjs [sha]    prints the version of the commit and keeps it as the tag v<version> on origin
+//   node scripts/tag-release.mjs --test   checks the series
 //
-// Samme commit får samme nummer (web, Android og iPhone). Hovedversionen står i version.json
-// og hæves kun, når Peter siger til. Intet andet hæves i hånden. Ingen workflow starter på `v*`.
+// The same commit gets the same number (server, web, Android and iPhone). The major number is in version.json and is
+// raised only when the owner says so. The release workflows run this by themselves.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -25,8 +25,8 @@ function indexOf(major, version) {
 if (process.argv.includes("--test")) {
   const series = [0, 1, 2, 3, 91].map((n) => versionAt(2, n));
   if (series.join() !== "2.0,2.01,2.0111,2.0112,2.01100") throw new Error(series.join());
-  for (let n = 0; n < 300; n++) if (indexOf(2, versionAt(2, n)) !== n) throw new Error(`forkert nummer ${n}`);
-  console.log("Talrækken er rigtig.");
+  for (let n = 0; n < 300; n++) if (indexOf(2, versionAt(2, n)) !== n) throw new Error(`wrong number ${n}`);
+  console.log("The series is right.");
   process.exit(0);
 }
 
@@ -47,13 +47,13 @@ for (let attempt = 0; attempt < 5; attempt++) {
     process.exit(0);
   }
   try {
-    // Afvises, hvis en anden deploy har taget nummeret imens; så prøves det næste.
+    // Refused if another release took the number meanwhile; then the next one is tried.
     git("push", "origin", `${sha}:refs/tags/v${version}`);
     console.log(version);
     process.exit(0);
   } catch {
-    console.error(`Kunne ikke gemme v${version}, prøver igen …`);
+    console.error(`Could not save v${version}, trying again`);
   }
 }
-console.error("Kunne ikke tildele et versionsnummer.");
+console.error("Could not give a version number.");
 process.exit(1);

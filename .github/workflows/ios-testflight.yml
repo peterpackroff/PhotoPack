@@ -72,9 +72,26 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/asc"
 
+  # The version number of this release (scripts/tag-release.mjs): the same commit gets the same number everywhere.
+  version:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # saves the number as a tag
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - id: version
+        run: |
+          version=$(node scripts/tag-release.mjs "$GITHUB_SHA")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   # No secrets in this job: everything it downloads could read them.
   build:
-    needs: preflight
+    needs: [preflight, version]
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -129,6 +146,7 @@ jobs:
             -project PhotoPack.xcodeproj -scheme PhotoPack -configuration Release \
             -destination "platform=iOS Simulator,id=$simulator" \
             -derivedDataPath "$RUNNER_TEMP/ios-smoke" \
+            MARKETING_VERSION="${{ needs.version.outputs.version }}" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
           app="$RUNNER_TEMP/ios-smoke/Build/Products/Release-iphonesimulator/PhotoPack.app"
           test -d "$app"
@@ -171,6 +189,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/PhotoPack.xcarchive" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="${{ needs.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}"
 
       - name: Sign the app ad hoc
