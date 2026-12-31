@@ -22,6 +22,12 @@ name: ios-testflight
 # One-time Apple setup and what to do when a run fails: docs/TESTFLIGHT.md
 on:
   workflow_dispatch:
+    inputs:
+      distribution:
+        description: "testflight, or direct: an .ipa for the registered iPhones, installed over the cable"
+        type: choice
+        options: [testflight, direct]
+        default: testflight
 
 permissions:
   contents: read
@@ -247,7 +253,9 @@ jobs:
 
       # The real signing, with Apple's distribution certificate and the App Store profile, and the upload.
       # Everything xcodebuild prints goes through redact.sh: the logs of a public repository are public.
-      - name: Export, sign for the App Store and upload to TestFlight
+      - name: Export and sign; upload to TestFlight, or leave an .ipa for the cable
+        env:
+          DIRECT: ${{ inputs.distribution == 'direct' && 'direct' || '' }}
         run: |
           set -euo pipefail
           trap 'rm -rf "$RUNNER_TEMP/asc"' EXIT
@@ -256,7 +264,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Delete :ApplicationProperties:Team" "$info" 2> /dev/null || true
           /usr/libexec/PlistBuddy -c "Add :ApplicationProperties:Team string $ASC_TEAM" "$info"
           bash scripts/ci/sign-widgets.sh "$RUNNER_TEMP/PhotoPack.xcarchive" "$ASC_TEAM"
-          python3 scripts/ci/export_options.py "$ASC_TEAM" "$RUNNER_TEMP/ExportOptions.plist"
+          python3 scripts/ci/export_options.py "$ASC_TEAM" "$RUNNER_TEMP/ExportOptions.plist" $DIRECT
           plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/PhotoPack.xcarchive" \
@@ -285,8 +293,17 @@ jobs:
             echo "::endgroup::"
           done
 
+      # The repository is public: whoever installs it downloads this at once and deletes it.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.distribution == 'direct'
+        with:
+          name: photopack-direct
+          path: ${{ runner.temp }}/export/*.ipa
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Summary
-        if: success()
+        if: success() && inputs.distribution != 'direct'
         run: |
           version=$(/usr/libexec/PlistBuddy -c "Print :ApplicationProperties:CFBundleShortVersionString" "$RUNNER_TEMP/PhotoPack.xcarchive/Info.plist")
           {
@@ -301,6 +318,7 @@ jobs:
   # asks App Store Connect until it knows how it went. It runs on Linux, which is easy to get, and not on a Mac.
   verify:
     needs: [preflight, upload]
+    if: inputs.distribution != 'direct'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

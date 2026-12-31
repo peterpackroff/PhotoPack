@@ -31,6 +31,7 @@ check "an account name in double quotes" 'Account "Jane Doe" has no access' 'Acc
 check "a team name with the word name" "team name 'Jane Doe' was not found" "team name '<name hidden>' was not found"
 check "a team name field" 'Team Name: Jane Doe' 'Team Name: <name hidden>'
 check "an account holder field" 'Account Holder: Jane Doe' 'Account Holder: <name hidden>'
+check "the id of an iPhone" 'device 00008150-0123456789ABCDEF added' 'device <device hidden> added'
 
 # --- what must be left alone: the messages we need to read when something fails
 check "the error about no devices" 'error: Communication with Apple failed: Your team has no devices from which to generate a provisioning profile.' 'error: Communication with Apple failed: Your team has no devices from which to generate a provisioning profile.'
