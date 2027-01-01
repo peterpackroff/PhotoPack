@@ -422,3 +422,7 @@ label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding
 .calendar{display:grid;grid-template-columns:repeat(7,44px);justify-content:center;gap:4px;text-align:center}
 .calendar button{width:44px;height:44px;border:0;border-radius:50%;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .calendar button.on{background:#0255C9;color:#F9F2E6}
+.calhead[hidden],.calendar[hidden],.yeargrid[hidden]{display:none}
+.yeargrid{display:grid;grid-template-columns:repeat(3,88px);justify-content:center;gap:16px 8px;max-height:320px;overflow:auto;flex:none}
+.yeargrid button{height:36px;border:0;border-radius:18px;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.yeargrid button.on{background:#0255C9;color:#F9F2E6}

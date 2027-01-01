@@ -2813,7 +2813,7 @@ function personDays(person, saved) {
     };
     const line = (value, label, icon, death, end) => h('div.dayline', null,
       h('div.field.day', null,
-        h('button.pick', { ariaLabel: label, onclick: act(() => calendar(label, value, async (picked) => { await (death ? save(days.born, picked) : save(picked, days.died)); })) }, svg(icon), h('span', null, value ? day(value) : label)),
+        h('button.pick', { ariaLabel: label, onclick: act(() => calendar(label, value, async (picked) => { await (death ? save(days.born, picked) : save(picked, days.died)); })) }, svg(icon), h('span', null, value ? (value.length === 4 ? value : day(value)) : label)),
         value ? h('button.clear', { title: t('Close'), ariaLabel: t('Close'), onclick: act(() => (death ? save(days.born, '') : save('', days.died))) }, svg('close')) : null),
       end);
     const cross = round('cross', t('Date of death'), () => calendar(t('Date of death'), days.died, (picked) => save(days.born, picked)), Boolean(days.died));
@@ -2825,16 +2825,25 @@ function personDays(person, saved) {
 }
 // A calendar in a box: the month and the year are chosen in the two lists, the day in the grid.
 function calendar(title, value, save) {
-  let picked = value || '';
-  let [year, month] = (value || '2000-01-01').split('-').map(Number);
+  let yearOnly = value.length === 4;
+  let picked = yearOnly ? '' : value || '';
+  let [year, month = 1] = (value || '2000-01-01').split('-').map(Number);
   const two = (n) => String(n).padStart(2, '0');
   const months = h('select.field', { ariaLabel: t('Month'), onchange: () => { month = Number(months.value); draw(); } }, Array.from({ length: 12 }, (x, i) => h('option', { value: i + 1 }, monthName(i + 1))));
   const last = new Date().getFullYear();
   const years = h('select.field', { ariaLabel: t('Year'), onchange: () => { year = Number(years.value); draw(); } }, Array.from({ length: last - 1800 + 1 }, (x, i) => h('option', { value: last - i }, String(last - i))));
-  const grid = h('div.calendar');
-  const ok = h('button.btn', { onclick: act(async () => { closeLayer(); await save(picked); }) }, t('Save'));
+  const grid = h('div.calendar'), yearGrid = h('div.yeargrid'), lists = h('div.pair.calhead', null, months, years);
+  const only = h('input', { type: 'checkbox', onchange: () => { yearOnly = only.checked; draw(); yearGrid.querySelector('.on')?.scrollIntoView({ block: 'center' }); } });
+  only.checked = yearOnly;
+  const ok = h('button.btn', { onclick: act(async () => { closeLayer(); await save(yearOnly ? String(year) : picked); }) }, t('Save'));
   const draw = () => {
     months.value = month; years.value = year;
+    lists.hidden = grid.hidden = yearOnly; yearGrid.hidden = !yearOnly;
+    if (yearOnly) {
+      yearGrid.replaceChildren(...Array.from({ length: last - 1900 + 1 }, (x, i) => h('button' + (1900 + i === year ? '.on' : ''), { onclick: () => { year = 1900 + i; const at = yearGrid.scrollTop; draw(); yearGrid.scrollTop = at; } }, String(1900 + i))));
+      ok.disabled = false;
+      return;
+    }
     const start = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(), count = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const cells = Array.from({ length: count }, (x, i) => {
       const iso = year + '-' + two(month) + '-' + two(i + 1);
@@ -2846,7 +2855,8 @@ function calendar(title, value, save) {
     ok.disabled = !picked;
   };
   draw();
-  dialog(title, h('div.pair.calhead', null, months, years), grid, atEnd(ok));
+  dialog(title, lists, grid, yearGrid, h('label', null, only, t('Only the year')), atEnd(ok));
+  yearGrid.querySelector('.on')?.scrollIntoView({ block: 'center' });
 }
 // The three pages that recognise faces. Two of them ask about one person: the one given, or else the one chosen first.
 // Each has the icons of the two others at the top (the owner, 2026-12-30).

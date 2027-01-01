@@ -89,6 +89,8 @@
     <string name="people_edit">Rediger</string>
     <string name="person_born">Fødselsdag</string>
     <string name="person_died">Dødsdag</string>
+    <string name="person_only_year">Kun årstal</string>
+    <string name="person_select_year">Vælg år</string>
     <string name="people_show_faces">Genkendt i...</string>
     <string name="training_take_out">Ikke samme person: tag dette ansigt ud</string>
     <string name="menu_settings">Indstillinger</string>

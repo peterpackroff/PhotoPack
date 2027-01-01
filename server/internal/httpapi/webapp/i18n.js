@@ -13,6 +13,7 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Only the year': ['Kun årstal', 'Seulement l’année', 'Solo el año', 'Nur das Jahr'],
   'Birthday': ['Fødselsdag', 'Date de naissance', 'Cumpleaños', 'Geburtstag'],
   'Date of death': ['Dødsdag', 'Date de décès', 'Fecha de fallecimiento', 'Todestag'],
   'Changed the dates of a person': ['Ændrede en persons datoer', 'A modifié les dates d’une personne', 'Cambió las fechas de una persona', 'Hat die Daten einer Person geändert'],
