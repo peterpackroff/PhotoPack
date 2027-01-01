@@ -1146,3 +1146,20 @@ func TestBirthAndDeathDaysKeepOtherFacesAway(t *testing.T) {
 		t.Errorf("death before birth: %v", err)
 	}
 }
+
+// A year alone is enough: the whole of that year counts (the owner, 2027-01-01).
+func TestAYearAloneOfBirthAndDeath(t *testing.T) {
+	p := &profile{born: "2000", died: "2010"}
+	for day, want := range map[string]bool{"1999-12-31": false, "2000-01-01": true, "2010-12-31": true, "2011-01-01": false} {
+		if p.alive(day) != want {
+			t.Errorf("%s: %v", day, !want)
+		}
+	}
+	now := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	if !validDay("2000", now) || validDay("20000", now) || validDay("2030", now) {
+		t.Error("years are not checked")
+	}
+	if compareDays("2000", "2000-05-01") != 0 {
+		t.Error("a birth and a death in the same year are refused")
+	}
+}

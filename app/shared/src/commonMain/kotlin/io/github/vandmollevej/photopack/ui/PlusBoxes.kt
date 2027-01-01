@@ -1,5 +1,17 @@
 package io.github.vandmollevej.photopack.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
+import io.github.vandmollevej.photopack.resources.person_only_year
+import io.github.vandmollevej.photopack.resources.person_select_year
+import io.github.vandmollevej.photopack.sync.nowMillis
 import io.github.vandmollevej.photopack.domain.Photo
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
@@ -227,15 +239,35 @@ internal fun DeleteBox(count: Int, onDismiss: () -> Unit, warn: Boolean = false,
 /** A new date for the photos. The time of day of [current] is kept. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateBox(current: Long?, onDismiss: () -> Unit, month: Long? = current, onSave: (Long) -> Unit) {
+internal fun DateBox(
+    current: Long?,
+    onDismiss: () -> Unit,
+    month: Long? = current,
+    /** With this, "Only the year" can be ticked, and a year alone is then chosen and given here. */
+    onYear: ((Int) -> Unit)? = null,
+    /** The year that is chosen to begin with, when only a year was said. */
+    year: Int? = null,
+    onSave: (Long) -> Unit,
+) {
     val day = 86_400_000L
     val picker = rememberDatePickerState(initialSelectedDateMillis = current, initialDisplayedMonthMillis = month)
     val brown = PhotoPackColors.Brown
+    var yearOnly by remember { mutableStateOf(year != null) }
+    var chosenYear by remember { mutableStateOf(year) }
     BoxOverlay(
         onDismiss,
-        bar = { PillButton(Res.string.tag_save, { picker.selectedDateMillis?.let { onSave(it + (current?.mod(day) ?: 0L)) } }) },
+        // The years scroll by themselves.
+        scrolls = !yearOnly,
+        bar = {
+            PillButton(Res.string.tag_save, {
+                if (yearOnly) chosenYear?.let { onYear?.invoke(it) }
+                else picker.selectedDateMillis?.let { onSave(it + (current?.mod(day) ?: 0L)) }
+            })
+        },
     ) {
-        DatePicker(
+        if (yearOnly) {
+            YearGrid(chosenYear, { chosenYear = it }, Modifier.weight(1f))
+        } else DatePicker(
             state = picker,
             showModeToggle = false,
             colors = DatePickerDefaults.colors(
@@ -257,8 +289,56 @@ internal fun DateBox(current: Long?, onDismiss: () -> Unit, month: Long? = curre
                 dividerColor = PhotoPackColors.Edge,
             ),
         )
+        if (onYear != null) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = PillHeight)
+                    .toggleable(value = yearOnly, role = Role.Checkbox) { on ->
+                        // The year of the day that was chosen is kept.
+                        if (on && chosenYear == null) picker.selectedDateMillis?.let { chosenYear = civilFromEpochMillis(it, 0).year }
+                        yearOnly = on
+                    },
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TickBox(yearOnly)
+                Text(stringResource(Res.string.person_only_year), color = PhotoPackColors.Brown)
+            }
+        }
     }
 }
+
+/** The years, newest last, three in a row, opened at the chosen one or at 2000. */
+@Composable
+private fun YearGrid(chosen: Int?, onChoose: (Int) -> Unit, modifier: Modifier) {
+    val now = remember { civilFromEpochMillis(nowMillis(), 0).year }
+    val grid = rememberLazyGridState(initialFirstVisibleItemIndex = ((chosen ?: 2000) - FirstYear - 9).coerceAtLeast(0))
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(Res.string.person_select_year), color = PhotoPackColors.Brown)
+        Text(chosen?.toString().orEmpty(), color = PhotoPackColors.Brown, style = MaterialTheme.typography.headlineLarge)
+        HorizontalDivider(color = PhotoPackColors.Edge)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = grid,
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            items((FirstYear..now).toList()) { year ->
+                Box(
+                    Modifier.height(36.dp).clip(CircleShape)
+                        .then(if (year == chosen) Modifier.background(PhotoPackColors.RoyalBlue) else Modifier)
+                        .clickable(role = Role.Button) { onChoose(year) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(year.toString(), color = if (year == chosen) PhotoPackColors.Cream else PhotoPackColors.Brown)
+                }
+            }
+        }
+    }
+}
+
+/** The first year of the calendar of the platform. */
+private const val FirstYear = 1900
 
 /**
  * A new place for the photos: found by a search, or by the pin that is placed on the map. Its address stands in the field at

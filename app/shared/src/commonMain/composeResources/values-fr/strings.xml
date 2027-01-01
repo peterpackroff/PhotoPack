@@ -89,6 +89,8 @@
     <string name="people_edit">Modifier</string>
     <string name="person_born">Date de naissance</string>
     <string name="person_died">Date de décès</string>
+    <string name="person_only_year">Seulement l’année</string>
+    <string name="person_select_year">Sélectionner l’année</string>
     <string name="people_show_faces">Reconnu sur...</string>
     <string name="training_take_out">Pas la même personne : retirer ce visage</string>
     <string name="menu_settings">Réglages</string>

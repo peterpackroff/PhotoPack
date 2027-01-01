@@ -1407,8 +1407,8 @@ paths:
             schema:
               type: object
               properties:
-                born: { type: string, description: "YYYY-MM-DD, empty to take it away" }
-                died: { type: string, description: "YYYY-MM-DD, empty to take it away" }
+                born: { type: string, description: "YYYY-MM-DD or YYYY, empty to take it away" }
+                died: { type: string, description: "YYYY-MM-DD or YYYY, empty to take it away" }
       responses:
         "200":
           description: Saved

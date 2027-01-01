@@ -2071,10 +2071,17 @@ func (s *Service) takenDay(ctx context.Context, photoID string) string {
 
 // alive tells whether the person can be in a photo of that day. A day that is not known says nothing.
 func (p *profile) alive(day string) bool {
-	return day == "" || ((p.born == "" || day >= p.born) && (p.died == "" || day <= p.died))
+	return day == "" || ((p.born == "" || day >= p.born) && (p.died == "" || compareDays(day, p.died) <= 0))
 }
 
-// Dates returns the day a person was born and died, each "" when nobody has said it.
+// compareDays compares two days as far as both are known: a day of birth or death may be a year alone, and the whole
+// of that year then counts.
+func compareDays(a, b string) int {
+	n := min(len(a), len(b))
+	return strings.Compare(a[:n], b[:n])
+}
+
+// Dates returns the day (YYYY-MM-DD, or the year alone) a person was born and died, each "" when nobody has said it.
 func (s *Service) Dates(ctx context.Context, id string) (born, died string, err error) {
 	err = s.db.db.QueryRowContext(ctx, `SELECT born, died FROM people WHERE id = ?`, id).Scan(&born, &died)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -2087,7 +2094,11 @@ func validDay(day string, now time.Time) bool {
 	if day == "" {
 		return true
 	}
-	t, err := time.Parse(time.DateOnly, day)
+	layout := time.DateOnly
+	if len(day) == 4 {
+		layout = "2006" // a year alone, for who does not remember the day
+	}
+	t, err := time.Parse(layout, day)
 	return err == nil && t.Year() >= 1800 && !t.After(now.Add(24*time.Hour))
 }
 
@@ -2101,7 +2112,7 @@ func (s *Service) SetDates(ctx context.Context, readable []string, user, personI
 		return err
 	}
 	now := s.now()
-	if p.Name == "" || !validDay(born, now) || !validDay(died, now) || (born != "" && died != "" && died < born) {
+	if p.Name == "" || !validDay(born, now) || !validDay(died, now) || (born != "" && died != "" && compareDays(died, born) < 0) {
 		return ErrBadDay
 	}
 	// The files are read before anybody is made to wait.

@@ -399,6 +399,7 @@ private fun PersonDays(source: PeopleSource, personId: String, onChanged: () -> 
     }
 
     fun shown(day: String): String {
+        if (day.length == 4) return day // only the year is known
         val (year, month, date) = day.split("-").map { it.toInt() }
         return "$date ${months.getOrNull(month - 1).orEmpty().take(3)} $year"
     }
@@ -420,8 +421,19 @@ private fun PersonDays(source: PeopleSource, personId: String, onChanged: () -> 
     }
 
     picking?.let { death ->
-        val current = (if (death) died else born)?.let { parseRfc3339Millis("${it}T00:00:00Z") }
-        DateBox(current, onDismiss = { picking = null }, month = current ?: YearTwoThousand) { millis ->
+        val kept = if (death) died else born
+        val year = kept?.takeIf { it.length == 4 }?.toInt()
+        val current = kept?.takeIf { year == null }?.let { parseRfc3339Millis("${it}T00:00:00Z") }
+        DateBox(
+            current,
+            onDismiss = { picking = null },
+            month = current ?: year?.let { parseRfc3339Millis("$it-01-01T00:00:00Z") } ?: YearTwoThousand,
+            onYear = {
+                picking = null
+                if (death) save(born, it.toString()) else save(it.toString(), died)
+            },
+            year = year,
+        ) { millis ->
             val day = rfc3339(millis).take(10)
             picking = null
             if (death) save(born, day) else save(day, died)
