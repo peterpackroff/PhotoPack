@@ -66,7 +66,6 @@ import io.github.vandmollevej.photopack.net.tags
 import io.github.vandmollevej.photopack.resources.*
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -363,10 +362,10 @@ private fun Caption(edits: Edits, caption: String, onDone: () -> Unit) {
     }
 }
 
-/** "28 Dec 2026 • 09.11", the name of the file, which can be typed in after "Edit name", and the size. */
+/** "28 Dec 2026 • 09.11" ("28 dec 2026" in Danish), the name of the file, which can be typed in after "Edit name", and the size. */
 @Composable
 private fun DateCard(photo: Photo, details: PhotoDetails?, edits: Edits, onDone: () -> Unit, onDate: () -> Unit) {
-    val months = stringArrayResource(Res.array.viewer_months)
+    val months = monthsInDate()
     val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
     val minutes = (photo.takenAtEpochMillis.mod(86_400_000L) / 60_000L).toInt()
     val time = "${(minutes / 60).toString().padStart(2, '0')}.${(minutes % 60).toString().padStart(2, '0')}"

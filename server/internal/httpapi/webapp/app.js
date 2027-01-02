@@ -154,7 +154,7 @@ const store = {
   set: (k, v) => localStorage.setItem('pp.' + k, JSON.stringify(v)),
 };
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const day = (iso) => new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (iso) => new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
@@ -1622,10 +1622,12 @@ function menuBox() {
   h('div.faces.three', null, FACE_WAYS.map(([icon, label, open]) => item(icon, t(label), () => open())),
     h('button.act', { onclick: act(() => showWho()) }, h('span.c', null, faceFinder()), h('small', null, t('Who is it?')))));
 }
+// The menu of the circle hangs under it and has no X: a touch outside it, the circle included, closes it (the owner, 2027-01-02).
 function accountMenu() {
-  drop(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
+  menu(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
     row('settings', t('Settings'), showSettings), h('hr'), row('logout', t('Log out'), logOut));
   layer.lastChild.lastChild.classList.add('strong');
+  layer.lastChild.style.top = document.querySelector('.me').getBoundingClientRect().bottom + 8 + 'px';
 }
 
 // ---- search ----
@@ -3534,14 +3536,15 @@ async function showTeam(group, sub) {
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
     a.can_mkdir || (a.can_invite && !sub) ? round('add', t('Add'), () => teamAddMenu(a, sub)) : null,
-    sub ? null : btn(t('Rename'), () => renameFolder({ id: a.folder_id, name: a.name }, () => showTeam(a.group, '')), true),
   ].filter(Boolean);
+  // Edit stands at the top, right beside the circle with the initials (the owner, 2027-01-02).
+  const edit = sub ? null : btn(t('Edit'), () => renameFolder({ id: a.folder_id, name: a.name }, () => showTeam(a.group, '')), true);
   const main = h('main');
   currentMain = main; currentList = items; state.tab = 'set';
   redraw = act(() => showTeam(group, sub));
   const list = lookedAt(items);
   currentList = list;
-  frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, lookButton()), main);
+  frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, lookButton(), edit), main);
   sizedFor(group + '/' + sub + '/' + albumLook.view);
   const folders = foldersIn(a, sub);
   if (folders.length) main.append(h('div.chips', null, folders.map((f) => h('button.chip', { onclick: act(() => showTeam(group, f.path)) }, folderTitle(f.path)))));
