@@ -25,6 +25,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.clickable
 import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.domain.byTime
+import io.github.vandmollevej.photopack.domain.favouritesFirst
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.rememberUpdatedState
@@ -350,6 +352,8 @@ internal class PageButtons(
     val plus: @Composable () -> Unit,
     /** The shared albums that the filter of the page can narrow to. */
     val teamAlbums: List<TeamAlbum> = emptyList(),
+    /** Shows a photo large, over the page; the list is what is leafed through, in the order shown. */
+    val open: (Photo, List<Photo>) -> Unit = { _, _ -> },
 )
 
 internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }
@@ -578,6 +582,7 @@ private fun ColumnScope.PhotosView(
             modifier = Modifier.padding(horizontal = EdgePadding + TextInset),
         )
     }
+    val open = LocalPageButtons.current?.open
     PhotoOverview(
         photos = shown,
         mode = view.mode,
@@ -588,6 +593,14 @@ private fun ColumnScope.PhotosView(
         selection = selection,
         onSelectionChange = onSelect,
         thumbnails = services.thumbnails,
+        onOpen = open?.let { show ->
+            { tapped ->
+                // By date added the list has other times than the photos: the photos themselves are shown.
+                val byId = state.photos.associateBy { it.id }
+                val inOrder = shown.mapNotNull { byId[it.id] }.byTime(oldestFirst = view.oldestFirst)
+                show(byId[tapped.id] ?: tapped, if (view.favouritesFirst) inOrder.favouritesFirst() else inOrder)
+            }
+        },
         bottomPadding = room,
         modifier = Modifier.weight(1f),
     )
