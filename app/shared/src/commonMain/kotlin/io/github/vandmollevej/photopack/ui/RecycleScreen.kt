@@ -6,6 +6,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
+import io.github.vandmollevej.photopack.resources.photo_not_shown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,12 +80,13 @@ import org.jetbrains.compose.resources.stringResource
 
 /**
  * The recycle bin: the large box with the photos that the user has deleted; Restore stands at its bottom right while
- * photos are marked. A tap marks a photo.
+ * photos are marked. A tap shows a photo large; a held finger marks it, and while photos are marked a tap marks.
  */
 @Composable
 internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     var deleted by remember { mutableStateOf<List<Recycled>?>(null) }
     var marked by remember { mutableStateOf(emptySet<Recycled>()) }
+    var large by remember { mutableStateOf<Recycled?>(null) }
     val drag = remember { DragMarking<Recycled>() }
     var failure by remember { mutableStateOf<ApiResult.Failed?>(null) }
     // Null: nothing to say. Zero or less: the server could not be asked.
@@ -109,7 +115,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize()) {
-    Box(Modifier.fillMaxSize().veiled(sortOpen || purging != null)) {
+    Box(Modifier.fillMaxSize().veiled(sortOpen || purging != null || large != null)) {
     BigBox(
         stringResource(Res.string.menu_recycle_bin),
         onBack,
@@ -172,21 +178,22 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                     LazyVerticalGrid(
                         GridCells.Fixed(if (asList) 1 else 3),
                         Modifier.weight(1f).fillMaxWidth()
-                            .dragMarking(drag, list, marked, selecting = true, grid, topCovered = 0.dp, bottomCovered = 0.dp) { marked = it },
+                            .dragMarking(drag, list, marked, selecting = marked.isNotEmpty(), grid, topCovered = 0.dp, bottomCovered = 0.dp) { marked = it },
                         state = grid,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         items(list, key = { it.folderId + "/" + it.path }) { item ->
-                            val toggle = { marked = if (item in marked) marked - item else marked + item }
+                            val tap = { if (marked.isEmpty()) large = item else marked = if (item in marked) marked - item else marked + item }
+                            val selecting = marked.isNotEmpty()
                             val cell = Modifier.dragMarkingCell(drag, item)
                             if (asList) {
                                 Row(
-                                    cell.fillMaxWidth().clickable(onClick = toggle),
+                                    cell.fillMaxWidth().tapped(item, tap),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    RecycledCell(services, item, item in marked, Modifier.size(72.dp), toggle)
+                                    RecycledCell(services, item, item in marked, selecting, Modifier.size(72.dp), tap)
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(item.name, color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(item.takenAt.take(10), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall)
@@ -194,7 +201,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                                     }
                                 }
                             } else {
-                                RecycledCell(services, item, item in marked, cell, toggle)
+                                RecycledCell(services, item, item in marked, selecting, cell, tap)
                             }
                         }
                     }
@@ -232,6 +239,7 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
             onDismiss = { sortOpen = false },
         )
     }
+    large?.let { LargeRecycled(services, it) { large = null } }
     purging?.let { onlyMarked ->
         SystemBack { purging = null }
         PurgeBox(onlyMarked, onDismiss = { purging = null }) {
@@ -306,7 +314,7 @@ private data class RecycleOrder(val by: RecycleBy, val ascending: Boolean) {
 }
 
 @Composable
-private fun RecycledCell(services: AppServices, item: Recycled, marked: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun RecycledCell(services: AppServices, item: Recycled, marked: Boolean, selecting: Boolean, modifier: Modifier, onTap: () -> Unit) {
     val picture by rememberPicture(item) {
         services.api.recycledThumbnail(item)?.let { withContext(Dispatchers.Default) { runCatching { decodeImage(it) }.getOrNull() } }
     }
@@ -316,12 +324,32 @@ private fun RecycledCell(services: AppServices, item: Recycled, marked: Boolean,
             .background(PhotoPackColors.Edge)
             .loadingGradient(picture.loading)
             .then(if (marked) Modifier.border(3.dp, PhotoPackColors.RoyalBlue) else Modifier)
-            .clickable(onClick = onClick),
+            .tapped(item, onTap),
     ) {
         picture.image?.let { Image(bitmap = it, contentDescription = item.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        if (marked) {
-            Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(24.dp).background(PhotoPackColors.RoyalBlue, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Symbols.Check, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(16.dp))
+        if (selecting) MarkCircle(marked, Modifier.align(Alignment.TopStart).padding(8.dp))
+    }
+}
+
+/** A tap that is not a held finger: holding is taken by dragMarking, which marks. */
+private fun Modifier.tapped(key: Any, onTap: () -> Unit): Modifier = composed {
+    val tap by rememberUpdatedState(onTap)
+    pointerInput(key) { detectTapGestures(onTap = { tap() }, onLongPress = {}) }
+}
+
+/** A deleted photo, large. */
+@Composable
+private fun LargeRecycled(services: AppServices, item: Recycled, onClose: () -> Unit) {
+    val picture by rememberPicture(item) {
+        services.api.recycledThumbnail(item, large = true)?.let { withContext(Dispatchers.Default) { runCatching { decodeImage(it) }.getOrNull() } }
+    }
+    BigBox(item.name, onClose) {
+        Box(Modifier.fillMaxSize().padding(EdgePadding).loadingGradient(picture.loading), contentAlignment = Alignment.Center) {
+            val image = picture.image
+            if (image != null) {
+                Image(bitmap = image, contentDescription = item.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            } else if (!picture.loading) {
+                Text(stringResource(Res.string.photo_not_shown), color = PhotoPackColors.Brown)
             }
         }
     }

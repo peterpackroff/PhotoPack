@@ -4580,6 +4580,14 @@ function askPurge(chosen, done) {
       if (answer.failed.length) say(t('{0} could not be deleted.', answer.failed.length));
     })));
 }
+// A deleted photo, large.
+function largeRecycled(item) {
+  const img = h('img', { alt: item.name, style: 'max-width:100%;max-height:100%;object-fit:contain' });
+  const stage = h('div.stage', null, img);
+  dialog(item.name, stage).classList.add('big');
+  picture('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path, size: 'large' }))
+    .then((url) => { img.src = url; }, () => stage.replaceChildren(h('p', null, t('This photo cannot be shown.'))));
+}
 async function showRecycle() {
   closeLayer();
   const data = await fetching((main) => box(t('Recycle bin'), showSettings, [], main), 'squares', api('GET', 'recycle'));
@@ -4627,7 +4635,11 @@ async function showRecycle() {
     squares.append(...sorted.map((item) => {
       const cell = h('button.ph.blank', { title: item.path }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
       cell.pick = { has: () => marked.has(item), set: (on) => { if (on) marked.add(item); else marked.delete(item); }, show };
-      cell.onclick = () => { cell.pick.set(!cell.pick.has()); show(); };
+      // As in the gallery: a tap shows the photo large; its circle marks it, and while photos are marked a tap marks.
+      cell.onclick = (ev) => {
+        if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || marked.size) { cell.pick.set(!cell.pick.has()); show(); return; }
+        largeRecycled(item);
+      };
       if (!asList) return cell;
       const words = h('div', { onclick: () => cell.click() }, h('span', null, item.name), h('small', null, item.taken_at.slice(0, 10)), h('small', null, t('Deleted {0}', item.deleted_at.slice(0, 10))));
       return h('div.line', null, cell, words);

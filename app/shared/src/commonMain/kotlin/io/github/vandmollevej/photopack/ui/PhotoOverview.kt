@@ -532,7 +532,7 @@ private fun SharedMark(modifier: Modifier) {
 
 /** The marking circle of a photo (see [PhotoOverview]): a cream ring, or blue with a cream Material Symbols tick when marked. */
 @Composable
-private fun MarkCircle(marked: Boolean, modifier: Modifier) {
+internal fun MarkCircle(marked: Boolean, modifier: Modifier) {
     val look = if (marked) {
         Modifier.background(PhotoPackColors.RoyalBlue, CircleShape)
     } else {

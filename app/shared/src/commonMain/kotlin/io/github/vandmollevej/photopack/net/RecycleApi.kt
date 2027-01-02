@@ -25,9 +25,10 @@ suspend fun PhotoPackApi.recycled(): ApiResult<List<Recycled>> = getJson("/recyc
     }
 }
 
-/** The picture of a deleted file, or null when there is none. */
-suspend fun PhotoPackApi.recycledThumbnail(item: Recycled): ByteArray? {
-    val (status, bytes) = send(HttpMethod.Get, "/recycle/thumbnail", listOf("folder_id" to item.folderId, "path" to item.path)) ?: return null
+/** The picture of a deleted file, or null when there is none; [large] is the whole picture in its own shape. */
+suspend fun PhotoPackApi.recycledThumbnail(item: Recycled, large: Boolean = false): ByteArray? {
+    val query = listOf("folder_id" to item.folderId, "path" to item.path) + if (large) listOf("size" to "large") else emptyList()
+    val (status, bytes) = send(HttpMethod.Get, "/recycle/thumbnail", query) ?: return null
     return bytes.takeIf { status == 200 && it.isNotEmpty() }
 }
 

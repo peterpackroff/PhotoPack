@@ -1661,7 +1661,7 @@ paths:
       tags: [photos]
       summary: The photos and videos that the user deleted through PhotoPack and that still lie in the recycle bin (newest first, at most 500)
       responses:
-        "200": { description: "items [{folder_id, path, name, deleted_at}]; the picture is at /recycle/thumbnail?folder_id=&path=" }
+        "200": { description: "items [{folder_id, path, name, deleted_at}]; the picture is at /recycle/thumbnail?folder_id=&path= (size=large: the whole picture in its own shape)" }
   /recycle/restore:
     post:
       tags: [photos]
