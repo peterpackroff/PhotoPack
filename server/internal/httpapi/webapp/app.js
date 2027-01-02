@@ -1762,7 +1762,7 @@ function showSet(title, items, back, ...tools) {
 
 // ---- actions on marked photos ----
 function selectionBar() {
-  return h('header.sel', null, round('close', t('Close'), () => { stopPicking(); showMarks(); }), h('strong', null, t('{0} selected', state.marked.size)), h('div.acts', null,
+  return h('header.sel', null, round('close', t('Close'), () => { stopPicking(); showMarks(); }), h('div.acts', null,
     round('add', t('Add'), () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return photoMenu(byId(state.marked)); })));
 }
 async function bulk(path, body) {
