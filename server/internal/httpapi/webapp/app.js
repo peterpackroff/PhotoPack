@@ -1555,7 +1555,7 @@ function menuBox() {
 }
 function accountMenu() {
   drop(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
-    row('settings', t('Settings'), showSettings), row('delete', t('Recycle bin'), showRecycle), h('hr'), row('logout', t('Log out'), logOut));
+    row('settings', t('Settings'), showSettings), h('hr'), row('logout', t('Log out'), logOut));
   layer.lastChild.lastChild.classList.add('strong');
 }
 
@@ -4134,7 +4134,8 @@ function showSettings() {
     pageRow(t('Storage'), showStorage),
     pageRow(t('Messages'), () => settingsPage('Messages', messageControls())),
     pageRow(t('Log'), showLog),
-    pageRow(t('Security'), showSecurity))));
+    pageRow(t('Security'), showSecurity),
+    pageRow(t('Show recycle bin'), showRecycle))));
 }
 // What a change of tags did, as a sentence.
 function tagChangeText(from, to, changed) {
@@ -4502,7 +4503,8 @@ function askPurge(chosen, done) {
 }
 async function showRecycle() {
   closeLayer();
-  const data = await fetching((main) => box(t('Recycle bin'), leaveOver, [], main), 'squares', api('GET', 'recycle'));
+  const data = await fetching((main) => box(t('Recycle bin'), showSettings, [], main), 'squares', api('GET', 'recycle'));
+  const { bytes } = await api('GET', 'recycle/size');
   state.tab = 'recycle';
   state.marked.clear();
   // Only what the user deleted is here, and only that can be put back or deleted for good.
@@ -4517,7 +4519,9 @@ async function showRecycle() {
   });
   restore.hidden = true;
   const purge = () => askPurge(marked.size ? items() : null, showRecycle);
-  const empty = h('button.purge', { onclick: act(purge) }, t('Empty recycle bin'));
+  const selected = h('button.purge', { onclick: act(purge) }, t('Delete selected'));
+  const empty = iconWordBtn('delete', t('Empty recycle bin'), () => askPurge(null, showRecycle));
+  const used = words(usedNow(h('b', null, roomSize(bytes))));
   const main = h('main.recycle');
   const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
   const sort = round('swap_vert', t('Sort'), () => {
@@ -4539,7 +4543,7 @@ async function showRecycle() {
       squares.querySelectorAll('.ph').forEach((c) => c.classList.toggle('marked', c.pick.has()));
       squares.classList.toggle('marking', marked.size > 0);
       restore.hidden = !marked.size;
-      empty.textContent = t(marked.size ? 'Delete selected' : 'Empty recycle bin');
+      selected.hidden = !marked.size;
     };
     squares.append(...sorted.map((item) => {
       const cell = h('button.ph.blank', { title: item.path }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
@@ -4549,11 +4553,10 @@ async function showRecycle() {
       const words = h('div', { onclick: () => cell.click() }, h('span', null, item.name), h('small', null, item.taken_at.slice(0, 10)), h('small', null, t('Deleted {0}', item.deleted_at.slice(0, 10))));
       return h('div.line', null, cell, words);
     }));
-    main.classList.toggle('none', !data.items.length);
-    main.replaceChildren(...(data.items.length ? [squares, empty] : [h('p', null, t('Nothing here yet'))]));
+    main.replaceChildren(empty, used, ...(data.items.length ? [squares, selected] : [h('p', null, t('Nothing here yet'))]));
     show();
   };
-  box(t('Recycle bin'), leaveOver, [view, sort], main);
+  box(t('Recycle bin'), showSettings, [view, sort], main);
   draw();
   overlay.lastChild.querySelector(':scope > .bar').append(restore);
 }

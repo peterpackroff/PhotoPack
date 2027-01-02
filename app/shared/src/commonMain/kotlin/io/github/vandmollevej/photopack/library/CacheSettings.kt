@@ -8,7 +8,7 @@ private const val MEGABYTE = 1024L * 1024
  * What the user has chosen for the pictures kept on the phone (requirement R22): how much room they may take, and how many
  * of the newest photos are fetched ahead, so that they show at once.
  */
-data class CacheSettings(val maxMegabytes: Int = 10240, val newest: Int = 500) {
+data class CacheSettings(val maxMegabytes: Int = 20480, val newest: Int = 500) {
     val maxBytes: Long get() = maxMegabytes * MEGABYTE
 
     fun save(store: SecureStore) {

@@ -449,10 +449,10 @@ func TestAHEICPictureWithoutAThumbnailOfDSMGetsOne(t *testing.T) {
 		t.Fatal("it can be made from the file")
 	}
 	data, err := renderFrom(folder, p, warmVariants)
-	if err != nil || len(data) != 2 {
+	if err != nil || len(data) != len(warmVariants) {
 		t.Fatalf("no thumbnail: %v", err)
 	}
-	for i, want := range []image.Point{{X: 400, Y: 400}, {X: 400, Y: 300}} {
+	for i, want := range []image.Point{{X: 400, Y: 400}, {X: 400, Y: 300}, {X: 200, Y: 150}, {X: 640, Y: 480}} {
 		cfg, err := jpeg.DecodeConfig(bytes.NewReader(data[i]))
 		if err != nil || cfg.Width != want.X || cfg.Height != want.Y {
 			t.Fatalf("thumbnail %d: %dx%d %v", i, cfg.Width, cfg.Height, err)

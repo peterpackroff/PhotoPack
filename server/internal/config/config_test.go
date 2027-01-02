@@ -21,8 +21,8 @@ func TestDefaults(t *testing.T) {
 	if !reflect.DeepEqual(cfg.AllowedRoots, []string{"/volume1", "/volume2", "/volume3", "/volume4"}) {
 		t.Fatalf("unexpected roots: %v", cfg.AllowedRoots)
 	}
-	if cfg.ThumbsAhead != 3000 {
-		t.Fatalf("thumbnails are made ahead for the newest 3000 photos by default: %d", cfg.ThumbsAhead)
+	if cfg.ThumbsAhead != 1_000_000 || cfg.ThumbCacheMB != 0 {
+		t.Fatalf("by default every thumbnail is made ahead and kept: %d, %d MB", cfg.ThumbsAhead, cfg.ThumbCacheMB)
 	}
 	if cfg.DSMURL != "http://127.0.0.1:5000" || cfg.AdminGroup != "administrators" ||
 		cfg.AuthCGI != "/usr/syno/synoman/webman/modules/authenticate.cgi" {

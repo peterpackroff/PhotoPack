@@ -84,7 +84,6 @@ import io.github.vandmollevej.photopack.resources.items_favourites
 import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
-import io.github.vandmollevej.photopack.resources.menu_recycle_bin
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.menu_shared_items
 import io.github.vandmollevej.photopack.resources.menu_sharing
@@ -555,7 +554,6 @@ private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.FaceTraining -> FaceWay.Training.icon
     MenuItem.CheckFaces -> FaceWay.Check.icon
     MenuItem.SwipeFaces -> FaceWay.Swipe.icon
-    MenuItem.RecycleBin -> SearchSymbols.Delete
     MenuItem.LogOut -> Symbols.Logout
     MenuItem.Settings -> Symbols.Settings
 }
@@ -571,7 +569,6 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.FaceTraining -> FaceWay.Training.title
     MenuItem.CheckFaces -> FaceWay.Check.title
     MenuItem.SwipeFaces -> FaceWay.Swipe.title
-    MenuItem.RecycleBin -> Res.string.menu_recycle_bin
     MenuItem.LogOut -> Res.string.menu_log_out
     MenuItem.Settings -> Res.string.menu_settings
 }
