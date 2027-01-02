@@ -432,7 +432,7 @@ main:has(>.delalbum){display:flex;flex-direction:column}
 .chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;border:1px solid #E0D0C0;border-radius:24px;padding:12px}
 .naming:empty{display:none}
 @media (max-width:600px){.faces.who{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.faces.who .face .ph,.chain .face .ph{width:100%;height:auto;aspect-ratio:1}.chain .cell{width:88px}.chain .face{width:100%}}
-#page>.c.plus{position:fixed;right:164px;bottom:19px;z-index:5;background:#0255C9;color:#F9F2E6;border-color:#0255C9}
+#page>.c.plus{position:fixed;right:24px;bottom:24px;z-index:5;background:#0255C9;color:#F9F2E6;border-color:#0255C9}
 .head.bare{justify-content:center}
 header>.c.search{margin-left:24px}header>.me{margin-left:auto}
 @media (max-width:700px){header{gap:8px}header>.c,header>.me{width:44px;height:44px}header>.c.search{margin-left:0}}
