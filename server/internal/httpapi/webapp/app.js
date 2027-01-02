@@ -873,17 +873,29 @@ let topBar = null;
 // The search stands beside the tabs; under Albums it looks among the albums (the owner, 2027-01-02).
 let albumsShown = [];
 const headerSearch = () => { const b = round('search', t('Search'), () => (state.tab === 'albums' ? albumSearchBox(albumsShown) : searchBox())); b.classList.add('search'); return b; };
-// On a page the marked photos' header is as the others: the menu to the left, the circle to the right (the owner, 2027-01-02).
 // Marking is on while photos are marked, and after "Select photos" before any is (the owner, 2027-01-02).
 const picking = () => !!state.picking || state.marked.size > 0;
 const stopPicking = () => { state.picking = false; state.marked.clear(); };
-const pickButton = () => { const b = btn(t('Select photos'), () => { state.picking = true; showMarks(); }, true); b.classList.add('pick'); return b; };
-const pageSelection = () => { const head = selectionBar(); head.prepend(round('menu', t('Menu'), menuBox)); head.append(account()); return head; };
+const pickButton = () => { const b = btn(t('Select photos'), () => { if (picking()) stopPicking(); else state.picking = true; showMarks(); }, true); b.classList.add('pick'); return b; };
+// The header stays the same while photos are marked: the button is blue, with the count and the plus before it.
+function markHeader() {
+  if (!topBar) return;
+  topBar.querySelectorAll('.picked').forEach((e) => e.remove());
+  let pick = topBar.querySelector('.pick');
+  if (!pick && picking()) { pick = pickButton(); topBar.querySelector('.me').before(pick); }
+  topBar.classList.toggle('picking', picking());
+  pick?.classList.toggle('on', picking());
+  if (!picking()) return;
+  const add = round('add', t('Add'), () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return photoMenu(byId(state.marked)); });
+  add.classList.add('picked');
+  pick.before(h('strong.picked', null, t('{0} selected', state.marked.size)), add);
+}
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
   closeOver(); closeLayer(); seen.disconnect();
   topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), headerSearch(), state.tab === 'photos' ? pickButton() : null, account());
-  page.replaceChildren(picking() ? pageSelection() : topBar, ...kids.filter(Boolean));
+  page.replaceChildren(topBar, ...kids.filter(Boolean));
+  markHeader();
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
@@ -1302,10 +1314,8 @@ function showMarks() {
   currentMain?.querySelectorAll('.ph[data-id]').forEach((e) => e.classList.toggle('marked', state.marked.has(e.dataset.id)));
   currentMain?.classList.toggle('marking', picking());
   const host = overlay.querySelector('.selhost');
-  const head = picking() ? (host ? selectionBar() : pageSelection()) : null;
-  if (host) return host.replaceChildren(...(head ? [head] : []));
-  page.firstChild.replaceWith(head || topBar);
-  dockActions(head, page.querySelector(':scope > .bar'));
+  if (host) return host.replaceChildren(...(picking() ? [selectionBar()] : []));
+  markHeader();
 }
 
 // Marking by dragging, as in the app. A finger held on a photo marks it, and dragged on it marks everything from that photo
