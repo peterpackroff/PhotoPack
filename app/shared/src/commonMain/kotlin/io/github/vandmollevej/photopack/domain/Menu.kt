@@ -17,6 +17,7 @@ enum class Route {
     SwipeFaces,
     WhoIsIt,
     Settings,
+    Help,
 }
 
 /**
@@ -37,6 +38,7 @@ enum class MenuItem(val route: Route?) {
     WhoIsIt(Route.WhoIsIt),
     LogOut(null),
     Settings(Route.Settings),
+    Help(Route.Help),
 }
 
 /** What choosing an item of the burger menu does: open the screen of the item through [onOpen], or log out through [onLogOut]. */

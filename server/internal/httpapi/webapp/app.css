@@ -445,3 +445,6 @@ header>.btn.view{margin-left:24px}
 /* The setup shows no header, but its content stands as if there were one: 72 px and the 24 px of the page (the owner, 2027-01-02). */
 #page>main.guide{padding-top:96px}
 .card.welcome{width:100%;max-width:592px;align-items:center;gap:16px;text-align:center}
+/* Help: its word at the top right of the menu, as large as the heading of a part but not heavy. */
+.top .helpword{margin-left:auto;display:flex;align-items:center;gap:8px;background:none;border:0;padding:12px 0;color:#62200C;font:inherit;font-weight:400}.helpword svg{width:16px;height:16px}
+.helppart{padding:0 10px}.helppart b{font-weight:600}

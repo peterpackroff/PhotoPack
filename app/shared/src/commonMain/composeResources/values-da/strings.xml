@@ -97,6 +97,7 @@
     <string name="menu_recycle_bin">Papirkurv</string>
     <string name="recycle_restore">Gendan</string>
     <string name="recycle_not_restored">%1$d kunne ikke gendannes.</string>
+    <string name="menu_help">Hjælp</string>
     <string name="menu_log_out">Log ud</string>
     <string name="settings_section_upload">Upload</string>
     <string name="settings_section_screenshots">Skærmbilleder</string>

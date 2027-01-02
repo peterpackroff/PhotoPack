@@ -80,6 +80,7 @@ import io.github.vandmollevej.photopack.resources.items_favourites
 import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.menu_face_recognition
 import io.github.vandmollevej.photopack.resources.menu_geotags
+import io.github.vandmollevej.photopack.resources.menu_help
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.menu_settings
@@ -145,6 +146,9 @@ internal object WindowVeil {
 internal fun MenuOverlay(tags: Boolean, onDismiss: () -> Unit, onChoose: (MenuItem) -> Unit) {
     BoxOverlay(
         onDismiss,
+        // Help at the top right, on the line of the cross: words alone, as large as the heading of a part but not heavy
+        // (the owner, 2027-01-02).
+        topRight = { MenuWord(MenuItem.Help, symbol = PeopleSymbols.QuestionMark, symbolSize = 16.dp, onClick = { onChoose(MenuItem.Help) }) },
         // Words at the very bottom: Settings to the left and Log out, heavier and with its symbol, to the right (the owner, 2026-12-30).
         bar = {
             MenuWord(MenuItem.Settings, onClick = { onChoose(MenuItem.Settings) })
@@ -152,7 +156,7 @@ internal fun MenuOverlay(tags: Boolean, onDismiss: () -> Unit, onChoose: (MenuIt
             MenuWord(MenuItem.LogOut, strong = true, onClick = { onChoose(MenuItem.LogOut) })
         },
     ) {
-        val below = setOf(MenuItem.Settings, MenuItem.LogOut)
+        val below = setOf(MenuItem.Settings, MenuItem.LogOut, MenuItem.Help)
         MenuRows(MenuItem.entries.filter { it !in FaceItems && it !in below && (tags || it != MenuItem.Tags) }, onChoose)
         SectionHeading(Res.string.menu_face_recognition, Modifier.headingPart(), air = 0.dp)
         MenuRows(FaceItems, onChoose)
@@ -176,13 +180,19 @@ private fun MenuRows(items: List<MenuItem>, onChoose: (MenuItem) -> Unit) {
 
 /** An item of the burger menu that is its name in brown text; a [strong] one is heavier and has its symbol in front. */
 @Composable
-private fun MenuWord(item: MenuItem, strong: Boolean = false, onClick: () -> Unit) {
+private fun MenuWord(
+    item: MenuItem,
+    strong: Boolean = false,
+    symbol: ImageVector? = if (strong) item.icon() else null,
+    symbolSize: Dp = 24.dp,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (strong) Icon(item.icon(), contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(24.dp))
+        if (symbol != null) Icon(symbol, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(symbolSize))
         Text(stringResource(item.title()), color = PhotoPackColors.Brown, fontWeight = if (strong) FontWeight.SemiBold else null)
     }
 }
@@ -234,6 +244,8 @@ internal fun BoxOverlay(
     /** The content fills the box to its edges, as a map does, and the cross lies on top of it. */
     bleed: Boolean = false,
     title: String? = null,
+    /** What stands at the right on the line of the cross. */
+    topRight: (@Composable () -> Unit)? = null,
     /** What stands over the screen outside the box, in the safe area. */
     corner: (@Composable BoxScope.() -> Unit)? = null,
     /** The buttons of the box, inside it at the bottom right, with the same room above and below (the owner, 2026-12-30). */
@@ -309,9 +321,17 @@ internal fun BoxOverlay(
                 verticalArrangement = Arrangement.spacedBy(ButtonGap),
             ) {
                 if (cross || title != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                    Row(
+                        if (topRight != null) Modifier.fillMaxWidth() else Modifier,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGap),
+                    ) {
                         if (cross) CircleButton(PeopleSymbols.Close, close, onDismiss)
                         if (title != null) Text(title, color = PhotoPackColors.Brown, style = MaterialTheme.typography.titleLarge)
+                        if (topRight != null) {
+                            Spacer(Modifier.weight(1f))
+                            topRight()
+                        }
                     }
                 }
                 Stack(
@@ -565,6 +585,7 @@ private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.WhoIsIt -> Symbols.Person
     MenuItem.LogOut -> Symbols.Logout
     MenuItem.Settings -> Symbols.Settings
+    MenuItem.Help -> PeopleSymbols.QuestionMark
 }
 
 /** The words of a menu item. They are not written on the button, only said by a screen reader. */
@@ -581,5 +602,6 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.WhoIsIt -> Res.string.who_title
     MenuItem.LogOut -> Res.string.menu_log_out
     MenuItem.Settings -> Res.string.menu_settings
+    MenuItem.Help -> Res.string.menu_help
 }
 

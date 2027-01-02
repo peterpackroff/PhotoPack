@@ -97,6 +97,7 @@
     <string name="menu_recycle_bin">Papierkorb</string>
     <string name="recycle_restore">Wiederherstellen</string>
     <string name="recycle_not_restored">%1$d konnten nicht wiederhergestellt werden.</string>
+    <string name="menu_help">Hilfe</string>
     <string name="menu_log_out">Abmelden</string>
     <string name="settings_section_upload">Upload</string>
     <string name="settings_section_screenshots">Bildschirmfotos</string>

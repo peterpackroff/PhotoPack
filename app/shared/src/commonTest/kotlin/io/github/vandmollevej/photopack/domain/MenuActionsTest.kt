@@ -24,6 +24,7 @@ class MenuActionsTest {
                 MenuItem.WhoIsIt,
                 MenuItem.LogOut,
                 MenuItem.Settings,
+                MenuItem.Help,
             ),
             MenuItem.entries.toList(),
         )
