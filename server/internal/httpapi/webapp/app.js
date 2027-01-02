@@ -876,19 +876,19 @@ const headerSearch = () => { const b = round('search', t('Search'), () => (state
 // Marking is on while photos are marked, and after "Select photos" before any is (the owner, 2027-01-02).
 const picking = () => !!state.picking || state.marked.size > 0;
 const stopPicking = () => { state.picking = false; state.marked.clear(); };
-const pickButton = () => { const b = btn(t('Select photos'), () => { if (picking()) stopPicking(); else state.picking = true; showMarks(); }, true); b.classList.add('pick'); return b; };
-// The header stays the same while photos are marked: the button is blue, with the count and the plus before it.
+const pickButton = () => { const b = h('button', { onclick: act(() => { if (picking()) stopPicking(); else state.picking = true; showMarks(); }) }, t('Select photos')); b.classList.add('selpick'); return b; };
+// Plain blue text, not a button to look at. The header stays the same while photos are marked, with the plus before it.
 function markHeader() {
   if (!topBar) return;
   topBar.querySelectorAll('.picked').forEach((e) => e.remove());
-  let pick = topBar.querySelector('.pick');
+  let pick = topBar.querySelector('.selpick');
   if (!pick && picking()) { pick = pickButton(); topBar.querySelector('.me').before(pick); }
   topBar.classList.toggle('picking', picking());
-  pick?.classList.toggle('on', picking());
+  if (pick) pick.textContent = t(picking() ? 'Deselect photos' : 'Select photos');
   if (!picking()) return;
   const add = round('add', t('Add'), () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return photoMenu(byId(state.marked)); });
   add.classList.add('picked');
-  pick.before(h('strong.picked', null, t('{0} selected', state.marked.size)), add);
+  pick.before(add);
 }
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
@@ -899,7 +899,7 @@ function frame(...kids) {
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
-  topBar.querySelector('.pick, .me').before(cameraButton());
+  topBar.querySelector('.selpick, .me').before(cameraButton());
 }
 // The camera button, at the far right of the bottom bar. On a phone it opens the phone's own camera, and what it takes is
 // uploaded; a computer lets the user pick a file.
@@ -1763,7 +1763,7 @@ function showSet(title, items, back, ...tools) {
 
 // ---- actions on marked photos ----
 function selectionBar() {
-  return h('header.sel', null, round('close', t('Close'), () => { stopPicking(); showMarks(); }), h('strong', null, t('{0} selected', state.marked.size)), h('div.acts', null,
+  return h('header.sel', null, round('close', t('Close'), () => { stopPicking(); showMarks(); }), h('div.acts', null,
     round('add', t('Add'), () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return photoMenu(byId(state.marked)); })));
 }
 async function bulk(path, body) {

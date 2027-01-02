@@ -475,6 +475,8 @@ body:has(.gate){background:#fff;color:#8F2F12;font:14px/1.5 Roboto,sans-serif}
 header>nav~.c:not(.on){background:#E0D0C0;border-color:#E0D0C0}header>.c.on{background:#0255C9;border-color:#0255C9;color:#F9F2E6}
 /* Marked photos keep the same header; the plus of upload is away meanwhile (the owner, 2027-01-02). */
 #page>header.sel .c:not(.on):not([aria-label=Menu]){background:#E0D0C0;border-color:#E0D0C0}#page>header.sel>.acts{margin-left:24px}#page>header.sel~.c.plus{display:none}
-header>.pick{margin-left:auto}header>.pick+.me{margin-left:0}header.sel>.me{position:static}
-header>.pick.on{background:#0255C9;border-color:#0255C9;color:#F9F2E6}header>strong.picked{margin-left:auto;white-space:nowrap}header>strong.picked~.pick{margin-left:0}#page>header.picking~.c.plus{display:none}
-@media (min-width:701px){#page>header:has(+main)::before{display:none}}
+header>.selpick{margin-left:auto}header>.selpick+.me{margin-left:0}header.sel>.me{position:static}
+header>strong.picked{white-space:nowrap}#page>header.picking~.c.plus{display:none}
+@media (min-width:701px){#page>header:has(+main)::before,#page>header:has(+main)::after{display:none}}
+@media (min-width:701px){header{gap:40px}header>nav+.c{margin-left:0}#page>header.sel>.acts{margin-left:0}}
+header>button.selpick{background:none;border:0;padding:0;color:#0255C9;font-weight:400;cursor:pointer}

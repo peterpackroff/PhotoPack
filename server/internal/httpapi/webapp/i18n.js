@@ -481,6 +481,7 @@ const TEXTS = {
   'End date': ['Slutdato', 'Date de fin', 'Fecha de fin', 'Enddatum'],
   'Select dates': ['Vælg datoer', 'Sélectionner des dates', 'Seleccionar fechas', 'Daten auswählen'],
   'Remove the dates': ['Fjern datoerne', 'Supprimer les dates', 'Quitar las fechas', 'Daten entfernen'],
+  'Deselect photos': ['Fjern markering', 'Désélectionner les photos', 'Quitar la selección', 'Auswahl aufheben'],
   'Select photos': ['Vælg billeder', 'Sélectionner des photos', 'Seleccionar fotos', 'Fotos auswählen'],
   'Select photos first.': ['Vælg først nogle billeder.', 'Sélectionnez d’abord des photos.', 'Primero selecciona fotos.', 'Wählen Sie zuerst Fotos aus.'],
   'Undo': ['Fortryd', 'Annuler l’action', 'Deshacer', 'Rückgängig'],
