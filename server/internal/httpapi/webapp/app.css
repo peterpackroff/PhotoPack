@@ -433,3 +433,5 @@ main:has(>.delalbum){display:flex;flex-direction:column}
 .naming:empty{display:none}
 @media (max-width:600px){.faces.who{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.faces.who .face .ph,.chain .face .ph{width:100%;height:auto;aspect-ratio:1}.chain .cell{width:88px}.chain .face{width:100%}}
 .bar>.c.plus{background:#0255C9;color:#F9F2E6;border-color:#0255C9}
+/* The line of the first heading on a page lies so that the row of the header stands midway between it and the top (the owner, 2027-01-02). */
+#page>header+main>.head:first-child{margin-top:-18px}
