@@ -436,3 +436,5 @@ main:has(>.delalbum){display:flex;flex-direction:column}
 .head.bare{justify-content:center}
 header>.c.search{margin-left:24px}header>.me{margin-left:auto}
 @media (max-width:700px){header{gap:8px}header>.c,header>.me{width:44px;height:44px}header>.c.search{margin-left:0}}
+header>.btn.view{margin-left:24px}
+@media (max-width:700px){header>.btn.view{display:none}}
