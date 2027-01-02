@@ -707,7 +707,10 @@ internal fun SwipeCheck(
     suspend fun fetch() {
         loading = true
         when (val result = order.withLock { source.checkFaces(person.id) }) {
-            is PeopleResult.Ok -> queue = queue + result.value.filter { it !in answered && it !in queue }
+            is PeopleResult.Ok -> {
+                queue = queue + result.value.filter { it !in answered && it !in queue }
+                problem = null
+            }
             is PeopleResult.Failed -> problem = result.problem
             PeopleResult.NotSetUp -> Unit
         }
@@ -727,7 +730,7 @@ internal fun SwipeCheck(
         if (isYes) yes = listOf(id) + yes else no = listOf(id) + no
         scope.launch {
             val result = order.withLock { source.answerFace(id, person.id, isYes) }
-            if (result is PeopleResult.Failed) problem = result.problem
+            problem = (result as? PeopleResult.Failed)?.problem
         }
         if (again == null && queue.isEmpty()) scope.launch { fetch() }
     }
@@ -752,7 +755,7 @@ internal fun SwipeCheck(
         }
         scope.launch {
             val result = order.withLock { source.takeBackAnswer(last.id, person.id) }
-            if (result is PeopleResult.Failed) problem = result.problem
+            problem = (result as? PeopleResult.Failed)?.problem
         }
     }
 
@@ -945,7 +948,11 @@ internal fun GridCheck(
     suspend fun fetch() {
         loading = true
         when (val result = source.checkFaces(person.id)) {
-            is PeopleResult.Ok -> shown = result.value
+            is PeopleResult.Ok -> {
+                shown = result.value
+                // A face whose answer did not get through is among these again, so the warning is over.
+                problem = null
+            }
             is PeopleResult.Failed -> problem = result.problem
             PeopleResult.NotSetUp -> Unit
         }
@@ -978,6 +985,7 @@ internal fun GridCheck(
     ScreenFrame(title = FaceWay.Check.title, onBack = { leave(onBack) }, action = { OtherWays(FaceWay.Check) { way -> leave { onSwitch(way) } } }) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CheckHeader(faces, person, name) { gone = emptySet() }
+            if (shown.isEmpty()) RetryWhenBack(problem) { scope.launch { fetch() } }
             problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
             if (loading) SkeletonGrid(3, Modifier.weight(1f), round = true, gap = 12.dp, padding = PaddingValues(EdgePadding))
             else if (shown.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown) }
@@ -1016,6 +1024,7 @@ internal fun GridCheck(
                 Res.string.setup_next,
                 onClick = {
                     loading = true
+                    problem = null
                     scope.launch {
                         confirm()
                         send()

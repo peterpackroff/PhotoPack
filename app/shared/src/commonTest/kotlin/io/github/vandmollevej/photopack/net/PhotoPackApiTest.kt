@@ -273,6 +273,17 @@ class PhotoPackApiTest {
     }
 
     @Test
+    fun aConnectionThatWasClosedWhileTheAppWasAwayIsTriedOnceMore() = runTest {
+        var calls = 0
+        val api = api {
+            calls++
+            throw RuntimeException("Error Domain=NSURLErrorDomain Code=-1005 \"The network connection was lost.\"")
+        }
+        assertEquals(ApiResult.Failed(Problem.Unreachable), api.me())
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun aNasThatNeverAnswersIsGivenUpOnByTheTimeOfTheClient() = runTest {
         val client = HttpClient(MockEngine { awaitCancellation() }) { install(HttpTimeout) { requestTimeoutMillis = 100 } }
         val api = PhotoPackApi(client, session)

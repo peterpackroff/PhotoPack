@@ -191,9 +191,10 @@ private suspend fun <T> PhotoPackApi.peopleCall(
     path: String,
     query: List<Pair<String, String>> = emptyList(),
     body: JsonObject? = null,
+    repeatable: Boolean = method == HttpMethod.Get,
     read: (JsonElement?) -> T?,
 ): PeopleResult<T> {
-    val (status, bytes) = send(method, path, query, body?.toString()) ?: return PeopleResult.Failed(Problem.Unreachable)
+    val (status, bytes) = send(method, path, query, body?.toString(), repeatable = repeatable) ?: return PeopleResult.Failed(Problem.Unreachable)
     val json = try {
         Json.parseToJsonElement(bytes.decodeToString())
     } catch (e: IllegalArgumentException) {
@@ -380,6 +381,8 @@ suspend fun PhotoPackApi.answerFace(faceId: String, personId: String, yes: Boole
             put("person_id", JsonPrimitive(personId))
             put("yes", JsonPrimitive(yes))
         },
+        // The same answer a second time changes nothing.
+        repeatable = true,
     ) { }
 
 /** Takes the latest answer about the face and the person back. */

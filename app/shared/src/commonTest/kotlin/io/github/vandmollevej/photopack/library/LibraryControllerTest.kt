@@ -143,7 +143,7 @@ class LibraryControllerTest {
         assertEquals(LibraryPhase.Failed, state.phase)
         assertEquals(Problem.Unreachable, state.problem)
         assertTrue(state.photos.isEmpty())
-        assertEquals(listOf("info"), server.requests) // it does not go on asking
+        assertEquals(listOf("info", "info"), server.requests) // tried once more, and then it does not go on asking
     }
 
     @Test

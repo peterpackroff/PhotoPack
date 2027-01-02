@@ -13,6 +13,7 @@ import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.ContentDisposition
 import io.ktor.http.HttpHeaders
@@ -22,6 +23,7 @@ import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -342,12 +344,28 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         null
     }
 
+    /**
+     * Runs a request that does no harm when it is made twice, and makes it once more when the connection fails: the phone
+     * closes the connections of an app that is left, so the first request after coming back can fail on a good network.
+     * A time limit that ran out is not tried again.
+     */
+    private suspend fun <T> again(request: suspend () -> T): T = try {
+        request()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        delay(AGAIN_MILLIS)
+        request()
+    }
+
     private suspend fun fetch(path: String, query: List<Pair<String, String>>, accept: String): Fetched = try {
-        val response = http.get(base + path) {
-            header(HttpHeaders.Cookie, "id=${session.sid}")
-            session.synoToken?.let { header("X-SYNO-TOKEN", it) }
-            header(HttpHeaders.Accept, accept)
-            query.forEach { (name, value) -> parameter(name, value) }
+        val response = again {
+            http.get(base + path) {
+                header(HttpHeaders.Cookie, "id=${session.sid}")
+                session.synoToken?.let { header("X-SYNO-TOKEN", it) }
+                header(HttpHeaders.Accept, accept)
+                query.forEach { (name, value) -> parameter(name, value) }
+            }
         }
         Fetched.Reply(response.status.value, response.body<ByteArray>())
     } catch (e: CancellationException) {
@@ -444,23 +462,28 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         body: String? = null,
         /** For an answer the server is long in making. */
         slow: Boolean = false,
+        /** The request does no harm when it is made twice. */
+        repeatable: Boolean = method == HttpMethod.Get,
     ): Pair<Int, ByteArray>? = try {
-        val response = http.request(base + path) {
-            this.method = method
-            if (slow) {
-                timeout {
-                    requestTimeoutMillis = SLOW_MILLIS
-                    socketTimeoutMillis = SLOW_MILLIS
+        val request: suspend () -> HttpResponse = {
+            http.request(base + path) {
+                this.method = method
+                if (slow) {
+                    timeout {
+                        requestTimeoutMillis = SLOW_MILLIS
+                        socketTimeoutMillis = SLOW_MILLIS
+                    }
+                }
+                header(HttpHeaders.Cookie, "id=${session.sid}")
+                session.synoToken?.let { header("X-SYNO-TOKEN", it) }
+                query.forEach { (name, value) -> parameter(name, value) }
+                if (body != null) {
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
                 }
             }
-            header(HttpHeaders.Cookie, "id=${session.sid}")
-            session.synoToken?.let { header("X-SYNO-TOKEN", it) }
-            query.forEach { (name, value) -> parameter(name, value) }
-            if (body != null) {
-                contentType(ContentType.Application.Json)
-                setBody(body)
-            }
         }
+        val response = if (repeatable) again(request) else request()
         (response.status.value to response.body<ByteArray>()).also { (status, answer) -> refusesDevice(status, answer) }
     } catch (e: CancellationException) {
         currentCoroutineContext().ensureActive()
@@ -497,6 +520,7 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
         /** The most the server gives in one page. */
         const val PAGE_SIZE = 500
         private const val SLOW_MILLIS = 180_000L
+        private const val AGAIN_MILLIS = 700L
 
         /** How long an upload may stand still before it is given up. */
         private const val UPLOAD_SILENCE_MILLIS = 120_000L
