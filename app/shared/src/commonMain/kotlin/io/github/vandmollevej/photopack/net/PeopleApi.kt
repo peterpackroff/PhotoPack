@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.net
 import io.github.vandmollevej.photopack.people.FilterChoice
 import io.github.vandmollevej.photopack.people.PersonFilters
 import io.ktor.http.HttpMethod
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -380,6 +381,10 @@ suspend fun PhotoPackApi.answerFace(faceId: String, personId: String, yes: Boole
             put("yes", JsonPrimitive(yes))
         },
     ) { }
+
+/** Takes the latest answer about the face and the person back. */
+suspend fun PhotoPackApi.takeBackAnswer(faceId: String, personId: String): PeopleResult<Unit> =
+    peopleCall(HttpMethod.Delete, "/faces/${faceId.encodeURLPathPart()}/answer?person_id=${personId.encodeURLParameter()}") { }
 
 /** The number of photos a group must be in before it is shown or asked about, as this user has chosen it. */
 suspend fun PhotoPackApi.minPhotos(): PeopleResult<Int> =

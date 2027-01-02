@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -1738,7 +1739,8 @@ WHERE p.name IS NULL AND p.ignored = 0 AND f.folder_id IN `+in+` ORDER BY p.id`,
 	return ids, nil
 }
 
-// Answer is the user's yes or no to "is this face that person?". A new answer replaces the one before.
+// Answer is the user's yes or no to "is this face that person?". A new answer replaces the one before, and
+// TakeBackAnswer undoes it: the decision keeps what stood before.
 func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, personID string, yes bool) error {
 	f, err := s.VisibleFace(ctx, readable, faceID)
 	if err != nil {
@@ -1755,6 +1757,14 @@ func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, p
 	if scope != f.Scope {
 		return ErrOtherScope
 	}
+	var rejected bool
+	if err := s.db.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM rejections WHERE face_id = ? AND person_id = ?)`, faceID, personID).Scan(&rejected); err != nil {
+		return err
+	}
+	before, err := json.Marshal(answerBefore{Person: f.PersonID, State: f.State, Rejected: rejected})
+	if err != nil {
+		return err
+	}
 	if !yes {
 		if f.PersonID == personID {
 			if err := s.Unassign(ctx, readable, user, faceID); err != nil {
@@ -1766,7 +1776,7 @@ func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, p
 		if _, err := s.db.db.ExecContext(ctx, `INSERT OR IGNORE INTO rejections(face_id, person_id) VALUES(?, ?)`, faceID, personID); err != nil {
 			return err
 		}
-		return s.db.log(ctx, s.db.db, user, "no", faceID, personID, "")
+		return s.db.log(ctx, s.db.db, user, "no", faceID, personID, string(before))
 	}
 	// A face that was answered "no" has left the person; the person must still be one that the user can see.
 	if f.PersonID != personID {
@@ -1793,7 +1803,83 @@ func (s *Service) Answer(ctx context.Context, readable []string, user, faceID, p
 	if err := rememberPlaces(ctx, tx, personID); err != nil {
 		return err
 	}
-	if err := s.db.log(ctx, tx, user, "yes", faceID, personID, ""); err != nil {
+	if err := s.db.log(ctx, tx, user, "yes", faceID, personID, string(before)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.ix.built = false
+	return nil
+}
+
+// answerBefore is how a face stood before an answer.
+type answerBefore struct {
+	Person   string `json:"person,omitempty"`
+	State    string `json:"state"`
+	Rejected bool   `json:"rejected,omitempty"`
+}
+
+// TakeBackAnswer undoes the latest yes or no of the user to "is this face that person?": the face stands as it did
+// before. With no answer to take back nothing happens.
+func (s *Service) TakeBackAnswer(ctx context.Context, readable []string, user, faceID, personID string) error {
+	f, err := s.VisibleFace(ctx, readable, faceID)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var id int64
+	var kind, detail string
+	err = tx.QueryRowContext(ctx, `SELECT id, kind, detail FROM decisions
+WHERE user = ? AND face_id = ? AND person_id = ? AND kind IN ('yes', 'no') ORDER BY id DESC LIMIT 1`, user, faceID, personID).Scan(&id, &kind, &detail)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var before answerBefore
+	if err := json.Unmarshal([]byte(detail), &before); err != nil {
+		return nil // an answer from a version that did not keep what stood before
+	}
+	if before.Person != "" {
+		// A group without a name is removed when its last face leaves it.
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO people(id, scope, created_at) VALUES(?, ?, ?)`, before.Person, f.Scope, s.now().Unix()); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE faces SET person_id = ?, state = ? WHERE id = ?`, nullIfEmpty(before.Person), before.State, faceID); err != nil {
+		return err
+	}
+	if !before.Rejected {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM rejections WHERE face_id = ? AND person_id = ?`, faceID, personID); err != nil {
+			return err
+		}
+	}
+	// A yes has put the photo among the places of the name.
+	if before.Person != personID {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM name_places WHERE person_id = ?1 AND photo_id = (SELECT photo_id FROM faces WHERE id = ?2)
+AND NOT EXISTS (SELECT 1 FROM faces WHERE person_id = ?1 AND photo_id = name_places.photo_id)`, personID, faceID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM decisions WHERE id = ?`, id); err != nil {
+		return err
+	}
+	// A no to a face that was in the person has also been written down as taken out of it.
+	if kind == "no" && before.Person == personID {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM decisions WHERE id =
+(SELECT max(id) FROM decisions WHERE user = ? AND face_id = ? AND person_id = ? AND kind = 'unassign')`, user, faceID, personID); err != nil {
+			return err
+		}
+	}
+	if err := deleteEmptyPeople(ctx, tx); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

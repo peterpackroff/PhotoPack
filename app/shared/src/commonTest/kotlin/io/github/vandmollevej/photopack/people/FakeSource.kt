@@ -188,6 +188,11 @@ internal class FakeSource : PeopleSource {
         return answerReply()
     }
 
+    override suspend fun takeBackAnswer(faceId: String, personId: String): PeopleResult<Unit> {
+        calls += "takeback:$faceId:$personId"
+        return answerReply()
+    }
+
     override suspend fun faceCrop(faceId: String): ThumbnailResult {
         calls += "crop:$faceId"
         return cropReply(faceId)

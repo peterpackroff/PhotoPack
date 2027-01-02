@@ -1079,6 +1079,17 @@ func TestTheFacesToCheckComeFromTheOnesWithoutAName(t *testing.T) {
 	if got = check(30); len(got) != 3 || got[ellen[3]] || got[ellen[4]] {
 		t.Fatalf("answered faces come back: %v", got)
 	}
+	for _, id := range []string{ellen[3], ellen[4]} {
+		if err := e.svc.TakeBackAnswer(ctx, open, "u", id, el.PersonID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if faceGroup(e, ellen[3]) != group || faceGroup(e, ellen[4]) != group {
+		t.Fatalf("an answer that is taken back leaves the face where it was")
+	}
+	if got = check(30); len(got) != 5 || !got[ellen[3]] || !got[ellen[4]] {
+		t.Fatalf("faces are asked about again once the answer is taken back: %v", got)
+	}
 }
 
 // Nobody is in a photo from before the birth or after the death (the owner, 2026-12-31).
