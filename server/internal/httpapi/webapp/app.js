@@ -119,6 +119,8 @@ const saveBtn = (kind, run) => { const b = h('button.btn', { onclick: act(() => 
 const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 // The plus of the bottom bar is blue.
+// Upload stands first in a plus menu, in blue (the owner, 2027-01-02).
+const uploadRow = (album) => { const r = row('', t('Upload'), () => { closeLayer(); pickUpload(album); }); r.classList.add('up'); return r; };
 const plus = (label, run) => { const b = round('add', label, run); b.classList.add('plus'); return b; };
 const field = (placeholder, value, type) => h('input.field', { placeholder, value: value || '', type: type || 'text', ariaLabel: placeholder });
 // The mark of a choice: a square with a thin line, blue with a cream tick when chosen. Lines that are not a choice have none.
@@ -549,7 +551,7 @@ function forget() {
 function dock(root) {
   const bar = h('div.bar');
   // A page has no footer: its plus floats at the bottom, and the other buttons go up into the header (the owner, 2027-01-02).
-  const place = (b) => { if (root !== page) bar.append(b); else if (b.classList.contains('plus')) root.append(b); else topBar.querySelector('.me').before(b); };
+  const place = (b) => { if (root !== page) bar.append(b); else if (b.classList.contains('plus')) root.append(b); else topBar.querySelector('.search, .me').before(b); };
   root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== t('Back') && b.title !== t('Close') && !b.classList.contains('top')) place(b); });
   root.querySelectorAll(':scope > .sub').forEach((s) => { if (!s.querySelector('button, input, h2')) s.remove(); });
   if (root !== page) root.append(bar);
@@ -3325,7 +3327,8 @@ async function showAlbums() {
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
   const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), h('div.head.bare', null, h('b', null, t('Albums')))] : [];
-  frame(rowBar(plus(t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
+  const add = () => dialog('', uploadRow(), row('folder', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })));
+  frame(rowBar(plus(t('Add'), add),
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind)), h('main', null, shared, cards));
 }
 function albumCards(list, q) {
@@ -3400,7 +3403,7 @@ async function deleteAlbumButton(a) {
 function albumAddMenu(a, items) {
   const line = (label, run) => row('', label, () => { closeLayer(); return run(); });
   dialog('',
-    a.writable ? line(t('Upload'), () => pickUpload(a)) : null,
+    a.writable ? uploadRow(a) : null,
     line(t('Share'), () => {
       if (!items.length) throw new Error(t('There are no photos in this album.'));
       shareBox(state.marked.size ? [...state.marked] : items.map((p) => p.id), state.marked.size ? null : a);
@@ -3572,7 +3575,7 @@ async function showTeam(group, sub) {
 }
 // The plus of a shared album. Somebody is invited to see all of it, so that stands only at its top.
 function teamAddMenu(a, sub) {
-  dialog('', a.can_mkdir ? row('folder', t('New album'), () => newTeamFolder(a, sub)) : null,
+  dialog('', a.can_mkdir ? uploadRow({ folder_id: a.folder_id, path: sub }) : null, a.can_mkdir ? row('folder', t('New album'), () => newTeamFolder(a, sub)) : null,
     a.can_invite && !sub ? row('person', t('Invite'), () => teamInviteBox(a)) : null);
 }
 // Invites persons outside the group to see the album. The administrator sees them in the window for permissions.
