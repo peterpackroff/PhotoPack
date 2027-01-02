@@ -19,6 +19,7 @@ import io.github.vandmollevej.photopack.net.PhotoPage
 import io.github.vandmollevej.photopack.net.ThumbnailResult
 import io.github.vandmollevej.photopack.net.TrainingItem
 import io.github.vandmollevej.photopack.net.answerFace
+import io.github.vandmollevej.photopack.net.takeBackAnswer
 import io.github.vandmollevej.photopack.net.checkFaces
 import io.github.vandmollevej.photopack.net.faceCrop
 import io.github.vandmollevej.photopack.net.ignorePerson
@@ -78,6 +79,7 @@ interface PeopleSource {
     suspend fun checkFaces(personId: String): PeopleResult<List<String>>
 
     suspend fun answerFace(faceId: String, personId: String, yes: Boolean): PeopleResult<Unit>
+    suspend fun takeBackAnswer(faceId: String, personId: String): PeopleResult<Unit>
 
     suspend fun groups(): PeopleResult<List<PeopleGroup>>
 
@@ -130,6 +132,7 @@ class ApiPeopleSource(private val api: PhotoPackApi) : PeopleSource {
     override suspend fun checkFaces(personId: String) = api.checkFaces(personId)
 
     override suspend fun answerFace(faceId: String, personId: String, yes: Boolean) = api.answerFace(faceId, personId, yes)
+    override suspend fun takeBackAnswer(faceId: String, personId: String) = api.takeBackAnswer(faceId, personId)
 
     override suspend fun groups() = api.peopleGroups()
 

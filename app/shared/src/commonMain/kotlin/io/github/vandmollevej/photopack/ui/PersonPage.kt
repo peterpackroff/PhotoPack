@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import io.github.vandmollevej.photopack.resources.check_faces
+import io.github.vandmollevej.photopack.resources.geotags_undo
 import io.github.vandmollevej.photopack.resources.check_is_this
 import io.github.vandmollevej.photopack.resources.check_remove
 import io.github.vandmollevej.photopack.resources.check_swipe
@@ -695,6 +696,8 @@ internal fun SwipeCheck(
     // An answered face that is up again.
     var tapped by remember { mutableStateOf<String?>(null) }
     val drag = remember { SwipeDrag() }
+    // The swipes that can be taken back, the latest last.
+    var swipes by remember { mutableStateOf(emptyList<Swipe>()) }
     var answered by remember { mutableStateOf(emptySet<String>()) }
     var loading by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf<Problem?>(null) }
@@ -704,7 +707,7 @@ internal fun SwipeCheck(
     suspend fun fetch() {
         loading = true
         when (val result = order.withLock { source.checkFaces(person.id) }) {
-            is PeopleResult.Ok -> queue = result.value.filter { it !in answered }
+            is PeopleResult.Ok -> queue = queue + result.value.filter { it !in answered && it !in queue }
             is PeopleResult.Failed -> problem = result.problem
             PeopleResult.NotSetUp -> Unit
         }
@@ -717,6 +720,7 @@ internal fun SwipeCheck(
         val id = again ?: queue.firstOrNull() ?: return
         tapped = null
         if (again == null) queue = queue.drop(1)
+        swipes = swipes + Swipe(id, if (id in yes) true else if (id in no) false else null, fromQueue = again == null)
         answered = answered + id
         yes = yes - id
         no = no - id
@@ -726,6 +730,30 @@ internal fun SwipeCheck(
             if (result is PeopleResult.Failed) problem = result.problem
         }
         if (again == null && queue.isEmpty()) scope.launch { fetch() }
+    }
+
+    // The latest face comes up again, and what was answered about it is taken back on the server.
+    fun undo() {
+        val last = swipes.lastOrNull() ?: return
+        swipes = swipes.dropLast(1)
+        yes = yes - last.id
+        no = no - last.id
+        when (last.before) {
+            true -> yes = listOf(last.id) + yes
+            false -> no = listOf(last.id) + no
+            null -> Unit
+        }
+        if (last.fromQueue) {
+            answered = answered - last.id
+            queue = listOf(last.id) + (queue - last.id)
+            tapped = null
+        } else {
+            tapped = last.id
+        }
+        scope.launch {
+            val result = order.withLock { source.takeBackAnswer(last.id, person.id) }
+            if (result is PeopleResult.Failed) problem = result.problem
+        }
     }
 
     ScreenFrame(title = FaceWay.Swipe.title, onBack = onBack, action = { OtherWays(FaceWay.Swipe, onSwitch) }) {
@@ -745,6 +773,7 @@ internal fun SwipeCheck(
                     yes = emptyList()
                     no = emptyList()
                     tapped = null
+                    swipes = emptyList()
                 }
                 problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
                 // The whole field from under the question to the bottom is swiped, not only the face itself.
@@ -812,6 +841,13 @@ internal fun SwipeCheck(
                         } else {
                             Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
                         }
+                        if (swipes.isNotEmpty()) {
+                            Text(
+                                stringResource(Res.string.geotags_undo),
+                                color = PhotoPackColors.RoyalBlue,
+                                modifier = Modifier.align(Alignment.TopStart).clickable(role = Role.Button) { undo() }.padding(horizontal = EdgePadding, vertical = 12.dp),
+                            )
+                        }
                     }
                     // The refused to the left and the chosen to the right: the side that was swiped to.
                     Row(
@@ -827,6 +863,9 @@ internal fun SwipeCheck(
         }
     }
 }
+
+/** One swipe: the face, what the piles said about it before, and whether it was the next in line. */
+private class Swipe(val id: String, val before: Boolean?, val fromQueue: Boolean)
 
 private val SwipeFaceMax = 420.dp
 private val PoolWidth = 156.dp

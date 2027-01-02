@@ -1547,6 +1547,15 @@ paths:
       responses:
         "200":
           description: Done
+    delete:
+      tags: [people]
+      summary: Take back the latest yes or no of the user about a face and a person
+      parameters:
+        - { name: faceId, in: path, required: true, schema: { type: string } }
+        - { name: person_id, in: query, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Done, also when there was no answer to take back
   /people/preferences:
     get:
       summary: The smallest number of photos of a group before it is shown under People or asked about in Face training.

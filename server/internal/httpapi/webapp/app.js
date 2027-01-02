@@ -2969,6 +2969,8 @@ async function showSwipe(person, back = () => showPerson(person)) {
   const answered = new Set();
   let order = Promise.resolve();
   let tapped = null;
+  // The swipes that can be taken back, the latest last.
+  const swipes = [];
   const stage = h('div.stage');
   const pools = { no: [], yes: [] };
   const sides = { no: h('div.pool.no'), yes: h('div.pool.yes') };
@@ -2997,23 +2999,39 @@ async function showSwipe(person, back = () => showPerson(person)) {
     drawPools();
     glow.draw();
     const id = tapped || queue[0];
-    if (!id) { stage.replaceChildren(h('p', null, t('Nothing is left to ask about.'))); return; }
+    const back = swipes.length ? h('button.link.undo', { onclick: act(undo) }, t('Undo')) : '';
+    if (!id) { stage.replaceChildren(h('p', null, t('Nothing is left to ask about.')), back); return; }
     const card = h('span.ph.card', null, facePic(id));
-    stage.replaceChildren(card);
+    stage.replaceChildren(card, back);
+  };
+  // The latest face comes up again, and what was answered about it is taken back on the server.
+  const undo = () => {
+    const last = swipes.pop();
+    if (!last) return;
+    for (const side of ['no', 'yes']) pools[side] = pools[side].filter((x) => x !== last.id);
+    if (last.before) pools[last.before].unshift(last.id);
+    if (last.fromQueue) {
+      answered.delete(last.id);
+      queue = [last.id, ...queue.filter((x) => x !== last.id)];
+      tapped = null;
+    } else tapped = last.id;
+    order = order.then(() => api('DELETE', 'faces/' + last.id + '/answer?person_id=' + encodeURIComponent(person.id))).catch((e) => say(e.message));
+    draw();
   };
   // The answers go one after another, so that the last one about a face is the one that stays.
   const answer = (yes) => {
     const again = tapped;
     const id = again || queue.shift();
     tapped = null;
+    swipes.push({ id, before: ['no', 'yes'].find((side) => pools[side].includes(id)), fromQueue: !again });
     answered.add(id);
     for (const side of ['no', 'yes']) pools[side] = pools[side].filter((x) => x !== id);
     pools[yes ? 'yes' : 'no'].unshift(id);
     order = order.then(() => answerFace(person, id, yes)).catch((e) => say(e.message));
-    if (!again && !queue.length) order = order.then(async () => { queue = (await checkFaces(person)).filter((x) => !answered.has(x)); draw(); }).catch((e) => say(e.message));
+    if (!again && !queue.length) order = order.then(async () => { queue = queue.concat((await checkFaces(person)).filter((x) => !answered.has(x) && !queue.includes(x))); draw(); }).catch((e) => say(e.message));
     draw();
   };
-  const main = h('main.check.swipe', null, checkHead(person, () => { pools.no = []; pools.yes = []; tapped = null; draw(); }), stage, holder);
+  const main = h('main.check.swipe', null, checkHead(person, () => { pools.no = []; pools.yes = []; tapped = null; swipes.length = 0; draw(); }), stage, holder);
   const glow = swipeGlow(main);
   main.prepend(glow.behind);
   main.append(glow.over);
@@ -3022,7 +3040,7 @@ async function showSwipe(person, back = () => showPerson(person)) {
   const still = () => { from = null; dragging = false; if (card) card.style.transform = ''; glow.draw(); };
   main.onpointerdown = (e) => {
     card = stage.querySelector('.card');
-    if (!card || e.clientY < stage.getBoundingClientRect().top) return;
+    if (!card || e.target.closest('.undo') || e.clientY < stage.getBoundingClientRect().top) return;
     e.preventDefault();
     const c = card.getBoundingClientRect(), m = main.getBoundingClientRect();
     from = { x: e.clientX, y: e.clientY };

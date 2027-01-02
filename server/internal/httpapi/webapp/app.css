@@ -235,7 +235,7 @@ main.pages .icons>*{scroll-snap-align:start}
 .ph.card{width:300px;max-width:70vw;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab}
 .who.ask>span:not(.ph){flex:1}.reset{width:58px;height:58px;flex:none;padding:0;border:0;background:none;color:#62200C;display:flex;align-items:center;justify-content:flex-end}
 /* The answered faces lie at the bottom, "no" at the left and "yes" at the right, each with a thin line of its colour. */
-.box main.swipe{position:relative;overflow:hidden;touch-action:none}.swipe>*{position:relative}.swipe .stage{min-height:0;padding:0}
+.box main.swipe{position:relative;overflow:hidden;touch-action:none}.swipe>*{position:relative}.swipe .stage{min-height:0;padding:0}.swipe .undo{position:absolute;left:16px;top:0;background:none;border:0;padding:12px 0}
 .pools{display:flex;justify-content:space-between;flex:none}.pool{position:relative;width:156px;max-width:calc(50% - 6px)}
 .pool .ph{position:absolute;padding:0;border:0;border-radius:50%;overflow:visible;cursor:pointer;box-shadow:0 0 0 1px #4CAF50}.pool.no .ph{box-shadow:0 0 0 1px #F44336}.pool .ph>*{border-radius:50%}
 .pool .ph.on::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid #0255C9}

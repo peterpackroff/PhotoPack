@@ -71,6 +71,7 @@ func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/people/{id}/not-a-person", s.withPeople(s.personNotAPerson))
 	mux.HandleFunc("GET /api/v1/people/{id}/check", s.withPeople(s.personCheck))
 	mux.HandleFunc("POST /api/v1/faces/{id}/answer", s.withPeople(s.naming(s.faceAnswer)))
+	mux.HandleFunc("DELETE /api/v1/faces/{id}/answer", s.withPeople(s.naming(s.faceUnanswer)))
 	mux.HandleFunc("GET /api/v1/people/preferences", s.withPeople(s.preferencesGet))
 	mux.HandleFunc("PUT /api/v1/people/preferences", s.withPeople(s.preferencesPut))
 	mux.HandleFunc("DELETE /api/v1/people/choices", s.withPeople(s.peopleReset))
@@ -682,6 +683,20 @@ func (s *Server) faceAnswer(w http.ResponseWriter, r *http.Request, u access.Use
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// faceUnanswer takes back the latest answer of the user about a face and a person.
+func (s *Server) faceUnanswer(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	personID := r.URL.Query().Get("person_id")
+	if personID == "" {
+		writeError(w, http.StatusBadRequest, "person_id is needed")
+		return
+	}
+	if err := s.deps.People.TakeBackAnswer(r.Context(), readable, u.ID, r.PathValue("id"), personID); err != nil {
+		peopleError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // personReset takes back the choices that the user has made about one person.
