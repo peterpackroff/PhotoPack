@@ -15,7 +15,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -155,10 +158,23 @@ private const val RestAlpha = 0.3f
 private fun BoxScope.Light(drag: SwipeDrag, blur: Float, alpha: Float, always: Boolean = false, draw: DrawScope.(SwipeLight) -> Unit) {
     // The blur of the sketch is a standard deviation; Compose takes a radius.
     val soft = if (blur > 0f) Modifier.blur(((blur - 0.5f) / 0.57735f).dp, BlurredEdgeTreatment.Unbounded) else Modifier
-    Canvas(Modifier.matchParentSize().graphicsLayer { this.alpha = alpha }.then(soft)) {
-        val light = SwipeLight(drag, size.width / density, size.height / density)
-        if (always || light.strength > 0.02f) draw(light)
+    Canvas(Modifier.matchParentSize().bleed().graphicsLayer { this.alpha = alpha }.then(soft)) {
+        val light = SwipeLight(drag, size.width / density - 2 * Bleed.value, size.height / density - 2 * Bleed.value)
+        if (always || light.strength > 0.02f) translate(Bleed.toPx(), Bleed.toPx()) { draw(light) }
     }
+}
+
+/** How far the shapes reach outside the sides of the page. */
+private val Bleed = 20.dp
+
+/**
+ * Makes the canvas [Bleed] larger than the page on every side. A layer is cut at its own edge before it is blurred,
+ * and then the light at the side of the screen comes out at a third of its strength.
+ */
+private fun Modifier.bleed(): Modifier = layout { measurable, constraints ->
+    val out = Bleed.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth + 2 * out, constraints.maxHeight + 2 * out))
+    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(-out, -out) }
 }
 
 /**
