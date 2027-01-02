@@ -1007,14 +1007,14 @@ internal fun FrontOnly(services: AppServices) {
 
 /** The heading of a group: the name in bold between two lines, as "Albums" in the editor of the left column. */
 @Composable
-internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier, air: Dp = 12.dp) {
+internal fun SectionHeading(title: StringResource, modifier: Modifier = Modifier, air: Dp = 12.dp, lines: Boolean = true) {
     Row(
         modifier.fillMaxWidth().padding(vertical = air).then(TextSides),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
     ) {
-        HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
+        if (lines) HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
         Text(stringResource(title), color = PhotoPackColors.Brown, fontWeight = FontWeight.SemiBold)
-        HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
+        if (lines) HorizontalDivider(Modifier.weight(1f), color = PhotoPackColors.Edge)
     }
 }

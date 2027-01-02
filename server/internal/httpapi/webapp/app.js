@@ -870,12 +870,15 @@ const initials = () => {
 };
 const account = () => h('button.me', { title: me.name, ariaLabel: t('Profile'), onclick: act(accountMenu) }, initials());
 let topBar = null;
+// The search stands beside the tabs; under Albums it looks among the albums (the owner, 2027-01-02).
+let albumsShown = [];
+const headerSearch = () => { const b = round('search', t('Search'), () => (state.tab === 'albums' ? albumSearchBox(albumsShown) : searchBox())); b.classList.add('search'); return b; };
 // On a page the menu follows the marked photos' actions to the bottom bar: Sharing in it takes what is marked.
 const pageSelection = () => { const head = selectionBar(); head.querySelector('.acts').append(round('menu', t('Menu'), menuBox)); return head; };
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
   closeOver(); closeLayer(); seen.disconnect();
-  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), account());
+  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), headerSearch(), account());
   page.replaceChildren(state.marked.size ? pageSelection() : topBar, ...kids.filter(Boolean));
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
@@ -935,7 +938,7 @@ const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools));
 
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
-  return h('div.sub', null, h('div.tools', null, round('search', t('Search'), searchBox), plus(t('Upload'), () => pickUpload()), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
+  return h('div.sub', null, h('div.tools', null, plus(t('Upload'), () => pickUpload()), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
 }
 let currentList = [];
 let currentMain = null;
@@ -1598,7 +1601,7 @@ function filterBox(part) {
 const underFilter = () => hangUnder('Sort and filter');
 function hangUnder(label) {
   // The last one: a page over another has its own.
-  const button = [...document.querySelectorAll('.sub button[aria-label="' + t(label) + '"]')].pop(), box = layer.lastChild;
+  const button = [...document.querySelectorAll('.sub button[aria-label="' + t(label) + '"], #page>header>button[aria-label="' + t(label) + '"]')].pop(), box = layer.lastChild;
   if (!button || !button.offsetParent) return;
   const at = button.getBoundingClientRect(), wasOn = button.classList.contains('on');
   box.classList.add('wide');
@@ -3309,11 +3312,12 @@ async function showAlbums() {
   await loadTeam();
   const list = data.items || data;
   state.tab = 'albums';
+  albumsShown = list;
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
-  const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
+  const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), h('div.head.bare', null, h('b', null, t('Albums')))] : [];
   frame(rowBar(plus(t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
-    round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
+    round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind)), h('main', null, shared, cards));
 }
 function albumCards(list, q) {
   const made = (a) => String(a.created || a.day || '');
@@ -3326,6 +3330,7 @@ async function albumSearchBox(list) {
   const { el, input } = searchField(t({ people: 'Search people', places: 'Search places', tags: 'Search tags' }[albumKind] || 'Search albums'), (close) => albumFilterRows(list, close), !!albumKind);
   const results = h('div');
   const box = drop(h('div.tools.find', null, el), results);
+  hangUnder('Search');
   input.focus();
   const open = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, showAlbums); };
   const chip = (text, run) => h('button.chip', { onclick: act(run) }, text);
