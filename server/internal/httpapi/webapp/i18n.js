@@ -826,7 +826,6 @@ const TEXTS = {
   'New content is shared with me': ['Nyt indhold bliver delt med mig', 'Du nouveau contenu est partagé avec moi', 'Se comparte contenido nuevo conmigo', 'Neue Inhalte werden mit mir geteilt'],
   'My storage is almost full': ['Min lagerplads er næsten brugt op', 'Mon stockage est presque plein', 'Mi almacenamiento está casi lleno', 'Mein Speicherplatz ist fast voll'],
   'The recycle bin is almost full': ['Papirkurven er næsten fuld', 'La corbeille est presque pleine', 'La papelera está casi llena', 'Der Papierkorb ist fast voll'],
-  'New log-in to my account': ['Nyt log-in på min konto', 'Nouvelle connexion à mon compte', 'Nuevo inicio de sesión en mi cuenta', 'Neue Anmeldung bei meinem Konto'],
   'Messages': ['Beskeder', 'Messages', 'Mensajes', 'Mitteilungen'],
   'Security': ['Sikkerhed', 'Sécurité', 'Seguridad', 'Sicherheit'],
   'Folders': ['Mapper', 'Dossiers', 'Carpetas', 'Ordner'],

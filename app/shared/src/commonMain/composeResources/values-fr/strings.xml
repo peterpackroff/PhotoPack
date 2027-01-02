@@ -669,7 +669,6 @@
     <string name="recycle_rules_full">Quand la corbeille est pleine, les photos les plus anciennes sont supprimées définitivement.</string>
     <string name="push_content">Du nouveau contenu est partagé avec moi</string>
     <string name="push_storage">Mon stockage est presque plein</string>
-    <string name="mail_login">Nouvelle connexion à mon compte</string>
     <string name="team_where">Où placer les photos dans « %1$s » ?</string>
     <string name="people_suggestions">Suggestions</string>
     <string name="security_devices">Appareils</string>

@@ -669,7 +669,6 @@
     <string name="recycle_rules_full">Er papirkurven fuld, slettes de ældste billeder permanent.</string>
     <string name="push_content">Nyt indhold bliver delt med mig</string>
     <string name="push_storage">Min lagerplads er næsten brugt op</string>
-    <string name="mail_login">Nyt log-in på min konto</string>
     <string name="team_where">Hvor i «%1$s» skal billederne lægges?</string>
     <string name="people_suggestions">Forslag</string>
     <string name="security_devices">Enheder</string>

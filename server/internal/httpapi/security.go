@@ -133,11 +133,6 @@ func (s *Server) noteDevice(w http.ResponseWriter, r *http.Request, u access.Use
 	if err := s.deps.Store.SetMeta(r.Context(), key, when.UTC().Format(time.RFC3339)); err != nil {
 		return d.ID
 	}
-	if n, err := s.deps.Store.NotifySettingsOf(r.Context(), u.ID); err == nil {
-		if c, err := s.deps.Store.NotifyChoicesOf(r.Context(), n); err == nil && !c.Mail[store.NotifyLogin] {
-			return d.ID
-		}
-	}
 	s.mailOwner(r, u, "PhotoPack: login from a new device",
 		"Your account "+u.Name+" was used to log in to PhotoPack from a new device.\n\n"+
 			"Time: "+when.Format("2 January 2006 15:04 MST")+"\nDevice: "+kind+"\n\n"+

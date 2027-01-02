@@ -89,7 +89,7 @@ const (
 	NotifyUnshared = "unshared" // new photos of the user that are not shared
 	NotifyStorage  = "storage"  // the storage is almost full
 	NotifyBin      = "bin"      // the recycle bin is almost full
-	NotifyLogin    = "login"    // a log-in from a new device; only by mail
+	NotifyLogin    = "login"    // a log-in from a new device; only by mail, and always sent
 )
 
 // NotifyChoices is what a user is told: by the kind of message.
@@ -135,6 +135,7 @@ func (s *Store) NotifyChoicesOf(ctx context.Context, n NotifySettings) (NotifyCh
 			c.Push[kind] = on
 		}
 	}
+	c.Mail[NotifyLogin] = true // it cannot be turned off
 	return c, rows.Err()
 }
 

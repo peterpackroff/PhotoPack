@@ -23,7 +23,6 @@ import io.github.vandmollevej.photopack.net.notifications
 import io.github.vandmollevej.photopack.net.setNotificationSettings
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.mail_address
-import io.github.vandmollevej.photopack.resources.mail_login
 import io.github.vandmollevej.photopack.resources.notify_denied
 import io.github.vandmollevej.photopack.resources.push_at_once
 import io.github.vandmollevej.photopack.resources.push_bin
@@ -59,7 +58,6 @@ private fun NotifyKind.label(): StringResource = when (this) {
     NotifyKind.Unshared -> Res.string.push_unshared
     NotifyKind.Storage -> Res.string.push_storage
     NotifyKind.Bin -> Res.string.push_bin
-    NotifyKind.Login -> Res.string.mail_login
 }
 
 /**
@@ -123,7 +121,7 @@ internal fun MessageParts(services: AppServices, reminders: Boolean) {
         }
     }
 
-    NotifyKind.entries.filter { it != NotifyKind.Login }.forEach { kind ->
+    NotifyKind.entries.forEach { kind ->
         CheckRow(kind.label(), kind in kept.push) { on ->
             saved = kept.copy(push = if (on) kept.push + kind else kept.push - kind)
             send { putJsonObject("push") { put(kind.wire, on) } }

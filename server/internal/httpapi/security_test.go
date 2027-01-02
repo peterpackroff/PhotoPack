@@ -169,7 +169,7 @@ func TestMessageChoices(t *testing.T) {
 	}
 	set("notifications/settings", `{"push":{"shared":true,"unshared":false,"storage":true},"mail_on":{"bin":true,"login":false,"shared":false}}`, http.StatusNoContent)
 	n = read()
-	if !n.Push["shared"] || !n.Push["storage"] || n.Push["unshared"] || !n.MailOn["unshared"] || !n.MailOn["bin"] || n.MailOn["login"] || n.MailOn["shared"] {
+	if !n.Push["shared"] || !n.Push["storage"] || n.Push["unshared"] || !n.MailOn["unshared"] || !n.MailOn["bin"] || !n.MailOn["login"] || n.MailOn["shared"] {
 		t.Fatalf("after: %+v", n)
 	}
 	set("notifications/settings", `{"push":{"login":true}}`, http.StatusBadRequest)

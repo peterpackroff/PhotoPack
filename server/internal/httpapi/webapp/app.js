@@ -3930,7 +3930,7 @@ function messageControls() {
     if (info.mail) {
       const address = field(t('E-mail'), info.email, 'email');
       address.onchange = act(() => set({ email: address.value.trim() }));
-      parts.append(part('E-mail', titled(t('E-mail'), address), list('mail_on', [...MESSAGES, ['login', 'New log-in to my account']])));
+      parts.append(part('E-mail', titled(t('E-mail'), address), list('mail_on', MESSAGES)));
     }
     place();
     explain();

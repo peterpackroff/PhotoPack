@@ -669,7 +669,6 @@
     <string name="recycle_rules_full">When the recycle bin is full, the oldest photos are deleted permanently.</string>
     <string name="push_content">New content is shared with me</string>
     <string name="push_storage">My storage is almost full</string>
-    <string name="mail_login">New log-in to my account</string>
     <string name="team_where">Where in “%1$s” should the photos go?</string>
     <string name="people_suggestions">Suggestions</string>
     <string name="security_devices">Devices</string>
