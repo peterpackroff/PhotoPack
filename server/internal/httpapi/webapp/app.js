@@ -132,6 +132,8 @@ const saveBtn = (kind, run) => { const b = h('button.btn', { onclick: act(() => 
 // Delete and Share are always shown as their icons, never as the words alone.
 const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
+// The plus of the bottom bar is blue.
+const plus = (label, run) => { const b = round('add', label, run); b.classList.add('plus'); return b; };
 const field = (placeholder, value, type) => h('input.field', { placeholder, value: value || '', type: type || 'text', ariaLabel: placeholder });
 // The mark of a choice: a square with a thin line, blue with a cream tick when chosen. Lines that are not a choice have none.
 const tick = (on) => h('i.tick' + (on ? '.on' : ''), null, on ? svg('check', 16) : null);
@@ -933,7 +935,7 @@ const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools));
 
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
-  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
+  return h('div.sub', null, h('div.tools', null, round('search', t('Search'), searchBox), plus(t('Upload'), () => pickUpload()), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
 }
 let currentList = [];
 let currentMain = null;
@@ -3310,7 +3312,7 @@ async function showAlbums() {
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
   const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
-  frame(rowBar(round('add', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
+  frame(rowBar(plus(t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
 }
 function albumCards(list, q) {
