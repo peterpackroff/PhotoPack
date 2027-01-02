@@ -873,8 +873,8 @@ let topBar = null;
 // The search stands beside the tabs; under Albums it looks among the albums (the owner, 2027-01-02).
 let albumsShown = [];
 const headerSearch = () => { const b = round('search', t('Search'), () => (state.tab === 'albums' ? albumSearchBox(albumsShown) : searchBox())); b.classList.add('search'); return b; };
-// On a page the menu follows the marked photos' actions to the bottom bar: Sharing in it takes what is marked.
-const pageSelection = () => { const head = selectionBar(); head.querySelector('.acts').append(round('menu', t('Menu'), menuBox)); return head; };
+// On a page the marked photos' header is as the others: the menu to the left, the circle to the right (the owner, 2027-01-02).
+const pageSelection = () => { const head = selectionBar(); head.prepend(round('menu', t('Menu'), menuBox)); head.append(account()); return head; };
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
   closeOver(); closeLayer(); seen.disconnect();

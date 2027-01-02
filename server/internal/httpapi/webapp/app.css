@@ -260,11 +260,11 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .drop.sorts{width:max-content}.r.after span{flex:none}.r.arrow{gap:8px}.r.arrow span{flex:none}.r.arrow b{width:18px}.r.kind.on{color:#0255C9}
 /* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
 #page{position:relative}
-#page>header:not(.sel):has(+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
-#page>header:not(.sel):has(+main)::before,#page>header:not(.sel):has(+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:98px;z-index:-1;pointer-events:none}
-#page>header:not(.sel):has(+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px);-webkit-mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px)}
-#page>header:not(.sel):has(+main)::after{background:linear-gradient(#62200C5F 0px,#62200C59 11px,#62200C4B 25px,#62200C3D 38px,#62200C2B 51px,#62200C1C 65px,#62200C11 71px,#62200C0B 78px,#62200C05 85px,#62200C00 98px)}
-#page>header:not(.sel)+main{padding-top:72px;scroll-padding-top:72px}
+#page>header:has(+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
+#page>header:has(+main)::before,#page>header:has(+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:98px;z-index:-1;pointer-events:none}
+#page>header:has(+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px);-webkit-mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px)}
+#page>header:has(+main)::after{background:linear-gradient(#62200C5F 0px,#62200C59 11px,#62200C4B 25px,#62200C3D 38px,#62200C2B 51px,#62200C1C 65px,#62200C11 71px,#62200C0B 78px,#62200C05 85px,#62200C00 98px)}
+#page>header+main{padding-top:72px;scroll-padding-top:72px}
 /* A Save button while the save is on its way: it fills with blue from the left and waits at 90 % (the owner, 2026-12-29). */
 .btn.saving{position:relative;overflow:hidden;background:#F9F2E6;color:#62200C;border-color:#0255C9;cursor:default}
 .btn.saving .fill{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0255C9;color:#F9F2E6;clip-path:inset(0 100% 0 0)}
@@ -437,7 +437,7 @@ main:has(>.delalbum){display:flex;flex-direction:column}
 header>nav+.c{margin-left:24px}header>.me{margin-left:auto}
 @media (max-width:700px){header{gap:8px}header>.c,header>.me{width:44px;height:44px}header>nav+.c{margin-left:0}}
 #page>main{padding-bottom:96px}
-@media (max-width:700px){header{flex-wrap:wrap;height:auto}header>nav{order:9;flex-basis:100%;height:44px}#page>header:not(.sel)+main{padding-top:124px;scroll-padding-top:124px}#page>.c.plus{right:12px}}
+@media (max-width:700px){header{flex-wrap:wrap;height:auto}header>nav{order:9;flex-basis:100%;height:44px}#page>header+main{padding-top:124px;scroll-padding-top:124px}#page>.c.plus{right:12px}}
 /* A footer with nothing in it is not shown (the owner, 2027-01-02). */
 .bar:empty{display:none}
 /* The setup shows no header, but its content stands as if there were one: 72 px and the 24 px of the page (the owner, 2027-01-02). */
@@ -473,3 +473,5 @@ body:has(.gate){background:#fff;color:#8F2F12;font:14px/1.5 Roboto,sans-serif}
 .r.up{color:#0255C9}
 /* The buttons beside the tabs are the darker beige; the one whose box is open is blue (the owner, 2027-01-02). */
 header>nav~.c:not(.on){background:#E0D0C0;border-color:#E0D0C0}header>.c.on{background:#0255C9;border-color:#0255C9;color:#F9F2E6}
+/* Marked photos keep the same header; the plus of upload is away meanwhile (the owner, 2027-01-02). */
+#page>header.sel .c:not(.on):not([aria-label=Menu]){background:#E0D0C0;border-color:#E0D0C0}#page>header.sel>.acts{margin-left:24px}#page>header.sel~.c.plus{display:none}
