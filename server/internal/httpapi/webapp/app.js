@@ -2999,27 +2999,6 @@ async function showSwipe(person, back = () => showPerson(person)) {
     const id = tapped || queue[0];
     if (!id) { stage.replaceChildren(h('p', null, t('Nothing is left to ask about.'))); return; }
     const card = h('span.ph.card', null, facePic(id));
-    let from = null, rest = null;
-    const still = () => { from = null; card.style.transform = ''; glow.draw(); };
-    card.onpointerdown = (e) => {
-      e.preventDefault();
-      const c = card.getBoundingClientRect(), m = main.getBoundingClientRect();
-      from = { x: e.clientX, y: e.clientY };
-      rest = { x: c.left + c.width / 2 - m.left, y: c.top + c.height / 2 - m.top, r: c.width / 2 };
-      card.setPointerCapture(e.pointerId);
-    };
-    card.onpointermove = (e) => {
-      if (!from) return;
-      const moved = e.clientX - from.x, m = main.getBoundingClientRect();
-      card.style.transform = 'translateX(' + moved + 'px) rotate(' + moved / 40 + 'deg)';
-      glow.draw(moved, rest, { x: e.clientX - m.left, y: e.clientY - m.top }, Math.max(-1, Math.min(1, (e.clientY - from.y) / Math.max(24, Math.abs(moved)))));
-    };
-    card.onpointercancel = still;
-    card.onpointerup = (e) => {
-      const moved = from ? e.clientX - from.x : 0;
-      still();
-      if (Math.abs(moved) > card.offsetWidth / 4) answer(moved > 0);
-    };
     stage.replaceChildren(card);
   };
   // The answers go one after another, so that the last one about a face is the one that stays.
@@ -3038,6 +3017,35 @@ async function showSwipe(person, back = () => showPerson(person)) {
   const glow = swipeGlow(main);
   main.prepend(glow.behind);
   main.append(glow.over);
+  // The whole field from under the question to the bottom is swiped, not only the face itself.
+  let from = null, rest = null, card = null, dragging = false;
+  const still = () => { from = null; dragging = false; if (card) card.style.transform = ''; glow.draw(); };
+  main.onpointerdown = (e) => {
+    card = stage.querySelector('.card');
+    if (!card || e.clientY < stage.getBoundingClientRect().top) return;
+    e.preventDefault();
+    const c = card.getBoundingClientRect(), m = main.getBoundingClientRect();
+    from = { x: e.clientX, y: e.clientY };
+    rest = { x: c.left + c.width / 2 - m.left, y: c.top + c.height / 2 - m.top, r: c.width / 2 };
+  };
+  main.onpointermove = (e) => {
+    if (!from) return;
+    const moved = e.clientX - from.x, m = main.getBoundingClientRect();
+    // A tap on an answered face stays a tap: the drag only takes the pointer once it has moved.
+    if (!dragging) {
+      if (Math.abs(moved) < 8) return;
+      dragging = true;
+      main.setPointerCapture(e.pointerId);
+    }
+    card.style.transform = 'translateX(' + moved + 'px) rotate(' + moved / 40 + 'deg)';
+    glow.draw(moved, rest, { x: e.clientX - m.left, y: e.clientY - m.top }, Math.max(-1, Math.min(1, (e.clientY - from.y) / Math.max(24, Math.abs(moved)))));
+  };
+  main.onpointercancel = still;
+  main.onpointerup = (e) => {
+    const moved = from && dragging ? e.clientX - from.x : 0;
+    still();
+    if (card && Math.abs(moved) > card.offsetWidth / 4) answer(moved > 0);
+  };
   box(t('Swipe faces'), back, tools(), main);
   draw();
   const resized = () => { if (main.isConnected) { drawPools(); glow.draw(); } else removeEventListener('resize', resized); };
