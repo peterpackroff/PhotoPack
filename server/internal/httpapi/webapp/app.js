@@ -4581,11 +4581,11 @@ function recycleControls(used, changed) {
 // ---- the setup of the first login, as in the app ----
 // The language is chosen first, and then the one square button.
 function showWelcome() {
-  screen(h('h3', null, t('Welcome to PhotoPack')),
+  screen(h('div.card.welcome', null, h('h3', null, t('Welcome to PhotoPack')),
     h('p', null, t('PhotoPack is a gallery and media organiser, which helps you free up space on your device.')),
     h('p', null, t('All images that are uploaded to PhotoPack are stored securely and backed up, and can safely be removed from your native device.')),
     languageControl(),
-    h('button.square', { onclick: act(async () => { await loadTeam(); await chooseFolder(() => showGuide(0)); }) }, t('Get started →')));
+    h('button.square', { onclick: act(async () => { await loadTeam(); await chooseFolder(() => showGuide(0)); }) }, t('Get started →'))));
 }
 // Where the user's own PhotoPack folder shall be: asked once, before the setup, as in the app.
 async function chooseFolder(next) {
@@ -4618,15 +4618,16 @@ async function chooseFolder(next) {
   const done = async () => { lib.folders = await api('GET', 'folders'); await next(); };
   closeOver(); closeLayer();
   page.replaceChildren(
-    h('main.guide.parts', null, h('b.title', null, t('Your PhotoPack folder')), h('span', null, t('PhotoPack makes a folder of its own for your photos.')),
-      mine.can_choose ? titled(t('Make the folder in'), rows) : null, where, problem,
+    h('main.guide.parts', null, h('div.card.parts', null, h('b.title', null, t('Your PhotoPack folder')), h('span', null, t('PhotoPack makes a folder of its own for your photos.')),
+      mine.can_choose ? titled(t('Make the folder in'), rows) : null, where, problem),
     h('div.guidenext', null,
       h('button.later', { onclick: act(async () => { await make('/PhotoPack').catch(() => {}); await done(); }) }, t('Set up later')),
       btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); }))));
 }
 function showGuide(at) {
   const pages = [
-    ['Set up PhotoPack', () => uploadParts()],
+    // The question of the first part is the title of the frame, so it is not asked a second time inside.
+    ['Where to store your photos', () => { const parts = uploadParts(); parts[0].querySelector('.cmd').remove(); return parts; }],
     ['View', () => part('', viewChoice(t('Choose which photos you want to see in the app. You can change the choice later under "Settings".')))],
     ['Cache and people', () => [part('', cacheControls()), part('People', peopleControls()), messageControls()]],
     ['Recycle bin', () => part('', recycleControls())],
@@ -4639,10 +4640,13 @@ function showGuide(at) {
       words(t('Under Settings you can also clear the cache.')))],
   ];
   const [title, make] = pages[at], last = at === pages.length - 1;
+  // Every page stands in a frame with its title inside; the recycle bin brings a frame of its own.
+  const body = h('div.setpage', null, make());
+  const framed = title === 'Recycle bin' ? body : h('div.card', null, h('h3', null, t(title)), body);
   const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };
   closeOver(); closeLayer();
   page.replaceChildren(
-    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), h('div.setpage', null, make()),
+    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length + ' - ' + t('Set up PhotoPack')), framed,
       h('div.guidenext', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1))))));
 }
 
