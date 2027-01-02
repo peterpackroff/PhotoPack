@@ -3167,20 +3167,9 @@ async function showAlbums() {
   state.tab = 'albums';
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
-  cards.append(recycleCard());
   const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
   frame(rowBar(round('add', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
-}
-// The user's own recycle bin always stands last: the photo deleted last, and how many there are.
-function recycleCard() {
-  const cover = h('span.ph.blank'), count = h('small');
-  api('GET', 'recycle').then(({ items }) => {
-    count.textContent = t('Photos: {0}', items.length);
-    const last = items.reduce((a, b) => (a && a.deleted_at >= b.deleted_at ? a : b), null);
-    if (last) cover.append(lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: last.folder_id, path: last.path })));
-  }).catch(() => {});
-  return h('button.album', { onclick: act(showRecycle) }, cover, h('div', null, t('Recycle bin')), count);
 }
 function albumCards(list, q) {
   const made = (a) => String(a.created || a.day || '');

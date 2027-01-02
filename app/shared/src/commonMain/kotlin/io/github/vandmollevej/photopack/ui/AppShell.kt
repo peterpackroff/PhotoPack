@@ -693,13 +693,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                 } else {
                                     Column(Modifier.padding(top = barHeight).padding(EdgePadding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                         NoAlbums(albumsState, albums::refresh)
-                                        // The recycle bin is there also without an album, as wide as one.
-                                        if (albumsState.listFailure == null) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                                RecycleTile(services, route, Modifier.weight(1f).clickable(role = Role.Button) { route = Route.RecycleBin })
-                                                Box(Modifier.weight(1f))
-                                            }
-                                        }
                                     }
                                 }
                             } else {
@@ -712,7 +705,6 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                                     shared = albumsState.team.albums,
                                     onOpenShared = { openSharedAlbum(it, "") },
                                     order = albumSort,
-                                    last = { RecycleTile(services, route, Modifier.clickable(role = Role.Button) { route = Route.RecycleBin }) },
                                 )
                             }
                         }
