@@ -394,11 +394,14 @@ func writeCache(cachePath string, data []byte) {
 	}
 }
 
-// warmVariants are the thumbnails that the app asks for first: the squares view and the other views, both at the
-// medium size. The large one, for a single photo on the whole screen, is made when it is asked for.
+// warmVariants are all the thumbnails that the app and the web ask for: the squares view and the other views at the
+// medium size, the small one of the web's search and the large one of a single photo on the whole screen. They are made
+// from one decoding of the file. The "zoom" picture is the photo itself, and is made when somebody zooms in.
 var warmVariants = []thumbVariant{
 	{size: thumbSizes["medium"], fit: thumb.FitSquare},
 	{size: thumbSizes["medium"], fit: thumb.FitOriginal},
+	{size: thumbSizes["small"], fit: thumb.FitOriginal},
+	{size: thumbSizes["large"], fit: thumb.FitOriginal},
 }
 
 const (
@@ -439,14 +442,19 @@ func (s *Server) warmUploads(ctx context.Context, d time.Duration) bool {
 		case <-t.C:
 			return true
 		case id := <-s.warmNew:
-			p, err := s.deps.Store.PhotoByID(ctx, id)
-			if err != nil {
-				continue
-			}
-			if folder, err := s.deps.Store.Folder(ctx, p.FolderID); err == nil {
-				s.warmOne(ctx, folder, p)
-			}
+			s.warmByID(ctx, id)
 		}
+	}
+}
+
+// warmByID makes the thumbnails of one photo that has just come.
+func (s *Server) warmByID(ctx context.Context, id string) {
+	p, err := s.deps.Store.PhotoByID(ctx, id)
+	if err != nil {
+		return
+	}
+	if folder, err := s.deps.Store.Folder(ctx, p.FolderID); err == nil {
+		s.warmOne(ctx, folder, p)
 	}
 }
 
@@ -474,6 +482,10 @@ func (s *Server) warmRound(ctx context.Context) (made int) {
 				return
 			}
 			done++
+			// A round through a whole library takes long: a photo that is uploaded meanwhile does not wait for its end.
+			for len(s.warmNew) > 0 && ctx.Err() == nil {
+				s.warmByID(ctx, <-s.warmNew)
+			}
 			if s.warmOne(ctx, byID[p.FolderID], p) {
 				made++
 			}
@@ -488,9 +500,6 @@ func (s *Server) warmRound(ctx context.Context) (made int) {
 
 // warmOne makes the thumbnails of one photo that are not there yet.
 func (s *Server) warmOne(ctx context.Context, folder store.Folder, p store.Photo) bool {
-	if !canThumbnail(folder, p) {
-		return false
-	}
 	var missing []thumbVariant
 	turn := s.turns(ctx, []string{p.ID})[p.ID]
 	for _, v := range warmVariants {
@@ -499,7 +508,8 @@ func (s *Server) warmOne(ctx context.Context, folder store.Folder, p store.Photo
 			missing = append(missing, v)
 		}
 	}
-	if len(missing) == 0 {
+	// Looked at only now: a round goes over every photo, and most have their thumbnails already.
+	if len(missing) == 0 || !canThumbnail(folder, p) {
 		return false
 	}
 	failedKey := s.thumbCachePath(p, missing[0])

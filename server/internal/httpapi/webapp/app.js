@@ -1555,7 +1555,7 @@ function menuBox() {
 }
 function accountMenu() {
   drop(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
-    row('settings', t('Settings'), showSettings), row('delete', t('Recycle bin'), showRecycle), h('hr'), row('logout', t('Log out'), logOut));
+    row('settings', t('Settings'), showSettings), h('hr'), row('logout', t('Log out'), logOut));
   layer.lastChild.lastChild.classList.add('strong');
 }
 
@@ -2999,27 +2999,6 @@ async function showSwipe(person, back = () => showPerson(person)) {
     const id = tapped || queue[0];
     if (!id) { stage.replaceChildren(h('p', null, t('Nothing is left to ask about.'))); return; }
     const card = h('span.ph.card', null, facePic(id));
-    let from = null, rest = null;
-    const still = () => { from = null; card.style.transform = ''; glow.draw(); };
-    card.onpointerdown = (e) => {
-      e.preventDefault();
-      const c = card.getBoundingClientRect(), m = main.getBoundingClientRect();
-      from = { x: e.clientX, y: e.clientY };
-      rest = { x: c.left + c.width / 2 - m.left, y: c.top + c.height / 2 - m.top, r: c.width / 2 };
-      card.setPointerCapture(e.pointerId);
-    };
-    card.onpointermove = (e) => {
-      if (!from) return;
-      const moved = e.clientX - from.x, m = main.getBoundingClientRect();
-      card.style.transform = 'translateX(' + moved + 'px) rotate(' + moved / 40 + 'deg)';
-      glow.draw(moved, rest, { x: e.clientX - m.left, y: e.clientY - m.top }, Math.max(-1, Math.min(1, (e.clientY - from.y) / Math.max(24, Math.abs(moved)))));
-    };
-    card.onpointercancel = still;
-    card.onpointerup = (e) => {
-      const moved = from ? e.clientX - from.x : 0;
-      still();
-      if (Math.abs(moved) > card.offsetWidth / 4) answer(moved > 0);
-    };
     stage.replaceChildren(card);
   };
   // The answers go one after another, so that the last one about a face is the one that stays.
@@ -3038,6 +3017,35 @@ async function showSwipe(person, back = () => showPerson(person)) {
   const glow = swipeGlow(main);
   main.prepend(glow.behind);
   main.append(glow.over);
+  // The whole field from under the question to the bottom is swiped, not only the face itself.
+  let from = null, rest = null, card = null, dragging = false;
+  const still = () => { from = null; dragging = false; if (card) card.style.transform = ''; glow.draw(); };
+  main.onpointerdown = (e) => {
+    card = stage.querySelector('.card');
+    if (!card || e.clientY < stage.getBoundingClientRect().top) return;
+    e.preventDefault();
+    const c = card.getBoundingClientRect(), m = main.getBoundingClientRect();
+    from = { x: e.clientX, y: e.clientY };
+    rest = { x: c.left + c.width / 2 - m.left, y: c.top + c.height / 2 - m.top, r: c.width / 2 };
+  };
+  main.onpointermove = (e) => {
+    if (!from) return;
+    const moved = e.clientX - from.x, m = main.getBoundingClientRect();
+    // A tap on an answered face stays a tap: the drag only takes the pointer once it has moved.
+    if (!dragging) {
+      if (Math.abs(moved) < 8) return;
+      dragging = true;
+      main.setPointerCapture(e.pointerId);
+    }
+    card.style.transform = 'translateX(' + moved + 'px) rotate(' + moved / 40 + 'deg)';
+    glow.draw(moved, rest, { x: e.clientX - m.left, y: e.clientY - m.top }, Math.max(-1, Math.min(1, (e.clientY - from.y) / Math.max(24, Math.abs(moved)))));
+  };
+  main.onpointercancel = still;
+  main.onpointerup = (e) => {
+    const moved = from && dragging ? e.clientX - from.x : 0;
+    still();
+    if (card && Math.abs(moved) > card.offsetWidth / 4) answer(moved > 0);
+  };
   box(t('Swipe faces'), back, tools(), main);
   draw();
   const resized = () => { if (main.isConnected) { drawPools(); glow.draw(); } else removeEventListener('resize', resized); };
@@ -3167,20 +3175,9 @@ async function showAlbums() {
   state.tab = 'albums';
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
-  cards.append(recycleCard());
   const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
   frame(rowBar(round('add', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
-}
-// The user's own recycle bin always stands last: the photo deleted last, and how many there are.
-function recycleCard() {
-  const cover = h('span.ph.blank'), count = h('small');
-  api('GET', 'recycle').then(({ items }) => {
-    count.textContent = t('Photos: {0}', items.length);
-    const last = items.reduce((a, b) => (a && a.deleted_at >= b.deleted_at ? a : b), null);
-    if (last) cover.append(lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: last.folder_id, path: last.path })));
-  }).catch(() => {});
-  return h('button.album', { onclick: act(showRecycle) }, cover, h('div', null, t('Recycle bin')), count);
 }
 function albumCards(list, q) {
   const made = (a) => String(a.created || a.day || '');
@@ -4130,7 +4127,8 @@ function showSettings() {
     pageRow(t('Storage'), showStorage),
     pageRow(t('Messages'), () => settingsPage('Messages', messageControls())),
     pageRow(t('Log'), showLog),
-    pageRow(t('Security'), showSecurity))));
+    pageRow(t('Security'), showSecurity),
+    pageRow(t('Show recycle bin'), showRecycle))));
 }
 // What a change of tags did, as a sentence.
 function tagChangeText(from, to, changed) {
@@ -4498,7 +4496,8 @@ function askPurge(chosen, done) {
 }
 async function showRecycle() {
   closeLayer();
-  const data = await fetching((main) => box(t('Recycle bin'), leaveOver, [], main), 'squares', api('GET', 'recycle'));
+  const data = await fetching((main) => box(t('Recycle bin'), showSettings, [], main), 'squares', api('GET', 'recycle'));
+  const { bytes } = await api('GET', 'recycle/size');
   state.tab = 'recycle';
   state.marked.clear();
   // Only what the user deleted is here, and only that can be put back or deleted for good.
@@ -4513,7 +4512,9 @@ async function showRecycle() {
   });
   restore.hidden = true;
   const purge = () => askPurge(marked.size ? items() : null, showRecycle);
-  const empty = h('button.purge', { onclick: act(purge) }, t('Empty recycle bin'));
+  const selected = h('button.purge', { onclick: act(purge) }, t('Delete selected'));
+  const empty = iconWordBtn('delete', t('Empty recycle bin'), () => askPurge(null, showRecycle));
+  const used = words(usedNow(h('b', null, roomSize(bytes))));
   const main = h('main.recycle');
   const view = round('grid_view', t('Grid'), () => { asList = !asList; store.set('recycleView', asList ? 'list' : 'grid'); draw(); });
   const sort = round('swap_vert', t('Sort'), () => {
@@ -4535,7 +4536,7 @@ async function showRecycle() {
       squares.querySelectorAll('.ph').forEach((c) => c.classList.toggle('marked', c.pick.has()));
       squares.classList.toggle('marking', marked.size > 0);
       restore.hidden = !marked.size;
-      empty.textContent = t(marked.size ? 'Delete selected' : 'Empty recycle bin');
+      selected.hidden = !marked.size;
     };
     squares.append(...sorted.map((item) => {
       const cell = h('button.ph.blank', { title: item.path }, lazy('recycle/thumbnail?' + new URLSearchParams({ folder_id: item.folder_id, path: item.path })), h('span.mark', null, svg('check', 18)));
@@ -4545,11 +4546,10 @@ async function showRecycle() {
       const words = h('div', { onclick: () => cell.click() }, h('span', null, item.name), h('small', null, item.taken_at.slice(0, 10)), h('small', null, t('Deleted {0}', item.deleted_at.slice(0, 10))));
       return h('div.line', null, cell, words);
     }));
-    main.classList.toggle('none', !data.items.length);
-    main.replaceChildren(...(data.items.length ? [squares, empty] : [h('p', null, t('Nothing here yet'))]));
+    main.replaceChildren(empty, used, ...(data.items.length ? [squares, selected] : [h('p', null, t('Nothing here yet'))]));
     show();
   };
-  box(t('Recycle bin'), leaveOver, [view, sort], main);
+  box(t('Recycle bin'), showSettings, [view, sort], main);
   draw();
   overlay.lastChild.querySelector(':scope > .bar').append(restore);
 }

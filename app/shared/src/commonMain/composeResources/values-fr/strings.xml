@@ -645,6 +645,7 @@
     <string name="log_undo_deleted">Récupérer les photos de la corbeille ?</string>
     <string name="log_undo_names">Rendre aux fichiers leurs anciens noms ? Le renommage automatique des nouveaux fichiers de ce dossier sera aussi arrêté.</string>
     <string name="settings_section_messages">Messages</string>
+    <string name="settings_show_recycle_bin">Afficher la corbeille</string>
     <string name="settings_section_security">Sécurité</string>
     <string name="upload_photos">Photos</string>
     <string name="upload_videos">Vidéos</string>

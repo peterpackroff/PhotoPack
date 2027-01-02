@@ -235,7 +235,7 @@ main.pages .icons>*{scroll-snap-align:start}
 .ph.card{width:300px;max-width:70vw;aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab}
 .who.ask>span:not(.ph){flex:1}.reset{width:58px;height:58px;flex:none;padding:0;border:0;background:none;color:#62200C;display:flex;align-items:center;justify-content:flex-end}
 /* The answered faces lie at the bottom, "no" at the left and "yes" at the right, each with a thin line of its colour. */
-.box main.swipe{position:relative;overflow:hidden}.swipe>*{position:relative}.swipe .stage{min-height:0;padding:0}
+.box main.swipe{position:relative;overflow:hidden;touch-action:none}.swipe>*{position:relative}.swipe .stage{min-height:0;padding:0}
 .pools{display:flex;justify-content:space-between;flex:none}.pool{position:relative;width:156px;max-width:calc(50% - 6px)}
 .pool .ph{position:absolute;padding:0;border:0;border-radius:50%;overflow:visible;cursor:pointer;box-shadow:0 0 0 1px #4CAF50}.pool.no .ph{box-shadow:0 0 0 1px #F44336}.pool .ph>*{border-radius:50%}
 .pool .ph.on::after{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid #0255C9}
@@ -254,7 +254,7 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .cmd{font-weight:600}.choice{display:flex;flex-direction:column;align-items:stretch;gap:0}.choice[hidden]{display:none}
 .pair{display:flex;gap:12px}.pair>.btn{flex:1}.pair[hidden]{display:none}
 .marks{display:flex;gap:24px;padding:12px 24px 0;flex:none}.marks>span{display:flex;flex-direction:column;align-items:center;gap:4px}.placepic{border-radius:50%;object-fit:cover;flex:none;display:block}.marks .c{overflow:hidden}
-.box main.recycle.none{flex:1;display:flex;align-items:center;justify-content:center}
+.box main.recycle .btn.wordbtn{display:flex;align-self:stretch;width:100%;justify-content:center;margin:0 0 12px}.box main.recycle .words{display:block;margin:0 0 12px}
 .recycle .purge{display:block;margin:24px 0 0;text-align:left;background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 .squares.list{display:flex;flex-direction:column}.list .line{display:flex;align-items:center;gap:12px;cursor:pointer}.squares.list .ph{width:72px;height:72px;flex:none}.list .line>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .drop.sorts{width:max-content}.r.after span{flex:none}.r.arrow{gap:8px}.r.arrow span{flex:none}.r.arrow b{width:18px}.r.kind.on{color:#0255C9}

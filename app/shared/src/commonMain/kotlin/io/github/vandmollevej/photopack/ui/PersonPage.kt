@@ -25,6 +25,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.clickable
 import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.domain.byTime
+import io.github.vandmollevej.photopack.domain.favouritesFirst
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.rememberUpdatedState
@@ -350,6 +352,8 @@ internal class PageButtons(
     val plus: @Composable () -> Unit,
     /** The shared albums that the filter of the page can narrow to. */
     val teamAlbums: List<TeamAlbum> = emptyList(),
+    /** Shows a photo large, over the page; the list is what is leafed through, in the order shown. */
+    val open: (Photo, List<Photo>) -> Unit = { _, _ -> },
 )
 
 internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }
@@ -578,6 +582,7 @@ private fun ColumnScope.PhotosView(
             modifier = Modifier.padding(horizontal = EdgePadding + TextInset),
         )
     }
+    val open = LocalPageButtons.current?.open
     PhotoOverview(
         photos = shown,
         mode = view.mode,
@@ -588,6 +593,14 @@ private fun ColumnScope.PhotosView(
         selection = selection,
         onSelectionChange = onSelect,
         thumbnails = services.thumbnails,
+        onOpen = open?.let { show ->
+            { tapped ->
+                // By date added the list has other times than the photos: the photos themselves are shown.
+                val byId = state.photos.associateBy { it.id }
+                val inOrder = shown.mapNotNull { byId[it.id] }.byTime(oldestFirst = view.oldestFirst)
+                show(byId[tapped.id] ?: tapped, if (view.favouritesFirst) inOrder.favouritesFirst() else inOrder)
+            }
+        },
         bottomPadding = room,
         modifier = Modifier.weight(1f),
     )
@@ -734,67 +747,80 @@ internal fun SwipeCheck(
                     tapped = null
                 }
                 problem?.let { Text(stringResource(it.sentence()), color = PhotoPackColors.Brown, modifier = Modifier.padding(horizontal = EdgePadding + TextInset)) }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val id = tapped ?: queue.firstOrNull()
-                    if (id != null) {
-                        Box(
-                            Modifier
-                                .widthIn(max = SwipeFaceMax)
-                                .fillMaxWidth(0.7f)
-                                .aspectRatio(1f)
-                                .onGloballyPositioned { place ->
-                                    page?.takeIf { it.isAttached }?.let {
-                                        val box = it.localBoundingBoxOf(place, clipBounds = false)
-                                        drag.circle = box.center / density.density
-                                        drag.radius = box.width / 2f / density.density
-                                    }
-                                }
-                                .pointerInput(id) {
-                                    var moved = 0f
-                                    var from = Offset.Zero
-                                    fun here(at: Offset) = drag.circle + (at - Offset(size.width / 2f, size.height / 2f)) / density.density
-                                    detectHorizontalDragGestures(
-                                        onDragStart = {
-                                            moved = 0f
-                                            from = here(it)
-                                        },
-                                        onDragEnd = {
-                                            drag.rest()
-                                            when {
-                                                moved > size.width / 4 -> answer(true)
-                                                moved < -size.width / 4 -> answer(false)
-                                            }
-                                        },
-                                        onDragCancel = { drag.rest() },
-                                    ) { change, amount ->
-                                        change.consume()
-                                        moved += amount
-                                        drag.move(moved / density.density, here(change.position), from)
+                // The whole field from under the question to the bottom is swiped, not only the face itself.
+                val id = tapped ?: queue.firstOrNull()
+                var fieldAt by remember { mutableStateOf(Offset.Zero) }
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { place -> page?.takeIf { it.isAttached }?.let { fieldAt = it.localPositionOf(place, Offset.Zero) } }
+                        .pointerInput(id) {
+                            if (id == null) return@pointerInput
+                            var moved = 0f
+                            var from = Offset.Zero
+                            fun here(at: Offset) = (fieldAt + at) / density.density
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    moved = 0f
+                                    from = here(it)
+                                },
+                                onDragEnd = {
+                                    drag.rest()
+                                    // A quarter of the face, wherever the finger is.
+                                    val enough = drag.radius * density.density / 2f
+                                    when {
+                                        moved > enough -> answer(true)
+                                        moved < -enough -> answer(false)
                                     }
                                 },
-                        ) {
-                            FaceCircle(
-                                id,
-                                faces,
-                                Modifier.fillMaxWidth().graphicsLayer {
-                                    translationX = drag.pull * density.density
-                                    rotationZ = drag.pull / 40f
-                                },
-                            )
-                        }
-                    } else if (loading) {
-                        SkeletonCell(modifier = Modifier.widthIn(max = 192.dp))
-                    } else {
-                        Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
-                    }
-                }
-                // The refused to the left and the chosen to the right: the side that was swiped to.
-                Row(
-                    Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding).height(PoolHeading + (cell + PoolGap) * rows - PoolGap),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                                onDragCancel = { drag.rest() },
+                            ) { change, amount ->
+                                change.consume()
+                                moved += amount
+                                drag.move(moved / density.density, here(change.position), from)
+                            }
+                        },
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Pool(Res.string.sync_no, NoRed, no, tapped, rows, pool, cell, fromLeft = true, faces) { tapped = it }
-                    Pool(Res.string.sync_yes, YesGreen, yes, tapped, rows, pool, cell, fromLeft = false, faces) { tapped = it }
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        if (id != null) {
+                            Box(
+                                Modifier
+                                    .widthIn(max = SwipeFaceMax)
+                                    .fillMaxWidth(0.7f)
+                                    .aspectRatio(1f)
+                                    .onGloballyPositioned { place ->
+                                        page?.takeIf { it.isAttached }?.let {
+                                            val box = it.localBoundingBoxOf(place, clipBounds = false)
+                                            drag.circle = box.center / density.density
+                                            drag.radius = box.width / 2f / density.density
+                                        }
+                                    }
+                            ) {
+                                FaceCircle(
+                                    id,
+                                    faces,
+                                    Modifier.fillMaxWidth().graphicsLayer {
+                                        translationX = drag.pull * density.density
+                                        rotationZ = drag.pull / 40f
+                                    },
+                                )
+                            }
+                        } else if (loading) {
+                            SkeletonCell(modifier = Modifier.widthIn(max = 192.dp))
+                        } else {
+                            Text(stringResource(Res.string.training_done), color = PhotoPackColors.Brown)
+                        }
+                    }
+                    // The refused to the left and the chosen to the right: the side that was swiped to.
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = EdgePadding, end = EdgePadding, bottom = EdgePadding).height(PoolHeading + (cell + PoolGap) * rows - PoolGap),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Pool(Res.string.sync_no, NoRed, no, tapped, rows, pool, cell, fromLeft = true, faces) { tapped = it }
+                        Pool(Res.string.sync_yes, YesGreen, yes, tapped, rows, pool, cell, fromLeft = false, faces) { tapped = it }
+                    }
                 }
             }
             GlowOver(drag)

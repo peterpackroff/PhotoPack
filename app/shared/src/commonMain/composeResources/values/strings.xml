@@ -645,6 +645,7 @@
     <string name="log_undo_deleted">Take the photos back from the recycle bin?</string>
     <string name="log_undo_names">Give the files their old names back? Automatic renaming of new files in this folder is stopped too.</string>
     <string name="settings_section_messages">Messages</string>
+    <string name="settings_show_recycle_bin">Show recycle bin</string>
     <string name="settings_section_security">Security</string>
     <string name="upload_photos">Photos</string>
     <string name="upload_videos">Videos</string>

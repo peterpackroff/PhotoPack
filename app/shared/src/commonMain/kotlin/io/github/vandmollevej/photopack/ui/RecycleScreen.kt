@@ -58,6 +58,7 @@ import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.Recycled
 import io.github.vandmollevej.photopack.net.recycled
 import io.github.vandmollevej.photopack.net.recycledThumbnail
+import io.github.vandmollevej.photopack.net.recycleUsed
 import io.github.vandmollevej.photopack.net.restore
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.empty_screen
@@ -96,7 +97,9 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     // Set while the warning is shown: whether only the marked ones are to go, or everything.
     var purging by remember { mutableStateOf<Boolean?>(null) }
     var notDeleted by remember { mutableStateOf<Int?>(null) }
+    var held by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(reading) {
+        held = services.api.recycleUsed()
         when (val result = services.api.recycled()) {
             is ApiResult.Ok -> {
                 deleted = result.value
@@ -149,6 +152,8 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
         },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconWordPill(SearchSymbols.Delete, Res.string.recycle_empty, { if (!busy) purging = false }, wide = true)
+            held?.let { UsedNow(it) }
             val message = failure?.let { stringResource(it.problem.sentence()) }
                 ?: notRestored?.let {
                     if (it > 0) stringResource(Res.string.recycle_not_restored, it) else stringResource(Res.string.problem_unexpected)
@@ -194,13 +199,15 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                         }
                     }
                     // Well below the pictures: it deletes for good.
-                    Text(
-                        stringResource(if (marked.isEmpty()) Res.string.recycle_empty else Res.string.recycle_delete_selected),
-                        color = PhotoPackColors.Brown,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
-                            .clickable(enabled = !busy, role = Role.Button) { purging = marked.isNotEmpty() },
-                    )
+                    if (marked.isNotEmpty()) {
+                        Text(
+                            stringResource(Res.string.recycle_delete_selected),
+                            color = PhotoPackColors.Brown,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
+                                .clickable(enabled = !busy, role = Role.Button) { purging = true },
+                        )
+                    }
                 }
             }
         }
@@ -266,35 +273,6 @@ internal fun ForeverBox(text: StringResource, onDismiss: () -> Unit, onDelete: (
                 color = PhotoPackColors.Brown,
                 modifier = TextSides,
             )
-        }
-    }
-}
-
-/** The user's own recycle bin as the last album: its name, and the four photos deleted last. [seen] changes when it may have changed. */
-@Composable
-internal fun RecycleTile(services: AppServices, seen: Any?, modifier: Modifier = Modifier) {
-    var newest by remember { mutableStateOf(emptyList<Recycled>()) }
-    LaunchedEffect(seen) {
-        (services.api.recycled() as? ApiResult.Ok)?.let { answer -> newest = answer.value.sortedByDescending { it.deletedAt }.take(4) }
-    }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(Res.string.menu_recycle_bin), color = PhotoPackColors.Brown, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Column(Modifier.fillMaxWidth().aspectRatio(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (row in 0..1) {
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (column in 0..1) {
-                        val item = newest.getOrNull(row * 2 + column)
-                        Box(Modifier.weight(1f).aspectRatio(1f).background(PhotoPackColors.Edge)) {
-                            if (item != null) {
-                                val picture by rememberPicture(item) {
-                                    services.api.recycledThumbnail(item)?.let { withContext(Dispatchers.Default) { runCatching { decodeImage(it) }.getOrNull() } }
-                                }
-                                picture.image?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }

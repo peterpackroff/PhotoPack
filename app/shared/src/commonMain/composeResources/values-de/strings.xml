@@ -645,6 +645,7 @@
     <string name="log_undo_deleted">Die Fotos aus dem Papierkorb zurückholen?</string>
     <string name="log_undo_names">Den Dateien ihre alten Namen zurückgeben? Das automatische Umbenennen neuer Dateien in diesem Ordner wird ebenfalls beendet.</string>
     <string name="settings_section_messages">Mitteilungen</string>
+    <string name="settings_show_recycle_bin">Papierkorb anzeigen</string>
     <string name="settings_section_security">Sicherheit</string>
     <string name="upload_photos">Fotos</string>
     <string name="upload_videos">Videos</string>
