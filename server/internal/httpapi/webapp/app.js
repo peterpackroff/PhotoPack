@@ -132,6 +132,8 @@ const saveBtn = (kind, run) => { const b = h('button.btn', { onclick: act(() => 
 // Delete and Share are always shown as their icons, never as the words alone.
 const iconBtn = (icon, label, run) => h('button.btn', { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
 const round = (icon, label, run, on) => h('button.c' + (on ? '.on' : ''), { title: label, ariaLabel: label, onclick: act(run) }, svg(icon));
+// The plus of the bottom bar is blue.
+const plus = (label, run) => { const b = round('add', label, run); b.classList.add('plus'); return b; };
 const field = (placeholder, value, type) => h('input.field', { placeholder, value: value || '', type: type || 'text', ariaLabel: placeholder });
 // The mark of a choice: a square with a thin line, blue with a cream tick when chosen. Lines that are not a choice have none.
 const tick = (on) => h('i.tick' + (on ? '.on' : ''), null, on ? svg('check', 16) : null);
@@ -560,11 +562,11 @@ function forget() {
 // are moved down to it; Back, Close, the search fields, the choice of tabs and a button marked 'top' stay where they are.
 function dock(root) {
   const bar = h('div.bar');
-  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== t('Back') && b.title !== t('Close') && !b.classList.contains('top')) bar.append(b); });
+  // A page has no footer: its plus floats at the bottom, and the other buttons go up into the header (the owner, 2027-01-02).
+  const place = (b) => { if (root !== page) bar.append(b); else if (b.classList.contains('plus')) root.append(b); else topBar.querySelector('.me').before(b); };
+  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== t('Back') && b.title !== t('Close') && !b.classList.contains('top')) place(b); });
   root.querySelectorAll(':scope > .sub').forEach((s) => { if (!s.querySelector('button, input, h2')) s.remove(); });
-  root.append(bar);
-  const head = root.querySelector(':scope > .sel, :scope > .selhost > .sel');
-  if (head && root === page) dockActions(head, bar);
+  if (root !== page) root.append(bar);
 }
 // On the pages with a bar the actions on marked photos are in it too; what is marked and the X stay at the top. In a box and
 // on a page with an arrow back the plus stays at the top.
@@ -576,7 +578,7 @@ function dockActions(head, bar) {
 }
 function screen(...kids) {
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
-  page.replaceChildren(h('div.center', null, ...kids), h('div.bar'));
+  page.replaceChildren(h('div.center', null, ...kids));
 }
 const logo = () => h('img', { src: 'web/logo.png', alt: 'PhotoPack', width: 96 });
 function showLogin() {
@@ -868,15 +870,28 @@ const initials = () => {
 };
 const account = () => h('button.me', { title: me.name, ariaLabel: t('Profile'), onclick: act(accountMenu) }, initials());
 let topBar = null;
+// The search stands beside the tabs; under Albums it looks among the albums (the owner, 2027-01-02).
+let albumsShown = [];
+// The view of Photos stands beside the tabs with its name; a tap on it opens the five views (the owner, 2027-01-02).
+const headerView = () => {
+  const b = btn(t(VIEW_NAMES[state.view]), () => sortMenu(b, h('div.views', null, VIEWS.map((v) => h('button' + (state.view === v ? '.on' : ''), { title: t(VIEW_NAMES[v]), ariaLabel: t(VIEW_NAMES[v]), ariaPressed: String(state.view === v), onclick: () => {
+    state.view = v; closeLayer(); render();
+  } }, viewIcon(v))))), true);
+  b.classList.add('view');
+  return b;
+};
+const headerSearch = () => { const b = round('search', t('Search'), () => (state.tab === 'albums' ? albumSearchBox(albumsShown) : searchBox())); b.classList.add('search'); return b; };
+// On a page the menu follows the marked photos' actions to the bottom bar: Sharing in it takes what is marked.
+const pageSelection = () => { const head = selectionBar(); head.querySelector('.acts').append(round('menu', t('Menu'), menuBox)); return head; };
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
   closeOver(); closeLayer(); seen.disconnect();
-  topBar = h('header', null, h('img', { src: 'web/logo.png', alt: 'PhotoPack' }), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))));
-  page.replaceChildren(state.marked.size ? selectionBar() : topBar, account(), ...kids.filter(Boolean));
+  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), ...(state.tab === 'photos' ? [headerView()] : []), headerSearch(), account());
+  page.replaceChildren(state.marked.size ? pageSelection() : topBar, ...kids.filter(Boolean));
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
-  page.querySelector(':scope > .bar').append(cameraButton());
+  topBar.querySelector('.me').before(cameraButton());
 }
 // The camera button, at the far right of the bottom bar. On a phone it opens the phone's own camera, and what it takes is
 // uploaded; a computer lets the user pick a file.
@@ -927,11 +942,11 @@ function heading(title) {
   return el;
 }
 const titleBar = (title, back, ...tools) => h('div.sub.pagebar', null, h('div.tools', null, round('arrow_back', t('Back'), back), heading(title)), h('div.tools', null, tools));
-const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, round('menu', t('Menu'), menuBox)));
+const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools));
 
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
-  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), round('menu', t('Menu'), menuBox), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
+  return h('div.sub', null, h('div.tools', null, plus(t('Upload'), () => pickUpload()), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
 }
 let currentList = [];
 let currentMain = null;
@@ -1291,7 +1306,7 @@ function showMarks() {
   currentMain?.querySelectorAll('.ph[data-id]').forEach((e) => e.classList.toggle('marked', state.marked.has(e.dataset.id)));
   currentMain?.classList.toggle('marking', state.marked.size > 0);
   const host = overlay.querySelector('.selhost');
-  const head = state.marked.size ? selectionBar() : null;
+  const head = state.marked.size ? (host ? selectionBar() : pageSelection()) : null;
   if (host) return host.replaceChildren(...(head ? [head] : []));
   page.firstChild.replaceWith(head || topBar);
   dockActions(head, page.querySelector(':scope > .bar'));
@@ -1594,7 +1609,7 @@ function filterBox(part) {
 const underFilter = () => hangUnder('Sort and filter');
 function hangUnder(label) {
   // The last one: a page over another has its own.
-  const button = [...document.querySelectorAll('.sub button[aria-label="' + t(label) + '"]')].pop(), box = layer.lastChild;
+  const button = [...document.querySelectorAll('.sub button[aria-label="' + t(label) + '"], #page>header>button[aria-label="' + t(label) + '"]')].pop(), box = layer.lastChild;
   if (!button || !button.offsetParent) return;
   const at = button.getBoundingClientRect(), wasOn = button.classList.contains('on');
   box.classList.add('wide');
@@ -3316,11 +3331,12 @@ async function showAlbums() {
   await loadTeam();
   const list = data.items || data;
   state.tab = 'albums';
+  albumsShown = list;
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
-  const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), sectionHead(t('Albums'))] : [];
-  frame(rowBar(round('add', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
-    round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind), round('search', t('Search'), () => albumSearchBox(list))), h('main', null, shared, cards));
+  const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), h('div.head.bare', null, h('b', null, t('Albums')))] : [];
+  frame(rowBar(plus(t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })),
+    round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind)), h('main', null, shared, cards));
 }
 function albumCards(list, q) {
   const made = (a) => String(a.created || a.day || '');
@@ -3333,6 +3349,7 @@ async function albumSearchBox(list) {
   const { el, input } = searchField(t({ people: 'Search people', places: 'Search places', tags: 'Search tags' }[albumKind] || 'Search albums'), (close) => albumFilterRows(list, close), !!albumKind);
   const results = h('div');
   const box = drop(h('div.tools.find', null, el), results);
+  hangUnder('Search');
   input.focus();
   const open = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, showAlbums); };
   const chip = (text, run) => h('button.chip', { onclick: act(run) }, text);
@@ -4602,10 +4619,10 @@ async function chooseFolder(next) {
   closeOver(); closeLayer();
   page.replaceChildren(
     h('main.guide.parts', null, h('b.title', null, t('Your PhotoPack folder')), h('span', null, t('PhotoPack makes a folder of its own for your photos.')),
-      mine.can_choose ? titled(t('Make the folder in'), rows) : null, where, problem),
-    h('div.bar.guidebar', null,
+      mine.can_choose ? titled(t('Make the folder in'), rows) : null, where, problem,
+    h('div.guidenext', null,
       h('button.later', { onclick: act(async () => { await make('/PhotoPack').catch(() => {}); await done(); }) }, t('Set up later')),
-      btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); })));
+      btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); }))));
 }
 function showGuide(at) {
   const pages = [
@@ -4625,8 +4642,8 @@ function showGuide(at) {
   const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };
   closeOver(); closeLayer();
   page.replaceChildren(
-    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), h('div.setpage', null, make())),
-    h('div.bar.guidebar', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1)))));
+    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), h('div.setpage', null, make()),
+      h('div.guidenext', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1))))));
 }
 
 // Asked before anything in the recycle bin is deleted for good: the chosen ones, or everything.
