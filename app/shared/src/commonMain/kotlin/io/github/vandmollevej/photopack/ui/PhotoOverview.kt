@@ -481,7 +481,7 @@ private fun PhotoCell(
         Column(Modifier.weight(1f).clickable(onClick = onTap)) {
             val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
             Text(photo.name, color = PhotoPackColors.Brown, maxLines = 1)
-            Text("${date.day}. ${monthsInDate()[date.month - 1]} ${date.year}", color = PhotoPackColors.Brown, maxLines = 1)
+            Text("${date.day}. ${MonthNames[date.month - 1]} ${date.year}", color = PhotoPackColors.Brown, maxLines = 1)
             photo.place?.let { Text(it, color = PhotoPackColors.Brown, maxLines = 1) }
         }
     }

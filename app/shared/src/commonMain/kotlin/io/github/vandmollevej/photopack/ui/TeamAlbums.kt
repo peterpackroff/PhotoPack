@@ -125,7 +125,7 @@ internal fun SharedAlbumPage(
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onClick = onBack)
             PageTitle(if (sub.isEmpty()) album.name else folderTitle(sub), Modifier.weight(1f))
             if (album.canMkdir || (album.canInvite && sub.isEmpty())) CircleButton(Symbols.Add, stringResource(Res.string.plus), onClick = { onBox(TeamBox.Plus) })
-            if (sub.isEmpty()) QuietPill(Res.string.people_edit, { onBox(TeamBox.Rename) }, Modifier.widthIn(min = RenameWidth))
+            if (sub.isEmpty()) QuietPill(Res.string.people_rename, { onBox(TeamBox.Rename) }, Modifier.widthIn(min = RenameWidth))
             modeButton()
         }
         if (photos.isEmpty() && folders.isEmpty()) {

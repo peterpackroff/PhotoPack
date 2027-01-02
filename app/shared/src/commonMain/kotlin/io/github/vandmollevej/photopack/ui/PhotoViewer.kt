@@ -93,6 +93,7 @@ import io.github.vandmollevej.photopack.resources.viewer_crop
 import io.github.vandmollevej.photopack.resources.viewer_delete
 import io.github.vandmollevej.photopack.resources.viewer_favorite
 import io.github.vandmollevej.photopack.resources.viewer_live
+import io.github.vandmollevej.photopack.resources.viewer_months
 import io.github.vandmollevej.photopack.resources.viewer_pause
 import io.github.vandmollevej.photopack.resources.viewer_play
 import io.github.vandmollevej.photopack.resources.viewer_share
@@ -106,6 +107,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import io.github.vandmollevej.photopack.net.deviceHeaders
 
@@ -287,7 +289,7 @@ private fun TopRow(photo: Photo, onBack: () -> Unit) {
 /** "5 May  09.50". The server gives the time of the camera's own clock as UTC, so it is read as UTC. */
 @Composable
 private fun dateAndTime(photo: Photo): String {
-    val months = monthsInDate()
+    val months = stringArrayResource(Res.array.viewer_months)
     val date = civilFromEpochMillis(photo.takenAtEpochMillis, 0)
     val minutes = (photo.takenAtEpochMillis.mod(86_400_000L) / 60_000L).toInt()
     val hour = (minutes / 60).toString().padStart(2, '0')

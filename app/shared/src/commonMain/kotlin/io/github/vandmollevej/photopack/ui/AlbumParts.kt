@@ -143,7 +143,7 @@ internal fun AlbumGrid(
                     val tile = Album(team.folderId, "", team.name, team.count, team.covers, writable = false)
                     AlbumTile(tile, thumbnails, Modifier.clickable(role = Role.Button) { onOpenShared(team) }, team.name)
                 }
-                item(key = "albums-heading", span = { GridItemSpan(maxLineSpan) }) { SectionHeading(Res.string.team_albums_other, lines = false) }
+                item(key = "albums-heading", span = { GridItemSpan(maxLineSpan) }) { SectionHeading(Res.string.team_albums_other) }
                 if (albums.isEmpty()) {
                     item(key = "no-albums", span = { GridItemSpan(maxLineSpan) }) { Text(stringResource(Res.string.album_none), color = PhotoPackColors.Brown, modifier = TextSides) }
                 }

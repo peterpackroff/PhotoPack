@@ -125,6 +125,8 @@ import io.github.vandmollevej.photopack.sync.rfc3339
 import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.person_born
 import io.github.vandmollevej.photopack.resources.person_died
+import io.github.vandmollevej.photopack.resources.viewer_months
+import org.jetbrains.compose.resources.stringArrayResource
 
 /**
  * One person (requirement R47): the photos that the person is in, as the photo overview shows photos, and the faces of the
@@ -357,7 +359,7 @@ internal val LocalPageButtons = compositionLocalOf<PageButtons?> { null }
 @Composable
 private fun PersonDays(source: PeopleSource, personId: String, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val months = monthsInDate()
+    val months = stringArrayResource(Res.array.viewer_months)
     var loaded by remember(personId) { mutableStateOf(false) }
     var born by remember(personId) { mutableStateOf<String?>(null) }
     var died by remember(personId) { mutableStateOf<String?>(null) }
