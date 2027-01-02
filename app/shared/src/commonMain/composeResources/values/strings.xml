@@ -694,4 +694,10 @@
     <string name="tag_new_holiday">New holiday</string>
     <string name="tag_new_event">New event</string>
     <string name="tag_new_person">New person</string>
+    <string name="who_title">Who is it?</string>
+    <string name="who_unknown">People who are not recognised</string>
+    <string name="who_linked">Linked people</string>
+    <string name="who_unlink">Remove from link</string>
+    <string name="who_shuffle">Shuffle</string>
+    <string name="who_name">Name</string>
 </resources>

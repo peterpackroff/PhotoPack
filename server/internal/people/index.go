@@ -15,11 +15,11 @@ import (
 // with one tap, but has to find the wrong face in a group to take it out. They must be tuned on real photos.
 const (
 	// joinThreshold is how alike a new face and the profile of a person must be for the face to be placed in that person.
-	joinThreshold = 0.50
+	joinThreshold = 0.52
 	// suggestThreshold is how alike the shown faces of a group and a named person must be for Face training to ask "is this ...?".
-	suggestThreshold = 0.45
+	suggestThreshold = 0.47
 	// mergeThreshold is how alike two groups must be to become one without asking.
-	mergeThreshold = 0.62
+	mergeThreshold = 0.64
 	// maxExemplars is how many confirmed faces of a person are kept in memory to compare with.
 	maxExemplars = 24
 	// exemplarMargin: a face that is this much more alike one confirmed face than the profile limit still joins.

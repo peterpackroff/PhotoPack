@@ -6,35 +6,36 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.back
+import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 
 /**
  * The frame of every screen that the burger menu opens: the whole screen in cream, inside the safe area (clear of the status
@@ -51,6 +52,8 @@ internal fun ScreenFrame(
     name: String? = null,
     // The keyboard lies over the page and moves nothing of it.
     underKeyboard: Boolean = false,
+    // The title stands on a line of its own under the buttons, where there are too many to share a line with it.
+    titleBelow: Boolean = false,
     content: @Composable () -> Unit = {},
 ) {
     SystemBack(onBack)
@@ -74,9 +77,10 @@ internal fun ScreenFrame(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CircleButton(Symbols.ArrowBack, stringResource(Res.string.back), onBack)
-            PageTitle(name ?: stringResource(title), Modifier.weight(1f))
+            if (titleBelow) Spacer(Modifier.weight(1f)) else PageTitle(name ?: stringResource(title), Modifier.weight(1f))
             action?.invoke()
         }
+        if (titleBelow) PageTitle(name ?: stringResource(title), Modifier.fillMaxWidth().padding(horizontal = EdgePadding))
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
     }
 }

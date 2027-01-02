@@ -21,6 +21,7 @@ class MenuActionsTest {
                 MenuItem.FaceTraining,
                 MenuItem.CheckFaces,
                 MenuItem.SwipeFaces,
+                MenuItem.WhoIsIt,
                 MenuItem.LogOut,
                 MenuItem.Settings,
             ),

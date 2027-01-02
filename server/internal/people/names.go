@@ -1,6 +1,8 @@
 package people
 
 import (
+	"errors"
+	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
 	"context"
 	"database/sql"
 	"fmt"
@@ -285,4 +287,239 @@ func (s *Service) JoinNames(ctx context.Context, readable []string, user string,
 	}
 	s.refreshLocked(ctx, changed...)
 	return nil
+}
+
+// The page "Hvem er det?": all people, those that the program links to nobody, and those that it takes to be the same
+// but is not sure enough to put together (the owner, 2027-01-02).
+
+// Links are the people of list that look like the same one, each set with the named person (if any) or the biggest
+// group first. Two named people are never linked, and neither are two that a user has said are not the same.
+func (s *Service) Links(ctx context.Context, list []Person) ([][]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.ensureIndex(ctx); err != nil {
+		return nil, err
+	}
+	used := map[string]bool{}
+	var out [][]string
+	// The list comes with the named first and then the biggest, so each set grows around the best known one.
+	for _, a := range list {
+		seed := s.ix.profiles[a.ID]
+		if used[a.ID] || seed == nil || seed.confirmed+seed.auto == 0 {
+			continue
+		}
+		set := []string{a.ID}
+		for _, b := range list {
+			p := s.ix.profiles[b.ID]
+			if b.ID == a.ID || used[b.ID] || b.Name != "" || p == nil || p.scope != seed.scope || p.confirmed+p.auto == 0 {
+				continue
+			}
+			sc := facecv.Similarity(&seed.mean, &p.mean)
+			if a.Name != "" {
+				sc = seed.score(&p.mean)
+			}
+			if sc < suggestThreshold {
+				continue
+			}
+			no, err := s.pairRejected(ctx, a.ID, b.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !no {
+				set = append(set, b.ID)
+			}
+		}
+		if len(set) > 1 {
+			for _, id := range set {
+				used[id] = true
+			}
+			out = append(out, set)
+		}
+	}
+	return out, nil
+}
+
+// Unlink says that a person is none of the others: it leaves the link, and is not linked or joined with them again.
+func (s *Service) Unlink(ctx context.Context, readable []string, user, personID string, others []string) error {
+	ctx = context.WithoutCancel(ctx)
+	if _, err := s.visiblePerson(ctx, readable, personID); err != nil {
+		return err
+	}
+	for _, id := range others {
+		if _, err := s.visiblePerson(ctx, readable, id); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, other := range others {
+		if other == personID {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO rejections(face_id, person_id) SELECT id, ? FROM faces WHERE person_id = ?`, other, personID); err != nil {
+			return err
+		}
+	}
+	if err := s.db.log(ctx, tx, user, "reject", "", personID, "link"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// NameLinked gives linked people one name: they become one person, with all their photos.
+func (s *Service) NameLinked(ctx context.Context, readable []string, user string, ids []string, name string) (string, error) {
+	ctx = context.WithoutCancel(ctx)
+	clean, err := cleanName(name)
+	if err != nil {
+		return "", err
+	}
+	var linked []Person
+	for _, id := range ids {
+		p, err := s.visiblePerson(ctx, readable, id)
+		if err != nil {
+			return "", err
+		}
+		if len(linked) > 0 && p.Scope != linked[0].Scope {
+			return "", ErrOtherScope
+		}
+		if !slices.ContainsFunc(linked, func(q Person) bool { return q.ID == p.ID }) {
+			linked = append(linked, p)
+		}
+	}
+	if len(linked) == 0 {
+		return "", ErrNotFound
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	target := linked[0].ID
+	if i := slices.IndexFunc(linked, func(p Person) bool { return p.Name != "" }); i >= 0 {
+		target = linked[i].ID
+	}
+	other, err := s.findNamed(ctx, readable, linked[0].Scope, clean, target, false)
+	if err != nil {
+		return "", err
+	}
+	if other != "" {
+		target = other
+	}
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	changed := []string{target}
+	for _, p := range linked {
+		if p.ID == target {
+			continue
+		}
+		if err := mergeTx(ctx, tx, p.ID, target); err != nil {
+			return "", err
+		}
+		changed = append(changed, p.ID)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE faces SET state = ? WHERE person_id = ? AND state = ?`, StateConfirmed, target, StateAuto); err != nil {
+		return "", err
+	}
+	for _, q := range []string{`UPDATE people SET name = ? WHERE id = ?`, `UPDATE group_members SET name = ? WHERE person_id = ?`} {
+		if _, err := tx.ExecContext(ctx, q, clean, target); err != nil {
+			return "", err
+		}
+	}
+	if err := rememberPlaces(ctx, tx, target); err != nil {
+		return "", err
+	}
+	if err := s.db.log(ctx, tx, user, "name", "", target, ""); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		s.ix.built = false
+		return "", err
+	}
+	s.refreshLocked(ctx, changed...)
+	return target, nil
+}
+
+// recheckDone is the setting that says that the faces that the program placed have been looked at with the stricter
+// limit of 2027-01-02.
+const recheckDone = "recheck_2027_01"
+
+// RecheckOnce takes a face out of its group without a name, one time, when it is no longer alike enough to the others,
+// and groups it again. What users have said and named people stay as they are.
+func (s *Service) RecheckOnce(ctx context.Context) error {
+	done, err := s.db.Setting(ctx, recheckDone)
+	if err != nil || done != "" {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.db.QueryContext(ctx, `SELECT f.id, f.person_id, f.emb FROM faces f JOIN people p ON p.id = f.person_id
+WHERE p.name IS NULL AND p.ignored = 0 AND f.state = ?`+isFace("f.")+` ORDER BY f.person_id`, StateAuto)
+	if err != nil {
+		return err
+	}
+	type member struct {
+		id  string
+		emb vec
+	}
+	groups := map[string][]member{}
+	for rows.Next() {
+		var id, person string
+		var raw []byte
+		if err := rows.Scan(&id, &person, &raw); err != nil {
+			rows.Close()
+			return err
+		}
+		e, err := decodeEmb(raw)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		groups[person] = append(groups[person], member{id, e})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	var out []string
+	for _, g := range groups {
+		// The face that fits worst leaves first, until all that stay are alike enough to the rest.
+		for len(g) > 1 {
+			var sum [facecv.EmbeddingSize]float64
+			for _, m := range g {
+				for i, v := range m.emb {
+					sum[i] += float64(v)
+				}
+			}
+			worst, low := -1, float32(joinThreshold)
+			for i, m := range g {
+				rest := profile{auto: len(g) - 1, sumAuto: sum}
+				for j, v := range m.emb {
+					rest.sumAuto[j] -= float64(v)
+				}
+				rest.recompute()
+				if x := facecv.Similarity(&m.emb, &rest.mean); x < low {
+					worst, low = i, x
+				}
+			}
+			if worst < 0 {
+				break
+			}
+			out = append(out, g[worst].id)
+			g = slices.Delete(g, worst, worst+1)
+		}
+	}
+	for _, id := range out {
+		if _, err := s.db.db.ExecContext(ctx, `UPDATE faces SET person_id = NULL WHERE id = ?`, id); err != nil {
+			return err
+		}
+	}
+	if err := s.regroupLocked(ctx); err != nil {
+		return err
+	}
+	return s.db.SetSetting(ctx, recheckDone, "done")
 }

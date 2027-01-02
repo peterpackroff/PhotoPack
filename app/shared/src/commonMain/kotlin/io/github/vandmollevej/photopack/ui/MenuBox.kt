@@ -1,96 +1,97 @@
 package io.github.vandmollevej.photopack.ui
 
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.Measured
-import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.ParentDataModifier
-import androidx.compose.ui.layout.VerticalAlignmentLine
-import androidx.compose.ui.unit.Density
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.blur
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Icon
-import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.Measured
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.ParentDataModifier
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.VerticalAlignmentLine
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import io.github.vandmollevej.photopack.domain.MenuItem
-import io.github.vandmollevej.photopack.resources.Res
+import io.github.vandmollevej.photopack.resources.items_favourites
 import io.github.vandmollevej.photopack.resources.menu_close
 import io.github.vandmollevej.photopack.resources.menu_face_recognition
-import io.github.vandmollevej.photopack.resources.items_favourites
 import io.github.vandmollevej.photopack.resources.menu_geotags
 import io.github.vandmollevej.photopack.resources.menu_log_out
 import io.github.vandmollevej.photopack.resources.menu_people
 import io.github.vandmollevej.photopack.resources.menu_settings
 import io.github.vandmollevej.photopack.resources.menu_shared_items
 import io.github.vandmollevej.photopack.resources.menu_sharing
+import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.settings_section_tags
+import io.github.vandmollevej.photopack.resources.who_title
 import io.github.vandmollevej.photopack.theme.PhotoPackColors
-import org.jetbrains.compose.resources.StringResource
+import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 
 // UNSPECIFIED: no sizes have been given yet (see docs/DESIGN.md). These are numbers that were already in the app: 24 dp round
 // the buttons (the padding of the old menu window) and 12 dp between them (as in the footer).
@@ -158,8 +159,8 @@ internal fun MenuOverlay(tags: Boolean, onDismiss: () -> Unit, onChoose: (MenuIt
     }
 }
 
-/** The three ways to recognise faces, on a line of their own (the owner, 2026-12-30). */
-private val FaceItems = listOf(MenuItem.FaceTraining, MenuItem.CheckFaces, MenuItem.SwipeFaces)
+/** The ways to recognise faces, under a heading of their own (the owner, 2026-12-30 and 2027-01-02). */
+private val FaceItems = listOf(MenuItem.FaceTraining, MenuItem.CheckFaces, MenuItem.SwipeFaces, MenuItem.WhoIsIt)
 
 @Composable
 private fun MenuRows(items: List<MenuItem>, onChoose: (MenuItem) -> Unit) {
@@ -194,7 +195,14 @@ private fun MenuCell(item: MenuItem, modifier: Modifier, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(item.icon(), contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(MenuIconSize))
+        Box {
+            Icon(item.icon(), contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(MenuIconSize))
+            // "Who is it?" is the bust with the question mark across it, as the face finder.
+            if (item == MenuItem.WhoIsIt) {
+                Icon(Symbols.FaceFinderGap, contentDescription = null, tint = PhotoPackColors.Cream, modifier = Modifier.size(MenuIconSize))
+                Icon(Symbols.FaceFinderMark, contentDescription = null, tint = PhotoPackColors.Brown, modifier = Modifier.size(MenuIconSize))
+            }
+        }
         Text(stringResource(item.title()), color = PhotoPackColors.Brown, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
     }
 }
@@ -554,6 +562,7 @@ private fun MenuItem.icon(): ImageVector = when (this) {
     MenuItem.FaceTraining -> FaceWay.Training.icon
     MenuItem.CheckFaces -> FaceWay.Check.icon
     MenuItem.SwipeFaces -> FaceWay.Swipe.icon
+    MenuItem.WhoIsIt -> Symbols.Person
     MenuItem.LogOut -> Symbols.Logout
     MenuItem.Settings -> Symbols.Settings
 }
@@ -569,6 +578,7 @@ private fun MenuItem.title(): StringResource = when (this) {
     MenuItem.FaceTraining -> FaceWay.Training.title
     MenuItem.CheckFaces -> FaceWay.Check.title
     MenuItem.SwipeFaces -> FaceWay.Swipe.title
+    MenuItem.WhoIsIt -> Res.string.who_title
     MenuItem.LogOut -> Res.string.menu_log_out
     MenuItem.Settings -> Res.string.menu_settings
 }
