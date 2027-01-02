@@ -669,7 +669,6 @@
     <string name="recycle_rules_full">Ist der Papierkorb voll, werden die ältesten Fotos endgültig gelöscht.</string>
     <string name="push_content">Neue Inhalte werden mit mir geteilt</string>
     <string name="push_storage">Mein Speicherplatz ist fast voll</string>
-    <string name="mail_login">Neue Anmeldung bei meinem Konto</string>
     <string name="team_where">Wohin in „%1$s“ sollen die Fotos?</string>
     <string name="people_suggestions">Vorschläge</string>
     <string name="security_devices">Geräte</string>

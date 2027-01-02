@@ -669,7 +669,6 @@
     <string name="recycle_rules_full">Cuando la papelera está llena, las fotos más antiguas se eliminan definitivamente.</string>
     <string name="push_content">Se comparte contenido nuevo conmigo</string>
     <string name="push_storage">Mi almacenamiento está casi lleno</string>
-    <string name="mail_login">Nuevo inicio de sesión en mi cuenta</string>
     <string name="team_where">¿En qué lugar de «%1$s» deben ir las fotos?</string>
     <string name="people_suggestions">Sugerencias</string>
     <string name="security_devices">Dispositivos</string>

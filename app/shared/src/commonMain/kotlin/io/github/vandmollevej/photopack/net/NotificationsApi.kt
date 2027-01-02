@@ -15,7 +15,7 @@ data class NotifyFolder(val folderId: String, val path: String)
 
 /** What the user can be told about, as push and as mail; [Login] only as mail. */
 enum class NotifyKind(internal val wire: String) {
-    Shared("shared"), Folders("folders"), Unshared("unshared"), Storage("storage"), Bin("bin"), Login("login")
+    Shared("shared"), Folders("folders"), Unshared("unshared"), Storage("storage"), Bin("bin")
 }
 
 /** What Android needs to ask Firebase for the address of this phone. */
