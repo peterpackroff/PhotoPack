@@ -471,3 +471,5 @@ body:has(.gate){background:#fff;color:#8F2F12;font:14px/1.5 Roboto,sans-serif}
 /* Settings is as wide as the setup (the owner, 2027-01-02). */
 .box:has(>main>.folds),.box:has(>main.setpage){width:100%;max-width:640px}
 .r.up{color:#0255C9}
+/* The buttons beside the tabs are the darker beige; the one whose box is open is blue (the owner, 2027-01-02). */
+header>nav~.c:not(.on){background:#E0D0C0;border-color:#E0D0C0}header>.c.on{background:#0255C9;border-color:#0255C9;color:#F9F2E6}
