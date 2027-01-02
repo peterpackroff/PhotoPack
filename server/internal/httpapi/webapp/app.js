@@ -4615,7 +4615,8 @@ async function chooseFolder(next) {
 }
 function showGuide(at) {
   const pages = [
-    ['Set up PhotoPack', () => uploadParts()],
+    // The question of the first part is the title of the frame, so it is not asked a second time inside.
+    ['Where to store your photos', () => { const parts = uploadParts(); parts[0].querySelector('.cmd').remove(); return parts; }],
     ['View', () => part('', viewChoice(t('Choose which photos you want to see in the app. You can change the choice later under "Settings".')))],
     ['Cache and people', () => [part('', cacheControls()), part('People', peopleControls()), messageControls()]],
     ['Recycle bin', () => part('', recycleControls())],
