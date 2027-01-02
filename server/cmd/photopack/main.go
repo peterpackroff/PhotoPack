@@ -286,6 +286,10 @@ func startFaces(ctx context.Context, cfg config.Config, st *store.Store) (*peopl
 		if err := svc.ResetLinksOnce(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("faces: the old links could not be taken away: %v", err)
 		}
+		// The stricter limit of 2027-01-02 is held against what the program placed, once.
+		if err := svc.RecheckOnce(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("faces: the placed faces could not be checked again: %v", err)
+		}
 		job.Run(ctx)
 	}()
 	log.Printf("faces: ready (models: %s)", models.Status().State)

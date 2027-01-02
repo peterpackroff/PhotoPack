@@ -1662,6 +1662,7 @@ private fun RouteScreen(
         Route.FaceTraining -> FaceRecognitionScreen(services, FaceWay.Training, onBack = onBack)
         Route.CheckFaces -> FaceRecognitionScreen(services, FaceWay.Check, onBack = onBack)
         Route.SwipeFaces -> FaceRecognitionScreen(services, FaceWay.Swipe, onBack = onBack)
+        Route.WhoIsIt -> WhoScreen(services, onBack = onBack)
         Route.Settings -> SettingsScreen(services, onBack, onRecycleBin = { go(Route.RecycleBin) })
         Route.RecycleBin -> RecycleScreen(services, onBack = { go(Route.Settings) })
     }

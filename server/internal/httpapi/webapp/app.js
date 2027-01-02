@@ -68,6 +68,17 @@ const faceFinder = () => {
   }
   return s;
 };
+// The people that belong together: the bust with a chain across it, drawn as the face finder.
+const personLink = (ground) => {
+  const s = svg('person');
+  for (const gap of [true, false]) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', ICONS.link); p.setAttribute('transform', 'translate(96 -20) scale(0.8)');
+    if (gap) { p.setAttribute('fill', ground); p.setAttribute('stroke', ground); p.setAttribute('stroke-width', '90'); }
+    s.append(p);
+  }
+  return s;
+};
 // The Face ID mark.
 const faceId = (size) => {
   const ns = 'http://www.w3.org/2000/svg';
@@ -143,7 +154,7 @@ const store = {
   set: (k, v) => localStorage.setItem('pp.' + k, JSON.stringify(v)),
 };
 const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const day = (iso) => new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const day = (iso) => new Date(iso).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
@@ -1608,7 +1619,8 @@ function menuBox() {
     // Only for those who may change tags, as in Settings.
     me.manage_tags ? item('sell', t('Tags'), () => showTags('', leaveOver)) : null),
   h('div.head.lined', null, h('hr'), h('span', null, t('Face recognition')), h('hr')),
-  h('div.faces.three', null, FACE_WAYS.map(([icon, label, open]) => item(icon, t(label), () => open()))));
+  h('div.faces.three', null, FACE_WAYS.map(([icon, label, open]) => item(icon, t(label), () => open())),
+    h('button.act', { onclick: act(() => showWho()) }, h('span.c', null, faceFinder()), h('small', null, t('Who is it?')))));
   // Help at the top right, on the line of the cross.
   opened.firstChild.append(h('button.helpword', { onclick: act(showHelp) }, svg('question_mark'), t('Help')));
 }
@@ -1621,10 +1633,12 @@ async function showHelp() {
   box(t('Help'), leaveOver, [], h('main', null, h('div.folds', null, topics.map((topic) => foldRow(topic.title,
     () => topic.parts.map(([head, text]) => h('div.helppart', null, h('b', null, head), h('div', null, text))))))));
 }
+// The menu of the circle hangs under it and has no X: a touch outside it, the circle included, closes it (the owner, 2027-01-02).
 function accountMenu() {
-  drop(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
+  menu(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),
     row('settings', t('Settings'), showSettings), h('hr'), row('logout', t('Log out'), logOut));
   layer.lastChild.lastChild.classList.add('strong');
+  layer.lastChild.style.top = document.querySelector('.me').getBoundingClientRect().bottom + 8 + 'px';
 }
 
 // ---- search ----
@@ -2720,6 +2734,52 @@ async function showPeople() {
     if (list) list.append(choices); else overlay.lastChild.querySelector(':scope > .bar').before(choices);
   }
 }
+// "Who is it?": every person as a circle. mode 'unknown' keeps those that are linked to nobody and have no name, mode
+// 'linked' shows those that look like the same one, chained together (the owner, 2027-01-02).
+async function showWho(mode = '', order = null) {
+  closeLayer();
+  const title = t(mode === 'unknown' ? 'People who are not recognised' : 'Who is it?');
+  const data = await fetching((main) => box(title, leaveOver, [], main), 'faces', api('GET', 'people/who'));
+  state.tab = 'people';
+  const ids = data.items.map((p) => p.id);
+  order = order || ids;
+  const at = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
+  const people = [...data.items].sort((a, b) => at(a.id) - at(b.id));
+  const shuffle = () => {
+    const mixed = [...ids];
+    for (let i = mixed.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [mixed[i], mixed[j]] = [mixed[j], mixed[i]]; }
+    return showWho(mode, mixed);
+  };
+  const pick = (want) => () => showWho(mode === want ? '' : want, order);
+  const linking = round('person', t('Linked people'), pick('linked'), mode === 'linked');
+  linking.replaceChildren(personLink(mode === 'linked' ? '#0255C9' : '#F9F2E6'));
+  const tools = [round('person_off', t('People who are not recognised'), pick('unknown'), mode === 'unknown'), linking, round('shuffle', t('Shuffle'), shuffle)];
+  const circle = (p) => h('button.face', { title: p.name || t('Unnamed'), ariaLabel: p.name || t('Unnamed'), onclick: act(() => showPerson({ ...p, back: () => showWho(mode, order) })) }, h('span.ph', null, facePic(p.cover_face_id)));
+  const byId = new Map(data.items.map((p) => [p.id, p]));
+  const linked = new Set(data.links.flat());
+  let content;
+  if (mode === 'linked') {
+    const sets = data.links.map((set) => set.map((id) => byId.get(id))).sort((a, b) => Math.min(...a.map((p) => at(p.id))) - Math.min(...b.map((p) => at(p.id))));
+    content = sets.map((set) => {
+      const others = (p) => set.filter((o) => o.id !== p.id).map((o) => o.id);
+      // A tap on a face asks for the name of the whole set.
+      const naming = h('div.naming');
+      const ask = () => {
+        const name = nameField(t('Name'), set.find((p) => p.name)?.name || '', async (value) => { await api('POST', 'people/who/name', { ids: set.map((p) => p.id), name: value }); await showWho(mode, order); });
+        naming.replaceChildren(name);
+        name.focus();
+      };
+      const faces = set.flatMap((p, i) => [i ? svg('link') : null, h('div.cell', null,
+        h('button.face', { title: p.name || t('Unnamed'), ariaLabel: p.name || t('Unnamed'), onclick: act(ask) }, h('span.ph', null, facePic(p.cover_face_id))),
+        h('button.x', { title: t('Remove from link'), ariaLabel: t('Remove from link'), onclick: act(async () => { await api('POST', 'people/' + p.id + '/unlink', { others: others(p) }); await showWho(mode, order); }) }, svg('close', 16)))]);
+      return h('div.linked', null, h('div.chain', null, faces), naming);
+    });
+  } else {
+    const shown = mode === 'unknown' ? people.filter((p) => !p.name && !linked.has(p.id)) : people;
+    content = shown.length ? [h('div.faces.who', null, shown.map(circle))] : [];
+  }
+  box(title, leaveOver, tools, content.length ? h('main', null, content) : h('div.center', null, h('p', null, t('No people identified'))));
+}
 // Groups of people: every change is saved at once. A server without them has none.
 const peopleGroups = async () => (await api('GET', 'people-groups').catch(() => ({}))).items || [];
 const setMember = (group, person, member) => api(member ? 'PUT' : 'DELETE', 'people-groups/' + group + '/people/' + person);
@@ -3487,14 +3547,15 @@ async function showTeam(group, sub) {
   const back = sub ? () => showTeam(group, sub.split('/').slice(0, -1).join('/')) : showAlbums;
   const tools = [
     a.can_mkdir || (a.can_invite && !sub) ? round('add', t('Add'), () => teamAddMenu(a, sub)) : null,
-    sub ? null : btn(t('Rename'), () => renameFolder({ id: a.folder_id, name: a.name }, () => showTeam(a.group, '')), true),
   ].filter(Boolean);
+  // Edit stands at the top, right beside the circle with the initials (the owner, 2027-01-02).
+  const edit = sub ? null : btn(t('Edit'), () => renameFolder({ id: a.folder_id, name: a.name }, () => showTeam(a.group, '')), true);
   const main = h('main');
   currentMain = main; currentList = items; state.tab = 'set';
   redraw = act(() => showTeam(group, sub));
   const list = lookedAt(items);
   currentList = list;
-  frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, lookButton()), main);
+  frame(titleBar(title, () => { state.marked.clear(); redraw = () => refresh(); return back(); }, ...tools, lookButton(), edit), main);
   sizedFor(group + '/' + sub + '/' + albumLook.view);
   const folders = foldersIn(a, sub);
   if (folders.length) main.append(h('div.chips', null, folders.map((f) => h('button.chip', { onclick: act(() => showTeam(group, f.path)) }, folderTitle(f.path)))));

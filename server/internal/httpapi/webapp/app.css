@@ -428,6 +428,10 @@ label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding
 .yeargrid button.on{background:#0255C9;color:#F9F2E6}
 .delalbum{display:flex;align-items:center;justify-content:center;gap:8px;margin:auto auto 0;padding:12px;border:0;background:none;color:#62200C}
 main:has(>.delalbum){display:flex;flex-direction:column}
+.linked{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-bottom:16px}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;border:1px solid #E0D0C0;border-radius:24px;padding:12px}
+.naming:empty{display:none}
+@media (max-width:600px){.faces.who{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.faces.who .face .ph,.chain .face .ph{width:100%;height:auto;aspect-ratio:1}.chain .cell{width:88px}.chain .face{width:100%}}
 /* Help: its word at the top right of the menu, as large as the heading of a part but not heavy. */
 .top .helpword{margin-left:auto;display:flex;align-items:center;gap:8px;background:none;border:0;padding:12px 0;color:#62200C;font:inherit;font-weight:400}.helpword svg{width:16px;height:16px}
 .helppart{padding:0 10px}.helppart b{font-weight:600}

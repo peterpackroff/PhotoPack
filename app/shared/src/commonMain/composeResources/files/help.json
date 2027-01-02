@@ -77,7 +77,8 @@
 ["Tjek ansigter", "Se mange ansigter af samme person på én gang. Sæt kryds ved dem, der ikke er personen, og gå videre. De andre godkendes."],
 ["Swipe ansigter", "Et ansigt ad gangen: stryg til højre for ja og til venstre for nej. Tryk på et besvaret ansigt nederst for at tage det om."],
 ["Personens side", "Se alle billeder af personen, omdøb, tilføj fødselsdag og dødsdag, fjern et forkert ansigt eller nulstil dine valg for personen."],
-["Grupper og billeder", "Saml personer i grupper, fx familien. På et billede kan du selv tilføje en person ved at trykke på et ansigt eller trække en ramme."]
+["Grupper og billeder", "Saml personer i grupper, fx familien. På et billede kan du selv tilføje en person ved at trykke på et ansigt eller trække en ramme."],
+["Hvem er det?","Menuknappen «Hvem er det?» viser alle personer som cirkler. Øverst kan du nøjes med dem, der ikke genkendes, se koblede personer, der ligner hinanden, eller blande rækkefølgen. Tryk på et koblet ansigt for at give hele koblingen et navn, og brug krydset til at tage et ansigt ud."]
 ]},
 {"title": "Tags", "parts": [
 ["Sæt tags på", "Åbn detaljerne på et billede, og vælg «Tilføj tags». Du kan oprette steder, ferier, begivenheder og personer."],
@@ -200,7 +201,8 @@
 ["Check faces", "See many faces of one person at once. Cross out those that are not the person and continue. The others are confirmed."],
 ["Swipe faces", "One face at a time: swipe right for yes, left for no. Tap an answered face at the bottom to do it again."],
 ["The person’s page", "See all photos of the person, rename, add birthday and date of death, take out a wrong face or reset your choices."],
-["Groups and photos", "Collect people in groups, such as the family. On a photo you can add a person by tapping a face or dragging a frame."]
+["Groups and photos", "Collect people in groups, such as the family. On a photo you can add a person by tapping a face or dragging a frame."],
+["Who is it?","“Who is it?” in the menu shows every person as a circle. At the top you can keep only those not recognised, see linked people who look alike, or shuffle the order. Tap a linked face to name the whole set, and use the cross to take a face out."]
 ]},
 {"title": "Tags", "parts": [
 ["Add tags", "Open the details of a photo and choose to add tags. You can create places, holidays, events and people."],
@@ -323,7 +325,8 @@
 ["Gesichter prüfen", "Viele Gesichter einer Person auf einmal. Falsche ankreuzen und weiter, die anderen sind bestätigt."],
 ["Gesichter wischen", "Einzeln: rechts für ja, links für nein. Beantwortete unten antippen, um neu zu wählen."],
 ["Seite der Person", "Alle Fotos, umbenennen, Geburtstag und Todestag, falsches Gesicht entfernen oder zurücksetzen."],
-["Gruppen und Fotos", "Personen in Gruppen sammeln. Auf einem Foto ein Gesicht antippen oder einen Rahmen ziehen."]
+["Gruppen und Fotos", "Personen in Gruppen sammeln. Auf einem Foto ein Gesicht antippen oder einen Rahmen ziehen."],
+["Wer ist das?","«Wer ist das?» im Menü zeigt jede Person als Kreis. Oben zeigst du nur nicht erkannte, verknüpfte ähnliche Personen oder mischst die Reihenfolge. Tippe auf ein verknüpftes Gesicht, um alle zu benennen; das Kreuz nimmt eines heraus."]
 ]},
 {"title": "Tags", "parts": [
 ["Tags setzen", "In den Details eines Fotos Tags hinzufügen: Orte, Ferien, Ereignisse, Personen."],
@@ -446,7 +449,8 @@
 ["Revisar rostros", "Muchos rostros de una persona: marca los que no son y sigue; el resto se confirma."],
 ["Deslizar rostros", "Uno a uno: derecha sí, izquierda no. Toca uno respondido para repetir."],
 ["Página de la persona", "Sus fotos, renombrar, cumpleaños y fallecimiento, quitar un rostro erróneo o restablecer."],
-["Grupos y fotos", "Reúne personas en grupos. En una foto, toca un rostro o dibuja un marco."]
+["Grupos y fotos", "Reúne personas en grupos. En una foto, toca un rostro o dibuja un marco."],
+["¿Quién es?","«¿Quién es?» en el menú muestra cada persona en un círculo. Arriba puedes ver solo las no reconocidas, las vinculadas que se parecen o mezclar el orden. Toca un rostro vinculado para nombrar todo el grupo; la cruz saca uno."]
 ]},
 {"title": "Etiquetas", "parts": [
 ["Añadir", "En los detalles añade etiquetas: lugares, vacaciones, eventos, personas."],
@@ -569,7 +573,8 @@
 ["Vérifier les visages", "Plusieurs visages d’une personne : cochez les faux et continuez ; les autres sont confirmés."],
 ["Balayer les visages", "Un par un : à droite oui, à gauche non. Touchez un visage répondu pour recommencer."],
 ["Page de la personne", "Ses photos, renommer, anniversaire et décès, retirer un visage faux, réinitialiser."],
-["Groupes et photos", "Réunissez des personnes. Sur une photo, touchez un visage ou tracez un cadre."]
+["Groupes et photos", "Réunissez des personnes. Sur une photo, touchez un visage ou tracez un cadre."],
+["Qui est-ce ?","« Qui est-ce ? » dans le menu montre chaque personne dans un cercle. En haut : seulement les non reconnues, les personnes liées qui se ressemblent, ou mélanger l’ordre. Touchez un visage lié pour nommer tout l’ensemble ; la croix en retire un."]
 ]},
 {"title": "Tags", "parts": [
 ["Ajouter", "Dans les détails : lieux, vacances, événements, personnes."],

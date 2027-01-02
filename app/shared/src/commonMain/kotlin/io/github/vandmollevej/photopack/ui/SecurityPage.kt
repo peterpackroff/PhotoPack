@@ -164,10 +164,7 @@ private fun saidTime(library: PhotoLibrary, at: String): String {
         0 -> stringResource(Res.string.security_today, clock)
         1 -> stringResource(Res.string.security_yesterday, clock)
         else -> {
-            val month = stringArrayResource(Res.array.viewer_months).getOrNull(stamp.substring(5, 7).toInt() - 1).orEmpty()
-            // Only English and German write a month with a capital letter.
-            val language = LocalLanguage.current.current
-            val said = if (language == AppLanguage.English || language == AppLanguage.German) month else month.lowercase()
+            val said = monthsInDate().getOrNull(stamp.substring(5, 7).toInt() - 1).orEmpty()
             val date = stringResource(Res.string.security_date, stamp.substring(8, 10).toInt(), said)
             val year = stamp.take(4)
             stringResource(Res.string.security_at, if (library.stampOf(now).startsWith(year)) date else "$date $year", clock)
@@ -217,4 +214,12 @@ internal fun UntrustedScreen(onRetry: suspend () -> Unit, onLogOut: () -> Unit) 
             }, Modifier.weight(1f), enabled = !asking)
         }
     }
+}
+
+/** The names of the months as they stand inside a date: only English and German write them with a capital letter. */
+@Composable
+internal fun monthsInDate(): List<String> {
+    val months = stringArrayResource(Res.array.viewer_months)
+    val language = LocalLanguage.current.current
+    return if (language == AppLanguage.English || language == AppLanguage.German) months else months.map { it.lowercase() }
 }

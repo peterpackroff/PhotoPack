@@ -131,7 +131,7 @@
     busy = false;
     for (const r of state.runs) {
       const row = $('runs').insertRow();
-      cell(row, new Date(r.created_at).toLocaleString(LOCALE));
+      cell(row, new Date(r.created_at).toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' }));
       cell(row, r.user);
       cell(row, r.to ? r.from.join(', ') + ' → ' + r.to : t('Deleted: {0}', r.from.join(', ')));
       cell(row, t('{0}: {1} of {2} changed', t(r.state), r.changed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : ''));

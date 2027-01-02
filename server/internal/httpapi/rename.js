@@ -114,7 +114,7 @@
     let working = false;
     for (const r of state.runs) {
       const row = $('runs').insertRow();
-      cell(row, new Date(r.created_at).toLocaleString(LOCALE));
+      cell(row, new Date(r.created_at).toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' }));
       cell(row, folderName(r.folder_id) + ', ' + r.user);
       cell(row, t('{0}: {1} of {2} renamed', t(r.state), r.renamed, r.total) + (r.failed ? ', ' + t('{0} failed', r.failed) : '') + (r.note ? '. ' + tError(r.note) : ''));
       cell(row, button(t('Show'), () => show(r.id)));

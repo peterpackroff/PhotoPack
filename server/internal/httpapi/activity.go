@@ -192,6 +192,8 @@ var events = map[string]func(*change) store.Activity{
 	"POST /api/v1/people/{id}/name":                     named("Named the person {0}", "name"),
 	"PUT /api/v1/people/{id}/dates":                     said("Changed the dates of a person"),
 	"POST /api/v1/people/{id}/merge":                    said(facesChanged),
+	"POST /api/v1/people/{id}/unlink":                   said(facesChanged),
+	"POST /api/v1/people/who/name":                      said(facesChanged),
 	"POST /api/v1/people/{id}/reject":                   said(facesChanged),
 	"POST /api/v1/people/{id}/skip":                     said(facesChanged),
 	"POST /api/v1/people/{id}/ignore":                   said(facesChanged),

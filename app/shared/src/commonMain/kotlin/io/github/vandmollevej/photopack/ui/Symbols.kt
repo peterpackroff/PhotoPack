@@ -85,6 +85,21 @@ internal object Symbols {
 
     val FaceFinderGap: ImageVector by lazy { faceFinderMark("question_mark_gap", 90f) }
 
+    val LinkMark: ImageVector by lazy { linkMark("link_mark", 0f) }
+
+    val LinkGap: ImageVector by lazy { linkMark("link_mark_gap", 90f) }
+
+    private fun linkMark(name: String, stroke: Float): ImageVector = symbolBuilder(name)
+        .addGroup(translationY = 960f)
+        .addGroup(translationX = 96f, translationY = -20f, scaleX = 0.8f, scaleY = 0.8f)
+        .addPath(
+            PathParser().parsePathString("M450-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h170v60H280q-58.33 0-99.17 40.76-40.83 40.77-40.83 99Q140-422 180.83-381q40.84 41 99.17 41h170v60ZM325-450v-60h310v60H325Zm185 170v-60h170q58.33 0 99.17-40.76 40.83-40.77 40.83-99Q820-538 779.17-579q-40.84-41-99.17-41H510v-60h170q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H510Z").toNodes(),
+            fill = SolidColor(Color.Black),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = stroke,
+        )
+        .build()
+
     private fun faceFinderMark(name: String, stroke: Float): ImageVector = symbolBuilder(name)
         .addGroup(translationY = 960f)
         .addGroup(translationX = 96f, translationY = -20f, scaleX = 0.8f, scaleY = 0.8f)

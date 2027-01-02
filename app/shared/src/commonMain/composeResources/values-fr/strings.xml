@@ -695,4 +695,10 @@
     <string name="tag_new_holiday">Nouvelles vacances</string>
     <string name="tag_new_event">Nouvel événement</string>
     <string name="tag_new_person">Nouvelle personne</string>
+    <string name="who_title">Qui est-ce ?</string>
+    <string name="who_unknown">Personnes non reconnues</string>
+    <string name="who_linked">Personnes liées</string>
+    <string name="who_unlink">Retirer du lien</string>
+    <string name="who_shuffle">Mélanger</string>
+    <string name="who_name">Nom</string>
 </resources>

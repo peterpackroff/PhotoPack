@@ -313,6 +313,36 @@ suspend fun PhotoPackApi.nameGroup(personId: String, name: String, faces: List<S
         NameResult(o["person_id"].asText() ?: return@peopleCall null, o["merged_into"].asText())
     }
 
+/** Everybody, and which of them the server takes to be the same one without being sure enough to put them together. */
+data class WhoIsIt(val people: List<Person>, val links: List<List<String>>)
+
+suspend fun PhotoPackApi.whoIsIt(): PeopleResult<WhoIsIt> =
+    peopleCall(HttpMethod.Get, "/people/who") { e ->
+        val o = e as? JsonObject ?: return@peopleCall null
+        val items = o["items"] as? JsonArray ?: return@peopleCall null
+        val links = (o["links"] as? JsonArray).orEmpty().map { it.asIds() }
+        WhoIsIt(items.mapNotNull(::parsePerson), links)
+    }
+
+/** Says that a person is none of [others]: it leaves the link. */
+suspend fun PhotoPackApi.unlinkPerson(personId: String, others: List<String>): PeopleResult<Unit> =
+    peopleCall(
+        HttpMethod.Post,
+        "/people/${personId.encodeURLPathPart()}/unlink",
+        body = buildJsonObject { put("others", JsonArray(others.map(::JsonPrimitive))) },
+    ) { }
+
+/** Gives linked people one name: they become one person, with all their photos. */
+suspend fun PhotoPackApi.nameLinked(ids: List<String>, name: String): PeopleResult<Unit> =
+    peopleCall(
+        HttpMethod.Post,
+        "/people/who/name",
+        body = buildJsonObject {
+            put("ids", JsonArray(ids.map(::JsonPrimitive)))
+            put("name", JsonPrimitive(name))
+        },
+    ) { }
+
 /** One person, with the day the person was born and died. */
 suspend fun PhotoPackApi.person(personId: String): PeopleResult<Person> =
     peopleCall(HttpMethod.Get, "/people/${personId.encodeURLPathPart()}", read = { e -> e?.let(::parsePerson) })

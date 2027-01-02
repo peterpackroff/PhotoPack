@@ -50,6 +50,9 @@ func (s *Server) models() modelsJSON {
 
 func (s *Server) peopleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/people", s.withPeople(s.peopleList))
+	mux.HandleFunc("GET /api/v1/people/who", s.withPeople(s.peopleWho))
+	mux.HandleFunc("POST /api/v1/people/who/name", s.withPeople(s.naming(s.peopleNameLinked)))
+	mux.HandleFunc("POST /api/v1/people/{id}/unlink", s.withPeople(s.naming(s.personUnlink)))
 	mux.HandleFunc("GET /api/v1/people-groups", s.withPeople(s.groupList))
 	mux.HandleFunc("POST /api/v1/people-groups", s.withPeople(s.groupCreate))
 	mux.HandleFunc("POST /api/v1/people-groups/{id}/name", s.withPeople(s.groupRename))
@@ -1067,4 +1070,66 @@ func (s *Server) groupDone(w http.ResponseWriter, err error) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{})
+}
+
+// peopleWho gives the page "Hvem er det?" in one answer: the people, and which of them look like the same one.
+func (s *Server) peopleWho(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	chosen, err := s.deps.People.MinPhotos(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	front, err := s.deps.People.FrontOnly(r.Context(), u.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	list, err := s.deps.People.People(r.Context(), readable, people.PeopleQuery{MinPhotos: chosen, FrontOnly: front, Limit: 500})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	links, err := s.deps.People.Links(r.Context(), list)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not list people")
+		return
+	}
+	items := make([]personJSON, len(list))
+	for i, p := range list {
+		items[i] = toPersonJSON(p)
+	}
+	if links == nil {
+		links = [][]string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "links": links})
+}
+
+func (s *Server) personUnlink(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	var req struct {
+		Others []string `json:"others"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := s.deps.People.Unlink(r.Context(), readable, u.ID, r.PathValue("id"), req.Others); err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) peopleNameLinked(w http.ResponseWriter, r *http.Request, u access.User, readable []string) {
+	var req struct {
+		IDs  []string `json:"ids"`
+		Name string   `json:"name"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	id, err := s.deps.People.NameLinked(r.Context(), readable, u.ID, req.IDs, req.Name)
+	if err != nil {
+		peopleError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"person_id": id})
 }
