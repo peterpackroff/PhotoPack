@@ -29,4 +29,7 @@ class AppServices(
     val sync: SyncController,
     /** The list of places and the pins of the map, as they were last read. */
     val places: PlacesCache,
-)
+) {
+    /** What the search looks among, as it was last read. */
+    internal var searchable = Searchable()
+}

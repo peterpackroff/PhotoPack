@@ -63,7 +63,10 @@ internal fun fileName(header: String?): String? {
 data class LibraryFolder(val id: String, val name: String, val kind: String, val rights: FolderRights, val reading: Boolean = false, val own: Boolean = false)
 
 /** One page of the photo list, newest first. [nextCursor] is null on the last page. */
-data class PhotoPage(val photos: List<Photo>, val nextCursor: String?)
+data class PhotoPage(val photos: List<Photo>, val nextCursor: String?, val raw: List<JsonElement> = emptyList())
+
+/** What the photos of one month ("2025-12", in UTC) of the whole list hash to on the server. */
+data class MonthHash(val month: String, val hash: String)
 
 sealed interface ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>
@@ -179,7 +182,15 @@ class PhotoPackApi(private val http: HttpClient, private val session: Session) {
     ) { element ->
         val o = element as? JsonObject ?: return@getJson null
         val items = o["items"] as? JsonArray ?: return@getJson null
-        PhotoPage(items.mapNotNull(::parsePhoto), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() })
+        PhotoPage(items.mapNotNull(::parsePhoto), o["next_cursor"].asText()?.takeIf { it.isNotEmpty() }, items)
+    }
+
+    /** The months of the whole list, newest first. A server from before 2027 has no such thing and answers with a failure. */
+    suspend fun photoMonths(): ApiResult<List<MonthHash>> = getJson("/photos/months") { element ->
+        ((element as? JsonObject)?.get("items") as? JsonArray)?.map {
+            val o = it as? JsonObject ?: return@getJson null
+            MonthHash(o["month"].asText() ?: return@getJson null, o["hash"].asText() ?: return@getJson null)
+        }
     }
 
     /** Where the photos are: how many in each country and each place of it, and from when to when (requirement R61). */

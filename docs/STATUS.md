@@ -61,6 +61,8 @@ The 16 findings of the static review are addressed. What changes in behaviour:
 
 - A sub-folder or file that DSM denies a user is not listed, shown or shared (rights are asked per path).
 - A link or share shows the sub-folders its owner was last confirmed to read: a new sub-folder appears after the owner has opened the app. Shares made before this change show nothing until then. A link still lasts as chosen (once, or a period).
+- A request that only reads may use a right that DSM confirmed up to 10 minutes ago, while DSM is asked again (2027-01-02).
+- The app and the web keep the list of photos and read again only the months that have changed (`/photos/months`).
 - The server makes the thumbnails of every photo ahead of time and keeps them all (2027-01-02). `PHOTOPACK_THUMBS_AHEAD` and `PHOTOPACK_THUMB_CACHE_MB` can limit it.
 - A folder that is empty on two readings in a row, and is still the folder that was attached, is removed from the index.
 - Not verified on a real NAS: per-path answers from File Station, and the split TestFlight workflow (it has not been run).

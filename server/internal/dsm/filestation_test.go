@@ -357,3 +357,32 @@ func TestThePickedErrorsAreTheOnesOfTheGuide(t *testing.T) {
 		}
 	}
 }
+
+func TestAReadingRequestUsesAnOlderAnswerWhileDsmIsAskedAgain(t *testing.T) {
+	f, srv := newDSM(t)
+	c := &clock{time.Unix(1000, 0)}
+	p := NewFileStation(srv.URL, library, FileStationOptions{Now: c.Now})
+	before := rights(t, p, "SESSION-PETER", "year")
+	delete(f.perms["SESSION-PETER"], "/photo/2024")
+	c.now = c.now.Add(time.Minute)
+	reading := access.AllowStale(context.Background())
+	got, err := p.Rights(reading, userWith("SESSION-PETER"), "year")
+	if err != nil || got != before {
+		t.Fatalf("the answer from before is used at once: %+v %v", got, err)
+	}
+	for range 200 {
+		if got, _ = p.Rights(reading, userWith("SESSION-PETER"), "year"); got == (access.Rights{}) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got != (access.Rights{}) {
+		t.Fatalf("the right that was taken away shows: %+v", got)
+	}
+	// And after the longest time nothing from before is used.
+	f.perms["SESSION-PETER"]["/photo/2024"] = everything
+	c.now = c.now.Add(staleLifetime)
+	if got, _ = p.Rights(reading, userWith("SESSION-PETER"), "year"); got != before {
+		t.Fatalf("%+v", got)
+	}
+}

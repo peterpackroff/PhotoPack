@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/exif"
@@ -155,6 +156,7 @@ type streamer struct {
 	p        Progress
 	ids      map[string]struct{}
 	batch    []store.Photo
+	unread   []int // the items of the batch whose files are still to be read
 	last     time.Time         // when something was last handed over
 	n        int               // items looked at, so the context is looked at now and then
 	taken    map[string]string // the ids that are in use, and by which path
@@ -250,12 +252,7 @@ func (s *streamer) items(items []media.Item) error {
 		} else {
 			s.p.Read++
 			p.KeywordsRead = true
-			if p.Media == "video" {
-				readVideoDetails(s.root, &p)
-			} else {
-				readPhotoDetails(s.root, &p)
-			}
-			guessDate(&p)
+			s.unread = append(s.unread, len(s.batch)) // read from its file just before the batch is handed over
 			s.batch = append(s.batch, p)
 		}
 		if len(s.batch) >= s.opt.BatchSize || time.Since(s.last) >= s.opt.Every {
@@ -269,10 +266,36 @@ func (s *streamer) items(items []media.Item) error {
 
 // flush hands over what is waiting, and how far the scan has come.
 func (s *streamer) flush() error {
+	s.read()
 	batch := s.batch
 	s.batch = nil
 	s.last = time.Now()
 	return s.emit(batch, s.p)
+}
+
+// readers is how many files are read at a time: most of the time of reading one goes with waiting for the disk.
+const readers = 4
+
+// read fills in what the files of the waiting new and changed items say about them.
+func (s *streamer) read() {
+	slots := make(chan struct{}, readers)
+	var wg sync.WaitGroup
+	for _, i := range s.unread {
+		slots <- struct{}{}
+		wg.Add(1)
+		go func(p *store.Photo) {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if p.Media == "video" {
+				readVideoDetails(s.root, p)
+			} else {
+				readPhotoDetails(s.root, p)
+			}
+			guessDate(p)
+		}(&s.batch[i])
+	}
+	wg.Wait()
+	s.unread = s.unread[:0]
 }
 
 func primary(it media.Item) string {

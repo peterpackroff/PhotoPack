@@ -147,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/admin/directories", s.withUser(s.directories))
 	mux.HandleFunc("GET /api/v1/admin/scans", s.withUser(s.scans))
 	mux.HandleFunc("GET /api/v1/photos", s.withUser(s.photos))
+	mux.HandleFunc("GET /api/v1/photos/months", s.withUser(s.photoMonths))
 	mux.HandleFunc("GET /api/v1/favorites/filters", s.withUser(s.favoriteFilters))
 	mux.HandleFunc("GET /api/v1/places", s.withUser(s.places))
 	mux.HandleFunc("GET /api/v1/places/map", s.withUser(s.mapPoints))
@@ -173,7 +174,7 @@ func (s *Server) Handler() http.Handler {
 	s.teamRoutes(mux)
 	s.webRoutes(mux)
 	s.securityRoutes(mux)
-	return secureHeaders(mux)
+	return secureHeaders(compressJSON(mux))
 }
 
 // secureHeaders keeps search engines away from every response (requirement R64) and stops browsers from
@@ -228,6 +229,10 @@ func (s *Server) withUser(h userHandler) http.HandlerFunc {
 				writeError(w, http.StatusForbidden, notTrusted)
 				return
 			}
+		}
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			// To look is not to change: a right confirmed a short while ago does, while DSM is asked again (see access.AllowStale).
+			r = r.WithContext(access.AllowStale(r.Context()))
 		}
 		s.logged(h)(w, r, u)
 	}
@@ -773,21 +778,10 @@ func (s *Server) photos(w http.ResponseWriter, r *http.Request, u access.User) {
 			return
 		}
 	} else {
-		// The copies in the shared albums are not among a user's own photos: each would be there twice.
-		team, err := s.teamFolders(r.Context())
+		ids, err = s.ownListFolders(r.Context(), u, visible)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "could not list folders")
 			return
-		}
-		hidden, err := s.viewHidden(r.Context(), u, visible)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not list folders")
-			return
-		}
-		for _, f := range visible {
-			if !team[f.ID] && !hidden[f.ID] {
-				ids = append(ids, f.ID)
-			}
 		}
 	}
 
