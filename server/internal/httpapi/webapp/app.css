@@ -8,7 +8,7 @@ button{cursor:pointer}
 #page{height:100%;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:16px;padding:8px 24px;height:72px;flex:none;border-bottom:1px solid #E0D0C0}
 header img{height:48px}
-nav{flex:1;display:flex;justify-content:flex-end;gap:40px;align-self:stretch}
+nav{flex:1;display:flex;justify-content:flex-start;gap:40px;align-self:stretch}
 nav button{background:none;border:0;border-top:3px solid transparent;border-bottom:3px solid transparent;padding:0}
 nav button.on{color:#0255C9;border-top-color:#0255C9}
 h2{margin:8px 0;font-size:22px}.sub>.tools:has(>h2){flex:1;min-width:0;flex-wrap:nowrap}.sub h2{flex:1;min-width:0;line-height:1.25}h3{margin:0}h4{margin:12px 0 8px;font-weight:600}
