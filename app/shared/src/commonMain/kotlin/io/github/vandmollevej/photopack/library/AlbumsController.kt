@@ -15,6 +15,7 @@ import io.github.vandmollevej.photopack.net.team
 import io.github.vandmollevej.photopack.net.albumPhotos
 import io.github.vandmollevej.photopack.net.albums
 import io.github.vandmollevej.photopack.net.createAlbum
+import io.github.vandmollevej.photopack.net.deleteAlbum
 import io.github.vandmollevej.photopack.net.moveToAlbum
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -145,6 +146,18 @@ class AlbumsController(
     /** Moves the photos into the album. */
     fun move(album: Album, photoIds: List<String>) = change {
         moveNow(album, photoIds)
+    }
+
+    /** Moves an empty album to the recycle bin. [onDeleted] runs when the server has done it. */
+    fun delete(folderId: String, path: String, onDeleted: () -> Unit) = change {
+        when (val result = api.deleteAlbum(folderId, path)) {
+            is AlbumResult.Failed -> mutableState.update { it.copy(failure = result) }
+            is AlbumResult.Ok -> {
+                close()
+                mutableState.update { state -> state.copy(albums = state.albums.filterNot { it.folderId == folderId && it.path == path }) }
+                onDeleted()
+            }
+        }
     }
 
     /** Makes an album and moves the photos, if any, into it. */

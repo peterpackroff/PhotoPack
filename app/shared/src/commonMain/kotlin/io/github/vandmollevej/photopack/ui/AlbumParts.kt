@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.Icon
+import io.github.vandmollevej.photopack.resources.album_delete
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -201,5 +203,18 @@ internal fun ScrollBar(state: LazyGridState, modifier: Modifier) {
         ) {
             Box(Modifier.width(4.dp).fillMaxHeight().clip(CircleShape).background(PhotoPackColors.Brown))
         }
+    }
+}
+
+/** At the bottom of an empty album: the words, and the filled bin to the right of them. */
+@Composable
+internal fun DeleteAlbumButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clickable(role = Role.Button, onClick = onClick).padding(EdgePadding),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(Res.string.album_delete), color = PhotoPackColors.Brown)
+        Icon(SearchSymbols.DeleteFilled, contentDescription = null, tint = PhotoPackColors.Brown)
     }
 }

@@ -79,6 +79,15 @@ suspend fun PhotoPackApi.createAlbum(folderId: String, name: String): AlbumResul
     return albumCall(HttpMethod.Post, "/albums", body = body) { e -> e?.let(::parseAlbum) }
 }
 
+/** Moves an album that holds nothing to the recycle bin. */
+suspend fun PhotoPackApi.deleteAlbum(folderId: String, path: String): AlbumResult<Unit> {
+    val body = buildJsonObject {
+        put("folder_id", JsonPrimitive(folderId))
+        put("path", JsonPrimitive(path))
+    }
+    return albumCall(HttpMethod.Post, "/albums/delete", body = body) { }
+}
+
 /** Moves the files of the photos into the album, [MOVE_CHUNK] photos at a time. */
 suspend fun PhotoPackApi.moveToAlbum(album: Album, photoIds: List<String>): AlbumResult<MoveResult> {
     var total = MoveResult(0, 0)

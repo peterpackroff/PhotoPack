@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,6 +48,11 @@ func (p *FileStation) Trash(ctx context.Context, u access.User, realPaths []stri
 		}
 		return p.recycleOwn(own)
 	}
+	return p.delete(ctx, u, realPaths, false)
+}
+
+// delete asks File Station to delete the paths as the user.
+func (p *FileStation) delete(ctx context.Context, u access.User, realPaths []string, recursive bool) error {
 	stat := p.opt.Stat
 	if stat == nil {
 		stat = os.Lstat
@@ -69,7 +75,7 @@ func (p *FileStation) Trash(ctx context.Context, u access.User, realPaths []stri
 		"version":   {"2"},
 		"method":    {"delete"},
 		"path":      {string(paths)},
-		"recursive": {"false"},
+		"recursive": {strconv.FormatBool(recursive)},
 	}
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
@@ -114,6 +120,24 @@ func (p *FileStation) Trash(ctx context.Context, u access.User, realPaths []stri
 		return fmt.Errorf("DSM answered with error %d", a.Error.Code)
 	}
 	return nil
+}
+
+// TrashFolder deletes an empty folder (a real path) so that it goes to the recycle bin. The caller has seen that it
+// holds nothing of the user's.
+func (p *FileStation) TrashFolder(ctx context.Context, u access.User, realPath string) error {
+	owner, own := p.ownerOf(realPath)
+	if !own {
+		// Recursive, as DSM counts its own @eaDir as something in the folder.
+		return p.delete(ctx, u, []string{realPath}, true)
+	}
+	if !sameUser(owner, u.Name) {
+		return access.ErrForbidden
+	}
+	// A folder that is in the bin already holds what was deleted from it: it stays as it is there.
+	if info, err := os.Lstat(OwnBin(p.opt.OwnShare, realPath)); err == nil && info.IsDir() {
+		return os.RemoveAll(realPath)
+	}
+	return p.recycleOwn([]string{realPath})
 }
 
 // recycleBinOf is where the recycle bin of the shared folder of a file is: /volume1/photo/#recycle.

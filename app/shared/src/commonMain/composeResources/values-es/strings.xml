@@ -238,6 +238,7 @@
     <string name="album_loading">Cargando álbumes…</string>
     <string name="album_none">Aún no hay álbumes.</string>
     <string name="album_empty">Aquí no hay nada...</string>
+    <string name="album_delete">Eliminar álbum</string>
     <string name="album_no_folder">No puedes crear álbumes en ninguna carpeta.</string>
     <string name="album_moved">Fotos movidas: %1$d</string>
     <string name="album_not_moved">Fotos que no se pudieron mover: %1$d</string>

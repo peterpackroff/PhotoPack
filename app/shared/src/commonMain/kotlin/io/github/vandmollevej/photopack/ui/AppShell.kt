@@ -656,6 +656,19 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             color = PhotoPackColors.Brown,
                             modifier = Modifier.align(Alignment.Center).padding(EdgePadding),
                         )
+                        // Only an album with nothing in it can be deleted, by one who may write in it.
+                        val own = albumsState.albums.firstOrNull { it.folderId == album.folderId && it.path == album.path }
+                        if (own?.writable == true && albumsState.failure == null) {
+                            DeleteAlbumButton(
+                                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(underButtons).padding(BottomPadding),
+                                onClick = {
+                                    albums.delete(album.folderId, album.path) {
+                                        keep(footer.remove(album.key))
+                                        closeAlbum(album)
+                                    }
+                                },
+                            )
+                        }
                     }
                 } else if (tab == FooterTool.Albums && place != null && sharedAlbum != null) {
                     SharedAlbumPage(

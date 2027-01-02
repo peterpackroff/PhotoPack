@@ -101,6 +101,9 @@ var events = map[string]func(*change) store.Activity{
 	"POST /api/v1/albums": func(c *change) store.Activity {
 		return store.Activity{Event: "Made the folder {0} in {1}", Args: []string{c.text("name"), c.where}}
 	},
+	"POST /api/v1/albums/delete": func(c *change) store.Activity {
+		return store.Activity{Event: "Deleted the folder {0} in {1}", Args: []string{c.text("path"), c.where}}
+	},
 	"POST /api/v1/albums/move": func(c *change) store.Activity {
 		n := c.count("moved")
 		if n == 0 {

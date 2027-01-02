@@ -62,6 +62,10 @@ func (b *binTrash) Trash(_ context.Context, _ access.User, paths []string) error
 	return nil
 }
 
+func (b *binTrash) TrashFolder(_ context.Context, _ access.User, dir string) error {
+	return os.RemoveAll(filepath.FromSlash(dir))
+}
+
 func TestUploadAndDelete(t *testing.T) {
 	f := newAttach(t)
 	bin := &binTrash{}

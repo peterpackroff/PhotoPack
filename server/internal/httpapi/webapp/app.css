@@ -426,3 +426,5 @@ label:has(>input[type=checkbox]){align-items:flex-start;line-height:24px;padding
 .yeargrid{display:grid;grid-template-columns:repeat(3,88px);justify-content:center;gap:16px 8px;max-height:320px;overflow:auto;flex:none}
 .yeargrid button{height:36px;border:0;border-radius:18px;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
 .yeargrid button.on{background:#0255C9;color:#F9F2E6}
+.delalbum{display:flex;align-items:center;justify-content:center;gap:8px;margin:auto auto 0;padding:12px;border:0;background:none;color:#62200C}
+main:has(>.delalbum){display:flex;flex-direction:column}

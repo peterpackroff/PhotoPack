@@ -33,6 +33,8 @@ import (
 // Trash deletes files as the user, so that they go to the recycle bin of the shared folder. *dsm.FileStation is one.
 type Trash interface {
 	Trash(ctx context.Context, u access.User, realPaths []string) error
+	// TrashFolder deletes a folder that has been seen to be empty.
+	TrashFolder(ctx context.Context, u access.User, realPath string) error
 }
 
 const (

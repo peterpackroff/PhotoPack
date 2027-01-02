@@ -238,6 +238,7 @@
     <string name="album_loading">Henter albummer…</string>
     <string name="album_none">Der er ingen albummer endnu.</string>
     <string name="album_empty">Intet her...</string>
+    <string name="album_delete">Slet album</string>
     <string name="album_no_folder">Du må ikke oprette albummer i nogen mappe.</string>
     <string name="album_moved">Flyttede fotos: %1$d</string>
     <string name="album_not_moved">Fotos, der ikke kunne flyttes: %1$d</string>

@@ -3236,6 +3236,17 @@ async function showAlbum(a) {
   showSet(albumTitle(a), data.items, showAlbums,
     round('add', t('Add'), () => albumAddMenu(a, data.items)));
   takesDrops(currentMain, () => a);
+  if (a.writable && !data.items.length) deleteAlbumButton(a);
+}
+// Only an album with nothing in it, no folder either, can be deleted.
+async function deleteAlbumButton(a) {
+  const main = currentMain;
+  const all = await api('GET', 'albums');
+  if ((all.items || all).some((x) => x.folder_id === a.folder_id && x.path.startsWith(a.path + '/'))) return;
+  main.append(h('button.delalbum', { onclick: act(async () => {
+    await api('POST', 'albums/delete', { folder_id: a.folder_id, path: a.path });
+    await showAlbums();
+  }) }, h('span', null, t('Delete album')), svg('delete_filled')));
 }
 
 // The plus of an open album: Upload, when it may be written to, and Share of the marked photos, or else the whole album.

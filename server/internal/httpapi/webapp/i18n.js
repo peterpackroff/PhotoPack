@@ -342,6 +342,7 @@ const TEXTS = {
   '{0} changed, {1} could not be.': ['{0} ændret, {1} kunne ikke ændres.', 'Modifiés : {0}, impossibles : {1}.', 'Cambiados: {0}, sin poder cambiar: {1}.', '{0} geändert, {1} nicht möglich.'],
   '{0} changed.': ['{0} ændret.', 'Modifiés : {0}.', 'Cambiados: {0}.', '{0} geändert.'],
   'Move {0} to the recycle bin?': ['Flyt {0} til papirkurven?', 'Placer {0} dans la corbeille ?', '¿Mover {0} a la papelera?', '{0} in den Papierkorb verschieben?'],
+  'Delete album': ['Slet album', 'Supprimer l’album', 'Eliminar álbum', 'Album löschen'],
   'Delete': ['Slet', 'Supprimer', 'Eliminar', 'Löschen'],
   'Date': ['Dato', 'Date', 'Fecha', 'Datum'],
   'Adjust date': ['Ret dato', 'Modifier la date', 'Ajustar fecha', 'Datum anpassen'],

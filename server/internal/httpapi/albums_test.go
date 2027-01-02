@@ -68,4 +68,19 @@ func TestAlbums(t *testing.T) {
 	if len(in.Items) != 1 || in.Items[0].Name != "b.jpg" || in.Items[0].ID == moving {
 		t.Fatalf("%+v", in.Items)
 	}
+
+	f.grants["parent"][id] = access.Rights{Read: true, Upload: true, Delete: true}
+	if rec := post(f.handler, "/api/v1/albums/delete", "parent", `{"folder_id":"`+folder.ID+`","path":"Ferie"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("an album with a photo was deleted: %d %s", rec.Code, rec.Body)
+	}
+	f.server.deps.Trash = &binTrash{}
+	if err := os.Mkdir(filepath.Join(f.root, "photo", "Tom"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(f.handler, "/api/v1/albums/delete", "parent", `{"folder_id":"`+folder.ID+`","path":"Tom"}`); rec.Code != http.StatusOK {
+		t.Fatalf("delete an empty album: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, "photo", "Tom")); !os.IsNotExist(err) {
+		t.Fatalf("the album is still there: %v", err)
+	}
 }

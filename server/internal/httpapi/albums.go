@@ -25,6 +25,7 @@ const maxMovedPhotos = 500
 func (s *Server) albumRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/albums", s.withUser(s.listAlbums))
 	mux.HandleFunc("POST /api/v1/albums", s.withUser(s.createAlbum))
+	mux.HandleFunc("POST /api/v1/albums/delete", s.withUser(s.deleteAlbum))
 	mux.HandleFunc("POST /api/v1/albums/move", s.withUser(s.moveToAlbum))
 	mux.HandleFunc("POST /api/v1/photos/rename", s.withUser(s.renamePhotos))
 }
@@ -189,6 +190,69 @@ func (s *Server) createAlbum(w http.ResponseWriter, r *http.Request, u access.Us
 		writeError(w, http.StatusInternalServerError, "could not make the album")
 	default:
 		writeJSON(w, http.StatusCreated, albumJSON{FolderID: f.ID, Path: name, Name: name, Covers: []string{}, Writable: true})
+	}
+}
+
+type deleteAlbumRequest struct {
+	FolderID string `json:"folder_id"`
+	Path     string `json:"path"`
+}
+
+// deleteAlbum moves an album that holds nothing to the recycle bin. One with anything in it is left alone.
+func (s *Server) deleteAlbum(w http.ResponseWriter, r *http.Request, u access.User) {
+	var req deleteAlbumRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	switch err := access.Authorize(r.Context(), s.deps.Access, u, access.FolderID(req.FolderID), access.Delete); {
+	case errors.Is(err, access.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	case errors.Is(err, access.ErrForbidden):
+		writeError(w, http.StatusForbidden, "you may not change this folder")
+		return
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	}
+	// The shared albums have rules of their own.
+	if team, err := s.teamAlbum(r.Context(), req.FolderID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the rights")
+		return
+	} else if team != nil {
+		writeError(w, http.StatusForbidden, "you may not change this folder")
+		return
+	}
+	f, err := s.deps.Store.Folder(r.Context(), req.FolderID)
+	if err != nil || !albums.IsAlbum(f.RootPath, req.Path) {
+		writeError(w, http.StatusNotFound, "there is no such album")
+		return
+	}
+	denied, err := access.Denied(r.Context(), s.deps.Access, u, access.FolderID(f.ID), []string{req.Path}, true)
+	if err != nil || len(denied) > 0 {
+		writeError(w, http.StatusNotFound, "there is no such album")
+		return
+	}
+	s.moveMu.Lock()
+	defer s.moveMu.Unlock()
+	if !albums.IsEmpty(f.RootPath, req.Path) {
+		writeError(w, http.StatusConflict, "the album is not empty")
+		return
+	}
+	if s.deps.Trash == nil {
+		writeError(w, http.StatusConflict, "there is no recycle bin")
+		return
+	}
+	switch err := s.deps.Trash.TrashFolder(context.WithoutCancel(r.Context()), u, path.Join(f.RootPath, req.Path)); {
+	case errors.Is(err, access.ErrNoRecycleBin):
+		writeError(w, http.StatusConflict, "there is no recycle bin")
+	case errors.Is(err, access.ErrForbidden):
+		writeError(w, http.StatusForbidden, "you may not change this folder")
+	case err != nil:
+		log.Printf("albums: could not delete an album: %v", err)
+		writeError(w, http.StatusInternalServerError, "could not delete the album")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": 1})
 	}
 }
 

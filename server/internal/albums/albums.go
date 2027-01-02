@@ -162,6 +162,30 @@ func IsAlbum(root, rel string) bool {
 	return err == nil && info.IsDir()
 }
 
+// IsEmpty reports whether the album holds nothing but what systems leave behind by themselves.
+func IsEmpty(root, rel string) bool {
+	if !IsAlbum(root, rel) {
+		return false
+	}
+	r, err := pathsafe.OpenRoot(root)
+	if err != nil {
+		return false
+	}
+	defer r.Close()
+	entries, err := fs.ReadDir(r.FS(), rel)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		switch e.Name() {
+		case "@eaDir", ".DS_Store", "Thumbs.db", "desktop.ini":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // Move is one photo to move: its file and, for a Live Photo, its video, from the attached folder SourceRoot into the folder
 // Dir below TargetRoot.
 type Move struct {

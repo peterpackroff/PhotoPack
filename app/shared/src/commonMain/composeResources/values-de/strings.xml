@@ -238,6 +238,7 @@
     <string name="album_loading">Alben werden geladen…</string>
     <string name="album_none">Es gibt noch keine Alben.</string>
     <string name="album_empty">Hier ist nichts...</string>
+    <string name="album_delete">Album löschen</string>
     <string name="album_no_folder">Du darfst in keinem Ordner Alben erstellen.</string>
     <string name="album_moved">Verschobene Fotos: %1$d</string>
     <string name="album_not_moved">Nicht verschiebbare Fotos: %1$d</string>

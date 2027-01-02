@@ -518,11 +518,9 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		args = append(args, q.To.Unix())
 	}
 	if q.InAlbum {
-		// substr and instr count characters, so the length is in runes.
-		prefix := q.Album + "/"
-		n := len([]rune(prefix))
-		where = append(where, "substr(rel_path, 1, ?) = ? AND instr(substr(rel_path, ?), '/') = 0")
-		args = append(args, n, prefix, n+1)
+		// The folder a photo lies in, written as the index photos_dir has it.
+		where = append(where, "rtrim(rel_path, replace(rel_path, '/', '')) = ?")
+		args = append(args, q.Album+"/")
 	}
 	if q.FavoriteOf != "" {
 		where = append(where, "photos.id IN (SELECT photo_id FROM photo_favorite WHERE user_id = ?)")
@@ -537,8 +535,12 @@ func (s *Store) ListPhotos(ctx context.Context, q Query) ([]Photo, string, error
 		args = append(args, q.Tag)
 	}
 	from := "photos"
+	if q.InAlbum {
+		// Without being told, SQLite goes through every photo of the folder, which takes seconds for an empty album.
+		from += " INDEXED BY photos_dir"
+	}
 	if q.Country != "" || q.NoPlace || q.Area != nil || q.OwnPlace != nil {
-		from = "photos LEFT JOIN photo_place ON photo_place.photo_id = photos.id"
+		from += " LEFT JOIN photo_place ON photo_place.photo_id = photos.id"
 		if q.Area != nil {
 			where = append(where, "photo_place.lat BETWEEN ? AND ? AND photo_place.lon BETWEEN ? AND ?")
 			args = append(args, q.Area.South, q.Area.North, q.Area.West, q.Area.East)
