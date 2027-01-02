@@ -874,16 +874,20 @@ let topBar = null;
 let albumsShown = [];
 const headerSearch = () => { const b = round('search', t('Search'), () => (state.tab === 'albums' ? albumSearchBox(albumsShown) : searchBox())); b.classList.add('search'); return b; };
 // On a page the marked photos' header is as the others: the menu to the left, the circle to the right (the owner, 2027-01-02).
+// Marking is on while photos are marked, and after "Select photos" before any is (the owner, 2027-01-02).
+const picking = () => !!state.picking || state.marked.size > 0;
+const stopPicking = () => { state.picking = false; state.marked.clear(); };
+const pickButton = () => { const b = btn(t('Select photos'), () => { state.picking = true; showMarks(); }, true); b.classList.add('pick'); return b; };
 const pageSelection = () => { const head = selectionBar(); head.prepend(round('menu', t('Menu'), menuBox)); head.append(account()); return head; };
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
   closeOver(); closeLayer(); seen.disconnect();
-  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), headerSearch(), account());
-  page.replaceChildren(state.marked.size ? pageSelection() : topBar, ...kids.filter(Boolean));
+  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), headerSearch(), state.tab === 'photos' ? pickButton() : null, account());
+  page.replaceChildren(picking() ? pageSelection() : topBar, ...kids.filter(Boolean));
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
-  topBar.querySelector('.me').before(cameraButton());
+  topBar.querySelector('.pick, .me').before(cameraButton());
 }
 // The camera button, at the far right of the bottom bar. On a phone it opens the phone's own camera, and what it takes is
 // uploaded; a computer lets the user pick a file.
@@ -906,7 +910,7 @@ function cameraButton() {
   return button;
 }
 async function go(tab) {
-  state.tab = tab; state.marked.clear(); cellOf = '';
+  state.tab = tab; stopPicking(); cellOf = '';
   if (tab === 'photos') render();
   else if (tab === 'albums') await showAlbums();
   else showSharedFolder();
@@ -994,7 +998,7 @@ function periods(main, list) {
   main.classList.add('periods');
   main.resized = () => main.style.setProperty('--n', Math.max(state.cell ? 1 : 3, Math.floor(galleryWidth() / cellSize())));
   main.resized();
-  if (state.marked.size) main.classList.add('marking');
+  if (picking()) main.classList.add('marking');
   // As on the iPhone: a year opens its months, and a month all photos at that place.
   const open = (key) => {
     state.period = years ? 'Months' : 'All';
@@ -1012,7 +1016,7 @@ function periods(main, list) {
         const c = cell(p, list, main);
         const mark = c.onclick;
         c.onclick = (ev) => {
-          if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || state.marked.size) { mark(ev); return; }
+          if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || picking()) { mark(ev); return; }
           open(p.taken_at.slice(0, years ? 4 : 7));
         };
         return c;
@@ -1202,7 +1206,7 @@ function grid(main, list, view) {
     for (const b of boxes) b.lines.replaceChildren(...linesOf(b.items, b.cells));
   };
   main.resized?.();
-  if (state.marked.size) main.classList.add('marking');
+  if (picking()) main.classList.add('marking');
   let next = 0;
   const end = h('div', null, ' ');
   const more = (atLeast) => {
@@ -1249,7 +1253,7 @@ function cell(p, list, main) {
     show: showMarks,
   };
   e.onclick = (ev) => {
-    if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || state.marked.size) { toggle(p, list, ev.shiftKey); return; }
+    if (ev.target.closest('.mark') || ev.shiftKey || ev.ctrlKey || ev.metaKey || picking()) { toggle(p, list, ev.shiftKey); return; }
     openViewer(list, list.indexOf(p));
   };
   return e;
@@ -1296,9 +1300,9 @@ function toggle(p, list, range) {
 }
 function showMarks() {
   currentMain?.querySelectorAll('.ph[data-id]').forEach((e) => e.classList.toggle('marked', state.marked.has(e.dataset.id)));
-  currentMain?.classList.toggle('marking', state.marked.size > 0);
+  currentMain?.classList.toggle('marking', picking());
   const host = overlay.querySelector('.selhost');
-  const head = state.marked.size ? (host ? selectionBar() : pageSelection()) : null;
+  const head = picking() ? (host ? selectionBar() : pageSelection()) : null;
   if (host) return host.replaceChildren(...(head ? [head] : []));
   page.firstChild.replaceWith(head || topBar);
   dockActions(head, page.querySelector(':scope > .bar'));
@@ -1404,7 +1408,7 @@ function box(title, close, tools, ...body) {
   under = under || { tab: state.tab, main: currentMain, list: currentList, redraw };
   closeLayer();
   overlay.replaceChildren(h('div.veil.cover'), h('div.box', null,
-    h('div.selhost', null, state.marked.size ? selectionBar() : null),
+    h('div.selhost', null, picking() ? selectionBar() : null),
     h('div.sub', null, h('div.tools', null, round('close', t('Close'), () => { state.marked.clear(); return close(); }), heading(title)), h('div.tools', null, tools)),
     ...body));
   dock(overlay.lastChild);
@@ -1749,8 +1753,8 @@ function showSet(title, items, back, ...tools) {
 
 // ---- actions on marked photos ----
 function selectionBar() {
-  return h('header.sel', null, round('close', t('Close'), () => { state.marked.clear(); showMarks(); }), h('strong', null, t('{0} selected', state.marked.size)), h('div.acts', null,
-    round('add', t('Add'), () => photoMenu(byId(state.marked)))));
+  return h('header.sel', null, round('close', t('Close'), () => { stopPicking(); showMarks(); }), h('strong', null, t('{0} selected', state.marked.size)), h('div.acts', null,
+    round('add', t('Add'), () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return photoMenu(byId(state.marked)); })));
 }
 async function bulk(path, body) {
   let changed = 0, failed = 0;
@@ -1761,7 +1765,7 @@ async function bulk(path, body) {
   say(failed ? t('{0} changed, {1} could not be.', changed, failed) : t('{0} changed.', changed));
   done();
 }
-function done(keep) { if (!keep) { state.marked.clear(); closeLayer(); redraw(); } loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
+function done(keep) { if (!keep) { stopPicking(); closeLayer(); redraw(); } loadPhotos(); if (afterChange && document.querySelector('.viewer')) afterChange(); }
 const atEnd = (...kids) => h('div.end', null, kids);
 function deleteBox(ids, after) {
   dialog(t('Move {0} to the recycle bin?', ids.length), atEnd(iconBtn('delete', t('Delete'), async () => {

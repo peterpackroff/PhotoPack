@@ -475,3 +475,4 @@ body:has(.gate){background:#fff;color:#8F2F12;font:14px/1.5 Roboto,sans-serif}
 header>nav~.c:not(.on){background:#E0D0C0;border-color:#E0D0C0}header>.c.on{background:#0255C9;border-color:#0255C9;color:#F9F2E6}
 /* Marked photos keep the same header; the plus of upload is away meanwhile (the owner, 2027-01-02). */
 #page>header.sel .c:not(.on):not([aria-label=Menu]){background:#E0D0C0;border-color:#E0D0C0}#page>header.sel>.acts{margin-left:24px}#page>header.sel~.c.plus{display:none}
+header>.pick{margin-left:auto}header>.pick+.me{margin-left:0}header.sel>.me{position:static}
