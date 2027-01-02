@@ -4635,7 +4635,7 @@ function showGuide(at) {
   const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };
   closeOver(); closeLayer();
   page.replaceChildren(
-    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length), framed,
+    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length + ' - ' + t('Set up PhotoPack')), framed,
       h('div.guidenext', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1))))));
 }
 
