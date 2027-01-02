@@ -24,7 +24,7 @@ type Config struct {
 	// ScanInterval is how often every attached folder is read again.
 	ScanInterval time.Duration
 	// ThumbsAhead is how many of the newest photos get their thumbnails made ahead of time, in the background, so
-	// that they are there the first time the app shows them. 0 switches it off.
+	// that they are there the first time the app shows them. By default all of them do. 0 switches it off.
 	ThumbsAhead int
 	// ThumbCacheMB is how much room the kept thumbnails may take; the oldest go first. 0 means no limit.
 	ThumbCacheMB int
@@ -52,8 +52,8 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		DataDir:      "./data",
 		AllowedRoots: []string{"/volume1", "/volume2", "/volume3", "/volume4"},
 		ScanInterval: 15 * time.Minute,
-		ThumbsAhead:  3000,
-		ThumbCacheMB: 2048,
+		ThumbsAhead:  1_000_000,
+		ThumbCacheMB: 0, // every thumbnail is kept, whatever room it takes (the owner, 2027-01-02)
 		DSMURL:       "http://127.0.0.1:5000",
 		AuthCGI:      "/usr/syno/synoman/webman/modules/authenticate.cgi",
 		AdminGroup:   "administrators",
