@@ -447,3 +447,5 @@ header>.c.search{margin-left:24px}header>.me{margin-left:auto}
 .top .helpword{margin-left:auto;display:flex;align-items:center;gap:8px;background:none;border:0;padding:12px 0;color:#62200C;font:inherit;font-weight:400}.helpword svg{width:16px;height:16px}
 .helppart{padding:0 10px}.helppart b{font-weight:600}
 .num{font-weight:600}
+/* Settings is as wide as the setup (the owner, 2027-01-02). */
+.box:has(>main>.folds),.box:has(>main.setpage){width:100%;max-width:640px}
