@@ -162,7 +162,7 @@ func Open(path string) (*DB, error) {
 		}
 	}
 	// Faces found before the landmarks were judged have pose 0 (unknown) until their photo is looked at again.
-	for _, column := range []string{`faces ADD COLUMN pose INTEGER NOT NULL DEFAULT 0`, `faces ADD COLUMN skipped_at INTEGER NOT NULL DEFAULT 0`, `preferences ADD COLUMN front_only INTEGER NOT NULL DEFAULT 1`} {
+	for _, column := range []string{`faces ADD COLUMN pose INTEGER NOT NULL DEFAULT 0`, `faces ADD COLUMN dated INTEGER NOT NULL DEFAULT 1`, `faces ADD COLUMN skipped_at INTEGER NOT NULL DEFAULT 0`, `preferences ADD COLUMN front_only INTEGER NOT NULL DEFAULT 1`} {
 		if _, err := db.Exec(`ALTER TABLE ` + column); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			db.Close()
 			return nil, fmt.Errorf("update schema: %w", err)

@@ -2837,21 +2837,7 @@ async function showPerson(who, editing) {
   // The two ways to check who is in the person stand at the top, opposite the X.
   const checks = editing && person.name ? h('div.tools', null, round('group', t('Check faces'), () => showCheckGrid(person)), round('swap_horiz', t('Swipe faces'), () => showSwipe(person))) : null;
   const reset = h('button.plain', { onclick: act(() => dialog(t('Only the choices you made yourself are reset.'), btn(t('Reset'), async () => { await api('DELETE', 'people/' + person.id + '/choices'); closeLayer(); say(t('Saved')); await showPeople(); }), cancel())) }, t('Reset face-recognition for this person'));
-  // The face of the person in the newest photo (by when it was taken, not by when it was named).
-  const picture = h('span.ph.skel');
-  const lead = h('div.who.lead', null, picture);
-  const newestFace = async () => {
-    const newest = data.items[0]?.id;
-    let cursor = '';
-    do {
-      const f = await api('GET', 'people/' + person.id + '/faces?limit=500' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
-      const found = f.items.find((face) => face.photo_id === newest);
-      if (found) return found.id;
-      cursor = f.next_cursor;
-    } while (cursor);
-    return person.cover_face_id;
-  };
-  newestFace().catch(() => person.cover_face_id).then((id) => { picture.classList.remove('skel'); picture.replaceChildren(facePic(id)); });
+  const lead = h('div.who.lead', null, h('span.ph', null, facePic(person.cover_face_id)));
   const tools = [person.name ? btn(t('Groups'), () => showPersonGroups(person), true) : null,
     btn(t('Edit'), async () => { await save(); await showPerson(person, !editing); }, !editing), checks];
   const title = person.name || t('Unnamed');

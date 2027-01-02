@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
+	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 )
 
 // Everything here is made up. A "face" is a vector that is built from the unit vectors of 128 directions, so the cosine
@@ -1172,5 +1173,30 @@ func TestAYearAloneOfBirthAndDeath(t *testing.T) {
 	}
 	if compareDays("2000", "2000-05-01") != 0 {
 		t.Error("a birth and a death in the same year are refused")
+	}
+}
+
+func TestAPersonIsKnownByTheNewestPhoto(t *testing.T) {
+	e := newEnv(t)
+	first := e.record("open", "g", at(0, 10, 0.95))
+	second := e.record("open", "g", at(0, 11, 0.6))
+	cover := func() string { return e.people(open, "")[0].CoverFace }
+	if got := cover(); got != second[0] {
+		t.Fatalf("the face of the newest photo: %s, want %s", got, second[0])
+	}
+	// The newest turns out to have no date of its own: only the day that its file was changed.
+	photos := map[string]store.Photo{}
+	for i, id := range []string{first[0], second[0]} {
+		f, err := e.svc.db.Face(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		photos[f.PhotoID] = store.Photo{ID: f.PhotoID, FolderID: "open", TakenAt: f.TakenAt, Dated: i == 0}
+	}
+	if err := e.svc.SyncDates(ctx, "open", photos); err != nil {
+		t.Fatal(err)
+	}
+	if got := cover(); got != first[0] {
+		t.Errorf("a dated photo comes first: %s, want %s", got, first[0])
 	}
 }

@@ -40,7 +40,7 @@ func (s *Service) Names(ctx context.Context, readable []string) ([]Person, error
 	args = append(append(args, inArgs...), placeArgs...)
 	rows, err := s.db.db.QueryContext(ctx, `
 SELECT p.id, p.name, p.scope,
-  (SELECT f.id FROM faces f WHERE `+seen+` ORDER BY `+fromFront("f.")+` DESC, f.taken_at DESC, f.id LIMIT 1)
+  (SELECT f.id FROM faces f WHERE `+seen+` ORDER BY `+newestFirst("f.")+` LIMIT 1)
 FROM people p
 WHERE p.name IS NOT NULL AND p.ignored = 0 AND (
   EXISTS (SELECT 1 FROM faces f WHERE `+seen+`)

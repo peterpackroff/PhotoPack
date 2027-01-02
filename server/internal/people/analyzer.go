@@ -254,6 +254,13 @@ func (a *Analyzer) folder(ctx context.Context, folder store.Folder, scope string
 		a.opt.Logf("faces: could not read the index of a folder: %v", err)
 		return
 	}
+	syncDates := func() {
+		if err := a.svc.SyncDates(ctx, folder.ID, photos); err != nil && ctx.Err() == nil {
+			a.opt.Logf("faces: could not update the dates: %v", err)
+		}
+	}
+	syncDates()
+	defer syncDates() // also for the faces that are found now
 	done, err := a.svc.analyzedPhotos(ctx, folder.ID)
 	if err != nil {
 		a.opt.Logf("faces: could not read what was done: %v", err)

@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"github.com/Vandmollevej/PhotoPack/server/internal/facecv"
+	"github.com/Vandmollevej/PhotoPack/server/internal/store"
 	"github.com/Vandmollevej/PhotoPack/server/internal/visibility"
 )
 
@@ -501,7 +502,7 @@ func (s *Service) listPeople(ctx context.Context, readable []string, one string,
 	query := `
 SELECT p.id, COALESCE(p.name, ''), p.scope, COUNT(*), COUNT(DISTINCT f.photo_id),
   (SELECT c.id FROM faces c WHERE c.person_id = p.id AND c.folder_id IN ` + coverIn + ` AND c.state != '` + StateIgnored + `'` + isFace("c.") + coverHidden + `
-   ORDER BY ` + fromFront("c.") + ` DESC, c.taken_at DESC, (c.state = '` + StateConfirmed + `') DESC, c.score * MIN(c.size_px, 400.0) DESC, c.id LIMIT 1)
+   ORDER BY ` + newestFirst("c.") + ` LIMIT 1)
 FROM people p JOIN faces f ON f.person_id = p.id
 WHERE ` + where + `
 GROUP BY p.id ` + having + `
@@ -741,6 +742,79 @@ const sampleFaces = 4
 
 // skipFor is how long a group that was skipped is left alone.
 const skipFor = 24 * time.Hour
+
+// newestOf is the face that a person is known by, as the user sees it.
+func (s *Service) newestOf(ctx context.Context, readable []string, personID string) ([]string, error) {
+	in, args := inList(readable)
+	args = append([]any{personID}, args...)
+	hidden, hiddenArgs := visibility.Clause(ctx, "photo_id")
+	args = append(args, hiddenArgs...)
+	var id string
+	err := s.db.db.QueryRowContext(ctx, `
+SELECT id FROM faces WHERE person_id = ? AND folder_id IN `+in+` AND state != '`+StateIgnored+`'`+isFace("")+hidden+`
+ORDER BY `+newestFirst("")+` LIMIT 1`, args...).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []string{id}, nil
+}
+
+// newestFirst is the order in which the face that a person is known by is chosen: the photo that was taken last, where the
+// person is the oldest and the easiest to know (the owner, 2027-01-02). A photo without a date of its own only has the
+// day that its file was changed, so it comes after those with one.
+func newestFirst(prefix string) string {
+	return prefix + `dated DESC, ` + prefix + `taken_at DESC, ` + fromFront(prefix) + ` DESC, (` + prefix + `state = '` + StateConfirmed + `') DESC, ` +
+		prefix + `score * MIN(` + prefix + `size_px, 400.0) DESC, ` + prefix + `id`
+}
+
+// SyncDates gives the faces of a folder the dates that the index has now: it may have found a better date since a photo
+// was read.
+func (s *Service) SyncDates(ctx context.Context, folderID string, photos map[string]store.Photo) error {
+	if len(photos) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	type date struct {
+		taken int64
+		dated bool
+	}
+	rows, err := s.db.db.QueryContext(ctx, `SELECT DISTINCT photo_id, taken_at, dated FROM faces WHERE folder_id = ?`, folderID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	have := map[string]date{}
+	for rows.Next() {
+		var id string
+		var d date
+		if err := rows.Scan(&id, &d.taken, &d.dated); err != nil {
+			return err
+		}
+		have[id] = d
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	tx, err := s.db.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, p := range photos {
+		now := date{p.TakenAt.Unix(), p.Dated}
+		if old, ok := have[p.ID]; ok && old != now {
+			if _, err := tx.ExecContext(ctx, `UPDATE faces SET taken_at = ?, dated = ? WHERE photo_id = ?`, now.taken, now.dated, p.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit()
+}
 
 func (s *Service) sampleOf(ctx context.Context, readable []string, personID string, n int, frontOnly bool) ([]string, error) {
 	in, args := inList(readable)
@@ -1025,7 +1099,7 @@ GROUP BY p.id ORDER BY COUNT(*) DESC, MAX(f.score) DESC, p.id`, args...)
 			return found[i].ID < found[j].ID
 		})
 		for _, m := range found[:min(len(found), 3)] {
-			cover, err := s.sampleOf(ctx, readable, m.ID, 1, false)
+			cover, err := s.newestOf(ctx, readable, m.ID)
 			if err != nil {
 				return err
 			}
