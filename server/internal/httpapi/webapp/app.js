@@ -611,6 +611,7 @@ function showLogin() {
 function showUntrusted() {
   if (page.querySelector('.untrusted')) return;
   lib.run++; lib.loading = false; lib.photos = [];
+  keptList.clear(); searchKept = null;
   sessionStorage.removeItem('pp.settings');
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
   page.replaceChildren(h('div.sub', null, h('div.tools', null, heading('PhotoPack'))),
@@ -677,6 +678,7 @@ async function logOut() {
   try { await forgetBrowser(); } catch (e) { /* the server forgets it when the push service does */ }
   try { await dsm({ method: 'logout', _sid: (document.cookie.match(/(?:^|; )id=([^;]*)/) || [])[1] || '' }); } catch (e) { /* the cookie goes all the same */ }
   lib.photos = []; pictures.clear();
+  await keptList.clear(); searchKept = null;
   showLogin();
 }
 
@@ -725,21 +727,76 @@ async function openLibrary() {
   tellStorage();
   openNotified().catch((e) => say(e.message));
 }
+// The list of photos is kept in this browser, month by month, with what the server says each month hashes to. It is shown
+// at once, and only the months that have another hash are asked for again.
+const keptList = {
+  do: async (mode, work) => {
+    try {
+      const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open('photopack-list', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('list');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('list', mode);
+        const asked = work(tx.objectStore('list'));
+        tx.oncomplete = () => { db.close(); resolve(asked && asked.result); };
+        tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+      });
+    } catch (e) { return undefined; } // a browser that keeps nothing reads the list every time
+  },
+  async read() { const got = await this.do('readonly', (s) => s.get('mine')); return got && me && got.owner === me.id ? got.months : null; },
+  write(months) { return me && this.do('readwrite', (s) => s.put({ owner: me.id, months }, 'mine')); },
+  clear() { return this.do('readwrite', (s) => s.delete('mine')); },
+};
+const monthAfter = (month) => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); };
+async function pagesOf(query, each) {
+  let cursor = '';
+  do {
+    const data = await api('GET', 'photos?limit=500' + query + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+    if (each(data.items) === false) return;
+    cursor = data.next_cursor || '';
+  } while (cursor);
+}
+// With more months than this to read again, the whole list is quicker.
+const MANY_MONTHS = 24;
 async function loadPhotos() {
   const run = ++lib.run;
   lib.loading = true;
-  const all = [];
   try {
-    let cursor = '';
-    let first = true;
-    do {
-      const data = await api('GET', 'photos?limit=500' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+    const kept = await keptList.read();
+    if (run !== lib.run) return;
+    if (kept && !lib.photos.length) { lib.photos = kept.flatMap((m) => m.items); if (state.tab === 'photos') refresh(); }
+    // Asked before the photos: a photo that changes in between gives its month another hash the next time.
+    const months = await api('GET', 'photos/months').then((d) => d.items, (e) => { if (e instanceof LoggedOut) throw e; return null; });
+    if (run !== lib.run) return;
+    const had = new Map((kept || []).map((m) => [m.month, m]));
+    const changed = months && kept ? months.filter((m) => had.get(m.month)?.hash !== m.hash) : null;
+    let next;
+    if (changed && changed.length <= MANY_MONTHS) {
+      const fresh = new Map();
+      for (const { month } of changed) {
+        const items = [];
+        await pagesOf('&from=' + month + '-01T00:00:00Z&to=' + monthAfter(month) + '-01T00:00:00Z', (page) => { items.push(...page); });
+        if (run !== lib.run) return;
+        fresh.set(month, items);
+      }
+      next = months.map((m) => ({ ...m, items: fresh.get(m.month) || had.get(m.month).items }));
+      lib.photos = next.flatMap((m) => m.items);
+    } else {
+      const all = [];
+      let first = !kept;
+      await pagesOf('', (page) => {
+        if (run !== lib.run) return false;
+        all.push(...page);
+        if (first) { lib.photos = all.slice(); if (state.tab === 'photos') refresh(); first = false; }
+      });
       if (run !== lib.run) return;
-      all.push(...data.items);
-      cursor = data.next_cursor || '';
-      if (first) { lib.photos = all.slice(); if (state.tab === 'photos') refresh(); first = false; }
-    } while (cursor);
-    lib.photos = all;
+      lib.photos = all;
+      next = months && months.map((m) => ({ ...m, items: all.filter((p) => p.taken_at.startsWith(m.month)) }));
+    }
+    if (next) await keptList.write(next);
   } catch (e) {
     if (!(e instanceof LoggedOut)) say(e.message);
     // The connection was lost: the library is read again as soon as the server answers.
@@ -1561,6 +1618,8 @@ function accountMenu() {
 
 // ---- search ----
 let searchKind = '';
+// What the search looks among, as it was last read: shown at once, and read again behind it.
+let searchKept = null;
 async function searchBox() {
   const hint = t({ people: 'Search people', places: 'Search places', albums: 'Search albums', tags: 'Search tags' }[searchKind] || 'Search...');
   const { el, input } = searchField(hint, (close) => [
@@ -1574,16 +1633,16 @@ async function searchBox() {
   box.classList.add('search');
   hangUnder('Search');
   input.focus();
-  const [tags, albums, places] = await Promise.all([api('GET', 'tags').catch(() => []), api('GET', 'albums').catch(() => ({ items: [] })), allPlaces().catch(() => ({}))]);
-  const own = await ownPlaces();
-  const people = ((await api('GET', 'people?limit=500').catch(() => ({}))).items || []).filter((p) => p.name);
+  if (!searchKept || searchKept.owner !== me?.id) searchKept = { owner: me?.id, tags: [], albums: { items: [] }, places: {}, own: { places: [] }, people: [] };
+  const found = searchKept;
   const shows = (k) => !searchKind || searchKind === k;
-  const tagList = tags, albumList = albums.items || [];
-  const placeList = (places.countries || []).flatMap((c) => [{ name: c.name, q: 'country=' + c.code }, ...(c.places || []).map((p) => ({ name: p.name, q: 'country=' + c.code + '&place=' + encodeURIComponent(p.name) }))]);
   const showList = async (title, query) => { closeLayer(); const data = await api('GET', 'photos?limit=500&' + query); showSet(title, data.items, leaveOver); };
   const group = (title, items) => items.length ? [h('small', null, title), h('div.chips', null, items)] : [];
   const chip = (text, run) => h('button.chip', { onclick: act(run) }, text);
   const draw = () => {
+    const { own, people } = found;
+    const tagList = found.tags, albumList = found.albums.items || [];
+    const placeList = (found.places.countries || []).flatMap((c) => [{ name: c.name, q: 'country=' + c.code }, ...(c.places || []).map((p) => ({ name: p.name, q: 'country=' + c.code + '&place=' + encodeURIComponent(p.name) }))]);
     const q = input.value.trim().toLowerCase();
     const hit = (s) => !q || s.toLowerCase().includes(q);
     const found = q && !searchKind ? lib.photos.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 6) : [];
@@ -1599,8 +1658,17 @@ async function searchBox() {
       ...(found.length ? [h('small', null, t('Photos')), h('div.squares', null, found.map((p) => h('button.ph', { title: p.name, onclick: () => { closeLayer(); openViewer(found, found.indexOf(p)); } }, lazy(thumb(p.id, 'small')))))] : []));
     if ((q || searchKind) && !results.childElementCount) results.append(h('p', null, t('Nothing found.')));
   };
+  // Shown at once with what is here; each list is filled in as it comes.
   input.oninput = draw;
-  if (box.isConnected) draw();
+  draw();
+  const fill = (name, asked) => asked.then((value) => { found[name] = value; if (box.isConnected) draw(); }, () => {});
+  await Promise.all([
+    fill('tags', api('GET', 'tags')),
+    fill('albums', api('GET', 'albums')),
+    fill('places', allPlaces()),
+    fill('own', ownPlaces()),
+    fill('people', api('GET', 'people?limit=500').then((d) => (d.items || []).filter((p) => p.name))),
+  ]);
 }
 // A list of photos that is not the whole library: a search, an album, a person, a place.
 function lookedAt(items) {

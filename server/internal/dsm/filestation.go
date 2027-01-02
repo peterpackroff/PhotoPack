@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,6 +45,7 @@ type FileStationOptions struct {
 type rightsAnswer struct {
 	rights access.Rights
 	until  time.Time
+	stale  time.Time
 }
 
 // FileStation tells what a user may do in a folder by asking DSM's File Station API with the user's own session. DSM
@@ -60,16 +62,22 @@ type FileStation struct {
 	mu      sync.Mutex
 	cache   map[string]rightsAnswer
 	paths   map[string]pathAnswer // what DSM said about sub-folders and files
+	again   map[string]bool       // what is being asked about again right now
 }
 
 type pathAnswer struct {
 	ok    bool
 	until time.Time
+	stale time.Time
 }
 
 const (
 	pathBatch       = 100 // how many paths DSM is asked about at a time
 	maxCachedPaths  = 50000
+	// staleLifetime is how long an answer may still be used by a request that only reads, while DSM is asked again behind
+	// it (access.AllowStale): a right that is taken away in DSM is gone from PhotoPack within this time.
+	staleLifetime = 10 * time.Minute
+	pathAskers    = 4 // how many batches of paths are asked about at a time
 	pathLifetimeMin = 60 * time.Second // a library has many sub-folders, so an answer about one is believed this long
 )
 
@@ -95,7 +103,7 @@ func NewFileStation(baseURL string, folders FolderLookup, o FileStationOptions) 
 			o.OwnShare = ""
 		}
 	}
-	return &FileStation{base: strings.TrimSuffix(baseURL, "/"), folders: folders, opt: o, cache: map[string]rightsAnswer{}, paths: map[string]pathAnswer{}}
+	return &FileStation{base: strings.TrimSuffix(baseURL, "/"), folders: folders, opt: o, cache: map[string]rightsAnswer{}, paths: map[string]pathAnswer{}, again: map[string]bool{}}
 }
 
 // Rights implements access.Provider. Share is never given here: DSM has no such right, and PhotoPack's own is not built.
@@ -104,7 +112,8 @@ func (p *FileStation) Rights(ctx context.Context, u access.User, id access.Folde
 		return access.Rights{}, nil
 	}
 	key := u.Session.SID + "\x00" + string(id)
-	if hit, ok := p.cached(key); ok {
+	hit, fresh, found := p.cached(key)
+	if found && fresh {
 		return hit, nil
 	}
 	folder, err := p.folders.Folder(ctx, string(id))
@@ -123,6 +132,14 @@ func (p *FileStation) Rights(ctx context.Context, u access.User, id access.Folde
 	if !ok {
 		return access.Rights{}, nil
 	}
+	if found && access.StaleAllowed(ctx) {
+		p.behind(key, func(ctx context.Context) {
+			if rights, err := p.ask(ctx, u.Session, virtual, folder.RootPath); err == nil {
+				p.remember(key, rights)
+			}
+		})
+		return hit, nil
+	}
 	rights, err := p.ask(ctx, u.Session, virtual, folder.RootPath)
 	if err != nil {
 		return access.Rights{}, err
@@ -131,18 +148,43 @@ func (p *FileStation) Rights(ctx context.Context, u access.User, id access.Folde
 	return rights, nil
 }
 
-func (p *FileStation) cached(key string) (access.Rights, bool) {
+// behind runs ask on its own, unless the same is being asked already.
+func (p *FileStation) behind(key string, ask func(context.Context)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.again[key] {
+		return
+	}
+	p.again[key] = true
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		defer func() {
+			p.mu.Lock()
+			delete(p.again, key)
+			p.mu.Unlock()
+		}()
+		ask(ctx)
+	}()
+}
+
+// cached says what is kept for the key: fresh within its lifetime, and found for as long as a reading may still use it.
+func (p *FileStation) cached(key string) (rights access.Rights, fresh, found bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	hit, ok := p.cache[key]
 	if !ok {
-		return access.Rights{}, false
+		return access.Rights{}, false, false
 	}
-	if !p.opt.Now().Before(hit.until) {
+	now := p.opt.Now()
+	if now.Before(hit.until) {
+		return hit.rights, true, true
+	}
+	if !now.Before(hit.stale) {
 		delete(p.cache, key)
-		return access.Rights{}, false
+		return access.Rights{}, false, false
 	}
-	return hit.rights, true
+	return hit.rights, false, true
 }
 
 func (p *FileStation) remember(key string, r access.Rights) {
@@ -151,7 +193,7 @@ func (p *FileStation) remember(key string, r access.Rights) {
 	now := p.opt.Now()
 	if len(p.cache) >= maxCached {
 		for k, v := range p.cache {
-			if !now.Before(v.until) {
+			if !now.Before(v.stale) {
 				delete(p.cache, k)
 			}
 		}
@@ -159,7 +201,7 @@ func (p *FileStation) remember(key string, r access.Rights) {
 			p.cache = map[string]rightsAnswer{}
 		}
 	}
-	p.cache[key] = rightsAnswer{rights: r, until: now.Add(p.opt.Lifetime)}
+	p.cache[key] = rightsAnswer{rights: r, until: now.Add(p.opt.Lifetime), stale: now.Add(max(p.opt.Lifetime, staleLifetime))}
 }
 
 var volumePath = regexp.MustCompile(`^/volume[0-9]+(/.+)$`)
@@ -301,36 +343,76 @@ func (p *FileStation) Denied(ctx context.Context, u access.User, id access.Folde
 		lifetime = p.opt.Lifetime
 	}
 	prefix := u.Session.SID + "\x00" + string(id) + "\x00" + fmt.Sprint(dirs) + "\x00"
-	var denied, unknown []string
+	var denied, unknown, old []string
 	now := p.opt.Now()
+	staleOK := access.StaleAllowed(ctx)
 	p.mu.Lock()
 	for _, rel := range paths {
 		hit, found := p.paths[prefix+rel]
 		switch {
-		case !found || !now.Before(hit.until):
+		case found && now.Before(hit.until):
+		case found && staleOK && now.Before(hit.stale):
+			old = append(old, rel)
+		default:
 			unknown = append(unknown, rel)
-		case !hit.ok:
+			continue
+		}
+		if !hit.ok {
 			denied = append(denied, rel)
 		}
 	}
 	p.mu.Unlock()
-	for start := 0; start < len(unknown); start += pathBatch {
-		batch := unknown[start:min(start+pathBatch, len(unknown))]
-		allowed, err := p.askPaths(ctx, u.Session, virtual, folder.RootPath, batch, dirs)
-		if err != nil {
-			return nil, err
-		}
-		p.mu.Lock()
+	ask := func(ctx context.Context, rels []string) ([]string, error) {
+		return p.askAll(ctx, u.Session, virtual, folder.RootPath, prefix, rels, dirs, lifetime)
+	}
+	if len(old) > 0 {
+		p.behind(prefix, func(ctx context.Context) { _, _ = ask(ctx, old) })
+	}
+	more, err := ask(ctx, unknown)
+	if err != nil {
+		return nil, err
+	}
+	return append(denied, more...), nil
+}
+
+// askAll asks DSM about the paths, a few batches at a time, keeps the answers and returns those that are denied.
+func (p *FileStation) askAll(ctx context.Context, s access.Session, virtualRoot, realRoot, prefix string, rels []string, dirs bool, lifetime time.Duration) ([]string, error) {
+	if len(rels) == 0 {
+		return nil, nil
+	}
+	batches := slices.Collect(slices.Chunk(rels, pathBatch))
+	answers := make([]map[string]bool, len(batches))
+	errs := make([]error, len(batches))
+	slots := make(chan struct{}, pathAskers)
+	var wg sync.WaitGroup
+	for i, batch := range batches {
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			answers[i], errs[i] = p.askPaths(ctx, s, virtualRoot, realRoot, batch, dirs)
+		}()
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	var denied []string
+	now := p.opt.Now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, batch := range batches {
 		if len(p.paths)+len(batch) > maxCachedPaths {
 			p.paths = map[string]pathAnswer{}
 		}
 		for _, rel := range batch {
-			p.paths[prefix+rel] = pathAnswer{ok: allowed[rel], until: now.Add(lifetime)}
-			if !allowed[rel] {
+			ok := answers[i][rel]
+			p.paths[prefix+rel] = pathAnswer{ok: ok, until: now.Add(lifetime), stale: now.Add(max(lifetime, staleLifetime))}
+			if !ok {
 				denied = append(denied, rel)
 			}
 		}
-		p.mu.Unlock()
 	}
 	return denied, nil
 }

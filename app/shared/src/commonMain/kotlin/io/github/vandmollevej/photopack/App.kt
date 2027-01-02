@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import io.github.vandmollevej.photopack.library.AlbumsController
 import io.github.vandmollevej.photopack.library.CacheController
 import io.github.vandmollevej.photopack.library.PlacesCache
+import io.github.vandmollevej.photopack.library.KeptLibrary
 import io.github.vandmollevej.photopack.library.FolderFileStore
 import io.github.vandmollevej.photopack.library.LibraryController
 import io.github.vandmollevej.photopack.library.ThumbnailLoader
@@ -107,7 +108,8 @@ fun App(secureStore: SecureStore) {
         if (state.phase == LoginPhase.LoggedIn && session != null) {
             // A new login (the first, or after DSM has ended the old one) is a new session, and so a new library.
             val api = remember(session) { PhotoPackApi(http, session) }
-            val library = remember(api) { LibraryController(api, scope, onSessionEnded = controller::sessionEnded) }
+            val kept = remember(session, dataFolder) { KeptLibrary(FolderFileStore(dataFolder), "${session.account}@${session.baseUrl}") }
+            val library = remember(api) { LibraryController(api, scope, onSessionEnded = controller::sessionEnded, kept = kept) }
             val thumbnails = remember(api) {
                 ThumbnailLoader<ImageBitmap>(api, decode = ::decodeImage, weigh = ImageBitmap::memoryBytes, disk = cache.cache, upright = { bytes, turn -> uprightJpeg(bytes, turn) })
             }
@@ -146,6 +148,7 @@ fun App(secureStore: SecureStore) {
                 // What one person has seen is not left on the phone for the next.
                 scope.launch { cache.clear() }
                 places.clear()
+                kept.clear()
                 sync.forget()
                 val pushToken = secureStore.read(PushTokenKey)
                 if (pushToken == null) {
@@ -166,6 +169,7 @@ fun App(secureStore: SecureStore) {
                     cache.clear()
                     thumbnails.forget()
                     places.clear()
+                    kept.clear()
                 }
             }
             // Kept outside the language: a change of it must not lock the app.

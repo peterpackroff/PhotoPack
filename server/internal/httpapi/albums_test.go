@@ -1,6 +1,9 @@
 package httpapi
 
 import (
+	"compress/gzip"
+	"io"
+	"net/http/httptest"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -82,5 +85,27 @@ func TestAlbums(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(f.root, "photo", "Tom")); !os.IsNotExist(err) {
 		t.Fatalf("the album is still there: %v", err)
+	}
+
+	// The months of the whole list, which the app and the web compare with what they have kept.
+	var months struct{ Items []monthJSON }
+	first := get(f.handler, "/api/v1/photos/months", "parent").Body.String()
+	if err := json.Unmarshal([]byte(first), &months); err != nil || len(months.Items) == 0 || len(months.Items[0].Month) != 7 || months.Items[0].Hash == "" {
+		t.Fatalf("months: %s", first)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/photos/months", nil)
+	req.Header.Set("X-Test-User", "parent")
+	req.Header.Set("Accept-Encoding", "gzip")
+	packed := httptest.NewRecorder()
+	f.handler.ServeHTTP(packed, req)
+	if packed.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("not compressed: %v", packed.Header())
+	}
+	zip, err := gzip.NewReader(packed.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := io.ReadAll(zip); err != nil || string(plain) != first {
+		t.Fatalf("the same list twice is the same months: %s %v", plain, err)
 	}
 }

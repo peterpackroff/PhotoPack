@@ -1,5 +1,7 @@
 package io.github.vandmollevej.photopack.ui
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
@@ -140,25 +142,40 @@ internal data class Searchable(
 /** Reads what can be searched, once each time the search is begun. */
 @Composable
 internal fun rememberSearchable(services: AppServices, active: Boolean): Searchable {
-    var found by remember { mutableStateOf(Searchable()) }
+    // What was read the last time is there at once; it is read again behind it, all the lists at the same time.
+    var found by remember(services) { mutableStateOf(services.searchable) }
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
+        fun keep(next: Searchable) {
+            found = next
+            services.searchable = next
+        }
         services.albums.refresh()
-        val places = services.api.places()
-        if (places is ApiResult.Ok) found = found.copy(places = places.value)
-        val own = services.api.ownPlaces()
-        if (own is ApiResult.Ok) found = found.copy(own = own.value.places)
-        val tags = services.api.tags()
-        if (tags is ApiResult.Ok) found = found.copy(tags = tags.value)
-        val people = mutableListOf<Person>()
-        var cursor: String? = null
-        var pages = 0
-        do {
-            val page = services.api.people(cursor, minPhotos = 1) as? PeopleResult.Ok ?: break
-            people += page.value.people
-            cursor = page.value.nextCursor
-        } while (cursor != null && ++pages < 100)
-        found = found.copy(people = people, loading = false)
+        coroutineScope {
+            launch {
+                val places = services.api.places()
+                if (places is ApiResult.Ok) keep(found.copy(places = places.value))
+            }
+            launch {
+                val own = services.api.ownPlaces()
+                if (own is ApiResult.Ok) keep(found.copy(own = own.value.places))
+            }
+            launch {
+                val tags = services.api.tags()
+                if (tags is ApiResult.Ok) keep(found.copy(tags = tags.value))
+            }
+            launch {
+                val people = mutableListOf<Person>()
+                var cursor: String? = null
+                var pages = 0
+                do {
+                    val page = services.api.people(cursor, minPhotos = 1) as? PeopleResult.Ok ?: break
+                    people += page.value.people
+                    cursor = page.value.nextCursor
+                } while (cursor != null && ++pages < 100)
+                keep(found.copy(people = people, loading = false))
+            }
+        }
     }
     return found
 }

@@ -4,7 +4,10 @@ import io.github.vandmollevej.photopack.domain.Photo
 import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.LibraryFolder
 import io.github.vandmollevej.photopack.net.Me
+import io.github.vandmollevej.photopack.net.MonthHash
+import io.github.vandmollevej.photopack.net.PhotoFilter
 import io.github.vandmollevej.photopack.net.PhotoPackApi
+import kotlinx.serialization.json.JsonElement
 import io.github.vandmollevej.photopack.net.Problem
 import io.github.vandmollevej.photopack.net.problemForApi
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +58,8 @@ class LibraryController(
     private val scope: CoroutineScope,
     /** DSM has ended the login. The app logs in again, which gives a new session and so a new controller. */
     private val onSessionEnded: () -> Unit = {},
+    /** The list from the last time, shown at once; null keeps none. */
+    private val kept: KeptLibrary? = null,
 ) {
     private val mutableState = MutableStateFlow(LibraryState())
     private var job: Job? = null
@@ -92,6 +97,13 @@ class LibraryController(
     private suspend fun load() {
         mutableState.update { it.copy(phase = LibraryPhase.Loading, complete = false, problem = null) }
 
+        // What was kept is shown before the server is asked at all.
+        val saved = kept?.read()
+        if (saved != null && mutableState.value.photos.isEmpty()) {
+            val photos = saved.flatMap { it.photos }.distinctBy(Photo::id).filter { it.id !in changed }
+            if (photos.isNotEmpty()) mutableState.update { it.copy(phase = LibraryPhase.Ready, photos = photos) }
+        }
+
         when (val info = api.info()) {
             is ApiResult.Failed -> return fail(info.problem)
             is ApiResult.Ok -> {
@@ -125,6 +137,11 @@ class LibraryController(
             mutableState.update { it.copy(phase = LibraryPhase.Ready, photos = photos + rest) }
         }
 
+        // The months are asked before the photos: one that changes in between has another hash the next time.
+        val months = if (kept == null) null else (api.photoMonths() as? ApiResult.Ok)?.value
+        if (months != null && saved != null && !folders.any { it.reading } && readChanged(saved, months)) return
+
+        val raw = mutableListOf<JsonElement>()
         var cursor: String? = null
         var pages = 0
         do {
@@ -136,6 +153,7 @@ class LibraryController(
                 is ApiResult.Ok -> result.value
             }
             page.photos.forEach { if (it.id !in read) read[it.id] = it }
+            if (months != null) raw += page.raw
             // Every new list is sorted and laid out again, which takes a moment of a big library. So the first page is shown
             // at once, and after that the list only when it has doubled, not a hundred times.
             if (read.size >= shown * 2) show()
@@ -155,6 +173,45 @@ class LibraryController(
         if (folders.any { it.reading }) return fail(Problem.StillReading)
 
         mutableState.update { it.copy(phase = LibraryPhase.Ready, complete = true, problem = null) }
+        if (months != null) kept?.write(KeptLibrary.group(months, raw))
+    }
+
+    /**
+     * Reads only the months that have changed since [saved], and shows the list. False when there are so many of them that
+     * the whole list is quicker to read; true also after a failure, which is then said.
+     */
+    private suspend fun readChanged(saved: List<KeptMonth>, months: List<MonthHash>): Boolean {
+        val had = saved.associateBy { it.month }
+        val differing = months.filter { had[it.month]?.hash != it.hash }
+        if (differing.size > MANY_MONTHS) return false
+        val fresh = HashMap<String, KeptMonth>()
+        for (month in differing) {
+            val (from, to) = KeptLibrary.span(month.month)
+            val raw = mutableListOf<JsonElement>()
+            val photos = mutableListOf<Photo>()
+            var cursor: String? = null
+            var pages = 0
+            do {
+                val page = when (val result = api.photos(cursor, filter = PhotoFilter(from = from, to = to))) {
+                    is ApiResult.Failed -> {
+                        fail(result.problem)
+                        return true
+                    }
+                    is ApiResult.Ok -> result.value
+                }
+                raw += page.raw
+                photos += page.photos
+                cursor = page.nextCursor?.takeIf { it != cursor }
+            } while (cursor != null && ++pages < MAX_PAGES)
+            fresh[month.month] = KeptMonth(month.month, month.hash, raw, photos)
+        }
+        val next = months.map { fresh[it.month] ?: had.getValue(it.month) }
+        changed = emptySet()
+        mutableState.update {
+            it.copy(phase = LibraryPhase.Ready, photos = next.flatMap { month -> month.photos }.distinctBy(Photo::id), complete = true, problem = null)
+        }
+        kept?.write(next, unchanged = months.map { it.month }.toSet() - fresh.keys)
+        return true
     }
 
     private fun fail(problem: Problem) {
@@ -170,5 +227,8 @@ class LibraryController(
     private companion object {
         // 500 photos a page: this is a million photos, far more than a family library.
         const val MAX_PAGES = 2_000
+
+        // With more months than this to read again, the whole list is quicker.
+        const val MANY_MONTHS = 24
     }
 }
