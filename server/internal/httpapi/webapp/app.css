@@ -444,3 +444,4 @@ header>.btn.view{margin-left:24px}
 .bar:empty{display:none}
 /* The setup shows no header, but its content stands as if there were one: 72 px and the 24 px of the page (the owner, 2027-01-02). */
 #page>main.guide{padding-top:96px}
+.card.welcome{width:100%;max-width:592px;align-items:center;gap:16px;text-align:center}
