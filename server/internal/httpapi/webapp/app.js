@@ -1600,7 +1600,7 @@ function hangUnder(label) {
 }
 function menuBox() {
   const item = (icon, label, run) => h('button.act', { onclick: act(run) }, h('span.c', null, svg(icon)), h('small', null, label));
-  dialog('', h('div.faces.three', null,
+  const opened = dialog('', h('div.faces.three', null,
     item('favorite', t('Favourites'), showFavourites),
     item('share', t('Sharing'), () => { if (state.marked.size) shareBox([...state.marked]); else { closeLayer(); say(t('Select photos to share first.')); } }),
     item('folder_shared', t('Shared items'), () => showShares('mine')), item('location_on', t('Geotags'), showPlaces),
@@ -1609,6 +1609,17 @@ function menuBox() {
     me.manage_tags ? item('sell', t('Tags'), () => showTags('', leaveOver)) : null),
   h('div.head.lined', null, h('hr'), h('span', null, t('Face recognition')), h('hr')),
   h('div.faces.three', null, FACE_WAYS.map(([icon, label, open]) => item(icon, t(label), () => open()))));
+  // Help at the top right, on the line of the cross.
+  opened.firstChild.append(h('button.helpword', { onclick: act(showHelp) }, svg('question_mark'), t('Help')));
+}
+// Help for the whole app, one dropdown for each subject. help.json is a copy of the app's files/help.json.
+let helpTexts = null;
+async function showHelp() {
+  closeLayer();
+  helpTexts = helpTexts || await fetch('web/help.json').then((a) => { if (!a.ok) throw new Error(t('Help')); return a.json(); });
+  const topics = helpTexts[LANG] || helpTexts.en;
+  box(t('Help'), leaveOver, [], h('main', null, h('div.folds', null, topics.map((topic) => foldRow(topic.title,
+    () => topic.parts.map(([head, text]) => h('div.helppart', null, h('b', null, head), h('div', null, text))))))));
 }
 function accountMenu() {
   drop(row('person', t('Profile'), () => dialog(me.name, h('div', null, (me.groups || []).join(', ')), me.is_admin ? h('div', null, t('Administrator')) : null, btn(t('OK'), closeLayer))),

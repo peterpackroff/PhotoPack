@@ -1658,6 +1658,7 @@ private fun RouteScreen(
         // Drawn under the large picture, with the pages that have photos.
         Route.Geotags, Route.People -> Unit
         Route.Tags -> TagsPage(services, onBack)
+        Route.Help -> HelpPage(onBack)
         Route.FaceTraining -> FaceRecognitionScreen(services, FaceWay.Training, onBack = onBack)
         Route.CheckFaces -> FaceRecognitionScreen(services, FaceWay.Check, onBack = onBack)
         Route.SwipeFaces -> FaceRecognitionScreen(services, FaceWay.Swipe, onBack = onBack)

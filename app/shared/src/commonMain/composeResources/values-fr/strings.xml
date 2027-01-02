@@ -97,6 +97,7 @@
     <string name="menu_recycle_bin">Corbeille</string>
     <string name="recycle_restore">Restaurer</string>
     <string name="recycle_not_restored">%1$d n’ont pas pu être restaurés.</string>
+    <string name="menu_help">Aide</string>
     <string name="menu_log_out">Se déconnecter</string>
     <string name="settings_section_upload">Envoi</string>
     <string name="settings_section_screenshots">Captures d’écran</string>

@@ -97,6 +97,7 @@
     <string name="menu_recycle_bin">Papelera</string>
     <string name="recycle_restore">Restaurar</string>
     <string name="recycle_not_restored">No se pudieron restaurar %1$d.</string>
+    <string name="menu_help">Ayuda</string>
     <string name="menu_log_out">Cerrar sesión</string>
     <string name="settings_section_upload">Subida</string>
     <string name="settings_section_screenshots">Capturas de pantalla</string>

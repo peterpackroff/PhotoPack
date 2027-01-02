@@ -65,6 +65,7 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 	file("/web/heif/libheif.wasm", "heif/libheif.wasm", "application/wasm")
 	file("/web/icons.js", "icons.js", "text/javascript; charset=utf-8")
 	file("/web/i18n.js", "i18n.js", "text/javascript; charset=utf-8")
+	file("/web/help.json", "help.json", "application/json; charset=utf-8")
 	file("/web/sw.js", "sw.js", "text/javascript; charset=utf-8")
 	file("/web/manifest.webmanifest", "manifest.webmanifest", "application/manifest+json")
 	mux.HandleFunc("GET /web/symbols.txt", serveSymbols)

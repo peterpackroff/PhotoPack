@@ -1,0 +1,617 @@
+{
+"da": [
+{"title": "Kom godt i gang", "parts": [
+["Hvad er PhotoPack", "PhotoPack er dit galleri og din mediesamler. Billederne gemmes på serveren, så du trygt kan frigøre plads på telefonen. Det samme kan ses i appen og i browseren."],
+["Log ind", "Skriv dit QuickConnect ID eller serverens adresse, dit brugernavn og din adgangskode. Har kontoen totrinsbekræftelse, skriver du også koden fra din godkendelsesapp. Sæt flueben ved «Husk mig på denne enhed», hvis du vil forblive logget ind. Det kræves også, for at der kan uploades, mens appen er lukket."],
+["Face ID", "Du kan bruge Face ID (i browseren en adgangsnøgle) i stedet for adgangskoden. Under Indstillinger og Sikkerhed vælger du, om der skal spørges hver gang, du åbner PhotoPack."],
+["Første opsætning", "Første gang vælger du, hvor dine fotos skal gemmes, hvad der skal uploades, og om der skal frigøres plads på telefonen. Alt kan ændres senere under Indstillinger."]
+]},
+{"title": "Rundt i PhotoPack", "parts": [
+["Fotos, Albummer og Delte", "Knapperne nederst til venstre skifter mellem alle dine fotos, dine albummer og det, der er delt."],
+["Kameraet", "Den runde knap nederst til højre åbner kameraet. Billedet eller videoen gemmes direkte i PhotoPack."],
+["Menuen", "Menuknappen åbner Favoritter, Deling, Delte emner, Geotags, Personer, Tags, ansigtsgenkendelsen, Hjælp, Indstillinger og Log ud. Et tryk uden for boksen lukker den."],
+["Dine egne knapper", "Hold fingeren på en knap i venstre side for at redigere rækken. Knapperne ryster. Krydset fjerner en knap, og du kan trække funktioner og albummer ned på de tomme pladser. Tryk «Færdig», når du er tilfreds."],
+["Tilbage og luk", "Krydset øverst til venstre lukker en boks. På en side kan du også stryge fra kanten for at gå tilbage."]
+]},
+{"title": "Fotooversigten", "parts": [
+["Visninger", "Nyeste billeder står øverst. Du kan vælge Kvadrater, Datoer, Original, Portræt eller Detaljer."],
+["Størrelse", "Brug to fingre: spred dem for større billeder, saml dem for mindre."],
+["Sortering og filter", "Sorteringsikonet øverst vælger rækkefølge efter Tilføjet eller Optaget. Et tryk mere på det valgte vender rækkefølgen. Her kan du også filtrere, fx på favoritter, redigerede, billeder uden album, videoer, Live Photos og skærmbilleder, og vælge en periode."],
+["År, måneder eller alle", "Vælg År, Måneder eller Alle for at hoppe hurtigt gennem tiden. Træk i skyderen ude til højre for at rulle hurtigt."],
+["Mærker på billederne", "LIVE viser et Live Photo. Et hjerte viser en favorit. En blå cirkel med flueben viser, at billedet er delt til et delt album."]
+]},
+{"title": "Markér flere billeder", "parts": [
+["Sådan markerer du", "Hold fingeren på et billede for at markere det. Træk videre for at markere alt frem til billedet under fingeren. Træk op eller ned for at tage hele rækker."],
+["Plusknappen", "Når noget er markeret, trykker du på plusset. Her kan du tilføje Person og Placering, Flyt til album, Del, Download, Favorit, Ret dato, Kopiér, Dupliker og Slet."],
+["HEIC til JPG", "Apples HEIC-billeder kan se slørede ud. Markér dem, tryk på plus, og vælg «Convert to jpg». Originalen ændres ikke."],
+["Download", "Ved download kan du vælge at konvertere HEIC til JPG og at tage videoen til Live Photos med."],
+["Slet", "Slet flytter billederne til papirkurven. Derfra kan de gendannes."]
+]},
+{"title": "Det store billede", "parts": [
+["Åbn og blad", "Tryk på et billede for at åbne det. Stryg til siden for at bladre, eller tryk i striben nederst."],
+["Detaljer", "Stryg op for at se oplysninger: dato, sted, kort, personer, tags, billedtekst, filnavn og størrelse. Herfra kan du tilføje person, placering, tags og billedtekst og rette filnavnet. Stryg ned for at lukke detaljerne."],
+["Zoom", "Brug to fingre til at zoome."],
+["Knapperne", "Del, Favorit, Tilføj person, Rediger og Slet."],
+["Live Photos og video", "Tryk på LIVE for at afspille én gang, eller hold fingeren på for at afspille, så længe du holder. Videoer har Afspil og Pause."]
+]},
+{"title": "Redigér billeder", "parts": [
+["Værktøjer", "Tryk Rediger på det store billede. Du kan beskære, rotere til venstre og højre, spejlvende og rette op."],
+["Lys og farve", "Justér lysstyrke, kontrast, farve og varme, eller vælg S/H, varm eller kølig. Nulstil fører tilbage."],
+["Gem", "«Gem som kopi» bevarer originalen. «Overskriv originalen» kan ikke fortrydes. Videoer kan ikke redigeres."]
+]},
+{"title": "Søgning", "parts": [
+["Søg", "Tryk på forstørrelsesglasset. Du kan søge på personer, steder, albummer og tags. Filteret inde i søgefeltet vælger, hvad der søges i."],
+["Forslag", "Under søgefeltet står seneste søgninger og forslag, fx årstid, by og ture. Et tryk åbner billederne."]
+]},
+{"title": "Albummer", "parts": [
+["Opret", "Vælg Albummer, og tryk på plusset eller «Nyt album». Et album er en mappe på serveren."],
+["Tilføj billeder", "Åbn albummet, og tryk på plusset for at tage eller uploade billeder til det. Eller markér billeder i oversigten, og vælg «Flyt til album»."],
+["Find og sortér", "Søg i albummer, og filtrér på personer, steder og tags. Sortér efter navn eller oprettelsesdato."],
+["Slet album", "Et tomt album kan slettes."]
+]},
+{"title": "Delte albummer", "parts": [
+["Hvem kan se dem", "Et delt album ses kun af medlemmerne af dets gruppe og af dem, et medlem har inviteret."],
+["Inviter", "Tryk på plusset i albummet, og vælg Inviter. Du kan vælge, at en person kun må se."],
+["Læg billeder i", "Markér billeder, vælg Del, og vælg det delte album. Du kan lægge dem i en ny mappe eller i en, der findes."],
+["Automatisk deling", "Under Indstillinger og Deling kan nye billeder deles automatisk til et fælles album."],
+["Tilbagekald", "Du kan altid tilbagekalde en deling. Kopierne fjernes fra det delte album, og dine egne billeder bliver."]
+]},
+{"title": "Del billeder og mapper", "parts": [
+["Vælg hvad", "Markér billeder, eller åbn Deling i menuen og vælg en mappe. Du kan kun dele det, du har lov til at dele."],
+["Delingslink", "Vælg hvor længe linket virker, sæt evt. en adgangskode på mindst 6 tegn, og vælg om modtageren må downloade, eventuelt kun én gang. Kopiér linket med det samme. Det vises ikke igen."],
+["Gruppe eller andre", "Du kan også dele direkte med brugere i din gruppe eller med andre."],
+["Delte emner", "Under «Af mig» ser du dine delinger, også udløbne og stoppede, og du kan ændre udløb og adgangskode, stoppe eller fjerne dem. Under «Med mig» ser du, hvad andre deler med dig."]
+]},
+{"title": "Favoritter", "parts": [
+["Sådan virker det", "Tryk på hjertet på et billede, eller vælg Favorit i plusmenuen. Menupunktet Favoritter samler dem, og filteret øverst til højre kan afgrænse på personer, steder, albummer og tags."]
+]},
+{"title": "Geotags og kort", "parts": [
+["Steder", "Geotags viser, hvor billederne er taget, som liste efter land og sted eller på et kort. Du kan søge, sortere efter navn eller dato og vælge en periode."],
+["Angiv sted", "Markér billeder, og vælg «Angiv sted» efter by eller land. Du kan også fjerne stedet, nulstille til filens eget sted og fortryde."],
+["Skriv i filerne", "Med «Skriv også stedet ind i fotofilerne» gemmes stedet i selve filen. Det gælder kun JPEG-filer og kun, hvor PhotoPack må skrive."],
+["Egne steder", "Med «Nyt sted» kan du oprette fx Hjem med navn, adresse, radius og ikon."]
+]},
+{"title": "Personer og ansigtsgenkendelse", "parts": [
+["Personer", "PhotoPack finder ansigter på dine billeder. Første gang tager det lang tid, og personer dukker op efterhånden."],
+["Ansigtstræning", "Skriv navnet på den viste person, og gem. Du kan springe over, vælge «Ikke en person» eller ignorere personen for altid."],
+["Tjek ansigter", "Se mange ansigter af samme person på én gang. Sæt kryds ved dem, der ikke er personen, og gå videre. De andre godkendes."],
+["Swipe ansigter", "Et ansigt ad gangen: stryg til højre for ja og til venstre for nej. Tryk på et besvaret ansigt nederst for at tage det om."],
+["Personens side", "Se alle billeder af personen, omdøb, tilføj fødselsdag og dødsdag, fjern et forkert ansigt eller nulstil dine valg for personen."],
+["Grupper og billeder", "Saml personer i grupper, fx familien. På et billede kan du selv tilføje en person ved at trykke på et ansigt eller trække en ramme."]
+]},
+{"title": "Tags", "parts": [
+["Sæt tags på", "Åbn detaljerne på et billede, og vælg «Tilføj tags». Du kan oprette steder, ferier, begivenheder og personer."],
+["Administrér tags", "Har du rettigheden, viser menuen Tags. Markér ét tag for at omdøbe det eller flere for at flette dem. Ændringen skrives i billedfilerne og kan fortrydes fra loggen. Videoer ændres ikke."]
+]},
+{"title": "Upload fra telefonen", "parts": [
+["Mappe", "Under Indstillinger og Upload vælger du, hvor dine fotos skal gemmes. PhotoPack skal have lov til at se dine fotos."],
+["Automatisk upload", "Billeder og videoer kan uploades automatisk på Wi-Fi, mobildata eller begge. Med appen åben tjekkes der hvert minut. Når den er lukket, bestemmer telefonen hvornår."],
+["Hvilke fotos", "Alle fotos tager alt med. Kun nye tager kun dem, der kommer efter opsætningen."],
+["Samme navn", "Findes billedet allerede, uploades det ikke igen. Har et andet billede samme navn, kan du blive spurgt, beholde begge, det nyeste, det bedste eller overskrive."],
+["Filnavne og formater", "Du kan få dato sat i filnavne, uploade HEIC som JPG, beholde Live Photos og lægge skærmbilleder i deres egen mappe."],
+["Sletning", "Du vælger, om sletninger på telefonen også skal ske på serveren, og omvendt."],
+["I browseren", "Tryk på upload-knappen, eller træk filer ind på siden."]
+]},
+{"title": "Lagring og plads", "parts": [
+["Lagerplads", "Indstillinger og Lagring viser, hvor meget plads du har brugt. Er den brugt op, uploades der ikke nye billeder, men intet slettes."],
+["Frigør plads på telefonen", "Fotos kan fjernes fra telefonen, når serveren har bekræftet, at den har præcis samme fil. Du kan sætte grænser for alder, antal og plads. «Ryd uploadede fotos fra telefonen» gør det én gang."],
+["Cache", "Cachen gemmer små kopier, så billeder vises hurtigt. Du kan vælge størrelsen og tømme den uden at miste noget."]
+]},
+{"title": "Papirkurven", "parts": [
+["Åbn", "Du finder papirkurven nederst under Indstillinger."],
+["Gendan eller slet", "Markér billeder, og vælg Gendan eller slet dem for altid. «Ryd papirkurv» tømmer den. Det kan ikke fortrydes."],
+["Regler", "Under Lagring kan du vælge, at gamle billeder, for mange billeder eller for stor papirkurv slettes automatisk og permanent. Papirkurven tæller med i din lagerplads."]
+]},
+{"title": "Beskeder", "parts": [
+["Push-beskeder", "Under Indstillinger og Beskeder vælger du, hvornår du vil have besked, fx ved nyt delt indhold, mislykket upload, manglende forbindelse eller næsten fuld lagerplads."],
+["Påmindelser og e-mail", "Du kan blive mindet om at overføre billeder og få e-mail, fx ved nyt log-in. Telefonen skal tillade notifikationer for PhotoPack."]
+]},
+{"title": "Sikkerhed", "parts": [
+["Enheder", "Indstillinger og Sikkerhed viser dine enheder og seneste log-ins."],
+["Betroede enheder", "Vælger du «Vis kun billeder på betroede enheder», vises intet på andre enheder, før du har godkendt dem. Mindst én enhed skal være betroet."]
+]},
+{"title": "Indstillinger, sprog og log", "parts": [
+["Sprog og visning", "Vælg sprog øverst i Indstillinger. Under Visning vælger du mapper, standardvisning, billeder pr. række, filmstribe, sted over billedet og kort."],
+["Log", "Loggen viser dine seneste ændringer, og mange kan fortrydes. Du kan vælge logstørrelse, rydde loggen eller slå den fra."]
+]},
+{"title": "Hvis noget ikke virker", "parts": [
+["Kan ikke logge ind", "Tjek adresse, brugernavn og adgangskode. Brug et domænenavn frem for en IP-adresse. Efter for mange forsøg kan forbindelsen blive blokeret."],
+["Billeder mangler", "Første gang læses mapperne, og det kan tage tid. Du ser kun mapper, du har adgang til. Tjek også valget under Visning og filteret i oversigten."],
+["Upload går i stå", "Tjek forbindelse, valget af Wi-Fi eller mobildata, adgangen til fotos og din lagerplads."],
+["Kan ikke ændre eller slette", "Du mangler rettigheden til mappen, eller PhotoPack må ikke skrive i den. Bed den, der har sat PhotoPack op, om hjælp."],
+["Opdatering", "Får du besked om, at appen eller serveren er for gammel, skal begge opdateres."]
+]}
+],
+"en": [
+{"title": "Getting started", "parts": [
+["What PhotoPack is", "PhotoPack is your gallery and media organiser. The photos are kept on the server, so you can safely free space on your phone. The same library is in the app and in the browser."],
+["Log in", "Enter your QuickConnect ID or server address, user name and password. With two-step verification, also enter the code from your authenticator app. Tick “Remember me on this device” to stay logged in. It is also needed for uploading while the app is closed."],
+["Face ID", "You can use Face ID (in the browser a passkey) instead of the password. Under Settings and Security you choose whether you are asked every time you open PhotoPack."],
+["First setup", "The first time you choose where your photos are stored, what is uploaded and whether space is freed on the phone. Everything can be changed later in Settings."]
+]},
+{"title": "Finding your way", "parts": [
+["Photos, Albums and Shared", "The buttons at the bottom left switch between all your photos, your albums and what is shared."],
+["The camera", "The round button at the bottom right opens the camera. The photo or video is saved straight into PhotoPack."],
+["The menu", "The menu button opens Favourites, Sharing, Shared items, Geotags, People, Tags, face recognition, Help, Settings and Log out. A touch outside the box closes it."],
+["Your own buttons", "Hold a button at the left to edit the column. The buttons shake. The cross removes one, and you can drag functions and albums into the free places. Tap “Done” when you are happy."],
+["Back and close", "The cross at the top left closes a box. On a page you can also swipe from the edge to go back."]
+]},
+{"title": "The photo overview", "parts": [
+["Views", "The newest photos are at the top. Choose Squares, Dates, Original, Portrait or Details."],
+["Size", "Use two fingers: apart for larger photos, together for smaller ones."],
+["Sorting and filter", "The sorting icon chooses the order by Added or Captured. Tap the chosen one again to turn it round. You can also filter, for example favourites, edited, not in an album, videos, Live Photos and screenshots, and choose a period."],
+["Years, months or all", "Choose Years, Months or All to jump through time. Drag the thumb at the right edge to scroll fast."],
+["Marks on photos", "LIVE is a Live Photo. A heart is a favourite. A blue circle with a tick means the photo is shared to a shared album."]
+]},
+{"title": "Select several photos", "parts": [
+["How to mark", "Hold a photo to mark it. Keep dragging to mark everything up to the photo under your finger. Drag up or down to take whole rows."],
+["The plus button", "With photos marked, tap the plus: add Person and Location, Move to album, Share, Download, Favourite, Adjust date, Copy, Duplicate and Delete."],
+["HEIC to JPG", "Apple HEIC photos may look blurred. Mark them, tap plus and choose “Convert to jpg”. The original is not changed."],
+["Download", "When downloading you can convert HEIC to JPG and include the video of Live Photos."],
+["Delete", "Delete moves the photos to the recycle bin, where they can be restored."]
+]},
+{"title": "The large view", "parts": [
+["Open and browse", "Tap a photo to open it. Swipe sideways to browse, or tap the strip at the bottom."],
+["Details", "Swipe up to see date, place, map, people, tags, caption, file name and size. Here you can add a person, location, tags and a caption and rename the file. Swipe down to close the details."],
+["Zoom", "Use two fingers to zoom."],
+["Buttons", "Share, Favourite, Add person, Edit and Delete."],
+["Live Photos and video", "Tap LIVE to play once, or hold to play as long as you hold. Videos have Play and Pause."]
+]},
+{"title": "Edit photos", "parts": [
+["Tools", "Tap Edit in the large view. You can crop, rotate left and right, flip and straighten."],
+["Light and colour", "Adjust brightness, contrast, colour and warmth, or choose black and white, warm or cool. Reset takes you back."],
+["Save", "“Save as a copy” keeps the original. “Overwrite the original” cannot be undone. Videos cannot be edited."]
+]},
+{"title": "Search", "parts": [
+["Search", "Tap the magnifying glass. You can search people, places, albums and tags. The filter in the field chooses what is searched."],
+["Suggestions", "Below the field are recent searches and suggestions, such as season, city and trips. A tap opens the photos."]
+]},
+{"title": "Albums", "parts": [
+["Create", "Choose Albums and tap the plus or “New album”. An album is a folder on the server."],
+["Add photos", "Open the album and tap the plus to take or upload photos into it. Or mark photos in the overview and choose “Move to album”."],
+["Find and sort", "Search albums and filter by people, places and tags. Sort by name or date created."],
+["Delete album", "An empty album can be deleted."]
+]},
+{"title": "Shared albums", "parts": [
+["Who sees them", "A shared album is seen only by the members of its group and those a member has invited."],
+["Invite", "Tap the plus in the album and choose Invite. You can decide that a person can only view."],
+["Add photos", "Mark photos, choose Share and pick the shared album. Put them in a new folder or an existing one."],
+["Automatic sharing", "Under Settings and Sharing, new photos can be shared to a shared album automatically."],
+["Take back", "You can always take a share back. The copies are removed from the shared album and your own photos stay."]
+]},
+{"title": "Share photos and folders", "parts": [
+["Choose what", "Mark photos, or open Sharing in the menu and choose a folder. You can only share what you are allowed to share."],
+["Share link", "Choose how long the link works, optionally a password of at least 6 characters, and whether downloading is allowed, possibly only once. Copy the link at once. It is not shown again."],
+["Group or others", "You can also share directly with users in your group or with others."],
+["Shared items", "“By me” lists your shares, also expired and stopped ones; change expiry and password, stop or remove them. “With me” shows what others share with you."]
+]},
+{"title": "Favourites", "parts": [
+["How it works", "Tap the heart on a photo, or choose Favourite in the plus menu. Favourites in the menu collects them, and the filter at the top right narrows by people, places, albums and tags."]
+]},
+{"title": "Geotags and map", "parts": [
+["Places", "Geotags shows where photos were taken, as a list by country and place or on a map. Search, sort by name or date and choose a period."],
+["Set place", "Mark photos and choose “Set place” by city or country. You can also remove the place, reset to the file’s own and undo."],
+["Write into files", "With “Also write the place into the photo files” the place is saved in the file. Only JPEG files, and only where PhotoPack may write."],
+["Own places", "With “New place” you can make for example Home with name, address, radius and icon."]
+]},
+{"title": "People and face recognition", "parts": [
+["People", "PhotoPack finds faces in your photos. The first time takes a long time, and people appear as they are found."],
+["Face training", "Type the name of the person shown and save. You can skip, choose “Not a person” or ignore the person forever."],
+["Check faces", "See many faces of one person at once. Cross out those that are not the person and continue. The others are confirmed."],
+["Swipe faces", "One face at a time: swipe right for yes, left for no. Tap an answered face at the bottom to do it again."],
+["The person’s page", "See all photos of the person, rename, add birthday and date of death, take out a wrong face or reset your choices."],
+["Groups and photos", "Collect people in groups, such as the family. On a photo you can add a person by tapping a face or dragging a frame."]
+]},
+{"title": "Tags", "parts": [
+["Add tags", "Open the details of a photo and choose to add tags. You can create places, holidays, events and people."],
+["Manage tags", "With permission the menu shows Tags. Mark one tag to rename it or several to merge them. The change is written into the photo files and can be undone from the log. Videos are not changed."]
+]},
+{"title": "Upload from the phone", "parts": [
+["Folder", "Under Settings and Upload you choose where your photos are stored. PhotoPack needs access to your photos."],
+["Automatic upload", "Photos and videos can be uploaded automatically on Wi-Fi, mobile data or both. While the app is open it looks every minute. When closed, the phone decides when."],
+["Which photos", "All photos takes everything. Only new ones takes what comes after the setup."],
+["Same name", "A photo that is already there is not uploaded again. If another photo has the same name, you can be asked, keep both, the newest, the best, or overwrite."],
+["Names and formats", "You can have the date in file names, upload HEIC as JPG, keep Live Photos and put screenshots in their own folder."],
+["Deletion", "You choose whether deletions on the phone also happen on the server, and the other way round."],
+["In the browser", "Tap the upload button, or drag files onto the page."]
+]},
+{"title": "Storage and space", "parts": [
+["Storage", "Settings and Storage shows how much you have used. When it is full, no new photos are uploaded, but nothing is deleted."],
+["Free space on the phone", "Photos can be removed from the phone once the server has confirmed it holds exactly the same file. You can set limits for age, number and size. “Clear uploaded photos from the phone” does it once."],
+["Cache", "The cache keeps small copies so photos show fast. Choose its size or empty it without losing anything."]
+]},
+{"title": "Recycle bin", "parts": [
+["Open", "The recycle bin is at the bottom of Settings."],
+["Restore or delete", "Mark photos and restore them or delete them forever. “Empty recycle bin” empties it. This cannot be undone."],
+["Rules", "Under Storage you can have old photos, too many photos or a too large bin deleted automatically and permanently. The bin counts in your storage."]
+]},
+{"title": "Messages", "parts": [
+["Push notifications", "Under Settings and Messages you choose when to be told, for example new shared content, a failed upload, no connection or storage almost full."],
+["Reminders and e-mail", "You can be reminded to upload photos and get e-mail, for example at a new log-in. The phone must allow notifications for PhotoPack."]
+]},
+{"title": "Security", "parts": [
+["Devices", "Settings and Security shows your devices and latest log-ins."],
+["Trusted devices", "With “Only show photos on trusted devices”, other devices show nothing until you approve them. At least one device must be trusted."]
+]},
+{"title": "Settings, language and log", "parts": [
+["Language and view", "Choose the language at the top of Settings. Under View you choose folders, default view, photos per row, film strip, place above the photo and map."],
+["Log", "The log shows your latest changes, and many can be undone. Choose its size, clear it or turn it off."]
+]},
+{"title": "If something does not work", "parts": [
+["Cannot log in", "Check address, user name and password. Use a domain name rather than an IP address. Too many attempts can block the connection."],
+["Photos are missing", "The first reading of the folders can take time. You only see folders you have access to. Also check View and the filter."],
+["Upload stops", "Check the connection, the Wi-Fi or mobile data choice, photo access and your storage."],
+["Cannot change or delete", "You lack the right to the folder, or PhotoPack may not write in it. Ask whoever set up PhotoPack."],
+["Update", "If the app or the server is too old, update both."]
+]}
+],
+"de": [
+{"title": "Erste Schritte", "parts": [
+["Was PhotoPack ist", "PhotoPack ist deine Galerie und Medienverwaltung. Die Fotos liegen auf dem Server, sodass du auf dem Telefon sicher Platz schaffen kannst. Dieselbe Sammlung gibt es in der App und im Browser."],
+["Anmelden", "Gib QuickConnect-ID oder Serveradresse, Benutzername und Passwort ein. Bei Zwei-Schritt-Anmeldung auch den Code aus der Authenticator-App. Mit «Auf diesem Gerät angemeldet bleiben» bleibst du angemeldet. Das ist auch nötig, damit bei geschlossener App hochgeladen werden kann."],
+["Face ID", "Statt des Passworts kannst du Face ID (im Browser einen Passkey) verwenden. Unter Einstellungen und Sicherheit wählst du, ob bei jedem Öffnen gefragt wird."],
+["Erste Einrichtung", "Beim ersten Mal wählst du den Speicherort, was hochgeladen wird und ob Platz auf dem Telefon frei wird. Alles lässt sich später in den Einstellungen ändern."]
+]},
+{"title": "Zurechtfinden", "parts": [
+["Fotos, Alben und Geteilt", "Die Knöpfe unten links wechseln zwischen allen Fotos, Alben und Geteiltem."],
+["Die Kamera", "Der runde Knopf unten rechts öffnet die Kamera. Foto oder Video landet direkt in PhotoPack."],
+["Das Menü", "Der Menüknopf öffnet Favoriten, Freigaben, Geteilte Objekte, Geotags, Personen, Tags, Gesichtserkennung, Hilfe, Einstellungen und Abmelden. Ein Tippen außerhalb schließt es."],
+["Eigene Knöpfe", "Halte einen Knopf links gedrückt, um die Spalte zu bearbeiten. Das Kreuz entfernt einen Knopf, Funktionen und Alben ziehst du auf freie Plätze. Tippe auf «Fertig»."],
+["Zurück und schließen", "Das Kreuz oben links schließt ein Fenster. Auf Seiten kannst du auch vom Rand wischen."]
+]},
+{"title": "Die Fotoübersicht", "parts": [
+["Ansichten", "Neueste Fotos stehen oben. Wähle Quadrate, Daten, Original, Hochformat oder Details."],
+["Größe", "Zwei Finger auseinander vergrößert, zusammen verkleinert."],
+["Sortieren und filtern", "Das Sortiersymbol ordnet nach Hinzugefügt oder Aufgenommen; erneutes Tippen dreht die Reihenfolge. Du kannst auch filtern, z. B. Favoriten, Bearbeitete, ohne Album, Videos, Live Photos, Bildschirmfotos und Zeitraum."],
+["Jahre, Monate, alle", "Wähle Jahre, Monate oder Alle, um durch die Zeit zu springen. Mit dem Schieber rechts scrollst du schnell."],
+["Zeichen auf Fotos", "LIVE ist ein Live Photo, ein Herz ein Favorit, ein blauer Kreis mit Haken ein in ein geteiltes Album geteiltes Foto."]
+]},
+{"title": "Mehrere Fotos markieren", "parts": [
+["Markieren", "Halte ein Foto gedrückt. Ziehe weiter, um alles bis zum Foto unter dem Finger zu markieren. Nach oben oder unten nimmst du ganze Reihen."],
+["Der Plus-Knopf", "Mit markierten Fotos: Person und Standort hinzufügen, In Album verschieben, Teilen, Laden, Favorit, Datum anpassen, Kopieren, Duplizieren und Löschen."],
+["HEIC zu JPG", "Apples HEIC-Fotos können unscharf wirken. Markieren, Plus und «In jpg umwandeln». Das Original bleibt unverändert."],
+["Download", "Beim Laden kannst du HEIC in JPG umwandeln und das Video von Live Photos mitnehmen."],
+["Löschen", "Löschen verschiebt in den Papierkorb, von dort wiederherstellbar."]
+]},
+{"title": "Das große Bild", "parts": [
+["Öffnen und blättern", "Tippe auf ein Foto. Wische seitlich oder tippe in die Leiste unten."],
+["Details", "Wische nach oben für Datum, Ort, Karte, Personen, Tags, Bildunterschrift, Dateiname und Größe. Dort kannst du ergänzen und umbenennen. Nach unten wischen schließt die Details."],
+["Zoom", "Mit zwei Fingern zoomen."],
+["Knöpfe", "Teilen, Favorit, Person hinzufügen, Bearbeiten und Löschen."],
+["Live Photos und Video", "LIVE antippen spielt einmal, gedrückt halten spielt solange. Videos haben Wiedergabe und Pause."]
+]},
+{"title": "Fotos bearbeiten", "parts": [
+["Werkzeuge", "Im großen Bild Bearbeiten: zuschneiden, links und rechts drehen, spiegeln, begradigen."],
+["Licht und Farbe", "Helligkeit, Kontrast, Farbe und Wärme, oder Schwarzweiß, warm, kühl. Zurücksetzen stellt alles her."],
+["Sichern", "«Als Kopie sichern» behält das Original. «Original überschreiben» ist endgültig. Videos lassen sich nicht bearbeiten."]
+]},
+{"title": "Suche", "parts": [
+["Suchen", "Tippe auf die Lupe. Suche nach Personen, Orten, Alben und Tags. Der Filter im Feld wählt, wo gesucht wird."],
+["Vorschläge", "Unter dem Feld stehen letzte Suchen und Vorschläge wie Jahreszeit, Stadt und Reisen."]
+]},
+{"title": "Alben", "parts": [
+["Erstellen", "Wähle Alben und tippe auf Plus oder «Neues Album». Ein Album ist ein Ordner auf dem Server."],
+["Fotos hinzufügen", "Im Album mit Plus aufnehmen oder hochladen, oder Fotos markieren und «In Album verschieben»."],
+["Finden und sortieren", "Alben suchen und nach Personen, Orten und Tags filtern. Nach Name oder Erstelldatum sortieren."],
+["Album löschen", "Ein leeres Album kann gelöscht werden."]
+]},
+{"title": "Geteilte Alben", "parts": [
+["Wer sie sieht", "Nur Mitglieder der Gruppe und von einem Mitglied Eingeladene."],
+["Einladen", "Im Album Plus und Einladen. Du kannst festlegen, dass jemand nur ansehen darf."],
+["Fotos einlegen", "Fotos markieren, Teilen und das geteilte Album wählen, in neuem oder vorhandenem Ordner."],
+["Automatisch teilen", "Unter Einstellungen und Freigaben können neue Fotos automatisch geteilt werden."],
+["Zurücknehmen", "Eine Freigabe lässt sich immer zurücknehmen. Die Kopien verschwinden, deine Fotos bleiben."]
+]},
+{"title": "Fotos und Ordner teilen", "parts": [
+["Was teilen", "Fotos markieren oder im Menü Freigaben einen Ordner wählen. Nur was du teilen darfst."],
+["Link teilen", "Wähle Laufzeit, optional ein Passwort ab 6 Zeichen und ob Download erlaubt ist, ggf. nur einmal. Link sofort kopieren, er wird nicht wieder gezeigt."],
+["Gruppe oder andere", "Auch direkt mit Benutzern deiner Gruppe oder anderen teilbar."],
+["Geteilte Objekte", "«Von mir» zeigt deine Freigaben, auch abgelaufene; ändern, beenden oder entfernen. «Mit mir» zeigt, was andere teilen."]
+]},
+{"title": "Favoriten", "parts": [
+["So geht es", "Tippe auf das Herz oder wähle Favorit im Plus-Menü. Favoriten im Menü sammelt sie; der Filter oben rechts grenzt ein."]
+]},
+{"title": "Geotags und Karte", "parts": [
+["Orte", "Geotags zeigt Aufnahmeorte als Liste nach Land und Ort oder auf der Karte. Suchen, sortieren, Zeitraum wählen."],
+["Ort festlegen", "Fotos markieren und «Ort festlegen» nach Stadt oder Land. Ort entfernen, zurücksetzen und rückgängig machen geht auch."],
+["In Dateien schreiben", "Mit «Ort auch in die Fotodateien schreiben» steht der Ort in der Datei. Nur JPEG und nur mit Schreibrecht."],
+["Eigene Orte", "Mit «Neuer Ort» z. B. Zuhause mit Name, Adresse, Radius und Symbol anlegen."]
+]},
+{"title": "Personen und Gesichtserkennung", "parts": [
+["Personen", "PhotoPack findet Gesichter in deinen Fotos. Beim ersten Mal dauert es lange."],
+["Gesichtstraining", "Namen eingeben und sichern. Überspringen, «Keine Person» oder für immer ignorieren ist möglich."],
+["Gesichter prüfen", "Viele Gesichter einer Person auf einmal. Falsche ankreuzen und weiter, die anderen sind bestätigt."],
+["Gesichter wischen", "Einzeln: rechts für ja, links für nein. Beantwortete unten antippen, um neu zu wählen."],
+["Seite der Person", "Alle Fotos, umbenennen, Geburtstag und Todestag, falsches Gesicht entfernen oder zurücksetzen."],
+["Gruppen und Fotos", "Personen in Gruppen sammeln. Auf einem Foto ein Gesicht antippen oder einen Rahmen ziehen."]
+]},
+{"title": "Tags", "parts": [
+["Tags setzen", "In den Details eines Fotos Tags hinzufügen: Orte, Ferien, Ereignisse, Personen."],
+["Tags verwalten", "Mit Berechtigung zeigt das Menü Tags. Einen umbenennen oder mehrere zusammenführen. Wird in die Dateien geschrieben und ist im Protokoll rückgängig zu machen. Videos bleiben unverändert."]
+]},
+{"title": "Vom Telefon hochladen", "parts": [
+["Ordner", "Unter Einstellungen und Upload den Speicherort wählen. PhotoPack braucht Zugriff auf deine Fotos."],
+["Automatisch", "Über WLAN, Mobilfunk oder beides. Bei offener App jede Minute, sonst bestimmt das Telefon den Zeitpunkt."],
+["Welche Fotos", "Alle Fotos oder nur neue ab der Einrichtung."],
+["Gleicher Name", "Vorhandene Fotos werden nicht erneut geladen. Bei gleichem Namen: fragen, beide, neueste, beste oder überschreiben."],
+["Namen und Formate", "Datum im Dateinamen, HEIC als JPG, Live Photos behalten, Bildschirmfotos in eigenen Ordner."],
+["Löschen", "Du wählst, ob Löschungen auf Telefon und Server übertragen werden."],
+["Im Browser", "Upload-Knopf antippen oder Dateien auf die Seite ziehen."]
+]},
+{"title": "Speicher und Platz", "parts": [
+["Speicherplatz", "Einstellungen und Speicher zeigt die Nutzung. Ist er voll, wird nichts hochgeladen, aber nichts gelöscht."],
+["Platz am Telefon", "Fotos werden erst entfernt, wenn der Server dieselbe Datei bestätigt. Grenzen für Alter, Anzahl und Größe möglich. «Hochgeladene Fotos vom Telefon löschen» tut es einmal."],
+["Cache", "Kleine Kopien für schnelle Anzeige. Größe wählbar, Leeren ohne Verlust."]
+]},
+{"title": "Papierkorb", "parts": [
+["Öffnen", "Unten in den Einstellungen."],
+["Wiederherstellen oder löschen", "Fotos markieren und wiederherstellen oder endgültig löschen. «Papierkorb leeren» ist endgültig."],
+["Regeln", "Unter Speicher können alte oder zu viele Fotos automatisch endgültig gelöscht werden. Der Papierkorb zählt zum Speicher."]
+]},
+{"title": "Mitteilungen", "parts": [
+["Push", "Unter Einstellungen und Mitteilungen wählst du Anlässe: neue geteilte Inhalte, fehlgeschlagener Upload, keine Verbindung, Speicher fast voll."],
+["Erinnerungen und E-Mail", "Erinnerung zum Hochladen und E-Mail, z. B. bei neuer Anmeldung. Das Telefon muss Mitteilungen erlauben."]
+]},
+{"title": "Sicherheit", "parts": [
+["Geräte", "Einstellungen und Sicherheit zeigt Geräte und letzte Anmeldungen."],
+["Vertraute Geräte", "Mit «Fotos nur auf vertrauenswürdigen Geräten anzeigen» sehen andere Geräte erst nach Freigabe etwas. Mindestens eines muss vertraut sein."]
+]},
+{"title": "Einstellungen, Sprache und Protokoll", "parts": [
+["Sprache und Ansicht", "Sprache oben in den Einstellungen. Unter Ansicht: Ordner, Standardansicht, Fotos je Reihe, Filmstreifen, Ort und Karte."],
+["Protokoll", "Zeigt die letzten Änderungen, viele lassen sich rückgängig machen. Größe wählen, leeren oder abschalten."]
+]},
+{"title": "Wenn etwas nicht geht", "parts": [
+["Anmeldung klappt nicht", "Adresse, Name und Passwort prüfen. Domainname statt IP. Zu viele Versuche können sperren."],
+["Fotos fehlen", "Das erste Einlesen dauert. Du siehst nur freigegebene Ordner. Ansicht und Filter prüfen."],
+["Upload stockt", "Verbindung, WLAN/Mobilfunk, Fotozugriff und Speicher prüfen."],
+["Ändern oder Löschen geht nicht", "Dir fehlt das Recht, oder PhotoPack darf nicht schreiben. Frag, wer PhotoPack eingerichtet hat."],
+["Aktualisieren", "Ist App oder Server zu alt, beide aktualisieren."]
+]}
+],
+"es": [
+{"title": "Primeros pasos", "parts": [
+["Qué es PhotoPack", "PhotoPack es tu galería y organizador. Las fotos se guardan en el servidor, así puedes liberar espacio en el teléfono con seguridad. La misma biblioteca está en la app y en el navegador."],
+["Iniciar sesión", "Escribe el ID de QuickConnect o la dirección, usuario y contraseña. Con verificación en dos pasos, también el código de la app de autenticación. Marca «Recordarme en este dispositivo» para seguir conectado; es necesario para subir con la app cerrada."],
+["Face ID", "Puedes usar Face ID (en el navegador una clave de acceso). En Ajustes y Seguridad eliges si se pide cada vez."],
+["Primera configuración", "Eliges dónde guardar las fotos, qué se sube y si se libera espacio. Todo se puede cambiar después en Ajustes."]
+]},
+{"title": "Moverse por PhotoPack", "parts": [
+["Fotos, Álbumes y Compartido", "Los botones abajo a la izquierda cambian entre ellos."],
+["La cámara", "El botón redondo abajo a la derecha abre la cámara y guarda directamente en PhotoPack."],
+["El menú", "Abre Favoritos, Compartir, Elementos compartidos, Geoetiquetas, Personas, Etiquetas, reconocimiento facial, Ayuda, Ajustes y Cerrar sesión. Un toque fuera lo cierra."],
+["Tus propios botones", "Mantén pulsado un botón de la izquierda para editar. La cruz lo quita; arrastra funciones y álbumes a los huecos. Pulsa «Listo»."],
+["Volver y cerrar", "La cruz arriba a la izquierda cierra. En las páginas también puedes deslizar desde el borde."]
+]},
+{"title": "Vista de fotos", "parts": [
+["Vistas", "Las más nuevas arriba. Elige Cuadrados, Fechas, Original, Retrato o Detalles."],
+["Tamaño", "Con dos dedos: separar agranda, juntar reduce."],
+["Ordenar y filtrar", "Ordena por Añadido o Capturado; toca otra vez para invertir. Filtra por favoritos, editadas, sin álbum, vídeos, Live Photos, capturas y periodo."],
+["Años, meses, todo", "Salta en el tiempo con Años, Meses o Todo. Arrastra la barra derecha para ir rápido."],
+["Marcas", "LIVE es una Live Photo, el corazón un favorito y el círculo azul indica que está en un álbum compartido."]
+]},
+{"title": "Seleccionar varias fotos", "parts": [
+["Marcar", "Mantén pulsada una foto y arrastra para marcar hasta donde está el dedo. Arriba o abajo toma filas enteras."],
+["El botón más", "Añadir Persona y Ubicación, Mover a álbum, Compartir, Descargar, Favorito, Ajustar fecha, Copiar, Duplicar y Eliminar."],
+["HEIC a JPG", "Las fotos HEIC pueden verse borrosas. Márcalas, pulsa más y «Convertir a jpg». El original no cambia."],
+["Descargar", "Puedes convertir HEIC a JPG e incluir el vídeo de las Live Photos."],
+["Eliminar", "Mueve a la papelera, desde donde se restauran."]
+]},
+{"title": "La vista grande", "parts": [
+["Abrir y pasar", "Toca una foto. Desliza a los lados o toca la tira de abajo."],
+["Detalles", "Desliza hacia arriba: fecha, lugar, mapa, personas, etiquetas, pie, nombre y tamaño. Puedes añadir y renombrar. Desliza abajo para cerrar."],
+["Zoom", "Con dos dedos."],
+["Botones", "Compartir, Favorito, Añadir persona, Editar y Eliminar."],
+["Live Photos y vídeo", "Toca LIVE para reproducir una vez o mantén pulsado. Los vídeos tienen reproducir y pausa."]
+]},
+{"title": "Editar fotos", "parts": [
+["Herramientas", "Editar: recortar, girar, voltear y enderezar."],
+["Luz y color", "Brillo, contraste, color y calidez, o blanco y negro, cálido, frío. Restablecer vuelve atrás."],
+["Guardar", "«Guardar como copia» conserva el original. «Sobrescribir el original» no se puede deshacer. Los vídeos no se editan."]
+]},
+{"title": "Búsqueda", "parts": [
+["Buscar", "Toca la lupa: personas, lugares, álbumes y etiquetas. El filtro del campo elige dónde buscar."],
+["Sugerencias", "Debajo hay búsquedas recientes y sugerencias de estación, ciudad y viajes."]
+]},
+{"title": "Álbumes", "parts": [
+["Crear", "En Álbumes pulsa más o «Nuevo álbum». Un álbum es una carpeta del servidor."],
+["Añadir fotos", "Dentro del álbum, pulsa más para hacer o subir fotos, o marca fotos y «Mover a álbum»."],
+["Buscar y ordenar", "Busca álbumes, filtra por personas, lugares y etiquetas, ordena por nombre o fecha."],
+["Eliminar álbum", "Se puede eliminar un álbum vacío."]
+]},
+{"title": "Álbumes compartidos", "parts": [
+["Quién los ve", "Solo los miembros del grupo y quienes un miembro haya invitado."],
+["Invitar", "Pulsa más en el álbum e Invitar. Puedes permitir solo ver."],
+["Añadir fotos", "Marca fotos, Compartir y elige el álbum, en carpeta nueva o existente."],
+["Automático", "En Ajustes y Compartir las fotos nuevas pueden compartirse solas."],
+["Retirar", "Siempre puedes retirar lo compartido. Las copias desaparecen y tus fotos se quedan."]
+]},
+{"title": "Compartir fotos y carpetas", "parts": [
+["Qué compartir", "Marca fotos o abre Compartir en el menú y elige carpeta. Solo lo que tengas permiso."],
+["Compartir enlace", "Elige duración, contraseña opcional de 6 caracteres o más y si se permite descargar, incluso una sola vez. Copia el enlace enseguida: no se vuelve a mostrar."],
+["Grupo u otros", "También directamente con usuarios de tu grupo u otros."],
+["Elementos compartidos", "«Por mí» muestra lo tuyo, también caducado; cámbialo, deténlo o quítalo. «Conmigo» lo de otros."]
+]},
+{"title": "Favoritos", "parts": [
+["Cómo funciona", "Toca el corazón o elige Favorito en el menú más. Favoritos en el menú los reúne y el filtro los acota."]
+]},
+{"title": "Geoetiquetas y mapa", "parts": [
+["Lugares", "Muestra dónde se hicieron las fotos, en lista o mapa. Busca, ordena y elige periodo."],
+["Asignar lugar", "Marca fotos y «Asignar lugar» por ciudad o país. También puedes quitar, restablecer y deshacer."],
+["Escribir en archivos", "«Escribir también el lugar en los archivos de fotos» solo vale para JPEG y con permiso de escritura."],
+["Lugares propios", "«Nuevo lugar», p. ej. Casa, con nombre, dirección, radio e icono."]
+]},
+{"title": "Personas y reconocimiento facial", "parts": [
+["Personas", "PhotoPack encuentra rostros. La primera vez tarda mucho."],
+["Entrenar rostros", "Escribe el nombre y guarda. Puedes omitir, marcar «No es una persona» o ignorar para siempre."],
+["Revisar rostros", "Muchos rostros de una persona: marca los que no son y sigue; el resto se confirma."],
+["Deslizar rostros", "Uno a uno: derecha sí, izquierda no. Toca uno respondido para repetir."],
+["Página de la persona", "Sus fotos, renombrar, cumpleaños y fallecimiento, quitar un rostro erróneo o restablecer."],
+["Grupos y fotos", "Reúne personas en grupos. En una foto, toca un rostro o dibuja un marco."]
+]},
+{"title": "Etiquetas", "parts": [
+["Añadir", "En los detalles añade etiquetas: lugares, vacaciones, eventos, personas."],
+["Administrar", "Con permiso aparece Etiquetas en el menú. Renombra una o fusiona varias; se escribe en los archivos y se puede deshacer desde el registro. Los vídeos no cambian."]
+]},
+{"title": "Subir desde el teléfono", "parts": [
+["Carpeta", "En Ajustes y Subida eliges el destino. PhotoPack necesita acceso a tus fotos."],
+["Automática", "Por Wi-Fi, datos móviles o ambos. Con la app abierta cada minuto; cerrada, decide el teléfono."],
+["Qué fotos", "Todas o solo las nuevas desde la configuración."],
+["Mismo nombre", "Lo ya subido no se repite. Con el mismo nombre: preguntar, ambas, la más nueva, la mejor o sobrescribir."],
+["Nombres y formatos", "Fecha en el nombre, HEIC como JPG, conservar Live Photos y capturas en su carpeta."],
+["Borrado", "Eliges si lo borrado en teléfono o servidor se borra en el otro."],
+["En el navegador", "Pulsa subir o arrastra archivos a la página."]
+]},
+{"title": "Almacenamiento y espacio", "parts": [
+["Espacio", "Ajustes y Almacenamiento muestra el uso. Lleno, no se sube nada, pero no se borra nada."],
+["Liberar teléfono", "Se quitan fotos solo cuando el servidor confirma el mismo archivo. Puedes poner límites. «Borrar las fotos subidas desde el teléfono» lo hace una vez."],
+["Caché", "Copias pequeñas para ver rápido. Elige tamaño o vacíala sin perder nada."]
+]},
+{"title": "Papelera", "parts": [
+["Abrir", "Al final de Ajustes."],
+["Restaurar o eliminar", "Marca y restaura o elimina para siempre. «Vaciar la papelera» no se deshace."],
+["Reglas", "En Almacenamiento puedes borrar automáticamente las antiguas o sobrantes. La papelera ocupa tu espacio."]
+]},
+{"title": "Mensajes", "parts": [
+["Notificaciones", "En Ajustes y Mensajes eliges avisos: contenido compartido, subida fallida, sin conexión, espacio casi lleno."],
+["Recordatorios y correo", "Recordatorio de subida y correo, p. ej. en un nuevo inicio de sesión. El teléfono debe permitir notificaciones."]
+]},
+{"title": "Seguridad", "parts": [
+["Dispositivos", "Ajustes y Seguridad muestra dispositivos y últimos accesos."],
+["De confianza", "Con «Mostrar fotos solo en dispositivos de confianza» los demás no ven nada hasta aprobarlos. Al menos uno debe ser de confianza."]
+]},
+{"title": "Ajustes, idioma y registro", "parts": [
+["Idioma y vista", "El idioma está arriba en Ajustes. En Vista: carpetas, vista por defecto, fotos por fila, tira, lugar y mapa."],
+["Registro", "Muestra los últimos cambios; muchos se pueden deshacer. Elige tamaño, vacíalo o desactívalo."]
+]},
+{"title": "Si algo no funciona", "parts": [
+["No puedo entrar", "Revisa dirección, usuario y contraseña. Mejor un dominio que una IP. Demasiados intentos bloquean."],
+["Faltan fotos", "La primera lectura tarda. Solo ves carpetas permitidas. Revisa Vista y el filtro."],
+["La subida se detiene", "Revisa conexión, Wi-Fi o datos, acceso a fotos y espacio."],
+["No puedo cambiar o borrar", "Te falta permiso o PhotoPack no puede escribir. Pide ayuda a quien lo instaló."],
+["Actualizar", "Si la app o el servidor son antiguos, actualiza ambos."]
+]}
+],
+"fr": [
+{"title": "Bien démarrer", "parts": [
+["PhotoPack", "PhotoPack est votre galerie et votre gestionnaire de médias. Les photos sont gardées sur le serveur : vous pouvez libérer de la place sur le téléphone sans risque. La même bibliothèque existe dans l’app et le navigateur."],
+["Connexion", "Saisissez l’identifiant QuickConnect ou l’adresse, le nom et le mot de passe. Avec la validation en deux étapes, aussi le code de l’application d’authentification. Cochez « Se souvenir de moi sur cet appareil » ; nécessaire pour envoyer quand l’app est fermée."],
+["Face ID", "Face ID (clé d’accès dans le navigateur) remplace le mot de passe. Dans Réglages et Sécurité, choisissez s’il est demandé à chaque ouverture."],
+["Première configuration", "Vous choisissez où stocker, quoi envoyer et s’il faut libérer de la place. Tout se modifie ensuite dans Réglages."]
+]},
+{"title": "Se repérer", "parts": [
+["Photos, Albums et Partagés", "Les boutons en bas à gauche passent de l’un à l’autre."],
+["Appareil photo", "Le bouton rond en bas à droite ouvre l’appareil photo ; l’image va directement dans PhotoPack."],
+["Le menu", "Favoris, Partage, Éléments partagés, Géotags, Personnes, Tags, reconnaissance faciale, Aide, Réglages et Se déconnecter. Toucher à côté le ferme."],
+["Vos boutons", "Maintenez un bouton à gauche pour modifier. La croix le retire ; glissez fonctions et albums dans les places libres. Touchez « Terminé »."],
+["Retour et fermer", "La croix en haut à gauche ferme. Sur une page, balayez depuis le bord."]
+]},
+{"title": "La vue des photos", "parts": [
+["Affichages", "Les plus récentes en haut. Carrés, Dates, Original, Portrait ou Détails."],
+["Taille", "À deux doigts : écarter agrandit, rapprocher réduit."],
+["Tri et filtre", "Triez par Ajout ou Prise de vue ; touchez à nouveau pour inverser. Filtrez favoris, modifiées, sans album, vidéos, Live Photos, captures et période."],
+["Années, mois, tout", "Sautez dans le temps. Le curseur à droite fait défiler vite."],
+["Repères", "LIVE : Live Photo ; cœur : favori ; rond bleu coché : partagée dans un album."]
+]},
+{"title": "Sélectionner plusieurs photos", "parts": [
+["Marquer", "Maintenez une photo puis glissez jusqu’à la dernière voulue. Vers le haut ou le bas : des rangées entières."],
+["Le bouton plus", "Ajouter Personne et Lieu, Déplacer vers un album, Partager, Télécharger, Favori, Modifier la date, Copier, Dupliquer et Supprimer."],
+["HEIC en JPG", "Les photos HEIC peuvent paraître floues. Marquez-les, plus, « Convertir en jpg ». L’original ne change pas."],
+["Télécharger", "Vous pouvez convertir HEIC en JPG et inclure la vidéo des Live Photos."],
+["Supprimer", "Envoie à la corbeille, d’où on peut restaurer."]
+]},
+{"title": "La grande vue", "parts": [
+["Ouvrir et feuilleter", "Touchez une photo. Balayez sur les côtés ou touchez la bande du bas."],
+["Détails", "Balayez vers le haut : date, lieu, carte, personnes, tags, légende, nom et taille. On peut ajouter et renommer. Vers le bas pour fermer."],
+["Zoom", "À deux doigts."],
+["Boutons", "Partager, Favori, Ajouter une personne, Modifier et Supprimer."],
+["Live Photos et vidéo", "Touchez LIVE pour lire une fois ou maintenez. Les vidéos ont lecture et pause."]
+]},
+{"title": "Retoucher", "parts": [
+["Outils", "Modifier : rogner, pivoter, retourner et redresser."],
+["Lumière et couleur", "Luminosité, contraste, couleur et chaleur, ou noir et blanc, chaud, froid. Réinitialiser revient."],
+["Enregistrer", "« Enregistrer une copie » garde l’original. « Remplacer l’original » est définitif. Les vidéos ne se modifient pas."]
+]},
+{"title": "Recherche", "parts": [
+["Chercher", "Touchez la loupe : personnes, lieux, albums et tags. Le filtre du champ choisit où chercher."],
+["Suggestions", "Dessous : recherches récentes, saison, ville et voyages."]
+]},
+{"title": "Albums", "parts": [
+["Créer", "Dans Albums, plus ou « Nouvel album ». Un album est un dossier du serveur."],
+["Ajouter des photos", "Dans l’album, plus pour prendre ou envoyer, ou marquez des photos et « Déplacer vers un album »."],
+["Trouver et trier", "Cherchez, filtrez par personnes, lieux, tags ; triez par nom ou date."],
+["Supprimer l’album", "Un album vide peut être supprimé."]
+]},
+{"title": "Albums partagés", "parts": [
+["Qui les voit", "Seuls les membres du groupe et les personnes invitées par un membre."],
+["Inviter", "Plus dans l’album puis Inviter. Vous pouvez limiter à la consultation."],
+["Ajouter", "Marquez, Partager, choisissez l’album, dans un dossier nouveau ou existant."],
+["Automatique", "Dans Réglages et Partage, les nouvelles photos peuvent être partagées automatiquement."],
+["Annuler le partage", "Toujours possible. Les copies disparaissent, vos photos restent."]
+]},
+{"title": "Partager photos et dossiers", "parts": [
+["Quoi", "Marquez des photos, ou ouvrez Partage dans le menu et choisissez un dossier autorisé."],
+["Lien de partage", "Durée, mot de passe facultatif (6 caractères au moins), téléchargement autorisé ou non, voire une seule fois. Copiez le lien aussitôt : il n’est plus affiché."],
+["Groupe ou autres", "Aussi directement avec votre groupe ou d’autres."],
+["Éléments partagés", "« Par moi » : vos partages, même expirés ; modifiez, arrêtez, retirez. « Avec moi » : ceux des autres."]
+]},
+{"title": "Favoris", "parts": [
+["Fonctionnement", "Touchez le cœur ou choisissez Favori dans le menu plus. Favoris dans le menu les réunit, avec un filtre."]
+]},
+{"title": "Géotags et carte", "parts": [
+["Lieux", "Où les photos ont été prises, en liste ou sur carte. Cherchez, triez, choisissez une période."],
+["Définir le lieu", "Marquez des photos, « Définir le lieu » par ville ou pays. Retirer, rétablir et annuler aussi."],
+["Dans les fichiers", "« Écrire aussi le lieu dans les fichiers photo » : seulement JPEG et avec droit d’écriture."],
+["Vos lieux", "« Nouveau lieu », par ex. Maison : nom, adresse, rayon et icône."]
+]},
+{"title": "Personnes et reconnaissance faciale", "parts": [
+["Personnes", "PhotoPack trouve les visages. La première fois est longue."],
+["Apprentissage des visages", "Saisissez le nom. Vous pouvez passer, choisir « Pas une personne » ou ignorer définitivement."],
+["Vérifier les visages", "Plusieurs visages d’une personne : cochez les faux et continuez ; les autres sont confirmés."],
+["Balayer les visages", "Un par un : à droite oui, à gauche non. Touchez un visage répondu pour recommencer."],
+["Page de la personne", "Ses photos, renommer, anniversaire et décès, retirer un visage faux, réinitialiser."],
+["Groupes et photos", "Réunissez des personnes. Sur une photo, touchez un visage ou tracez un cadre."]
+]},
+{"title": "Tags", "parts": [
+["Ajouter", "Dans les détails : lieux, vacances, événements, personnes."],
+["Gérer", "Avec l’autorisation, le menu affiche Tags. Renommez ou fusionnez ; écrit dans les fichiers et annulable depuis le journal. Les vidéos ne changent pas."]
+]},
+{"title": "Envoyer depuis le téléphone", "parts": [
+["Dossier", "Réglages et Envoi : choisissez la destination. PhotoPack doit accéder à vos photos."],
+["Automatique", "En Wi-Fi, données mobiles ou les deux. App ouverte : chaque minute ; fermée : le téléphone décide."],
+["Quelles photos", "Toutes ou seulement les nouvelles."],
+["Même nom", "Une photo déjà présente n’est pas renvoyée. Même nom : demander, garder les deux, la plus récente, la meilleure ou remplacer."],
+["Noms et formats", "Date dans le nom, HEIC en JPG, garder les Live Photos, captures dans leur dossier."],
+["Suppression", "Vous choisissez si les suppressions se répercutent."],
+["Dans le navigateur", "Bouton d’envoi, ou glissez des fichiers sur la page."]
+]},
+{"title": "Stockage et place", "parts": [
+["Stockage", "Réglages et Stockage montre l’usage. Plein, plus d’envoi, mais rien n’est supprimé."],
+["Libérer le téléphone", "Les photos ne partent qu’après confirmation du serveur. Limites possibles. « Effacer les photos envoyées depuis le téléphone » le fait une fois."],
+["Cache", "Petites copies pour un affichage rapide. Taille réglable, vidable sans perte."]
+]},
+{"title": "Corbeille", "parts": [
+["Ouvrir", "En bas des Réglages."],
+["Restaurer ou supprimer", "Marquez puis restaurez ou supprimez définitivement. « Vider la corbeille » est définitif."],
+["Règles", "Dans Stockage, suppression automatique des anciennes ou en trop. La corbeille compte dans votre place."]
+]},
+{"title": "Messages", "parts": [
+["Notifications", "Réglages et Messages : contenu partagé, envoi échoué, pas de connexion, stockage presque plein."],
+["Rappels et e-mail", "Rappel d’envoi et e-mail, par ex. à une nouvelle connexion. Le téléphone doit autoriser les notifications."]
+]},
+{"title": "Sécurité", "parts": [
+["Appareils", "Réglages et Sécurité montre les appareils et les dernières connexions."],
+["De confiance", "Avec « Afficher les photos uniquement sur les appareils de confiance », les autres ne voient rien avant validation. Au moins un appareil doit l’être."]
+]},
+{"title": "Réglages, langue et journal", "parts": [
+["Langue et affichage", "La langue est en haut des Réglages. Sous Affichage : dossiers, vue par défaut, photos par rangée, bande, lieu et carte."],
+["Journal", "Vos derniers changements, souvent annulables. Taille réglable, vidage ou désactivation."]
+]},
+{"title": "En cas de problème", "parts": [
+["Connexion impossible", "Vérifiez adresse, nom et mot de passe. Un nom de domaine plutôt qu’une IP. Trop d’essais bloquent."],
+["Photos absentes", "La première lecture est longue. Seuls les dossiers autorisés s’affichent. Vérifiez Affichage et filtre."],
+["L’envoi s’arrête", "Vérifiez connexion, Wi-Fi ou données, accès aux photos et stockage."],
+["Impossible de modifier", "Droit manquant ou PhotoPack ne peut pas écrire. Demandez à la personne qui l’a installé."],
+["Mise à jour", "Si l’app ou le serveur est trop ancien, mettez à jour les deux."]
+]}
+]
+}

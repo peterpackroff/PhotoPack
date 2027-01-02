@@ -333,7 +333,12 @@ internal val LocalTickInset = compositionLocalOf { 0.dp }
  * has the edge colour also when it is closed, as the log of the tags.
  */
 @Composable
-private fun FoldRow(title: StringResource, filled: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+private fun FoldRow(title: StringResource, filled: Boolean = false, content: @Composable ColumnScope.() -> Unit) =
+    FoldRow(stringResource(title), filled, content)
+
+/** As above, with a title that is not one of the texts of the app, as those of Help. */
+@Composable
+internal fun FoldRow(title: String, filled: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom = if (open) 12.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -344,7 +349,7 @@ private fun FoldRow(title: StringResource, filled: Boolean = false, content: @Co
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(title), color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
+            Text(title, color = PhotoPackColors.Brown, modifier = Modifier.weight(1f))
             DropArrow(open)
         }
         // The same room between the parts as in every box.

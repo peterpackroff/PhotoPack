@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -31,6 +32,25 @@ func TestWebPageIsServed(t *testing.T) {
 }
 
 // A browser gets to the library only after the passkey; an app, which sends no Sec-Fetch-Site, as before.
+// The web page shows the same Help as the app.
+func TestHelpIsTheAppsHelp(t *testing.T) {
+	web, err := webApp.ReadFile("webapp/help.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := os.ReadFile("../../../app/shared/src/commonMain/composeResources/files/help.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts map[string][]any
+	if err := json.Unmarshal(web, &texts); err != nil {
+		t.Fatal(err)
+	}
+	if strings.ReplaceAll(string(web), "\r\n", "\n") != strings.ReplaceAll(string(app), "\r\n", "\n") {
+		t.Fatal("webapp/help.json differs from the app's files/help.json")
+	}
+}
+
 func TestBrowserNeedsThePasskey(t *testing.T) {
 	h := newLibrary(t)
 	var cookies []*http.Cookie

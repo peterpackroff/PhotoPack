@@ -23,6 +23,7 @@ class MenuActionsTest {
                 MenuItem.SwipeFaces,
                 MenuItem.LogOut,
                 MenuItem.Settings,
+                MenuItem.Help,
             ),
             MenuItem.entries.toList(),
         )
