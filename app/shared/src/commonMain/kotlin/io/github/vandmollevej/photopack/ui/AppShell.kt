@@ -218,6 +218,8 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
     var viewing by remember { mutableStateOf<Photo?>(null) }
     // The photos that the page of the favorites shows, in its order: the large picture pages through these there.
     var favouriteOrder by remember { mutableStateOf(emptyList<String>()) }
+    // The photos of the page that the large picture was opened from, such as a person or a place.
+    var pageOrder by remember { mutableStateOf(emptyList<Photo>()) }
     var tagging by remember { mutableStateOf<Photo?>(null) }
     var cropping by remember { mutableStateOf<Photo?>(null) }
     // Goes up after every change of a photo, so that the details under the large picture are read again.
@@ -1169,11 +1171,22 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         val pageButtons = PageButtons(BottomPadding, selection, revision, mark = { next, photos ->
             selection = next
             pagePhotos = photos
-        }, plus = pagePlus, teamAlbums = albumsState.team.albums)
+        }, plus = pagePlus, teamAlbums = albumsState.team.albums, open = { photo, list ->
+            pageOrder = list
+            viewing = state.photos.firstOrNull { it.id == photo.id } ?: photo
+        })
+        LaunchedEffect(viewing == null) { if (viewing == null) pageOrder = emptyList() }
 
         // What was opened from the search covers the app.
         Box(Modifier.fillMaxSize().veiled(overAll)) {
             CompositionLocalProvider(LocalPageButtons provides pageButtons) {
+                // The pages with photos of their own lie under the large picture, so that their photos can be opened.
+                route?.takeIf { it == Route.People || it == Route.Geotags }?.let {
+                    key(routeRun) {
+                        if (it == Route.People) PeopleScreen(services, onBack = { route = null })
+                        else GeotagsScreen(services, onBack = { route = null })
+                    }
+                }
                 foundPerson?.let { PersonPage(services, peopleSource, faces, it, onBack = { foundPerson = null }) }
             }
             if (route == Route.Favourites) {
@@ -1300,7 +1313,12 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
         }
         viewing?.let { start ->
             // Kept between redraws: made again at every one of them it freezes the screen while the library comes.
-            val shown = remember(start.id, tab, openAlbum, openShared, view, albumView, state.photos, sharedPhotos, albumsState.photos, route, favouriteOrder) {
+            val shown = remember(start.id, tab, openAlbum, openShared, view, albumView, state.photos, sharedPhotos, albumsState.photos, route, favouriteOrder, pageOrder) {
+                if (pageOrder.any { it.id == start.id }) {
+                    val byId = state.photos.associateBy { it.id }
+                    // A photo that was deleted leaves the list when the library has been read again.
+                    return@remember pageOrder.mapNotNull { byId[it.id] ?: it.takeIf { !state.complete } }
+                }
                 if (route == Route.Favourites) {
                     val byId = state.photos.associateBy { it.id }
                     val among = favouriteOrder.mapNotNull { byId[it] }
@@ -1333,9 +1351,14 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             act { services.api.setFavorite(it, on) }
                         },
                         onShare = {
-                            sharing = setOf(it.id)
-                            sharingAlbum = null
-                            route = Route.Sharing
+                            // A page that is open stays under the sharing.
+                            if (route != null || foundPerson != null) {
+                                pageSharing = setOf(it.id)
+                            } else {
+                                sharing = setOf(it.id)
+                                sharingAlbum = null
+                                route = Route.Sharing
+                            }
                         },
                         onAddPerson = { tagging = it },
                         onCrop = { cropping = it },
@@ -1619,8 +1642,8 @@ private fun RouteScreen(
         Route.Favourites -> Unit
         Route.Sharing -> SharingScreen(services, onBack, sharing, newShare, sharingAlbum, onShared)
         Route.SharedItems -> SharedItemsScreen(services, onBack)
-        Route.Geotags -> GeotagsScreen(services, onBack)
-        Route.People -> PeopleScreen(services, onBack)
+        // Drawn under the large picture, with the pages that have photos.
+        Route.Geotags, Route.People -> Unit
         Route.Tags -> TagsPage(services, onBack)
         Route.FaceTraining -> FaceRecognitionScreen(services, FaceWay.Training, onBack = onBack)
         Route.CheckFaces -> FaceRecognitionScreen(services, FaceWay.Check, onBack = onBack)

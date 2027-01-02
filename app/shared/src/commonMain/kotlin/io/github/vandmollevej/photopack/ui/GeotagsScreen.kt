@@ -68,6 +68,8 @@ import io.github.vandmollevej.photopack.domain.ViewMode
 import io.github.vandmollevej.photopack.domain.Zoom
 import io.github.vandmollevej.photopack.domain.civilFromEpochMillis
 import io.github.vandmollevej.photopack.domain.Photo
+import io.github.vandmollevej.photopack.domain.byTime
+import io.github.vandmollevej.photopack.domain.favouritesFirst
 import io.github.vandmollevej.photopack.library.GeotagsController
 import io.github.vandmollevej.photopack.library.GeotagsPhase
 import io.github.vandmollevej.photopack.library.GeotagsState
@@ -827,6 +829,7 @@ private fun PlaceOfPhotos(
     onRetry: () -> Unit,
 ) {
     val open = state.open ?: return
+    val show = LocalPageButtons.current?.open
     val cities = state.summary?.countries?.firstOrNull { it.code == open.country }?.places?.map { it.name }.orEmpty()
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -849,6 +852,11 @@ private fun PlaceOfPhotos(
                     selection = selection,
                     onSelectionChange = onSelectionChange,
                     loading = !state.photosComplete && state.photosPhase != GeotagsPhase.Failed,
+                    onOpen = show?.let { large ->
+                        { photo -> val byId = state.photos.associateBy { it.id }
+                            val inOrder = look.apply(state.photos).mapNotNull { byId[it.id] }.byTime(oldestFirst = look.oldestFirst)
+                            large(photo, if (look.favouritesFirst) inOrder.favouritesFirst() else inOrder) }
+                    },
                 )
                 state.photosPhase == GeotagsPhase.Failed -> {
                     RetryWhenBack(state.photosProblem, onRetry)
