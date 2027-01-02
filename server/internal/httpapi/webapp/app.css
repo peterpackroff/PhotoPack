@@ -9,7 +9,7 @@ button{cursor:pointer}
 header{display:flex;align-items:center;gap:16px;padding:8px 24px;height:72px;flex:none;border-bottom:1px solid #E0D0C0}
 header img{height:48px}
 nav{display:flex;justify-content:flex-start;gap:40px;align-self:stretch}
-nav button{background:none;border:0;padding:0;font-size:18.72px}
+nav button{background:none;border:0;padding:0;font-size:19.72px;font-weight:600}
 nav button.on{color:#0255C9;text-shadow:0 0 8px #FFFFFF,0 0 24px #FFFFFF}
 h2{margin:8px 0;font-size:22px}.sub>.tools:has(>h2){flex:1;min-width:0;flex-wrap:nowrap}.sub h2{flex:1;min-width:0;line-height:1.25}h3{margin:0}h4{margin:12px 0 8px;font-weight:600}
 .me{flex:none;width:58px;height:58px;border-radius:50%;border:1px solid #0255C9;background:#0255C9;color:#F9F2E6;font-weight:600;z-index:5}
