@@ -872,21 +872,13 @@ const account = () => h('button.me', { title: me.name, ariaLabel: t('Profile'), 
 let topBar = null;
 // The search stands beside the tabs; under Albums it looks among the albums (the owner, 2027-01-02).
 let albumsShown = [];
-// The view of Photos stands beside the tabs with its name; a tap on it opens the five views (the owner, 2027-01-02).
-const headerView = () => {
-  const b = btn(t(VIEW_NAMES[state.view]), () => sortMenu(b, h('div.views', null, VIEWS.map((v) => h('button' + (state.view === v ? '.on' : ''), { title: t(VIEW_NAMES[v]), ariaLabel: t(VIEW_NAMES[v]), ariaPressed: String(state.view === v), onclick: () => {
-    state.view = v; closeLayer(); render();
-  } }, viewIcon(v))))), true);
-  b.classList.add('view');
-  return b;
-};
 const headerSearch = () => { const b = round('search', t('Search'), () => (state.tab === 'albums' ? albumSearchBox(albumsShown) : searchBox())); b.classList.add('search'); return b; };
 // On a page the menu follows the marked photos' actions to the bottom bar: Sharing in it takes what is marked.
 const pageSelection = () => { const head = selectionBar(); head.querySelector('.acts').append(round('menu', t('Menu'), menuBox)); return head; };
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
   closeOver(); closeLayer(); seen.disconnect();
-  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), ...(state.tab === 'photos' ? [headerView()] : []), headerSearch(), account());
+  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), headerSearch(), account());
   page.replaceChildren(state.marked.size ? pageSelection() : topBar, ...kids.filter(Boolean));
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
