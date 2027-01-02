@@ -562,11 +562,11 @@ function forget() {
 // are moved down to it; Back, Close, the search fields, the choice of tabs and a button marked 'top' stay where they are.
 function dock(root) {
   const bar = h('div.bar');
-  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== t('Back') && b.title !== t('Close') && !b.classList.contains('top')) bar.append(b); });
+  // A page has no footer: its plus floats at the bottom, and the other buttons go up into the header (the owner, 2027-01-02).
+  const place = (b) => { if (root !== page) bar.append(b); else if (b.classList.contains('plus')) root.append(b); else topBar.querySelector('.me').before(b); };
+  root.querySelectorAll(':scope > .sub > .tools > .c, :scope > .sub > .tools > .btn').forEach((b) => { if (b.title !== t('Back') && b.title !== t('Close') && !b.classList.contains('top')) place(b); });
   root.querySelectorAll(':scope > .sub').forEach((s) => { if (!s.querySelector('button, input, h2')) s.remove(); });
-  root.append(bar);
-  const head = root.querySelector(':scope > .sel, :scope > .selhost > .sel');
-  if (head && root === page) dockActions(head, bar);
+  if (root !== page) root.append(bar);
 }
 // On the pages with a bar the actions on marked photos are in it too; what is marked and the X stay at the top. In a box and
 // on a page with an arrow back the plus stays at the top.
@@ -578,7 +578,7 @@ function dockActions(head, bar) {
 }
 function screen(...kids) {
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
-  page.replaceChildren(h('div.center', null, ...kids), h('div.bar'));
+  page.replaceChildren(h('div.center', null, ...kids));
 }
 const logo = () => h('img', { src: 'web/logo.png', alt: 'PhotoPack', width: 96 });
 function showLogin() {
@@ -891,7 +891,7 @@ function frame(...kids) {
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
-  page.querySelector(':scope > .bar').append(cameraButton());
+  topBar.querySelector('.me').before(cameraButton());
 }
 // The camera button, at the far right of the bottom bar. On a phone it opens the phone's own camera, and what it takes is
 // uploaded; a computer lets the user pick a file.
