@@ -876,12 +876,12 @@ const headerSearch = () => { const b = round('search', t('Search'), () => (state
 // Marking is on while photos are marked, and after "Select photos" before any is (the owner, 2027-01-02).
 const picking = () => !!state.picking || state.marked.size > 0;
 const stopPicking = () => { state.picking = false; state.marked.clear(); };
-const pickButton = () => { const b = btn(t('Select photos'), () => { if (picking()) stopPicking(); else state.picking = true; showMarks(); }, true); b.classList.add('pick'); return b; };
+const pickButton = () => { const b = btn(t('Select photos'), () => { if (picking()) stopPicking(); else state.picking = true; showMarks(); }, true); b.classList.add('selpick'); return b; };
 // The header stays the same while photos are marked: the button is blue, with the count and the plus before it.
 function markHeader() {
   if (!topBar) return;
   topBar.querySelectorAll('.picked').forEach((e) => e.remove());
-  let pick = topBar.querySelector('.pick');
+  let pick = topBar.querySelector('.selpick');
   if (!pick && picking()) { pick = pickButton(); topBar.querySelector('.me').before(pick); }
   topBar.classList.toggle('picking', picking());
   pick?.classList.toggle('on', picking());
@@ -899,7 +899,7 @@ function frame(...kids) {
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
-  topBar.querySelector('.pick, .me').before(cameraButton());
+  topBar.querySelector('.selpick, .me').before(cameraButton());
 }
 // The camera button, at the far right of the bottom bar. On a phone it opens the phone's own camera, and what it takes is
 // uploaded; a computer lets the user pick a file.
