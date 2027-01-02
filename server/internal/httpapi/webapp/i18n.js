@@ -321,6 +321,7 @@ const TEXTS = {
   'Date deleted': ['Slettedato', 'Date de suppression', 'Fecha de eliminación', 'Löschdatum'],
   'Grid': ['Gitter', 'Grille', 'Cuadrícula', 'Raster'],
   'Recycle bin': ['Papirkurv', 'Corbeille', 'Papelera', 'Papierkorb'],
+  'Show recycle bin': ['Vis papirkurv', 'Afficher la corbeille', 'Mostrar papelera', 'Papierkorb anzeigen'],
   // Search
   'Search people': ['Søg personer', 'Rechercher des personnes', 'Buscar personas', 'Personen suchen'],
   'Search places': ['Søg steder', 'Rechercher des lieux', 'Buscar lugares', 'Orte suchen'],

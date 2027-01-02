@@ -58,6 +58,7 @@ import io.github.vandmollevej.photopack.net.ApiResult
 import io.github.vandmollevej.photopack.net.Recycled
 import io.github.vandmollevej.photopack.net.recycled
 import io.github.vandmollevej.photopack.net.recycledThumbnail
+import io.github.vandmollevej.photopack.net.recycleUsed
 import io.github.vandmollevej.photopack.net.restore
 import io.github.vandmollevej.photopack.resources.Res
 import io.github.vandmollevej.photopack.resources.empty_screen
@@ -96,7 +97,9 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
     // Set while the warning is shown: whether only the marked ones are to go, or everything.
     var purging by remember { mutableStateOf<Boolean?>(null) }
     var notDeleted by remember { mutableStateOf<Int?>(null) }
+    var held by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(reading) {
+        held = services.api.recycleUsed()
         when (val result = services.api.recycled()) {
             is ApiResult.Ok -> {
                 deleted = result.value
@@ -149,6 +152,8 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
         },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = EdgePadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconWordPill(SearchSymbols.Delete, Res.string.recycle_empty, { if (!busy) purging = false }, wide = true)
+            held?.let { UsedNow(it) }
             val message = failure?.let { stringResource(it.problem.sentence()) }
                 ?: notRestored?.let {
                     if (it > 0) stringResource(Res.string.recycle_not_restored, it) else stringResource(Res.string.problem_unexpected)
@@ -194,13 +199,15 @@ internal fun RecycleScreen(services: AppServices, onBack: () -> Unit) {
                         }
                     }
                     // Well below the pictures: it deletes for good.
-                    Text(
-                        stringResource(if (marked.isEmpty()) Res.string.recycle_empty else Res.string.recycle_delete_selected),
-                        color = PhotoPackColors.Brown,
-                        textDecoration = TextDecoration.Underline,
-                        modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
-                            .clickable(enabled = !busy, role = Role.Button) { purging = marked.isNotEmpty() },
-                    )
+                    if (marked.isNotEmpty()) {
+                        Text(
+                            stringResource(Res.string.recycle_delete_selected),
+                            color = PhotoPackColors.Brown,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.padding(top = 12.dp).fillMaxWidth()
+                                .clickable(enabled = !busy, role = Role.Button) { purging = true },
+                        )
+                    }
                 }
             }
         }

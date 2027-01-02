@@ -289,11 +289,11 @@ private const val GradientMillis = 1400L
 
 /** A blue pill with its icon before its words: half as wide as where it stands, and wider when the words need it. */
 @Composable
-internal fun IconWordPill(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun IconWordPill(icon: ImageVector, label: StringResource, onClick: () -> Unit, modifier: Modifier = Modifier, wide: Boolean = false) {
     Row(
         modifier
             .layout { measurable, constraints ->
-                val placed = measurable.measure(constraints.copy(minWidth = constraints.maxWidth / 2))
+                val placed = measurable.measure(constraints.copy(minWidth = if (wide) constraints.maxWidth else constraints.maxWidth / 2))
                 layout(placed.width, placed.height) { placed.place(0, 0) }
             }
             .height(PillHeight)

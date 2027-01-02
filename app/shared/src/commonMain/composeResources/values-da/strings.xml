@@ -644,6 +644,7 @@
     <string name="log_undo_deleted">Hent billederne tilbage fra papirkurven?</string>
     <string name="log_undo_names">Giv filerne deres gamle navne tilbage? Automatisk omdøbning af nye filer i mappen stoppes også.</string>
     <string name="settings_section_messages">Beskeder</string>
+    <string name="settings_show_recycle_bin">Vis papirkurv</string>
     <string name="settings_section_security">Sikkerhed</string>
     <string name="upload_photos">Billeder</string>
     <string name="upload_videos">Videoer</string>

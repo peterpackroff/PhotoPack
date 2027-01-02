@@ -18,7 +18,6 @@ class MenuActionsTest {
                 MenuItem.Geotags,
                 MenuItem.People,
                 MenuItem.Tags,
-                MenuItem.RecycleBin,
                 MenuItem.FaceTraining,
                 MenuItem.CheckFaces,
                 MenuItem.SwipeFaces,
@@ -33,7 +32,7 @@ class MenuActionsTest {
     fun everyScreenIsOpenedByExactlyOneItem() {
         val routes = MenuItem.entries.mapNotNull { it.route }
         assertEquals(routes.size, routes.toSet().size)
-        assertEquals(Route.entries.toSet(), routes.toSet())
+        assertEquals(Route.entries.toSet() - Route.RecycleBin, routes.toSet()) // Opened from Settings.
     }
 
     @Test

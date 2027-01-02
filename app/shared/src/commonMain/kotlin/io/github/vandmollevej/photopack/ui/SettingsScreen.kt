@@ -3,6 +3,7 @@ package io.github.vandmollevej.photopack.ui
 import io.github.vandmollevej.photopack.resources.problem_unexpected
 import io.github.vandmollevej.photopack.resources.recycle_not_deleted
 import io.github.vandmollevej.photopack.resources.recycle_empty
+import io.github.vandmollevej.photopack.resources.settings_show_recycle_bin
 import io.github.vandmollevej.photopack.net.emptyRecycleBin
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.Popup
@@ -180,7 +181,7 @@ private enum class SettingsPart { Sharing, Upload, View, Storage, Messages, Log,
 
 /** Settings: the language, a row for each page, and last the button that clears the phone (the owner, 2026-12-30). */
 @Composable
-internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
+internal fun SettingsScreen(services: AppServices, onBack: () -> Unit, onRecycleBin: () -> Unit) {
     val sync = services.sync
     val albums by services.albums.state.collectAsState()
     LaunchedEffect(services.albums) { services.albums.refresh() }
@@ -212,6 +213,7 @@ internal fun SettingsScreen(services: AppServices, onBack: () -> Unit) {
                 PageRow(Res.string.settings_section_messages) { page = SettingsPart.Messages }
                 PageRow(Res.string.tag_admin_log) { page = SettingsPart.Log }
                 PageRow(Res.string.settings_section_security) { page = SettingsPart.Security }
+                PageRow(Res.string.settings_show_recycle_bin, onRecycleBin)
                 // It does something at once, so it is no page: last of all, under a line.
                 HorizontalDivider(Modifier.padding(vertical = 12.dp), color = PhotoPackColors.Edge)
                 ClearUploaded(sync)
