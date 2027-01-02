@@ -5112,6 +5112,12 @@ function stripThumb(q, current, run) {
   }
   return button;
 }
+// The header stays above the large view and the boxes; a press in it puts them away first (the owner, 2027-01-02).
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('#page>header button:not(.me):not([aria-label="' + t('Menu') + '"])')) return;
+  document.querySelector('.viewer>header>.c')?.click();
+  if (document.querySelector('.box')) closeOver();
+}, true);
 function openViewer(list, at) {
   let side = '', edits = null;
   const view = h('div.viewer');

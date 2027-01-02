@@ -482,3 +482,5 @@ header>strong.picked{white-space:nowrap}#page>header.picking~.c.plus{display:non
 header>button.selpick{background:none;border:0;padding:0;color:#0255C9;font-weight:400;cursor:pointer}
 /* The date of the large view is plain words in the middle (the owner, 2027-01-02). */
 .viewer>header{position:relative}.viewer .when{position:absolute;left:50%;transform:translateX(-50%);margin:0;padding:0;border:0;background:none;white-space:nowrap}.viewer>header>.c~.c{margin-left:auto}
+/* The header is always there on a computer (the owner, 2027-01-02). */
+@media (min-width:701px){.viewer{top:72px}.veil.cover{top:72px}.box{top:96px}body:has(.viewer,.box) #page>header{z-index:13;background:#F9F2E6}body:has(.viewer,.box) #page>header:not(:has(+main)){position:relative}}
