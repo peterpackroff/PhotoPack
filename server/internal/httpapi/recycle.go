@@ -553,7 +553,12 @@ func (s *Server) recycleThumbnail(w http.ResponseWriter, r *http.Request, u acce
 	}
 	s.thumbSem <- struct{}{}
 	defer func() { <-s.thumbSem }()
-	data, err := renderRecycled(file)
+	// size=large is the whole picture in its own shape, for the large view.
+	options := thumb.Options{Size: thumbSizes["medium"], Fit: thumb.FitSquare}
+	if r.URL.Query().Get("size") == "large" {
+		options = thumb.Options{Size: thumbSizes["large"], Fit: thumb.FitOriginal}
+	}
+	data, err := renderRecycled(file, options)
 	if err != nil {
 		writeError(w, http.StatusUnsupportedMediaType, "there is no thumbnail for this file type yet")
 		return
@@ -563,6 +568,6 @@ func (s *Server) recycleThumbnail(w http.ResponseWriter, r *http.Request, u acce
 	_, _ = w.Write(data)
 }
 
-func renderRecycled(file *os.File) ([]byte, error) {
-	return thumb.Render(file, 1, thumb.Options{Size: thumbSizes["medium"], Fit: thumb.FitSquare})
+func renderRecycled(file *os.File, options thumb.Options) ([]byte, error) {
+	return thumb.Render(file, 1, options)
 }
