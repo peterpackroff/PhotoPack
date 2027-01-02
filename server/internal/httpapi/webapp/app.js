@@ -877,7 +877,7 @@ const headerSearch = () => { const b = round('search', t('Search'), () => (state
 const picking = () => !!state.picking || state.marked.size > 0;
 const stopPicking = () => { state.picking = false; state.marked.clear(); };
 const pickButton = () => { const b = h('button', { onclick: act(() => { if (picking()) stopPicking(); else state.picking = true; showMarks(); }) }, t('Select photos')); b.classList.add('selpick'); return b; };
-// Plain blue text, not a button to look at. The header stays the same while photos are marked, with the count and the plus before it.
+// Plain blue text, not a button to look at. The header stays the same while photos are marked, with the plus before it.
 function markHeader() {
   if (!topBar) return;
   topBar.querySelectorAll('.picked').forEach((e) => e.remove());
@@ -887,7 +887,7 @@ function markHeader() {
   if (!picking()) return;
   const add = round('add', t('Add'), () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return photoMenu(byId(state.marked)); });
   add.classList.add('picked');
-  pick.before(h('strong.picked', null, t('{0} selected', state.marked.size)), add);
+  pick.before(add);
 }
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
