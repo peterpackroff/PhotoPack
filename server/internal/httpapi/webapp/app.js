@@ -868,11 +868,13 @@ const initials = () => {
 };
 const account = () => h('button.me', { title: me.name, ariaLabel: t('Profile'), onclick: act(accountMenu) }, initials());
 let topBar = null;
+// On a page the menu follows the marked photos' actions to the bottom bar: Sharing in it takes what is marked.
+const pageSelection = () => { const head = selectionBar(); head.querySelector('.acts').append(round('menu', t('Menu'), menuBox)); return head; };
 function frame(...kids) {
   const tab = (id, label) => h('button' + (state.tab === id ? '.on' : ''), { onclick: act(() => go(id)) }, label);
   closeOver(); closeLayer(); seen.disconnect();
-  topBar = h('header', null, h('img', { src: 'web/logo.png', alt: 'PhotoPack' }), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))));
-  page.replaceChildren(state.marked.size ? selectionBar() : topBar, account(), ...kids.filter(Boolean));
+  topBar = h('header', null, round('menu', t('Menu'), menuBox), h('nav', null, tab('photos', t('Photos')), tab('albums', t('Albums')), tab('delte', t('Shared'))), account());
+  page.replaceChildren(state.marked.size ? pageSelection() : topBar, ...kids.filter(Boolean));
   // A page with an arrow back has its buttons at the top only: no bar of shortcuts and no camera (the owner, 2026-12-30).
   if (kids[0]?.classList.contains('pagebar')) return;
   dock(page);
@@ -927,11 +929,11 @@ function heading(title) {
   return el;
 }
 const titleBar = (title, back, ...tools) => h('div.sub.pagebar', null, h('div.tools', null, round('arrow_back', t('Back'), back), heading(title)), h('div.tools', null, tools));
-const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools, round('menu', t('Menu'), menuBox)));
+const rowBar = (...tools) => h('div.sub', null, h('div.tools', null, tools));
 
 // The row above the photos. The account stands alone at the far right and never moves.
 function libraryBar() {
-  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), round('menu', t('Menu'), menuBox), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
+  return h('div.sub', null, h('div.tools', null, round('add', t('Upload'), () => pickUpload()), round('search', t('Search'), searchBox), round('filter_list', t('Sort and filter'), filterBox, state.filter !== 'all' || !!state.media || !!state.person)));
 }
 let currentList = [];
 let currentMain = null;
@@ -1291,7 +1293,7 @@ function showMarks() {
   currentMain?.querySelectorAll('.ph[data-id]').forEach((e) => e.classList.toggle('marked', state.marked.has(e.dataset.id)));
   currentMain?.classList.toggle('marking', state.marked.size > 0);
   const host = overlay.querySelector('.selhost');
-  const head = state.marked.size ? selectionBar() : null;
+  const head = state.marked.size ? (host ? selectionBar() : pageSelection()) : null;
   if (host) return host.replaceChildren(...(head ? [head] : []));
   page.firstChild.replaceWith(head || topBar);
   dockActions(head, page.querySelector(':scope > .bar'));

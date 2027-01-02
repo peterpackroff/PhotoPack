@@ -8,12 +8,12 @@ button{cursor:pointer}
 #page{height:100%;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:16px;padding:8px 24px;height:72px;flex:none;border-bottom:1px solid #E0D0C0}
 header img{height:48px}
-nav{flex:1;display:flex;justify-content:center;gap:40px;align-self:stretch;margin-right:48px}
+nav{flex:1;display:flex;justify-content:center;gap:40px;align-self:stretch}
 nav button{background:none;border:0;border-top:3px solid transparent;border-bottom:3px solid transparent;padding:0}
 nav button.on{color:#0255C9;border-top-color:#0255C9}
 h2{margin:8px 0;font-size:22px}.sub>.tools:has(>h2){flex:1;min-width:0;flex-wrap:nowrap}.sub h2{flex:1;min-width:0;line-height:1.25}h3{margin:0}h4{margin:12px 0 8px;font-weight:600}
-.me{position:fixed;right:24px;top:84px;width:58px;height:58px;border-radius:50%;border:1px solid #0255C9;background:#0255C9;color:#F9F2E6;font-weight:600;z-index:5}
-.sub{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 94px 12px 24px;min-height:72px;flex:none;flex-wrap:wrap}
+.me{flex:none;width:58px;height:58px;border-radius:50%;border:1px solid #0255C9;background:#0255C9;color:#F9F2E6;font-weight:600;z-index:5}
+.sub{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 24px;min-height:72px;flex:none;flex-wrap:wrap}
 .tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.sub>.tools:last-child{margin-left:auto}
 .c{width:58px;height:58px;flex:none;border-radius:50%;border:1px solid #E0D0C0;background:#F9F2E6;display:inline-flex;align-items:center;justify-content:center;padding:0}
 .c.on{background:#0255C9;color:#F9F2E6}
@@ -146,7 +146,7 @@ aside{width:320px;flex:none;border-left:1px solid #E0D0C0;padding:16px;display:f
 .pin{position:absolute;min-width:44px;height:44px;border-radius:22px;background:#0255C9;color:#F9F2E6;border:0;transform:translate(-50%,-50%)}
 .over{outline:3px dashed #0255C9;outline-offset:-6px}
 #note{position:fixed;left:50%;bottom:108px;transform:translateX(-50%);background:#F9F2E6;border:1px solid #0255C9;border-radius:22px;padding:10px 20px;z-index:30}
-@media (max-width:700px){.bar{padding:0 12px}.box{inset:8px}aside{position:absolute;inset:72px 0 0;width:auto;background:#F9F2E6;z-index:3}nav{gap:12px;margin:0}header{padding:8px 12px}header img{height:32px}.sub{padding-right:94px;padding-left:12px}main{padding:0 12px 24px}.scrub{display:none}.seg button{min-width:0}}
+@media (max-width:700px){.bar{padding:0 12px}.box{inset:8px}aside{position:absolute;inset:72px 0 0;width:auto;background:#F9F2E6;z-index:3}nav{gap:12px;margin:0}header{padding:8px 12px}header img{height:32px}.sub{padding-right:12px;padding-left:12px}main{padding:0 12px 24px}.scrub{display:none}.seg button{min-width:0}}
 .pic .c,.pic .kind{z-index:1}.pic .c{position:relative}
 .veil.cover.top{z-index:13}.box.top{z-index:14}.box.top main{flex:1;overflow:auto}
 .tagger{display:flex;flex-direction:column;align-items:center;gap:12px}.tagger p{margin:0}
@@ -260,11 +260,11 @@ button.plain{min-height:44px;padding:0;border:0;background:none;color:#62200C;te
 .drop.sorts{width:max-content}.r.after span{flex:none}.r.arrow{gap:8px}.r.arrow span{flex:none}.r.arrow b{width:18px}.r.kind.on{color:#0255C9}
 /* The photos go on under the header, with brown over its top that fades out, as in the app (the owner, 2026-12-29: 40 %). */
 #page{position:relative}
-#page>header:not(.sel):has(+.me+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
-#page>header:not(.sel):has(+.me+main)::before,#page>header:not(.sel):has(+.me+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:98px;z-index:-1;pointer-events:none}
-#page>header:not(.sel):has(+.me+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px);-webkit-mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px)}
-#page>header:not(.sel):has(+.me+main)::after{background:linear-gradient(#62200C5F 0px,#62200C59 11px,#62200C4B 25px,#62200C3D 38px,#62200C2B 51px,#62200C1C 65px,#62200C11 71px,#62200C0B 78px,#62200C05 85px,#62200C00 98px)}
-#page>header:not(.sel)+.me+main{padding-top:72px;scroll-padding-top:72px}
+#page>header:not(.sel):has(+main){position:absolute;left:0;right:0;top:0;z-index:4;border:0}
+#page>header:not(.sel):has(+main)::before,#page>header:not(.sel):has(+main)::after{content:'';position:absolute;left:0;right:0;top:0;height:98px;z-index:-1;pointer-events:none}
+#page>header:not(.sel):has(+main)::before{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px);-webkit-mask-image:linear-gradient(rgba(0,0,0,0.93) 0px,rgba(0,0,0,0.87) 11px,rgba(0,0,0,0.74) 25px,rgba(0,0,0,0.6) 38px,rgba(0,0,0,0.42) 51px,rgba(0,0,0,0.27) 65px,rgba(0,0,0,0.17) 71px,rgba(0,0,0,0.11) 78px,rgba(0,0,0,0.05) 85px,rgba(0,0,0,0) 98px)}
+#page>header:not(.sel):has(+main)::after{background:linear-gradient(#62200C5F 0px,#62200C59 11px,#62200C4B 25px,#62200C3D 38px,#62200C2B 51px,#62200C1C 65px,#62200C11 71px,#62200C0B 78px,#62200C05 85px,#62200C00 98px)}
+#page>header:not(.sel)+main{padding-top:72px;scroll-padding-top:72px}
 /* A Save button while the save is on its way: it fills with blue from the left and waits at 90 % (the owner, 2026-12-29). */
 .btn.saving{position:relative;overflow:hidden;background:#F9F2E6;color:#62200C;border-color:#0255C9;cursor:default}
 .btn.saving .fill{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0255C9;color:#F9F2E6;clip-path:inset(0 100% 0 0)}
