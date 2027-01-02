@@ -13,6 +13,10 @@ const LANG = (() => {
 })();
 const LOCALE = LANGUAGES.find((l) => l[0] === LANG)[2];
 const TEXTS = {
+  'Sign in with passkey': ['Log ind med passkey', 'Se connecter avec une clé d’accès', 'Iniciar sesión con llave de acceso', 'Mit Passkey anmelden'],
+  'Add passkey': ['Tilføj passkey', 'Ajouter une clé d’accès', 'Añadir llave de acceso', 'Passkey hinzufügen'],
+  'Hugs': ['Knus', 'Bisous', 'Un abrazo', 'Liebe Grüße'],
+  'Peter loves you and wants to protect you. So he makes you use Face ID just ONCE, and then this device is remembered, so you will not need Face ID again. In return, you can use Face ID from now on. Otherwise it is only a matter of time before you get hacked.': ['Peter elsker dig, og ønsker at beskytte dig. Derfor tvinger han dig til at bruge FaceID bare EN gang, og så husker den denne enhed fremover, så du ikke skal bruge FaceID mere. Til gengæld kan du bruge FaceID fremover. Men ellers er det kun et spørgsmål om tid, før du bliver hacket.', 'Peter t’aime et veut te protéger. Il t’oblige donc à utiliser Face ID une SEULE fois, puis cet appareil est mémorisé et tu n’auras plus à utiliser Face ID. En contrepartie, tu peux désormais utiliser Face ID. Sinon, ce n’est qu’une question de temps avant que tu sois piraté.', 'Peter te quiere y desea protegerte. Por eso te obliga a usar Face ID solo UNA vez, y después este dispositivo queda recordado, así que no tendrás que usar Face ID nunca más. A cambio, puedes usar Face ID a partir de ahora. Si no, es solo cuestión de tiempo que te hackeen.', 'Peter hat dich lieb und möchte dich schützen. Deshalb zwingt er dich, Face ID nur EINMAL zu benutzen, und dann wird dieses Gerät gemerkt, sodass du Face ID nicht mehr brauchst. Dafür kannst du Face ID von nun an benutzen. Sonst ist es nur eine Frage der Zeit, bis du gehackt wirst.'],
   'Only the year': ['Kun årstal', 'Seulement l’année', 'Solo el año', 'Nur das Jahr'],
   'Help': ['Hjælp', 'Aide', 'Ayuda', 'Hilfe'],
   'Birthday': ['Fødselsdag', 'Date de naissance', 'Cumpleaños', 'Geburtstag'],
@@ -193,14 +197,12 @@ const TEXTS = {
   'Code': ['Kode', 'Code', 'Código', 'Code'],
   'Verification code': ['Bekræftelseskode', 'Code de vérification', 'Código de verificación', 'Bestätigungscode'],
   'Log-in': ['Log ind', 'Se connecter', 'Iniciar sesión', 'Anmelden'],
-  'Will only be prompted once on this device when logged in.': ['Du bliver kun spurgt én gang på denne enhed, når du er logget ind.', 'La demande n’apparaît qu’une fois sur cet appareil, une fois connecté.', 'Solo se preguntará una vez en este dispositivo tras iniciar sesión.', 'Auf diesem Gerät wird nach der Anmeldung nur einmal gefragt.'],
   'Use Face ID every time you open PhotoPack': ['Brug Face ID hver gang du åbner PhotoPack', 'Utiliser Face ID à chaque ouverture de PhotoPack', 'Usar Face ID cada vez que abras PhotoPack', 'Face ID bei jedem Öffnen von PhotoPack verwenden'],
   'Put "Screenshot - " first in the name of screenshots': ['Sæt "Screenshot - " forrest i navnet på screenshots', 'Mettre "Screenshot - " au début du nom des captures d’écran', 'Poner "Screenshot - " al principio del nombre de las capturas', '"Screenshot - " an den Anfang der Namen von Bildschirmfotos setzen'],
   'Move screenshots already uploaded to this folder': ['Flyt allerede uploadede skærmbilleder til denne mappe', 'Déplacer les captures déjà envoyées dans ce dossier', 'Mover a esta carpeta las capturas ya subidas', 'Bereits hochgeladene Bildschirmfotos in diesen Ordner verschieben'],
   'Screenshots moved: {0}': ['Skærmbilleder flyttet: {0}', 'Captures d’écran déplacées : {0}', 'Capturas movidas: {0}', 'Bildschirmfotos verschoben: {0}'],
   'Rename screenshots already uploaded': ['Omdøb allerede uploadede skærmbilleder', 'Renommer les captures d’écran déjà envoyées', 'Renombrar las capturas ya subidas', 'Bereits hochgeladene Bildschirmfotos umbenennen'],
   'Screenshots renamed: {0}': ['Screenshots omdøbt: {0}', 'Captures d’écran renommées : {0}', 'Capturas renombradas: {0}', 'Bildschirmfotos umbenannt: {0}'],
-  'Remember me on this device': ['Husk mig på denne enhed', 'Se souvenir de moi sur cet appareil', 'Recordarme en este dispositivo', 'Auf diesem Gerät angemeldet bleiben'],
   'Log in': ['Log ind', 'Se connecter', 'Iniciar sesión', 'Anmelden'],
   'Log out': ['Log ud', 'Se déconnecter', 'Cerrar sesión', 'Abmelden'],
   'Log in with an administrator account.': ['Log ind med en administratorkonto.', 'Connectez-vous avec un compte administrateur.', 'Inicia sesión con una cuenta de administrador.', 'Melden Sie sich mit einem Administratorkonto an.'],
@@ -225,9 +227,7 @@ const TEXTS = {
   'Login failed.': ['Login mislykkedes.', 'La connexion a échoué.', 'No se ha podido iniciar sesión.', 'Die Anmeldung ist fehlgeschlagen.'],
   '2-factor authentication is mandatory': ['Tofaktorgodkendelse er obligatorisk', 'L’authentification à deux facteurs est obligatoire', 'La autenticación de dos factores es obligatoria', 'Die Zwei-Faktor-Authentifizierung ist Pflicht'],
   'Open PhotoPack with its https address in a browser with Face ID.': ['Åbn PhotoPack med https-adressen i en browser med Face ID.', 'Ouvrez PhotoPack avec son adresse https dans un navigateur compatible Face ID.', 'Abre PhotoPack con su dirección https en un navegador con Face ID.', 'Öffnen Sie PhotoPack über die https-Adresse in einem Browser mit Face ID.'],
-  'Log in with Face ID': ['Log ind med Face ID', 'Se connecter avec Face ID', 'Iniciar sesión con Face ID', 'Mit Face ID anmelden'],
   'Use another account': ['Brug en anden konto', 'Utiliser un autre compte', 'Usar otra cuenta', 'Anderes Konto verwenden'],
-  'Set up Face ID': ['Konfigurer Face ID', 'Configurer Face ID', 'Configurar Face ID', 'Face ID einrichten'],
   // Library
   'Squares': ['Kvadrater', 'Carrés', 'Cuadrados', 'Quadrate'],
   'Detail': ['Detaljer', 'Détail', 'Detalle', 'Details'],

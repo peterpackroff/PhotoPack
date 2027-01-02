@@ -79,20 +79,6 @@ const personLink = (ground) => {
   }
   return s;
 };
-// The Face ID mark.
-const faceId = (size) => {
-  const ns = 'http://www.w3.org/2000/svg';
-  const s = document.createElementNS(ns, 'svg');
-  s.setAttribute('viewBox', '0 0 80 80'); s.setAttribute('width', size); s.setAttribute('height', size); s.setAttribute('fill', 'currentColor'); s.setAttribute('aria-label', 'Face ID');
-  const add = (d, t) => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); if (t) p.setAttribute('transform', t); s.append(p); };
-  const corner = 'M4.114,21.943V13.029C4.114,7.993 7.993,4.114 13.029,4.114H21.943C23.079,4.114 24,3.193 24,2.057S23.079,0 21.943,0H13.029C5.721,0 0,5.721 0,13.029V21.943C0,23.079 .921,24 2.057,24S4.114,23.079 4.114,21.943Z';
-  ['', 'translate(80,0) scale(-1,1)', 'translate(0,80) scale(1,-1)', 'translate(80,80) scale(-1,-1)'].forEach((t) => add(corner, t));
-  const eye = 'M0,2.143V7.86C0,9.044 .895,10.003 2,10.003S4,9.044 4,7.86V2.143C4,.959 3.105,0 2,0S0,.959 0,2.143Z';
-  add(eye, 'translate(21.754,28.07)'); add(eye, 'translate(54.737,28.07)');
-  add('M25.932,59.083C29.833,62.724 34.558,64.561 40,64.561S50.167,62.724 54.068,59.083C54.918,58.29 54.964,56.957 54.171,56.107S52.045,55.211 51.195,56.005C48.079,58.913 44.382,60.351 40,60.351S31.921,58.913 28.805,56.005C27.955,55.211 26.623,55.257 25.829,56.107S25.082,58.29 25.932,59.083Z');
-  add('M40,30.175V44.912C40,45.855 39.539,46.316 38.591,46.316H37.193C36.03,46.316 35.088,47.258 35.088,48.421S36.03,50.526 37.193,50.526H38.591C41.863,50.526 44.211,48.182 44.211,44.912V30.175C44.211,29.013 43.268,28.07 42.105,28.07S40,29.013 40,30.175Z');
-  return s;
-};
 // h('div.a.b', {onclick}, children...)
 const h = (tag, props, ...kids) => {
   const [name, ...classes] = tag.split('.');
@@ -580,44 +566,55 @@ function screen(...kids) {
   closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
   page.replaceChildren(h('div.center', null, ...kids));
 }
-const logo = () => h('img', { src: 'web/logo.png', alt: 'PhotoPack', width: 96 });
+const logo = () => h('img', { src: 'web/logo.png', alt: 'PhotoPack', width: 100 });
+// The screens of the login look as those of Mailpack do, with PhotoPack's own logo.
+const gate = (...kids) => {
+  closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
+  page.replaceChildren(h('div.gate', null, logo(), ...kids));
+};
+// The marks in front of the fields: Font Awesome Free (solid user and lock), CC BY 4.0.
+const MARKS = {
+  user: 'M224 256c70.7 0 128-57.3 128-128S294.7 0 224 0 96 57.3 96 128s57.3 128 128 128zm89.6 32h-16.7c-22.2 10.2-46.9 16-72.9 16s-50.6-5.8-72.9-16h-16.7C60.2 288 0 348.2 0 422.4V464c0 26.5 21.5 48 48 48h352c26.5 0 48-21.5 48-48v-41.6c0-74.2-60.2-134.4-134.4-134.4z',
+  lock: 'M400 224h-24v-72C376 68.2 307.8 0 224 0S72 68.2 72 152v72H48c-26.5 0-48 21.5-48 48v192c0 26.5 21.5 48 48 48h352c26.5 0 48-21.5 48-48V272c0-26.5-21.5-48-48-48zm-104 0H152v-72c0-39.7 32.3-72 72-72s72 32.3 72 72v72z',
+};
+const mark = (name) => {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  s.setAttribute('viewBox', '0 0 448 512'); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', MARKS[name]); s.append(p);
+  return h('span', null, s);
+};
 function showLogin() {
   forget();
   const account = field(t('User name')); account.autocomplete = 'username';
   const password = field(t('Password'), '', 'password'); password.autocomplete = 'current-password';
-  const code = field(t('Verification code')); code.hidden = true; code.autocomplete = 'one-time-code';
-  const remember = check(t('Remember me on this device'), true);
-  const go = h('button.btn', { type: 'submit' }, t('Log-in'));
-  remember.className = 'remember';
-  const form = h('form.center', null, logo(), account, password, code, remember, go);
+  const code = field(t('Verification code')); code.autocomplete = 'one-time-code';
+  const codeRow = h('div.row', { hidden: true }, code);
+  const form = h('form.gateform', null, h('div.row', null, mark('user'), account), h('div.row', null, mark('lock'), password), codeRow,
+    h('button.primary', { type: 'submit' }, t('Log-in')));
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
       const fields = { method: 'login', account: account.value, passwd: password.value, format: 'sid', enable_syno_token: 'yes' };
-      // "Remember me": DSM trusts this computer after a code, and does not ask for one here again. Face ID is still asked.
+      // DSM trusts this computer after a code, and does not ask for one here again.
       const trusted = 'pp.device.' + account.value.trim().toLowerCase();
       const device = localStorage.getItem(trusted);
       if (device) Object.assign(fields, { device_name: 'PhotoPack web', device_id: device });
-      if (code.value.trim()) {
-        fields.otp_code = code.value.trim();
-        if (remember.box.checked) Object.assign(fields, { enable_device_token: 'yes', device_name: 'PhotoPack web' });
-      }
+      if (code.value.trim()) Object.assign(fields, { otp_code: code.value.trim(), enable_device_token: 'yes', device_name: 'PhotoPack web' });
       const answer = await dsm(fields);
       if (!answer.success) {
         const n = answer.error && answer.error.code;
-        if (n === 403 || n === 404) code.hidden = false;
+        if (n === 403 || n === 404) codeRow.hidden = false;
         throw new Error(t(loginErrors[n] || 'Your server answered with an error.'));
       }
       token = answer.data.synotoken || '';
-      const keep = remember.box.checked;
-      if (keep && answer.data.did) localStorage.setItem(trusted, answer.data.did);
-      (keep ? localStorage : sessionStorage).setItem('pp.token', token);
-      cookie(answer.data.sid, keep ? '; Max-Age=2592000' : '');
+      if (answer.data.did) localStorage.setItem(trusted, answer.data.did);
+      localStorage.setItem('pp.token', token);
+      cookie(answer.data.sid, '; Max-Age=2592000');
       await showStart();
     } catch (err) { say(err.message); }
   };
-  closeOver(); closeLayer(); document.querySelector('.viewer')?.remove();
-  page.replaceChildren(form, h('div.bar'));
+  gate(form);
 }
 
 // Only trusted devices may show the photos, and this one is not: that is all it is told, until another device trusts it.
@@ -645,21 +642,22 @@ async function showStart() {
     const state = await (await fetch(base + 'api/v1/web/passkey', { headers })).json();
     // After a change of language: straight back in, if the passkey still holds.
     if (state.registered && sessionStorage.getItem('pp.settings') && (await fetch(base + 'api/v1/folders', { headers })).ok) { await openLibrary(); return; }
-    if (!window.PublicKeyCredential) { screen(faceId(96), h('p', null, t('2-factor authentication is mandatory'))); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
+    if (!window.PublicKeyCredential) { gate(h('div.gateform.second', null, h('p', null, t('2-factor authentication is mandatory')))); say(t('Open PhotoPack with its https address in a browser with Face ID.')); return; }
     if (state.registered && state.verified && !faceEvery()) await openLibrary();
-    else if (state.registered) screen(logo(), faceId(64), btn(t('Log in with Face ID'), unlock), btn(t('Use another account'), logOut, true));
     else {
-      const once = h('p', null, t('Will only be prompted once on this device when logged in.'));
-      once.hidden = faceEvery();
-      screen(faceId(96), h('p', null, t('2-factor authentication is mandatory')), faceChoice(() => { once.hidden = faceEvery(); }), btn(t('Set up Face ID'), register), once);
+      gate(h('div.gateform.second', null,
+        h('p', null, t('Peter loves you and wants to protect you. So he makes you use Face ID just ONCE, and then this device is remembered, so you will not need Face ID again. In return, you can use Face ID from now on. Otherwise it is only a matter of time before you get hacked.')),
+        h('p', null, h('strong', null, t('Hugs'))),
+        h('button.primary', { type: 'button', onclick: act(state.registered ? unlock : register) }, t(state.registered ? 'Sign in with passkey' : 'Add passkey')),
+        state.registered ? h('button.secondary', { type: 'button', onclick: act(logOut) }, t('Use another account')) : null));
     }
   } finally { starting = false; }
 }
 // Whether Face ID is asked for every time the page is opened, or only when logging in on this device.
-const faceEvery = () => store.get('faceEvery', true);
-function faceChoice(changed) {
+const faceEvery = () => store.get('faceEvery', false);
+function faceChoice() {
   const c = check(t('Use Face ID every time you open PhotoPack'), faceEvery());
-  c.box.onchange = () => { store.set('faceEvery', c.box.checked); if (changed) changed(); };
+  c.box.onchange = () => { store.set('faceEvery', c.box.checked); };
   return c;
 }
 async function register() {

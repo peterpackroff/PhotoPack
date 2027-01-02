@@ -16,6 +16,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"strconv"
@@ -31,6 +32,7 @@ const (
 	passLifetime  = 12 * time.Hour
 	passKept      = 30 * 24 * time.Hour // when the user has chosen not to be asked every time
 	challengeLife = 5 * time.Minute
+	rememberedFor = 400 * 24 * time.Hour // as long as the cookie that a browser is known by
 	algES256      = -7
 	algRS256      = -257
 )
@@ -64,7 +66,35 @@ func (s *Server) secondStepDone(r *http.Request, u access.User) bool {
 	if u.Admin && r.Method == http.MethodGet && (p == "/api/v1/photos" || strings.HasSuffix(p, "/thumbnail")) {
 		return true
 	}
-	return s.passValid(r, u)
+	return s.passValid(r, u) || s.remembered(r, u)
+}
+
+// A browser that the passkey has been used in is remembered: there the login of DSM is enough from then on.
+func rememberKey(u access.User, device string) string {
+	return "second:" + u.ID + ":" + hashed(device)
+}
+
+func (s *Server) remember(r *http.Request, u access.User) {
+	c, err := r.Cookie(deviceCookie)
+	if err != nil || c.Value == "" {
+		return
+	}
+	if err := s.deps.Store.SetMeta(r.Context(), rememberKey(u, c.Value), s.now().UTC().Format(time.RFC3339)); err != nil {
+		log.Printf("a browser could not be remembered: %v", err)
+	}
+}
+
+func (s *Server) remembered(r *http.Request, u access.User) bool {
+	c, err := r.Cookie(deviceCookie)
+	if err != nil || c.Value == "" {
+		return false
+	}
+	v, err := s.deps.Store.Meta(r.Context(), rememberKey(u, c.Value))
+	if err != nil {
+		return false
+	}
+	when, err := time.Parse(time.RFC3339, v)
+	return err == nil && s.now().Sub(when) < rememberedFor
 }
 
 // passMAC signs a user, a DSM session and an end time together: the cookie is good for no other login.
@@ -150,7 +180,7 @@ func (s *Server) passkeyState(w http.ResponseWriter, r *http.Request, u access.U
 		writeError(w, http.StatusInternalServerError, "could not read the passkeys")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"registered": len(keys) > 0, "verified": s.passValid(r, u)})
+	writeJSON(w, http.StatusOK, map[string]any{"registered": len(keys) > 0, "verified": s.passValid(r, u) || s.remembered(r, u)})
 }
 
 func (s *Server) passkeyChallenge(w http.ResponseWriter, r *http.Request, u access.User) {
@@ -261,6 +291,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request, u acces
 		"Face ID was set up for your account "+u.Name+" in PhotoPack.\n\n"+
 			"Time: "+s.now().Format("2 January 2006 15:04 MST")+"\nBrowser: "+clip(r.UserAgent())+"\n\n"+
 			"If it was not you, change your password and ask your administrator for help.")
+	s.remember(r, u)
 	s.givePass(w, r, u, a.Keep)
 }
 
@@ -284,6 +315,7 @@ func (s *Server) passkeyVerify(w http.ResponseWriter, r *http.Request, u access.
 	signed := sha256.Sum256(append(append([]byte{}, authData...), clientSum[:]...))
 	for _, k := range keys {
 		if k.ID == a.ID && signatureGood(k, signed[:], signature) {
+			s.remember(r, u)
 			s.givePass(w, r, u, a.Keep)
 			return
 		}
@@ -313,6 +345,17 @@ func (s *Server) passkeyRemove(w http.ResponseWriter, r *http.Request, u access.
 	}
 	if err := s.deps.Store.RemovePasskeys(r.Context(), u.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not remove the passkeys")
+		return
+	}
+	// The browsers are forgotten with the passkeys.
+	kept, err := s.deps.Store.MetaPrefix(r.Context(), "second:"+u.ID+":")
+	for device := range kept {
+		if err == nil {
+			err = s.deps.Store.SetMeta(r.Context(), "second:"+u.ID+":"+device, "")
+		}
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not forget the browsers")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
