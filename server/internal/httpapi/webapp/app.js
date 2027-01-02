@@ -884,6 +884,7 @@ function markHeader() {
   let pick = topBar.querySelector('.selpick');
   if (!pick && picking()) { pick = pickButton(); topBar.querySelector('.me').before(pick); }
   topBar.classList.toggle('picking', picking());
+  if (pick) pick.textContent = t(picking() ? 'Deselect photos' : 'Select photos');
   if (!picking()) return;
   const add = round('add', t('Add'), () => { if (!state.marked.size) throw new Error(t('Select photos first.')); return photoMenu(byId(state.marked)); });
   add.classList.add('picked');

@@ -477,6 +477,6 @@ header>nav~.c:not(.on){background:#E0D0C0;border-color:#E0D0C0}header>.c.on{back
 #page>header.sel .c:not(.on):not([aria-label=Menu]){background:#E0D0C0;border-color:#E0D0C0}#page>header.sel>.acts{margin-left:24px}#page>header.sel~.c.plus{display:none}
 header>.selpick{margin-left:auto}header>.selpick+.me{margin-left:0}header.sel>.me{position:static}
 header>strong.picked{white-space:nowrap}#page>header.picking~.c.plus{display:none}
-@media (min-width:701px){#page>header:has(+main)::before{display:none}}
+@media (min-width:701px){#page>header:has(+main)::before,#page>header:has(+main)::after{display:none}}
 @media (min-width:701px){header{gap:40px}header>nav+.c{margin-left:0}#page>header.sel>.acts{margin-left:0}}
 header>button.selpick{background:none;border:0;padding:0;color:#0255C9;font-weight:400;cursor:pointer}
