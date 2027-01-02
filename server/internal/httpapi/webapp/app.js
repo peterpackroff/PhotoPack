@@ -4608,10 +4608,10 @@ async function chooseFolder(next) {
   closeOver(); closeLayer();
   page.replaceChildren(
     h('main.guide.parts', null, h('b.title', null, t('Your PhotoPack folder')), h('span', null, t('PhotoPack makes a folder of its own for your photos.')),
-      mine.can_choose ? titled(t('Make the folder in'), rows) : null, where, problem),
-    h('div.bar.guidebar', null,
+      mine.can_choose ? titled(t('Make the folder in'), rows) : null, where, problem,
+    h('div.guidenext', null,
       h('button.later', { onclick: act(async () => { await make('/PhotoPack').catch(() => {}); await done(); }) }, t('Set up later')),
-      btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); })));
+      btn(t('Next'), async () => { try { await make(chosen); } catch (e) { problem.textContent = t(e.message); return; } await done(); }))));
 }
 function showGuide(at) {
   const pages = [
@@ -4631,8 +4631,8 @@ function showGuide(at) {
   const done = async () => { await api('PUT', 'me/setup'); me.setup_done = true; await openLibrary(); };
   closeOver(); closeLayer();
   page.replaceChildren(
-    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), h('div.setpage', null, make())),
-    h('div.bar.guidebar', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1)))));
+    h('main.guide.parts', null, h('b', null, (at + 1) + '/' + pages.length), h('b', null, t(title)), h('div.setpage', null, make()),
+      h('div.guidenext', null, h('button.later', { onclick: act(done) }, t('Set up later')), btn(t(last ? 'Done' : 'Next'), () => (last ? done() : showGuide(at + 1))))));
 }
 
 // Asked before anything in the recycle bin is deleted for good: the chosen ones, or everything.
