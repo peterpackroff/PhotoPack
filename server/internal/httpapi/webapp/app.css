@@ -442,3 +442,5 @@ header>.btn.view{margin-left:24px}
 @media (max-width:700px){header{flex-wrap:wrap;height:auto}header>nav{order:9;flex-basis:100%;height:44px}#page>header:not(.sel)+main{padding-top:124px;scroll-padding-top:124px}#page>.c.plus{right:12px}}
 /* A footer with nothing in it is not shown (the owner, 2027-01-02). */
 .bar:empty{display:none}
+/* The setup shows no header, but its content stands as if there were one: 72 px and the 24 px of the page (the owner, 2027-01-02). */
+#page>main.guide{padding-top:96px}
