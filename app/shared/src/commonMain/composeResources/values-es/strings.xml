@@ -644,6 +644,7 @@
     <string name="log_undo_deleted">¿Recuperar las fotos de la papelera?</string>
     <string name="log_undo_names">¿Devolver a los archivos sus nombres anteriores? También se detendrá el cambio automático de nombre en esta carpeta.</string>
     <string name="settings_section_messages">Mensajes</string>
+    <string name="settings_show_recycle_bin">Mostrar papelera</string>
     <string name="settings_section_security">Seguridad</string>
     <string name="upload_photos">Fotos</string>
     <string name="upload_videos">Vídeos</string>

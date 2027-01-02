@@ -1395,7 +1395,7 @@ fun AppShell(services: AppServices, onLogout: () -> Unit = {}, startRoute: Route
                             }
                             library.reload()
                             albums.reread()
-                        }, onBack = {
+                        }, go = { route = it }, onBack = {
                             route = null
                             sharingAlbum = null
                             newShare = false
@@ -1611,6 +1611,7 @@ private fun RouteScreen(
     newShare: Boolean,
     sharingAlbum: Album?,
     onShared: (ActionResult) -> Unit,
+    go: (Route) -> Unit,
     onBack: () -> Unit,
 ) {
     when (route) {
@@ -1624,8 +1625,8 @@ private fun RouteScreen(
         Route.FaceTraining -> FaceRecognitionScreen(services, FaceWay.Training, onBack = onBack)
         Route.CheckFaces -> FaceRecognitionScreen(services, FaceWay.Check, onBack = onBack)
         Route.SwipeFaces -> FaceRecognitionScreen(services, FaceWay.Swipe, onBack = onBack)
-        Route.Settings -> SettingsScreen(services, onBack)
-        Route.RecycleBin -> RecycleScreen(services, onBack)
+        Route.Settings -> SettingsScreen(services, onBack, onRecycleBin = { go(Route.RecycleBin) })
+        Route.RecycleBin -> RecycleScreen(services, onBack = { go(Route.Settings) })
     }
 }
 
