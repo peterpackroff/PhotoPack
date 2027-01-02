@@ -448,5 +448,4 @@ header>.btn.view{margin-left:24px}
 /* Help: its word at the top right of the menu, as large as the heading of a part but not heavy. */
 .top .helpword{margin-left:auto;display:flex;align-items:center;gap:8px;background:none;border:0;padding:12px 0;color:#62200C;font:inherit;font-weight:400}.helpword svg{width:16px;height:16px}
 .helppart{padding:0 10px}.helppart b{font-weight:600}
-/* The round buttons of the header are brown; the menu stays light (the owner, 2027-01-02). */
-header>.c~.c:not(.on){background:#62200C;color:#F9F2E6;border-color:#62200C}
+.num{font-weight:600}

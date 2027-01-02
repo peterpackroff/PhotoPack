@@ -2741,7 +2741,7 @@ async function showPeople() {
   // Nobody to show: said in the middle, with the way to Face training under it (the button keeps its own width).
   const none = status.enabled && !people.items.length;
   box(t('People'), leaveOver, [training()], none ? h('div.center', null, text ? h('p', null, text) : null, h('p', null, t('No people identified')), h('div', null, btn(t('Face training'), () => showTraining()))) : h('main', null, text ? h('p', null, text) : null, groupRow, name,
-    h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, t('Photos: {0}', p.photos)))))));
+    h('div.faces', null, people.items.map((p) => h('button.face', { onclick: act(() => showPerson(p)) }, h('span.ph', null, facePic(p.cover_face_id)), h('span', null, p.name || t('Unnamed')), h('small', null, photoCount(p.photos)))))));
   // What is suggested, last on the page.
   if (status.enabled) {
     const choices = h('div.setpage', null, h('div.part', null, sectionHead(t('Suggestions')), peopleControls()));
@@ -3342,7 +3342,7 @@ function albumCards(list, q) {
   const made = (a) => String(a.created || a.day || '');
   const sorted = [...list].sort((a, b) => (albumSort.up ? 1 : -1) * (albumSort.by === 'name' ? albumOrder(a).localeCompare(albumOrder(b)) : made(a).localeCompare(made(b))));
   return sorted.filter((a) => albumTitle(a).toLowerCase().includes(q)).map((a) => h('button.album', { onclick: act(() => { closeLayer(); return showAlbum(a); }) },
-    h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, albumTitle(a)), h('small', null, t('Photos: {0}', a.count))));
+    h('span.ph.blank', null, a.covers && a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, albumTitle(a)), h('small', null, photoCount(a.count))));
 }
 // Albums are searched in a box: the close cross at the top left, the field with the filter, and what is found.
 async function albumSearchBox(list) {
@@ -3546,9 +3546,11 @@ async function upload(files, album) {
 // The albums of the user's DSM groups. They stand on top under Albums.
 let team = { albums: [], auto: { enabled: false, destinations: {} } };
 const loadTeam = async () => { team = await api('GET', 'team').catch(() => team); return team; };
+// "Photos: 12" with the number semi-bold (the owner, 2027-01-02).
+const photoCount = (n) => { const [before, after] = t('Photos: {0}', '\u0001').split('\u0001'); return [before, h('b.num', null, String(n)), after]; };
 const sectionHead = (text) => h('div.head', null, h('hr'), h('b', null, text), h('hr'));
 const teamCard = (a) => h('button.album', { onclick: act(() => showTeam(a.group, '')) },
-  h('span.ph.blank', null, a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, a.name), h('small', null, t('Photos: {0}', a.count)));
+  h('span.ph.blank', null, a.covers.length ? lazy(thumb(a.covers[0])) : null), h('div', null, a.name), h('small', null, photoCount(a.count)));
 const inFolder = (where, wanted) => where === wanted || where.startsWith(wanted + '/');
 // The folders right below a folder of a shared album.
 const foldersIn = (a, sub) => a.folders.filter((f) => (sub ? f.path.startsWith(sub + '/') : true) && !f.path.slice(sub ? sub.length + 1 : 0).includes('/'));
