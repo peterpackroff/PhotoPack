@@ -185,6 +185,7 @@
     <string name="sync_move_screenshots">Déplacer les captures déjà envoyées dans ce dossier</string>
     <string name="sync_date_in_name">Réécrire vos images...</string>
     <string name="sync_keep_live">Autoriser les Live Photos</string>
+    <string name="sync_convert_heic">Envoyer les photos HEIC en JPG</string>
     <string name="sync_remove">Les photos doivent-elles être supprimées du téléphone automatiquement dès leur transfert sur le serveur ?</string>
     <string name="sync_remove_scope">Quelles photos peuvent être supprimées ?</string>
     <string name="sync_delete_silently">Laisser PhotoPack supprimer sans demander à chaque fois</string>

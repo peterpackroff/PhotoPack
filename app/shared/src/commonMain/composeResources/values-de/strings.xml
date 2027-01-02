@@ -185,6 +185,7 @@
     <string name="sync_move_screenshots">Bereits hochgeladene Bildschirmfotos in diesen Ordner verschieben</string>
     <string name="sync_date_in_name">Bilder umschreiben...</string>
     <string name="sync_keep_live">Live Photos erlauben</string>
+    <string name="sync_convert_heic">HEIC-Fotos als JPG hochladen</string>
     <string name="sync_remove">Sollen Fotos automatisch vom Telefon gelöscht werden, sobald sie auf den Server übertragen sind?</string>
     <string name="sync_remove_scope">Welche Fotos dürfen entfernt werden?</string>
     <string name="sync_delete_silently">PhotoPack ohne Nachfrage entfernen lassen</string>

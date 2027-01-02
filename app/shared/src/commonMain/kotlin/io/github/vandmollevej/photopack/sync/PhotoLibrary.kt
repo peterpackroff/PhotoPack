@@ -47,6 +47,9 @@ interface PhotoLibrary {
 
     fun release(file: ExportedFile)
 
+    /** A JPG copy of an exported HEIC picture, with its date and place, or null when the phone cannot make one. */
+    suspend fun toJpeg(file: ExportedFile): ExportedFile? = null
+
     /** Where the photo was taken (latitude, longitude), or null. */
     suspend fun location(id: String): Pair<Double, Double>?
 
