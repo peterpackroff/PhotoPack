@@ -1430,6 +1430,15 @@ function sortMenu(button, ...rows) {
   button.classList.add('on');
   new MutationObserver((changes, seen) => { if (!box.isConnected) { button.classList.remove('on'); seen.disconnect(); } }).observe(layer, { childList: true });
 }
+// The menu of a plus is a box as the one of the view, at its button (the owner, 2027-01-02).
+function plusMenu(...rows) {
+  const button = [...document.querySelectorAll('.c')].filter((b) => b.title === t('Add')).pop();
+  menu(...rows);
+  const box = layer.lastChild, at = button.getBoundingClientRect(), view = document.documentElement;
+  if (at.top > view.clientHeight / 2) { box.style.top = 'auto'; box.style.bottom = view.clientHeight - at.top + 8 + 'px'; }
+  else box.style.top = at.bottom + 8 + 'px';
+  box.style.right = view.clientWidth - at.right + 'px';
+}
 // The box of the sorting icon has no X: a touch outside it, the button included, closes it.
 function menu(...kids) { drop(...kids).firstChild.remove(); }
 function dialog(title, ...kids) { layer.replaceChildren(h('div.veil.dim', { onclick: closeLayer }), h('div.dlg', null, h('div.top', null, cross(), title ? h('p', null, title) : null), ...kids)); return layer.lastChild; }
@@ -3327,7 +3336,7 @@ async function showAlbums() {
   const cards = h('div.albums', null, albumCards(list, ''));
   if (!list.length) cards.append(h('p', null, t('There are no albums yet.')));
   const shared = team.albums.length ? [sectionHead(t('Shared albums')), h('div.albums', null, team.albums.map(teamCard)), h('div.head.bare', null, h('b', null, t('Albums')))] : [];
-  const add = () => dialog('', uploadRow(), row('folder', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })));
+  const add = () => plusMenu(uploadRow(), row('folder', t('New album'), () => newAlbum(async (folder, name) => { await api('POST', 'albums', { folder_id: folder, name }); closeLayer(); await showAlbums(); })));
   frame(rowBar(plus(t('Add'), add),
     round('filter_list', t('Filter'), () => albumFilterBox(list), !!albumKind)), h('main', null, shared, cards));
 }
@@ -3402,7 +3411,7 @@ async function deleteAlbumButton(a) {
 // The plus of an open album: Upload, when it may be written to, and Share of the marked photos, or else the whole album.
 function albumAddMenu(a, items) {
   const line = (label, run) => row('', label, () => { closeLayer(); return run(); });
-  dialog('',
+  plusMenu(
     a.writable ? uploadRow(a) : null,
     line(t('Share'), () => {
       if (!items.length) throw new Error(t('There are no photos in this album.'));
@@ -3575,7 +3584,7 @@ async function showTeam(group, sub) {
 }
 // The plus of a shared album. Somebody is invited to see all of it, so that stands only at its top.
 function teamAddMenu(a, sub) {
-  dialog('', a.can_mkdir ? uploadRow({ folder_id: a.folder_id, path: sub }) : null, a.can_mkdir ? row('folder', t('New album'), () => newTeamFolder(a, sub)) : null,
+  plusMenu(a.can_mkdir ? uploadRow({ folder_id: a.folder_id, path: sub }) : null, a.can_mkdir ? row('folder', t('New album'), () => newTeamFolder(a, sub)) : null,
     a.can_invite && !sub ? row('person', t('Invite'), () => teamInviteBox(a)) : null);
 }
 // Invites persons outside the group to see the album. The administrator sees them in the window for permissions.
