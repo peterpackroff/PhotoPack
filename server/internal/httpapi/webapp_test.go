@@ -135,6 +135,20 @@ func TestBrowserNeedsThePasskey(t *testing.T) {
 	if res := call("GET", "/api/v1/folders", "", true); res.Code != http.StatusOK {
 		t.Fatalf("browser with passkey: %d", res.Code)
 	}
+	// The browser is remembered: a new login in it needs no passkey, and another browser still does.
+	cookies = []*http.Cookie{{Name: deviceCookie, Value: "this-browser"}}
+	m, sig = ceremony("webauthn.get", 0x05)
+	m["signature"] = enc(sig)
+	if res := send("/api/v1/web/passkey/verify", m); res.Code != http.StatusNoContent {
+		t.Fatalf("verify in a known browser: %d %s", res.Code, res.Body)
+	}
+	if res := call("GET", "/api/v1/folders", "", true); res.Code != http.StatusOK {
+		t.Fatalf("remembered browser: %d", res.Code)
+	}
+	cookies = []*http.Cookie{{Name: deviceCookie, Value: "another-browser"}}
+	if res := call("GET", "/api/v1/folders", "", true); res.Code != http.StatusUnauthorized {
+		t.Fatalf("another browser: %d", res.Code)
+	}
 }
 
 func TestRecycleRoot(t *testing.T) {

@@ -333,3 +333,5 @@ A page "View" under Settings and as the second page of the setup: a tick for eve
 ## Apple Watch
 
 The watch app only shows photos (the owner, 2026-12-31; screens AW-1 to AW-5 of the prototype): the start with the pill rows Photos, Favourites and Albums, a grid of two squares across with 4 pt between, one photo on the whole screen with its date (crown or swipe for the next), and before the login a framed sentence. Cream ground and brown text as the app, chosen knowing that the white clock of the watch hardly shows on it. No face recognition and nothing else. It shows the photos also when the app asks for Face ID. No Wear OS app.
+
+- Web, login and second step (2027-01-02): they look as Mailpack's do, with PhotoPack's logo. A new browser must use a passkey once; after that it is remembered for 400 days and the DSM login is enough. "Use Face ID every time you open PhotoPack" is off to begin with, and the box "Remember me on this device" is gone: the browser always remembers.
