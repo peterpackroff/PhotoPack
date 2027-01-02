@@ -185,6 +185,7 @@
     <string name="sync_move_screenshots">Move screenshots already uploaded to this folder</string>
     <string name="sync_date_in_name">Rewrite your images...</string>
     <string name="sync_keep_live">Allow Live Photos</string>
+    <string name="sync_convert_heic">Upload HEIC photos as JPG</string>
     <string name="sync_remove">Should photos be deleted from the phone automatically as soon as they are transferred to the server?</string>
     <string name="sync_remove_scope">Which photos may be removed?</string>
     <string name="sync_delete_silently">Let PhotoPack remove without asking each time</string>

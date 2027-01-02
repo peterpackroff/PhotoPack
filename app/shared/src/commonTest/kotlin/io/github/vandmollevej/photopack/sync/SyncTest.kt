@@ -219,6 +219,20 @@ class SyncTest {
     }
 
     @Test
+    fun theDateInANameCanBeWrittenFourWays() {
+        val stamp = "2026-12-27_14.05.09"
+        assertEquals(
+            listOf("2026,12,27 a.jpg", "2026-12-27 a.jpg", "27-12-2026 a.jpg", "12-27-2026 a.jpg"),
+            DateStyle.entries.map { NameFormat.DateFirst.apply(stamp, "a.jpg", it) },
+        )
+        assertEquals("27-12-2026_14.05 a.jpg", NameFormat.DateTimeFirst.apply(stamp, "a.jpg", DateStyle.Danish))
+        assertEquals(DateStyle.Comma, SyncSettings.load(MemorySecureStore()).dateStyle)
+        val before = MemorySecureStore()
+        before.write("settings.sync", """{"dateInName":true}""")
+        assertEquals(DateStyle.Iso, SyncSettings.load(before).dateStyle)
+    }
+
+    @Test
     fun timesAreWrittenAsTheServerReadsThem() {
         assertEquals("1970-01-01T00:00:00Z", rfc3339(0))
         assertEquals("2024-02-29T13:05:09Z", rfc3339(1_709_211_909_000))

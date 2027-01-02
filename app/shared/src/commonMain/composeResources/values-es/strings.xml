@@ -185,6 +185,7 @@
     <string name="sync_move_screenshots">Mover a esta carpeta las capturas ya subidas</string>
     <string name="sync_date_in_name">Reescribir tus imágenes...</string>
     <string name="sync_keep_live">Permitir Live Photos</string>
+    <string name="sync_convert_heic">Subir las fotos HEIC como JPG</string>
     <string name="sync_remove">¿Quieres que las fotos se borren del teléfono automáticamente en cuanto se transfieran al servidor?</string>
     <string name="sync_remove_scope">¿Qué fotos se pueden eliminar?</string>
     <string name="sync_delete_silently">Permitir que PhotoPack elimine sin preguntar cada vez</string>

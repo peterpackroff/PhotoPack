@@ -3354,11 +3354,19 @@ async function upload(files, album) {
     const chosen = folder === settings.folder ? settings.path || '' : '';
     const base = album ? album.path : settings.screenshots && shot && !one.into ? [chosen, settings.screenshotFolder || 'Screenshots'].filter(Boolean).join('/') : chosen;
     const into = [base, one.into].filter(Boolean).join('/');
-    let name = settings.dateInName && !/\d{4}-\d\d-\d\d/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name) : file.name;
+    let name = settings.dateInName && !/\d{4}[-,]\d\d[-,]\d\d|\d\d-\d\d-\d{4}/.test(file.name) ? datedName(settings.nameFormat, taken.toISOString(), file.name, dateStyle(settings)) : file.name;
     if (shot && prefix && !name.startsWith(prefix)) name = prefix + name;
+    let body = file;
+    if (settings.convertHeic && isHeic(file)) {
+      // One that cannot be converted is sent as it is.
+      try {
+        body = await withExif(file, await makeJpg({}, file, Infinity));
+        name = name.replace(/\.hei[cf]$/i, '.jpg');
+      } catch (e) { body = file; }
+    }
     const query = new URLSearchParams({ name, taken_at: taken.toISOString().slice(0, 19) + 'Z', on_conflict: 'keep_both' });
     if (into) query.set('album', into);
-    try { await request('PUT', 'folders/' + folder + '/files?' + query, file, true); ok++; } catch (e) { if (e instanceof LoggedOut) return; failed++; }
+    try { await request('PUT', 'folders/' + folder + '/files?' + query, body, true); ok++; } catch (e) { if (e instanceof LoggedOut) return; failed++; }
   }
   say(failed ? t('Uploaded: {0}, failed: {1}', ok, failed) : t('Uploaded: {0}', ok));
   loadPhotos();
@@ -3746,8 +3754,15 @@ function messageControls() {
 // ---- settings and recycle bin ----
 // The forms of a name with the date, as in the app: the date first, with the time, or the date last.
 const NAME_FORMATS = ['DateFirst', 'DateTimeFirst', 'DateLast'];
-function datedName(format, iso, name) {
-  const date = iso.slice(0, 10);
+const DATE_STYLES = ['Comma', 'Iso', 'Danish', 'American'];
+function datedDay(style, iso) {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return style === 'Comma' ? y + ',' + m + ',' + d : style === 'Danish' ? d + '-' + m + '-' + y : style === 'American' ? m + '-' + d + '-' + y : y + '-' + m + '-' + d;
+}
+// Names with the date had the form 2026-12-27 before there was a choice: they go on like that.
+const dateStyle = (saved) => saved.dateStyle || (saved.dateInName ? 'Iso' : 'Comma');
+function datedName(format, iso, name, style) {
+  const date = datedDay(style, iso);
   if (format === 'DateTimeFirst') return date + '_' + iso.slice(11, 16).replace(':', '.') + ' ' + name;
   if (format !== 'DateLast') return date + ' ' + name;
   const dot = name.lastIndexOf('.');
@@ -3804,13 +3819,22 @@ const keepUpload = (some) => store.set('upload', { ...store.get('upload', {}), .
 const beforeAfter = (after) => words(t('Before:') + ' IMG_0042.jpg', h('br'), t('After:') + ' ', after);
 function dateNameControls() {
   const saved = store.get('upload', {});
+  const heic = check(t('Upload HEIC photos as JPG'), saved.convertHeic);
+  heic.box.onchange = () => keepUpload({ convertHeic: heic.box.checked });
   const dated = check(t('Rewrite your images...'), saved.dateInName);
-  const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg');
+  const day = choices(DATE_STYLES.map((s) => [s, datedDay(s, '2026-12-28')]), dateStyle(saved));
+  const example = (format) => datedName(format, '2026-12-28T14:30:05', 'IMG_0042.jpg', day.value);
   const form = choices(NAME_FORMATS.map((f) => [f, example(f)]), saved.nameFormat || 'DateFirst');
   const after = h('span', null, example(form.value));
-  const names = h('div.group', { hidden: !saved.dateInName }, form, beforeAfter(after));
-  dated.box.onchange = form.onchange = () => { keepUpload({ dateInName: dated.box.checked, nameFormat: form.value }); names.hidden = !dated.box.checked; after.textContent = example(form.value); };
-  return [dated, names];
+  const names = h('div.group', { hidden: !saved.dateInName }, day, form, beforeAfter(after));
+  dated.box.onchange = form.onchange = day.onchange = () => {
+    keepUpload({ dateInName: dated.box.checked, nameFormat: form.value, dateStyle: day.value });
+    names.hidden = !dated.box.checked;
+    // The forms are shown with the chosen date.
+    for (const option of form.querySelectorAll('option')) option.textContent = example(option.value);
+    after.textContent = example(form.value);
+  };
+  return [heic, dated, names];
 }
 function screenshotNameControls() {
   const saved = store.get('upload', {});

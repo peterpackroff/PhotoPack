@@ -34,6 +34,10 @@ data class SyncSettings(
     val keepLive: Boolean = true,
     /** How a name with the date looks, with [dateInName]. */
     val nameFormat: NameFormat = NameFormat.DateFirst,
+    /** With [dateInName]: how the date itself is written. */
+    val dateStyle: DateStyle = DateStyle.Comma,
+    /** HEIC photos are uploaded as JPG, with their date and place kept. */
+    val convertHeic: Boolean = false,
     /** With [dateInName]: the photos that are on the server already get such a name too. */
     val renameUploaded: Boolean = false,
     /** What happens when the name of a photo is taken on the server by another file. */
@@ -136,6 +140,8 @@ data class SyncSettings(
             put("dateInName", dateInName)
             put("keepLive", keepLive)
             put("nameFormat", nameFormat.name)
+            put("dateStyle", dateStyle.name)
+            put("convertHeic", convertHeic)
             put("renameUploaded", renameUploaded)
             put("onConflict", onConflict.name)
             put("remove", remove)
@@ -209,6 +215,10 @@ data class SyncSettings(
                 dateInName = flag("dateInName", d.dateInName),
                 keepLive = flag("keepLive", d.keepLive),
                 nameFormat = NameFormat.entries.firstOrNull { it.name == (o["nameFormat"] as? JsonPrimitive)?.content } ?: d.nameFormat,
+                // Names with the date had the form 2026-12-27 before there was a choice: they go on like that.
+                dateStyle = DateStyle.entries.firstOrNull { it.name == (o["dateStyle"] as? JsonPrimitive)?.content }
+                    ?: if (flag("dateInName", false)) DateStyle.Iso else d.dateStyle,
+                convertHeic = flag("convertHeic", d.convertHeic),
                 renameUploaded = flag("renameUploaded", d.renameUploaded),
                 onConflict = ConflictPolicy.entries.firstOrNull { it.name == (o["onConflict"] as? JsonPrimitive)?.content } ?: d.onConflict,
                 remove = if (before) removes && !(limited && hasLimit) else removes,
@@ -254,12 +264,33 @@ enum class NameFormat {
     DateFirst, DateTimeFirst, DateLast;
 
     /** [stamp] is when the photo was taken, as 2026-12-27_14.05.09, and [name] the name on the phone. */
-    fun apply(stamp: String, name: String): String = when (this) {
-        DateFirst -> "${stamp.take(10)} $name"
-        DateTimeFirst -> "${stamp.take(16)} $name"
-        DateLast -> {
-            val dot = name.lastIndexOf('.')
-            if (dot <= 0) "$name ${stamp.take(10)}" else "${name.take(dot)} ${stamp.take(10)}${name.drop(dot)}"
+    fun apply(stamp: String, name: String, style: DateStyle = DateStyle.Iso): String {
+        val date = style.apply(stamp)
+        return when (this) {
+            DateFirst -> "$date $name"
+            DateTimeFirst -> "$date${stamp.drop(10).take(6)} $name"
+            DateLast -> {
+                val dot = name.lastIndexOf('.')
+                if (dot <= 0) "$name $date" else "${name.take(dot)} $date${name.drop(dot)}"
+            }
+        }
+    }
+}
+
+/** The date in a name: 2026,12,27, 2026-12-27, the Danish 27-12-2026 or the American 12-27-2026. */
+enum class DateStyle {
+    Comma, Iso, Danish, American;
+
+    /** [stamp] begins with the date as 2026-12-27. */
+    fun apply(stamp: String): String {
+        val year = stamp.take(4)
+        val month = stamp.drop(5).take(2)
+        val day = stamp.drop(8).take(2)
+        return when (this) {
+            Comma -> "$year,$month,$day"
+            Iso -> "$year-$month-$day"
+            Danish -> "$day-$month-$year"
+            American -> "$month-$day-$year"
         }
     }
 }

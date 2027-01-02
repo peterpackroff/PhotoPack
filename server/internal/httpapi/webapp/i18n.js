@@ -427,6 +427,7 @@ const TEXTS = {
   'Place screenshots in their own folder': ['Læg skærmbilleder i deres egen mappe', 'Placer les captures d’écran dans leur propre dossier', 'Guardar las capturas en su propia carpeta', 'Bildschirmfotos in einen eigenen Ordner legen'],
   'Name of the folder': ['Mappens navn', 'Nom du dossier', 'Nombre de la carpeta', 'Name des Ordners'],
   'Rewrite your images...': ['Omskriv dine billeder...', 'Renommer vos images...', 'Renombrar tus imágenes...', 'Bilder umbenennen...'],
+  'Upload HEIC photos as JPG': ['Upload HEIC-billeder som JPG', 'Envoyer les photos HEIC en JPG', 'Subir las fotos HEIC como JPG', 'HEIC-Fotos als JPG hochladen'],
   'Before:': ['Før:', 'Avant :', 'Antes:', 'Vorher:'],
   'After:': ['Efter:', 'Après :', 'Después:', 'Nachher:'],
   '{0} photos': ['{0} billeder', '{0} photos', '{0} fotos', '{0} Fotos'],

@@ -2,6 +2,16 @@
 
 package io.github.vandmollevej.photopack.sync
 
+import kotlinx.cinterop.reinterpret
+import platform.CoreFoundation.CFDictionaryAddValue
+import platform.CoreFoundation.CFDictionaryCreateMutable
+import platform.CoreFoundation.CFRelease
+import platform.Foundation.CFBridgingRetain
+import platform.ImageIO.CGImageDestinationAddImageFromSource
+import platform.ImageIO.CGImageDestinationCreateWithURL
+import platform.ImageIO.CGImageDestinationFinalize
+import platform.ImageIO.CGImageSourceCreateWithURL
+import platform.ImageIO.kCGImageDestinationLossyCompressionQuality
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
@@ -162,6 +172,36 @@ class IosPhotoLibrary : PhotoLibrary {
             return null
         }
         return ExportedFile(path, size, resource.originalFilename.substringAfterLast('.', ""))
+    }
+
+    override suspend fun toJpeg(file: ExportedFile): ExportedFile? {
+        // ImageIO carries the date, the place and the turn of the picture over to the JPG.
+        val path = file.path + ".jpg"
+        val from = CFBridgingRetain(NSURL.fileURLWithPath(file.path))
+        val to = CFBridgingRetain(NSURL.fileURLWithPath(path))
+        val type = CFBridgingRetain("public.jpeg")
+        val quality = CFBridgingRetain(NSNumber(double = 0.95))
+        val options = CFDictionaryCreateMutable(null, 1, null, null)
+        CFDictionaryAddValue(options, kCGImageDestinationLossyCompressionQuality, quality)
+        val source = CGImageSourceCreateWithURL(from?.reinterpret(), null)
+        val destination = CGImageDestinationCreateWithURL(to?.reinterpret(), type?.reinterpret(), 1u, null)
+        val written = if (source != null && destination != null) {
+            CGImageDestinationAddImageFromSource(destination, source, 0u, options)
+            CGImageDestinationFinalize(destination)
+        } else {
+            false
+        }
+        listOf(source, destination, options, from, to, type, quality).forEach { if (it != null) CFRelease(it) }
+        val size = if (written) {
+            (NSFileManager.defaultManager.attributesOfItemAtPath(path, null)?.get(NSFileSize) as? NSNumber)?.longLongValue
+        } else {
+            null
+        }
+        if (size == null) {
+            NSFileManager.defaultManager.removeItemAtPath(path, null)
+            return null
+        }
+        return ExportedFile(path, size, "jpg")
     }
 
     override fun release(file: ExportedFile) {

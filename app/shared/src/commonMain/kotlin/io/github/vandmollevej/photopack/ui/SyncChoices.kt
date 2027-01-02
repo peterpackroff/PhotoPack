@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import io.github.vandmollevej.photopack.sync.ConflictPolicy
+import io.github.vandmollevej.photopack.sync.DateStyle
 import io.github.vandmollevej.photopack.sync.NameFormat
 import io.github.vandmollevej.photopack.resources.conflict_ignore
 import io.github.vandmollevej.photopack.resources.conflict_keep_both
@@ -77,6 +78,7 @@ import io.github.vandmollevej.photopack.resources.sync_all
 import io.github.vandmollevej.photopack.resources.sync_date_in_name
 import io.github.vandmollevej.photopack.resources.sync_delete_silently
 import io.github.vandmollevej.photopack.resources.sync_folder
+import io.github.vandmollevej.photopack.resources.sync_convert_heic
 import io.github.vandmollevej.photopack.resources.sync_keep_live
 import io.github.vandmollevej.photopack.resources.sync_move_screenshots
 import io.github.vandmollevej.photopack.resources.sync_no_folder
@@ -336,10 +338,14 @@ internal fun NetworkChoice(settings: SyncSettings, video: Boolean, choose: (Sync
 
 @Composable
 internal fun NameChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) {
+    CheckRow(Res.string.sync_convert_heic, settings.convertHeic) { choose(settings.copy(convertHeic = it)) }
     CheckRow(Res.string.sync_date_in_name, settings.dateInName) { choose(settings.copy(dateInName = it)) }
     if (!settings.dateInName) return
-    NameFormatChoice(settings.nameFormat) { choose(settings.copy(nameFormat = it)) }
-    BeforeAfter(settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME))
+    ExampleChoice(DateStyle.entries, settings.dateStyle, { it.apply(EXAMPLE_STAMP) }) { choose(settings.copy(dateStyle = it)) }
+    ExampleChoice(NameFormat.entries, settings.nameFormat, { it.apply(EXAMPLE_STAMP, EXAMPLE_NAME, settings.dateStyle) }) {
+        choose(settings.copy(nameFormat = it))
+    }
+    BeforeAfter(settings.nameFormat.apply(EXAMPLE_STAMP, EXAMPLE_NAME, settings.dateStyle))
     CheckRow(Res.string.sync_rename_uploaded, settings.renameUploaded) { choose(settings.copy(renameUploaded = it)) }
 }
 
@@ -381,15 +387,15 @@ internal fun LiveChoice(settings: SyncSettings, choose: (SyncSettings) -> Unit) 
 private const val EXAMPLE_NAME = "IMG_0042.jpg"
 private const val EXAMPLE_STAMP = "2026-12-28_14.30.05"
 
-/** The form of a name with the date: closed it shows the chosen one, and a tap unfolds them all. Long names break. */
+/** The date or the form of a name with the date: closed it shows the chosen one, and a tap unfolds them all. Long names break. */
 @Composable
-private fun NameFormatChoice(chosen: NameFormat, onChoose: (NameFormat) -> Unit) {
+private fun <T> ExampleChoice(options: List<T>, chosen: T, example: (T) -> String, onChoose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(22.dp)
     Column(verticalArrangement = Arrangement.spacedBy(Room.List)) {
-        DropdownField(chosen.apply(EXAMPLE_STAMP, EXAMPLE_NAME), open) { open = !open }
+        DropdownField(example(chosen), open) { open = !open }
         if (open) {
-            DropList(NameFormat.entries, chosen, { it.apply(EXAMPLE_STAMP, EXAMPLE_NAME) }, {
+            DropList(options, chosen, example, {
                 onChoose(it)
                 open = false
             })

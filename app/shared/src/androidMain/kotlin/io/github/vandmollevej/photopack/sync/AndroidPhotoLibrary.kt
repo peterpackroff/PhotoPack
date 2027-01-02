@@ -1,5 +1,6 @@
 package io.github.vandmollevej.photopack.sync
 
+import android.graphics.ImageDecoder
 import android.Manifest
 import android.app.PendingIntent
 import android.content.ContentUris
@@ -153,6 +154,28 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
         }
     }
 
+    override suspend fun toJpeg(file: ExportedFile): ExportedFile? = withContext(Dispatchers.IO) {
+        // Android reads HEIC from version 9.
+        if (Build.VERSION.SDK_INT < 28) return@withContext null
+        val jpeg = File(file.path + ".jpg")
+        runCatching {
+            // The picture comes out upright.
+            val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(File(file.path))) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+            jpeg.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+            bitmap.recycle()
+            val from = ExifInterface(file.path)
+            val to = ExifInterface(jpeg.absolutePath)
+            for (tag in KEPT_EXIF) from.getAttribute(tag)?.let { to.setAttribute(tag, it) }
+            to.saveAttributes()
+            ExportedFile(jpeg.absolutePath, jpeg.length(), "jpg")
+        }.getOrElse {
+            jpeg.delete()
+            null
+        }
+    }
+
     override fun release(file: ExportedFile) {
         File(file.path).delete()
     }
@@ -234,3 +257,23 @@ class AndroidPhotoLibrary(private val context: Context) : PhotoLibrary {
         }
     }
 }
+
+/** What a JPG copy keeps of the picture: when and where it was taken, and with what. */
+private val KEPT_EXIF = listOf(
+    "DateTime",
+    "DateTimeOriginal",
+    "DateTimeDigitized",
+    "OffsetTime",
+    "OffsetTimeOriginal",
+    "Make",
+    "Model",
+    "GPSLatitude",
+    "GPSLatitudeRef",
+    "GPSLongitude",
+    "GPSLongitudeRef",
+    "GPSAltitude",
+    "GPSAltitudeRef",
+    "FNumber",
+    "ExposureTime",
+    "FocalLength",
+)

@@ -185,6 +185,7 @@
     <string name="sync_move_screenshots">Flyt allerede uploadede skærmbilleder til denne mappe</string>
     <string name="sync_date_in_name">Omskriv dine billeder...</string>
     <string name="sync_keep_live">Tillad Live Photos</string>
+    <string name="sync_convert_heic">Upload HEIC-billeder som JPG</string>
     <string name="sync_remove">Skal billeder slettes fra telefonen automatisk, så snart de er overført til serveren?</string>
     <string name="sync_remove_scope">Hvilke fotos må fjernes?</string>
     <string name="sync_delete_silently">Lad PhotoPack fjerne uden at spørge hver gang</string>

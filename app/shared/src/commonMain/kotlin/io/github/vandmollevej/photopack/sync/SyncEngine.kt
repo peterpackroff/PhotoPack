@@ -168,7 +168,7 @@ class SyncEngine(
             if (size <= 0) continue
             val hash = hashOf(path) ?: continue
             val asset = LocalAsset(shot.name, shot.name, millis, size, library.stampOf(millis))
-            val name = nameWith(asset, shot.name, chosen.nameFormat.takeIf { chosen.dateInName }, text = "", chosen.usedTexts)
+            val name = nameWith(asset, shot.name, chosen.nameFormat.takeIf { chosen.dateInName }, text = "", chosen.usedTexts, chosen.dateStyle)
             val there = api.checkUploads(chosen.folderId, listOf(NameQuery(name, null, null, chosen.folderPath)))
                 ?.get(chosen.folderPath to name)
             if (there?.sha256 != hash) {
@@ -250,14 +250,14 @@ class SyncEngine(
             val e = ledger[a.id]?.takeIf { it.photoId.isNotEmpty() } ?: return@mapNotNull null
             // What a name has already is never taken away again.
             val (dated, text) = partsOf(e.named)
-            val form = formOf(if (dates) chosen.nameFormat.name else dated, if (shots && a.isScreenshot) start else text)
+            val form = formOf(if (dates) datedForm(chosen) else dated, if (shots && a.isScreenshot) start else text)
             if (form == e.named) null else Triple(a, e, form)
         }
         for (group in waiting.chunked(MOVE_AT_A_TIME)) {
             // The name without its ending: the server keeps the ending that the file has.
             val names = group.map { (a, e, form) ->
                 val (dated, text) = partsOf(form)
-                e.photoId to nameWith(a, a.name, NameFormat.entries.firstOrNull { it.name == dated }, text, chosen.usedTexts).substringBeforeLast('.')
+                e.photoId to nameWith(a, a.name, NameFormat.entries.firstOrNull { it.name == dated.substringBefore('/') }, text, chosen.usedTexts, styleOf(dated)).substringBeforeLast('.')
             }
             val result = api.renamePhotos(names) ?: return fail(Problem.Unreachable, null)
             // What could not be written now is tried again at the next round.
@@ -302,7 +302,7 @@ class SyncEngine(
 
     /** False when the round has to stop. */
     private suspend fun sendOne(asset: LocalAsset, name: String, there: ExistingFile?, chosen: SyncSettings): Boolean {
-        val file = library.export(asset.id) ?: return true // gone, or in the cloud and not to be had now
+        val file = exportPicture(asset.id, chosen) ?: return true // gone, or in the cloud and not to be had now
         try {
             val fullName = withExtension(name, file.extension)
             val hash = hashOf(file.path) ?: return true
@@ -387,7 +387,7 @@ class SyncEngine(
     }
 
     private fun formOf(asset: LocalAsset, chosen: SyncSettings): String =
-        formOf(if (chosen.dateInName) chosen.nameFormat.name else "", if (asset.isScreenshot) chosen.screenshotStart else "")
+        formOf(if (chosen.dateInName) datedForm(chosen) else "", if (asset.isScreenshot) chosen.screenshotStart else "")
 
     /** Whether the file on the server is another photo of this phone: two of the same name are not two versions of one. */
     private fun isOwnOther(asset: LocalAsset, server: ExistingFile): Boolean {
@@ -396,7 +396,7 @@ class SyncEngine(
     }
 
     private suspend fun resolve(asset: LocalAsset, name: String, server: ExistingFile, choice: ConflictChoice, chosen: SyncSettings): Boolean {
-        val file = library.export(asset.id) ?: return true
+        val file = exportPicture(asset.id, chosen) ?: return true
         try {
             val found = outcome(choice, asset, file.size, server)
             if (found == Outcome.Skip) {
@@ -477,11 +477,35 @@ class SyncEngine(
     }
 
     private fun nameFor(asset: LocalAsset, name: String, chosen: SyncSettings): String =
-        nameWith(asset, name, chosen.nameFormat.takeIf { chosen.dateInName }, if (asset.isScreenshot) chosen.screenshotStart else "", chosen.usedTexts)
+        nameWith(
+            asset,
+            if (chosen.convertHeic && isHeic(name.substringAfterLast('.', ""))) withExtension(name, "jpg") else name,
+            chosen.nameFormat.takeIf { chosen.dateInName },
+            if (asset.isScreenshot) chosen.screenshotStart else "",
+            chosen.usedTexts,
+            chosen.dateStyle,
+        )
 
-    private fun nameWith(asset: LocalAsset, name: String, date: NameFormat?, text: String, used: List<String>): String {
+    /** The still picture or video as it is sent: a HEIC photo as JPG when the user has chosen that. */
+    private suspend fun exportPicture(id: String, chosen: SyncSettings): ExportedFile? {
+        val file = library.export(id) ?: return null
+        if (!chosen.convertHeic || !isHeic(file.extension)) return file
+        // A picture that the phone cannot convert is sent as it is, so that it is not left without a copy.
+        val jpeg = library.toJpeg(file) ?: return file
+        library.release(file)
+        return jpeg
+    }
+
+    private fun isHeic(extension: String) = extension.equals("heic", ignoreCase = true) || extension.equals("heif", ignoreCase = true)
+
+    private fun datedForm(chosen: SyncSettings) = "${chosen.nameFormat.name}/${chosen.dateStyle.name}"
+
+    /** A form from before there was a choice of date has none, and means 2026-12-27. */
+    private fun styleOf(dated: String) = DateStyle.entries.firstOrNull { it.name == dated.substringAfter('/', "") } ?: DateStyle.Iso
+
+    private fun nameWith(asset: LocalAsset, name: String, date: NameFormat?, text: String, used: List<String>, style: DateStyle): String {
         val clean = SyncSettings.safe(name).trim().let { if (text.isEmpty()) it else withoutText(it, used + text) }
-        val dated = date?.apply(asset.stamp, clean) ?: clean
+        val dated = date?.apply(asset.stamp, clean, style) ?: clean
         return if (dated.startsWith(text)) dated else text + dated
     }
 }
