@@ -5210,7 +5210,7 @@ function openViewer(list, at) {
         icon('person', t('Add person'), () => peopleOnPhoto(p)),
         icon('crop', t('Edit'), () => editPicture(p, async () => { await loadPhotos(); const fresh = await api('GET', 'photos/' + p.id); Object.assign(p, fresh); draw(); }))),
       icon('delete', t('Delete'), () => deleteBox([p.id], () => { if (list[at] === p) list.splice(at, 1); if (!list.length) close(); else { at = Math.min(at, list.length - 1); draw(); } })));
-    const when = new Date(p.taken_at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', timeZone: 'UTC' }) + '\u00a0 ' + p.taken_at.slice(11, 16).replace(':', '.');
+    const when = new Date(p.taken_at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', timeZone: 'UTC' });
     // A swipe up on the picture (or the wheel) shows the details, a swipe down puts them away.
     const show = (on) => { if (!!side !== on) { side = on ? 'info' : ''; draw(); } };
     let from = null;
